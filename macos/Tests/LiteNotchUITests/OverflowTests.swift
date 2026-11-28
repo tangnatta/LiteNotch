@@ -57,8 +57,6 @@ final class OverflowTests: XCTestCase {
     }
 
     func testEverySettingsSectionFitsThePanel() throws {
-        SettingsTab.showMoreOptions = true
-        defer { SettingsTab.showMoreOptions = false }
         for name in ["idle", "media", "pair", "body"] {
             for section in SettingsSection.allCases {
                 for icons in DayIcons.allCases {

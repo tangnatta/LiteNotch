@@ -32,6 +32,7 @@ public struct NotchRootView: View {
     public var body: some View {
         let mode = model.mode
         let size = model.targetSize
+        let shift = model.targetShift
         let appearance = model.view?.settings.appearance ?? .default
         let scheme = appearance.theme.scheme(system: systemScheme)
         let layout = model.layout
@@ -89,7 +90,7 @@ public struct NotchRootView: View {
                         if layout.island {
                             ClosedActivityView(
                                 content: content, notchWidth: layout.centerWidth, ear: 0,
-                                wing: layout.wingWidth(for: content),
+                                wing: layout.wings(for: content).left, rightWing: layout.wings(for: content).right,
                                 edgePadding: NotchGeometry.islandWingPadding,
                                 artworkSize: min(20, layout.capsuleHeight - 4),
                                 artworkInset: (layout.capsuleHeight - min(20, layout.capsuleHeight - 4)) / 2,
@@ -102,10 +103,11 @@ public struct NotchRootView: View {
                         } else {
                             ClosedActivityView(
                                 content: content, notchWidth: model.notch.width, ear: ear,
-                                wing: layout.wingWidth(for: content),
+                                wing: layout.wings(for: content).left, rightWing: layout.wings(for: content).right,
                                 artworkPath: model.view?.media?.artworkPath,
                                 ring: ringMedia,
-                                oneRow: layout.oneRow)
+                                oneRow: layout.oneRow,
+                                mediaEdge: layout.mediaEdge)
                         }
                     }
                     .environment(\.colorScheme, closedScheme)
@@ -138,13 +140,15 @@ public struct NotchRootView: View {
         .id(NT.accentHex)
         .frame(width: size.width, height: size.height, alignment: .top)
         .clipShape(shape)
-        .contentShape(PointerShape(shape: shape, top: top, column: layout.centerWidth))
+        .contentShape(PointerShape(shape: shape, top: top, column: layout.centerWidth, shift: shift))
         .onHover { model.hoverChanged($0) }
         // Clicking the closed notch (or a toast) opens it at once, with or
         // without "hover to expand". Buttons inside take their own clicks,
         // and the open panel's top strip has its own gesture that closes it.
         .onTapGesture { if !model.expanded { model.open() } }
+        .offset(x: shift)
         .animation(NotchPresentation.animation(reduceMotion: reduceMotion), value: size)
+        .animation(NotchPresentation.animation(reduceMotion: reduceMotion), value: shift)
         .animation(NotchPresentation.animation(reduceMotion: reduceMotion), value: mode)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
@@ -157,6 +161,8 @@ struct ClosedActivityView: View {
     let notchWidth: CGFloat
     let ear: CGFloat
     let wing: CGFloat
+    /// The right wing, when it differs from the left (a peek beside a notch).
+    var rightWing: CGFloat?
     /// Space between the content and the outer end of each wing.
     var edgePadding: CGFloat = 12
     var artworkSize: CGFloat = 20
@@ -169,8 +175,14 @@ struct ClosedActivityView: View {
     var ring: MediaView?
     /// No notch: one row with no gap in the middle (`NotchLayout.oneRow`).
     var oneRow = false
+    /// Attached beside a notch: padding at the outer ends while music plays
+    /// (`NotchLayout.mediaEdge`).
+    var mediaEdge: CGFloat?
 
     private var paired: Bool { content.secondary != nil }
+    /// A peek whose sides were fitted to their content: its text starts
+    /// right after the camera housing instead of ending at the outer edge.
+    private var fitted: Bool { rightWing.map { $0 != wing } ?? false }
     /// Day progress alone: its short value sits right after the icon, as
     /// when sharing the notch, rather than across on the other side.
     private var besideIcon: Bool { !paired && [.day, .body].contains(content.primary?.kind) }
@@ -183,7 +195,12 @@ struct ClosedActivityView: View {
                 HStack(spacing: 0) {
                     left.frame(width: wing, alignment: .leading)
                     Color.clear.frame(width: notchWidth)
-                    right.frame(width: wing, alignment: .trailing)
+                    if fitted {
+                        right.padding(.leading, NotchGeometry.peekNotchGap)
+                            .frame(width: rightWing ?? wing, alignment: .leading)
+                    } else {
+                        right.frame(width: wing, alignment: .trailing)
+                    }
                 }
             }
         }
@@ -248,7 +265,7 @@ struct ClosedActivityView: View {
                 icon(c)
                 if paired || besideIcon { value(c) }
             }
-            .padding(.leading, c.kind == .media ? artworkInset ?? edgePadding : edgePadding)
+            .padding(.leading, c.kind == .media ? artworkInset ?? (paired ? nil : mediaEdge) ?? edgePadding : edgePadding)
         }
     }
 
@@ -269,7 +286,7 @@ struct ClosedActivityView: View {
                     .frame(width: NotchGeometry.waitingDot, height: NotchGeometry.waitingDot)
             }
         }
-        .padding(.trailing, edgePadding)
+        .padding(.trailing, !paired && content.primary?.kind == .media ? mediaEdge ?? edgePadding : edgePadding)
     }
 
     @ViewBuilder private func icon(_ compact: CompactView) -> some View {

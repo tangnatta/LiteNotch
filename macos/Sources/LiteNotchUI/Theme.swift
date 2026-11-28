@@ -366,11 +366,13 @@ struct PointerShape: Shape {
     var shape: NotchShape
     var top: CGFloat
     var column: CGFloat
+    /// The shape's centre right of the notch's (`NotchLayout.shift`).
+    var shift: CGFloat = 0
 
     func path(in r: CGRect) -> Path {
         var p = shape.path(in: r)
         if top > 0 {
-            p.addRect(CGRect(x: r.midX - column / 2, y: r.minY, width: column, height: min(top, r.height)))
+            p.addRect(CGRect(x: r.midX - shift - column / 2, y: r.minY, width: column, height: min(top, r.height)))
         }
         return p
     }

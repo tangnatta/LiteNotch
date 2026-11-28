@@ -120,6 +120,19 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   not held by focus. A countdown peek fires when time left crosses the
   mark while running; pausing keeps time left still, so it never repeats.
   Warning times join `next_deadline`, so peeks add no polling.
+  Beside a hardware notch a peek alone (no second activity, no dot) has
+  wings of its own widths (`NotchLayout.wings`, `NotchGeometry.peekWings`):
+  the icon side just fits the icon, the text side the measured text up to
+  `peekTextMax` (170, Island 110), past which it scrolls. The shape then
+  moves by `NotchLayout.shift` so the camera stays between the wings (drawn
+  with `.offset`, hit test and pointer column shifted the same). Equal
+  130 pt wings left "Relax" in a wide shape and a gap between the song's
+  artwork and the camera. Everything else keeps equal wings; music
+  playing, Attached beside a notch, keeps the artwork and the equaliser
+  as far from the outer ends as the artwork is from the bottom
+  (`NotchLayout.mediaEdge`, 6 pt on a 32 pt notch; 12 pt looked wider than
+  the space below) and 8 pt from the camera. Checked in
+  the running app by the user with a demo of every peek and banner.
   Three wellbeing peeks (`ActivityKind::Nudge`), each with an Off choice
   (the eye break and the gauges in Settings › Day, the line after a break in Settings › Timer). The eye break and the gauges both count screen time only
   (`Core::is_away`: the shell's `screen_away` or `lid_shut`, which is the lid
@@ -284,9 +297,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Settings is a sidebar of feature categories (`AppModel.settingsSection`,
   so other tabs can deep-link), most used first since the last ones sit
   below the fold. General starts with Quit (there is no Dock icon) and
-  folds the choices a newcomer cannot predict (notch style, closed notch,
-  Shrink, Panel) under "More options"; snapshots and `OverflowTests`
-  open it (`SettingsTab.showMoreOptions`). The colour eyedropper is in
+  lists every choice in one place (notch style, closed notch, Shrink and
+  Panel included); a "More options" fold for those four was tried and
+  dropped, the user found one list easier. The colour eyedropper is in
   the Clipboard tab, where picked colours land. The first launch opens the
   panel once on a welcome card on Home (`AppModel.welcomeIfFirstRun`,
   remembered in `UserDefaults` as soon as it shows; never in a benchmark

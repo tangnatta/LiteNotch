@@ -522,6 +522,56 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(layout.wingWidth(for: pomo), NotchGeometry.wingWidth(for: pomo))
     }
 
+    func testAPeekBesideANotchFitsEachSideToItsContent() throws {
+        let notch = CGSize(width: 185, height: 32)
+        for island in [false, true] {
+            let layout = NotchLayout(style: island ? .island : .attached, notch: notch, hasNotch: true, menuBarHeight: 32)
+            let old = island ? 80.0 : 130.0
+            // A short line ("Relax") makes a small shape, not two 130 pt wings.
+            var eye = try loadFixture("peek-eye-break").compact
+            eye.value = "Relax"
+            let w = layout.wings(for: ClosedContent(primary: eye))
+            XCTAssertLessThan(w.right, old, "island \(island)")
+            XCTAssertLessThan(w.left, old)
+            XCTAssertGreaterThanOrEqual(w.right, NotchGeometry.peekTextWidth("Relax") + NotchGeometry.peekNotchGap)
+            // The song's artwork side is only as wide as the artwork.
+            var song = CompactView(kind: .media, title: "A long song title", value: "Artist", endsAtMs: nil, totalSecs: nil, count: 0)
+            song.peek = .trackChanged
+            let s = layout.wings(for: ClosedContent(primary: song))
+            XCTAssertLessThan(s.left, 45)
+            XCTAssertGreaterThan(s.right, s.left)
+            XCTAssertLessThanOrEqual(s.left + s.right, 2 * old, "never wider than before")
+            // The shape shifts so the camera stays between the wings.
+            XCTAssertEqual(layout.shift(for: .closed, content: ClosedContent(primary: song)), (s.right - s.left) / 2)
+            XCTAssertEqual(layout.shift(for: .toast, content: ClosedContent(primary: song)), 0)
+            let size = layout.size(for: .closed, content: ClosedContent(primary: song))
+            XCTAssertEqual(size.width, notch.width + (island ? 0 : 2 * NotchGeometry.closedEar) + s.left + s.right)
+            // Ordinary activities keep their equal wings, and no shift.
+            let pomo = try loadFixture("pomodoro").compact
+            let p = layout.wings(for: ClosedContent(primary: pomo))
+            XCTAssertEqual(p.left, p.right)
+            XCTAssertEqual(layout.shift(for: .closed, content: ClosedContent(primary: pomo)), 0)
+        }
+        // Without a notch the row rule is unchanged.
+        var song = CompactView(kind: .media, title: "Song", value: "", endsAtMs: nil, totalSecs: nil, count: 0)
+        song.peek = .trackChanged
+        let bare = NotchLayout(style: .attached, notch: NotchGeometry.fallbackSize, hasNotch: false)
+        XCTAssertEqual(bare.shift(for: .closed, content: ClosedContent(primary: song)), 0)
+    }
+
+    func testMusicBesideANotchIsAsFarFromTheEndsAsFromTheBottom() throws {
+        let media = try loadFixture("media").compact
+        let attached = NotchLayout(style: .attached, notch: CGSize(width: 185, height: 32), hasNotch: true)
+        // 32 pt notch, 20 pt artwork: 6 pt below, so 6 pt at each end.
+        XCTAssertEqual(attached.mediaEdge, 6)
+        let w = attached.wings(for: ClosedContent(primary: media))
+        XCTAssertEqual(w.left, 6 + 20 + 8)
+        XCTAssertEqual(w.left, w.right)
+        XCTAssertEqual(attached.wings(for: ClosedContent(primary: media, waiting: true)).left, 34 + NotchGeometry.waitingDotSpace)
+        XCTAssertNil(NotchLayout(style: .island, notch: CGSize(width: 185, height: 32), hasNotch: true).mediaEdge)
+        XCTAssertNil(NotchLayout(style: .attached, notch: NotchGeometry.fallbackSize, hasNotch: false).mediaEdge)
+    }
+
     func testWithoutANotchTheClosedNotchIsOneRow() {
         let notch = NotchGeometry.fallbackSize
         let pomo = CompactView(kind: .pomodoro, title: "Focus", value: "", endsAtMs: 1, totalSecs: 1500, count: 0)

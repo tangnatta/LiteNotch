@@ -677,7 +677,13 @@ public final class PanelState: ObservableObject {
     /// Whether a point (from the top-left of the shape's area) takes the
     /// pointer; see `NotchLayout.contains`.
     public func shapeContains(_ p: CGPoint) -> Bool {
-        layout.contains(p, mode: mode, in: targetSize)
+        layout.contains(p, mode: mode, in: targetSize, shift: targetShift)
+    }
+
+    /// How far right of the notch the shape's centre sits (a closed peek
+    /// whose two sides differ); used for hit testing and drawing.
+    public var targetShift: CGFloat {
+        layout.shift(for: mode, content: ClosedContent(view: view))
     }
 
     // MARK: Navigation

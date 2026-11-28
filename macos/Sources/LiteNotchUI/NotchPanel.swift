@@ -32,6 +32,7 @@ final class NotchPanel: NSPanel {
 /// shape, so the large transparent window never blocks apps underneath.
 final class NotchHostingView: NSHostingView<NotchRootView> {
     var shapeSize: () -> CGSize = { .zero }
+    var shapeShift: () -> CGFloat = { 0 }
     /// Takes a point from the top-left of the shape's area.
     var shapeContains: (CGPoint) -> Bool = { _ in true }
 
@@ -47,6 +48,7 @@ final class NotchHostingView: NSHostingView<NotchRootView> {
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = superview.map { convert(point, from: $0) } ?? point
         let rect = NotchGeometry.shapeRect(in: bounds.size, shape: shapeSize(), flipped: isFlipped)
+            .offsetBy(dx: shapeShift(), dy: 0)
         guard rect.contains(local) else { return nil }
         let p = CGPoint(x: local.x - rect.minX, y: isFlipped ? local.y - rect.minY : rect.maxY - local.y)
         guard shapeContains(p) else { return nil }
@@ -211,6 +213,7 @@ public final class NotchPanelController {
         let window = NotchPanel(contentRect: NSRect(x: 0, y: 0, width: 600, height: 300))
         let host = NotchHostingView(rootView: NotchRootView(model: state))
         host.shapeSize = { [weak state] in state?.targetSize ?? .zero }
+        host.shapeShift = { [weak state] in state?.targetShift ?? 0 }
         host.shapeContains = { [weak state] p in state?.shapeContains(p) ?? false }
         host.autoresizingMask = [.width, .height]
         window.contentView = host

@@ -10,8 +10,6 @@ public enum SnapshotRenderer {
     public static func renderAll(fixturesDir: URL, outDir: URL) throws -> [URL] {
         try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
         // Draw every control of Settings › General, folded ones too.
-        SettingsTab.showMoreOptions = true
-        defer { SettingsTab.showMoreOptions = false }
         let files = try FileManager.default.contentsOfDirectory(at: fixturesDir, includingPropertiesForKeys: nil)
             // schema.json is the core's limits for ParityTests, not a view model.
             .filter { $0.pathExtension == "json" && $0.lastPathComponent != "schema.json" }.sorted {

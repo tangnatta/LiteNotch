@@ -44,19 +44,12 @@ struct SettingsTab: View {
     @State private var pending: DispatchWorkItem?
     /// The hue strip was asked for (it also shows for a custom accent).
     @State private var customAccent = false
-    /// General's "More options" are shown. Snapshots open them so every
-    /// control is drawn and measured.
-    @State private var moreLook: Bool
 
     init(vm: ViewModel, model: PanelState) {
         self.vm = vm
         self.model = model
         _draft = State(initialValue: vm.settings)
-        _moreLook = State(initialValue: SettingsTab.showMoreOptions)
     }
-
-    /// Starts General with "More options" open (snapshots and their tests).
-    @MainActor static var showMoreOptions = false
 
     private var send: (ShellCommand) -> Void { model.send }
 
@@ -188,29 +181,7 @@ struct SettingsTab: View {
         }
         accentRow
         Hairline().padding(.vertical, 2)
-        moreButton
-        if moreLook { moreLookRows }
-    }
-
-    /// Choices whose effect a newcomer cannot guess from their names stay
-    /// folded away until asked for; every default is the original look.
-    private var moreButton: some View {
-        Button {
-            moreLook.toggle()
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: moreLook ? "chevron.down" : "chevron.right").glyph(9, .semibold)
-                Text(verbatim: "More options").nfont(.bodyMedium)
-                Text(verbatim: "notch style, shrink, glass").nfont(.caption).foregroundStyle(NT.text3)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(NT.text2)
-            .frame(height: 22)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(verbatim: "More options"))
-        .accessibilityValue(Text(verbatim: moreLook ? "Shown" : "Hidden"))
+        moreLookRows
     }
 
     @ViewBuilder private var moreLookRows: some View {

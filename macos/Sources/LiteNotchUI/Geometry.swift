@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 
@@ -265,6 +266,54 @@ extension NotchGeometry {
         return min(max(slot(first), slot(second) + dot), island ? 90 : 104)
     }
 
+    // MARK: A peek beside a notch: each side as wide as its own content
+
+    /// Widest the text side of a peek may grow beside a notch; past it the
+    /// line scrolls. The icon side stays narrow, so even at this width the
+    /// shape is no wider than the symmetric 130 + 130 it replaced.
+    public static let peekTextMax: CGFloat = 170
+    public static let islandPeekTextMax: CGFloat = 110
+    /// Space between a peek's content and the camera housing.
+    public static let peekNotchGap: CGFloat = 8
+
+    /// Width of a line in the font the scrolling peek text is drawn in.
+    static func peekTextWidth(_ s: String) -> CGFloat {
+        ceil(NSAttributedString(string: s, attributes: [.font: MarqueeNSView.font]).size().width)
+    }
+
+    /// The text a peek shows on its right side (as `ClosedActivityView` draws it).
+    static func peekText(_ c: CompactView) -> String {
+        if c.peek == .trackChanged, c.kind == .media {
+            return c.value.isEmpty ? c.title : "\(c.title) — \(c.value)"
+        }
+        return c.value
+    }
+
+    /// Left (icon) and right (text) wing of a peek beside a hardware notch,
+    /// each fitted to its own content: a short line ("Relax") makes a small
+    /// shape, and the song's artwork no longer sits in a wing as wide as its
+    /// title. Nil for anything that is not a peek.
+    public static func peekWings(for c: CompactView, island: Bool) -> (left: CGFloat, right: CGFloat)? {
+        guard let peek = c.peek, peek != .unknown else { return nil }
+        let pad = island ? islandWingPadding : 12
+        let icon: CGFloat
+        switch peek {
+        case .eyeBreak: icon = BlinkingFaceNSView.size.width
+        case .trackChanged where c.kind == .media: icon = 20
+        default: icon = 16
+        }
+        let left = pad + icon + peekNotchGap
+        let right: CGFloat
+        switch peek {
+        // `10:00 left`, the width it always had.
+        case .timeWarning: right = island ? islandWingWidth(for: c) : wingWidth(for: c)
+        default:
+            let cap = island ? islandPeekTextMax : peekTextMax
+            right = min(peekNotchGap + peekTextWidth(peekText(c)) + 2 + pad, cap)
+        }
+        return (left, max(left, right))
+    }
+
     // MARK: One row, on a screen without a notch
 
     /// Room for the icon (or artwork) at the start of a row, and the gap after it.
@@ -393,6 +442,43 @@ public struct NotchLayout: Equatable {
         NotchGeometry.wingWidth(for: content, island: island)
     }
 
+    /// Left and right wing beside the notch. Equal, except for a peek on its
+    /// own beside a hardware notch, where each side fits its content
+    /// (`NotchGeometry.peekWings`) and the shape is shifted (`shift`) so the
+    /// camera housing stays between them.
+    public func wings(for content: ClosedContent) -> (left: CGFloat, right: CGFloat) {
+        if hasNotch, !minimized, content.secondary == nil, !content.waiting, let p = content.primary,
+            let w = NotchGeometry.peekWings(for: p, island: island)
+        {
+            return w
+        }
+        if let e = mediaEdge, content.secondary == nil, let p = content.primary, p.kind == .media, p.peek == nil {
+            // Artwork and equaliser as far from the outer ends as the
+            // artwork is from the bottom, and 8 pt from the camera.
+            let w = e + 20 + 8 + (content.waiting ? NotchGeometry.waitingDotSpace : 0)
+            return (w, w)
+        }
+        let w = wingWidth(for: content)
+        return (w, w)
+    }
+
+    /// Attached beside a hardware notch: the space between the artwork and
+    /// the shape's outer ends, the same as below the artwork (12 pt there
+    /// read as wider than the 6 pt beneath). Nil elsewhere: the island nests
+    /// the artwork in its round end, and one row keeps its padding.
+    public var mediaEdge: CGFloat? {
+        guard hasNotch, !island, !minimized else { return nil }
+        return max(4, ((notch.height - 20) / 2).rounded())
+    }
+
+    /// How far right of the notch's centre the shape's centre sits (0 unless
+    /// the wings differ, which only a closed peek's do).
+    public func shift(for mode: NotchMode, content: ClosedContent) -> CGFloat {
+        guard mode == .closed else { return 0 }
+        let w = wings(for: content)
+        return (w.right - w.left) / 2
+    }
+
     /// Size of the area the shape takes for what the closed notch shows
     /// (the other modes do not depend on it).
     public func size(for mode: NotchMode, content: ClosedContent) -> CGSize {
@@ -413,11 +499,11 @@ public struct NotchLayout: Equatable {
             }
             return CGSize(width: max(notch.width, row) + 2 * NotchGeometry.closedEar, height: notch.height)
         }
-        let wing = wingWidth(for: content)
+        let w = wings(for: content)
         if island {
-            return CGSize(width: centerWidth + 2 * wing, height: top(for: .closed) + capsuleHeight)
+            return CGSize(width: centerWidth + w.left + w.right, height: top(for: .closed) + capsuleHeight)
         }
-        return NotchGeometry.closedSize(notch: notch, wing: wing)
+        return CGSize(width: notch.width + 2 * NotchGeometry.closedEar + w.left + w.right, height: notch.height)
     }
 
     /// Empty space between the top of the screen and the shape; always 0
@@ -453,8 +539,8 @@ public struct NotchLayout: Equatable {
     /// and clicks. Above an island shape only the column over the notch
     /// does, so the pointer can travel from the notch down to the shape
     /// while the rest of the menu bar stays usable.
-    public func contains(_ p: CGPoint, mode: NotchMode, in size: CGSize) -> Bool {
+    public func contains(_ p: CGPoint, mode: NotchMode, in size: CGSize, shift: CGFloat = 0) -> Bool {
         if p.y >= top(for: mode) { return true }
-        return abs(p.x - size.width / 2) <= centerWidth / 2
+        return abs(p.x - (size.width / 2 - shift)) <= centerWidth / 2
     }
 }

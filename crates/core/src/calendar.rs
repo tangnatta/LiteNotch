@@ -17,6 +17,10 @@ use crate::state::normalize_hex;
 pub const MAX_EVENTS: usize = 50;
 /// Most events in the view model.
 pub const VIEW_EVENTS: usize = 12;
+/// Most events in the Calendar tab's window; the earliest win.
+pub const MAX_RANGE_EVENTS: usize = 500;
+/// The widest window the Calendar tab may ask for.
+pub const MAX_RANGE_MS: u64 = 120 * 86_400_000;
 /// Longest reminder lead.
 pub const MAX_ALERT_MINUTES: u32 = 60;
 /// A start is announced only this soon after it happened: after a long
@@ -84,6 +88,10 @@ pub struct CalendarEvent {
     pub calendar: String,
     pub color: Option<String>,
     pub location: String,
+    /// A whole day (or several): listed in the Calendar tab, never
+    /// announced and never in the closed notch.
+    #[serde(default)]
+    pub all_day: bool,
 }
 
 /// Something to tell the user.
@@ -106,6 +114,23 @@ pub struct CalendarView {
     /// The one event the Calendar tab is showing in full, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<EventDetail>,
+    /// The days the Calendar tab is browsing, past ones included; only
+    /// while it is open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<CalendarRange>,
+}
+
+/// Every event of a span of days, ended ones too, for the Calendar tab to
+/// scroll through. Kept apart from the upcoming events, which drive the
+/// alerts: browsing the past never pushes a reminder out.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarRange {
+    pub from_ms: u64,
+    pub to_ms: u64,
+    /// By start time.
+    pub events: Vec<CalendarEvent>,
+    /// More events than `MAX_RANGE_EVENTS`: the latest were left out.
+    pub truncated: bool,
 }
 
 /// Most characters of an event's notes shown.
@@ -286,6 +311,8 @@ pub struct Calendar {
     given: BTreeSet<Given>,
     /// The event open in the Calendar tab. In memory only.
     detail: Option<EventDetail>,
+    /// The span the Calendar tab is browsing. In memory only.
+    range: Option<CalendarRange>,
 }
 
 impl Calendar {
@@ -295,6 +322,7 @@ impl Calendar {
             events: Vec::new(),
             given: BTreeSet::new(),
             detail: None,
+            range: None,
         }
     }
 
@@ -310,15 +338,46 @@ impl Calendar {
         self.detail = None;
     }
 
-    /// The open event was deleted or has ended: its page closes. A moved
-    /// event is opened again by the shell under its new start.
+    /// The Calendar tab's window of days, read by the shell: replaces the
+    /// one before. Ignored while the calendar is off, and when it is
+    /// backwards or wider than `MAX_RANGE_MS`.
+    pub fn set_range(&mut self, from_ms: u64, to_ms: u64, inputs: Vec<EventInput>, now: u64) {
+        if !self.config.enabled || to_ms <= from_ms || to_ms - from_ms > MAX_RANGE_MS {
+            return;
+        }
+        let mut events: Vec<CalendarEvent> = inputs
+            .into_iter()
+            .filter(|e| e.end_ms > from_ms && e.start_ms < to_ms)
+            .filter_map(event_from_input)
+            .collect();
+        sort_events(&mut events);
+        let truncated = events.len() > MAX_RANGE_EVENTS;
+        events.truncate(MAX_RANGE_EVENTS);
+        self.range = Some(CalendarRange {
+            from_ms,
+            to_ms,
+            events,
+            truncated,
+        });
+        self.drop_stale_detail(now);
+    }
+
+    /// The Calendar tab closed.
+    pub fn close_range(&mut self) {
+        self.range = None;
+    }
+
+    /// The open event was deleted: its page closes. One that has ended
+    /// stays open while the tab's window holds it (the user opened a past
+    /// day). A moved event is opened again by the shell under its new start.
     fn drop_stale_detail(&mut self, now: u64) {
         let keep = self.detail.as_ref().is_some_and(|d| {
-            d.end_ms > now
-                && self
-                    .events
-                    .iter()
-                    .any(|e| e.id == d.id && e.start_ms == d.start_ms)
+            let same = |e: &CalendarEvent| e.id == d.id && e.start_ms == d.start_ms;
+            (d.end_ms > now && self.events.iter().any(same))
+                || self
+                    .range
+                    .as_ref()
+                    .is_some_and(|r| r.events.iter().any(same))
         });
         if !keep {
             self.detail = None;
@@ -335,6 +394,7 @@ impl Calendar {
             self.events.clear();
             self.given.clear();
             self.detail = None;
+            self.range = None;
         }
     }
 
@@ -345,27 +405,10 @@ impl Calendar {
         }
         let mut events: Vec<CalendarEvent> = inputs
             .into_iter()
-            .filter(|e| !e.all_day && e.end_ms > e.start_ms && e.end_ms > now)
-            .filter_map(|e| {
-                let id = truncate_chars(&e.id, ID_CHARS);
-                let title = one_line(&e.title, TITLE_CHARS);
-                (!id.is_empty()).then(|| CalendarEvent {
-                    id,
-                    title: if title.is_empty() {
-                        "Event".into()
-                    } else {
-                        title
-                    },
-                    start_ms: e.start_ms,
-                    end_ms: e.end_ms,
-                    calendar: one_line(&e.calendar, DETAIL_CHARS),
-                    color: e.color.as_deref().and_then(normalize_hex),
-                    location: one_line(&e.location, DETAIL_CHARS),
-                })
-            })
+            .filter(|e| !e.all_day && e.end_ms > now)
+            .filter_map(event_from_input)
             .collect();
-        events.sort_by(|a, b| (a.start_ms, &a.id).cmp(&(b.start_ms, &b.id)));
-        events.dedup_by(|a, b| a.id == b.id && a.start_ms == b.start_ms);
+        sort_events(&mut events);
         events.truncate(MAX_EVENTS);
         for e in &events {
             let known = self
@@ -471,8 +514,39 @@ impl Calendar {
                 .cloned()
                 .collect(),
             detail: self.detail.clone(),
+            range: self.range.clone(),
         }
     }
+}
+
+/// An event as the tab and the alerts know it: with an id, and its text
+/// sanitized and capped (anyone can send an invitation).
+fn event_from_input(e: EventInput) -> Option<CalendarEvent> {
+    if e.end_ms <= e.start_ms {
+        return None;
+    }
+    let id = truncate_chars(&e.id, ID_CHARS);
+    let title = one_line(&e.title, TITLE_CHARS);
+    (!id.is_empty()).then(|| CalendarEvent {
+        id,
+        title: if title.is_empty() {
+            "Event".into()
+        } else {
+            title
+        },
+        start_ms: e.start_ms,
+        end_ms: e.end_ms,
+        calendar: one_line(&e.calendar, DETAIL_CHARS),
+        color: e.color.as_deref().and_then(normalize_hex),
+        location: one_line(&e.location, DETAIL_CHARS),
+        all_day: e.all_day,
+    })
+}
+
+/// By start, then id; one occurrence once.
+fn sort_events(events: &mut Vec<CalendarEvent>) {
+    events.sort_by(|a, b| (a.start_ms, &a.id).cmp(&(b.start_ms, &b.id)));
+    events.dedup_by(|a, b| a.id == b.id && a.start_ms == b.start_ms);
 }
 
 #[cfg(test)]
@@ -509,6 +583,46 @@ mod tests {
             notes: notes.into(),
             ..EventDetailInput::default()
         }
+    }
+
+    #[test]
+    fn the_tabs_window_is_capped_and_refused_when_too_wide_backwards_or_off() {
+        let day = 86_400_000;
+        let mut c = on();
+        let many: Vec<_> = (0..(MAX_RANGE_EVENTS as u64 + 20))
+            .map(|i| input(&format!("e{i:04}"), T0 - 10 * day + i * 30 * MIN, 20))
+            .collect();
+        c.set_range(T0 - 10 * day, T0 + 30 * day, many, T0);
+        let r = c.view(T0).range.expect("kept");
+        assert_eq!(r.events.len(), MAX_RANGE_EVENTS);
+        assert!(r.truncated);
+        assert_eq!(r.events[0].id, "e0000", "the earliest win");
+
+        c.set_range(T0, T0 + 2 * day, vec![input("x", T0 + MIN, 5)], T0);
+        let r = c.view(T0).range.expect("replaced");
+        assert_eq!(r.events.len(), 1);
+        assert!(!r.truncated);
+
+        c.set_range(T0, T0 + MAX_RANGE_MS + 1, vec![], T0);
+        c.set_range(T0, T0, vec![], T0);
+        assert_eq!(c.view(T0).range.expect("unchanged").events.len(), 1);
+
+        c.set_range(
+            T0,
+            T0 + day,
+            vec![input("y", T0 + 2 * day, 5), input("z", T0 + MIN, 5)],
+            T0,
+        );
+        assert_eq!(
+            c.view(T0).range.expect("kept").events.len(),
+            1,
+            "an event outside the window is left out"
+        );
+
+        c.set_config(CalendarConfig::default());
+        assert_eq!(c.view(T0).range, None, "turned off: forgotten");
+        c.set_range(T0, T0 + day, vec![input("z", T0 + MIN, 5)], T0);
+        assert_eq!(c.view(T0).range, None, "and nothing taken while off");
     }
 
     #[test]

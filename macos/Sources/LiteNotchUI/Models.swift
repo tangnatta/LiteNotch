@@ -1114,10 +1114,12 @@ public struct CalendarEvent: Codable, Equatable, Identifiable {
     /// The calendar's colour, `#RRGGBB`.
     public var color: String?
     public var location: String
+    /// A whole day: listed in the Calendar tab only.
+    public var allDay: Bool
 
     public init(
         id: String, title: String, startMs: Int, endMs: Int, calendar: String = "",
-        color: String? = nil, location: String = ""
+        color: String? = nil, location: String = "", allDay: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -1126,6 +1128,23 @@ public struct CalendarEvent: Codable, Equatable, Identifiable {
         self.calendar = calendar
         self.color = color
         self.location = location
+        self.allDay = allDay
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, startMs, endMs, calendar, color, location, allDay
+    }
+
+    /// `all_day` may be missing (a core from before it).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try c.decode(String.self, forKey: .id), title: try c.decode(String.self, forKey: .title),
+            startMs: try c.decode(Int.self, forKey: .startMs), endMs: try c.decode(Int.self, forKey: .endMs),
+            calendar: try c.decodeIfPresent(String.self, forKey: .calendar) ?? "",
+            color: try c.decodeIfPresent(String.self, forKey: .color),
+            location: try c.decodeIfPresent(String.self, forKey: .location) ?? "",
+            allDay: try c.decodeIfPresent(Bool.self, forKey: .allDay) ?? false)
     }
 }
 
@@ -1134,6 +1153,8 @@ public struct CalendarView: Codable, Equatable {
     public var events: [CalendarEvent]
     /// The event the Calendar tab shows in full, sanitized by the core.
     public var detail: EventDetail? = nil
+    /// The days the Calendar tab is browsing, while it is open.
+    public var range: CalendarRange? = nil
     public static let empty = CalendarView(events: [])
 
     /// The events still to come or running at `nowMs`.
@@ -1143,6 +1164,22 @@ public struct CalendarView: Codable, Equatable {
     public func current(nowMs: Int) -> CalendarEvent? { events.first { $0.endMs > nowMs } }
     /// How many more follow it.
     public func later(nowMs: Int) -> Int { max(0, events.filter { $0.endMs > nowMs }.count - 1) }
+}
+
+/// Every event of a span of days, ended ones too, sanitized by the core.
+public struct CalendarRange: Codable, Equatable {
+    public var fromMs: Int
+    public var toMs: Int
+    public var events: [CalendarEvent]
+    /// More than the core keeps: the latest were left out.
+    public var truncated = false
+
+    public init(fromMs: Int, toMs: Int, events: [CalendarEvent], truncated: Bool = false) {
+        self.fromMs = fromMs
+        self.toMs = toMs
+        self.events = events
+        self.truncated = truncated
+    }
 }
 
 extension CalendarEvent {

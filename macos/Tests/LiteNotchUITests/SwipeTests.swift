@@ -55,7 +55,7 @@ final class CardSwipeTests: XCTestCase {
     /// The panel holds its app weakly.
     private var models: [AppModel] = []
 
-    private func panel(day: Bool = true, body: Bool = true) throws -> PanelState {
+    private func panel(day: Bool = true, body: Bool = true, calendar: Bool = false) throws -> PanelState {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Fixtures/body.json")
@@ -63,6 +63,7 @@ final class CardSwipeTests: XCTestCase {
         v.settings.day.homeCard = .auto
         v.day = day ? DayView(startMs: 0, endMs: 1, line: "") : nil
         if !body { v.body = nil }
+        v.settings.calendar.enabled = calendar
         let model = AppModel(bridge: MockBridge())
         models.append(model)
         model.apply(v)
@@ -142,6 +143,20 @@ final class CardSwipeTests: XCTestCase {
         p.selectTab(.settings)
         p.swiped(right, from: nil)
         XCTAssertEqual(p.tab, .home, "and on from Settings is Home")
+    }
+
+    func testASidewaysSwipeOverTheCalendarsScrollingDateStripScrollsItInstead() throws {
+        let p = try panel(calendar: true)
+        p.selectTab(.calendar)
+        p.calendarStripFrame = CGRect(x: 100, y: 10, width: 200, height: 30)
+        let right = SwipeTracker.Step(axis: .horizontal, forward: true)
+        p.swiped(right, from: CGPoint(x: 150, y: 20))
+        XCTAssertEqual(p.tab, .calendar, "over the strip the tab stays")
+        p.swiped(right, from: CGPoint(x: 150, y: 100))
+        XCTAssertNotEqual(p.tab, .calendar, "below it the tab turns as anywhere else")
+        p.selectTab(.home)
+        p.swiped(right, from: CGPoint(x: 150, y: 20))
+        XCTAssertEqual(p.tab, .music, "a stale strip frame matters on the Calendar tab only")
     }
 
     func testNothingTurnsWhileTypingOrClosed() throws {

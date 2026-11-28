@@ -242,7 +242,8 @@
         "end_ms": 1794402040000,
         "calendar": "Work",
         "color": "#1BADF8",
-        "location": "Room 3"
+        "location": "Room 3",
+        "all_day": false
       }
     ]
   },

@@ -283,6 +283,8 @@ final class EventKitSource: CalendarSource {
             if let s = c.start { event.startDate = s }
             if let e = c.end { event.endDate = e }
             if let l = c.location { event.location = l.isEmpty ? nil : l }
+            if let n = c.notes { event.notes = n.isEmpty ? nil : n }
+            if let u = c.url { event.url = u.isEmpty ? nil : URL(string: u) }
             do {
                 // One occurrence only: a repeating event's others stay as they are.
                 try self.store.save(event, span: .thisEvent, commit: true)
@@ -309,10 +311,10 @@ final class EventKitSource: CalendarSource {
         }
     }
 
-    /// Nil for what is not worth a reminder: all-day entries, cancelled
-    /// events and invitations the user declined.
+    /// Nil for cancelled events and invitations the user declined. All-day
+    /// ones are kept for the Calendar tab; the core never announces them.
     static func input(_ e: EKEvent) -> CalendarEventInput? {
-        guard !e.isAllDay, e.status != .canceled, let start = e.startDate, let end = e.endDate,
+        guard e.status != .canceled, let start = e.startDate, let end = e.endDate,
             let id = e.eventIdentifier
         else { return nil }
         if let me = e.attendees?.first(where: \.isCurrentUser), me.participantStatus == .declined {
@@ -323,6 +325,7 @@ final class EventKitSource: CalendarSource {
             // The same conversion as `occurrence` compares against.
             startMs: start.ms,
             endMs: end.ms,
+            allDay: e.isAllDay,
             calendar: e.calendar?.title ?? "",
             color: e.calendar.flatMap { ColorMath.hex(of: $0.color) },
             location: e.location ?? "")
@@ -351,6 +354,9 @@ public final class CalendarObserver: CalendarEditing {
     private var pending: DispatchWorkItem?
     /// What the core was last given, so an unchanged calendar sends nothing.
     private var sent: [CalendarEventInput]?
+    /// The days the Calendar tab is browsing, and what it was last given.
+    private var browsing: (from: Int, to: Int)?
+    private var sentRange: (from: Int, to: Int, events: [CalendarEventInput])?
 
     public convenience init(model: AppModel) {
         self.init(model: model, source: EventKitSource(), now: Date.init, debounce: Self.settle)
@@ -446,6 +452,19 @@ public final class CalendarObserver: CalendarEditing {
         }
     }
 
+    public func browse(fromMs: Int, toMs: Int) {
+        guard browsing.map({ $0 != (fromMs, toMs) }) ?? true else { return }
+        browsing = (fromMs, toMs)
+        loadRange()
+    }
+
+    public func endBrowse() {
+        guard browsing != nil else { return }
+        browsing = nil
+        sentRange = nil
+        model?.send(.calendarRangeClose)
+    }
+
     /// Brings Calendar forward. No link from the event is followed.
     public func showInCalendar(startMs: Int) {
         model?.activateApp(.app(bundleId: CalendarText.appBundleId, tty: nil))
@@ -454,6 +473,7 @@ public final class CalendarObserver: CalendarEditing {
     private func settingChanged(_ on: Bool) {
         wanted = on
         sent = nil
+        sentRange = nil
         guard on else { return }
         switch source.access {
         case .granted:
@@ -493,12 +513,25 @@ public final class CalendarObserver: CalendarEditing {
     }
 
     private func load() {
+        loadRange()
         let from = now()
         source.events(from: from, to: from.addingTimeInterval(Self.horizon)) { [weak self] events in
             DispatchQueue.main.async {
                 guard let self, self.wanted, events != self.sent else { return }
                 self.sent = events
                 self.model?.send(.calendarEvents(events))
+            }
+        }
+    }
+
+    private func loadRange() {
+        guard ready, let (from, to) = browsing else { return }
+        source.events(from: Date(ms: from), to: Date(ms: to)) { [weak self] events in
+            DispatchQueue.main.async {
+                guard let self, self.ready, let b = self.browsing, b == (from, to) else { return }
+                if let s = self.sentRange, s.from == from, s.to == to, s.events == events { return }
+                self.sentRange = (from, to, events)
+                self.model?.send(.calendarRange(fromMs: from, toMs: to, events: events))
             }
         }
     }

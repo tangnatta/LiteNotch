@@ -487,6 +487,15 @@ pub enum Command {
     },
     /// The Calendar tab went back to its list.
     CalendarDetailClose,
+    /// Every event from `from_ms` to `to_ms`, for the Calendar tab to
+    /// scroll through, past days included. Replaces the window before.
+    CalendarRange {
+        from_ms: u64,
+        to_ms: u64,
+        events: Vec<EventInput>,
+    },
+    /// The Calendar tab closed: its window is let go.
+    CalendarRangeClose,
     AgentDecide {
         request_id: String,
         decision: Decision,
@@ -1304,6 +1313,12 @@ impl Core {
             Command::CalendarEvents { events } => self.calendar.set_events(events, now),
             Command::CalendarDetail { detail } => self.calendar.set_detail(*detail),
             Command::CalendarDetailClose => self.calendar.close_detail(),
+            Command::CalendarRange {
+                from_ms,
+                to_ms,
+                events,
+            } => self.calendar.set_range(from_ms, to_ms, events, now),
+            Command::CalendarRangeClose => self.calendar.close_range(),
             Command::ClipCopyPlain { id } => {
                 if let Some(item) = self.clipboard.get(id).filter(|i| i.kind != ClipKind::Image) {
                     fx.push(Effect::WriteClipboard(item.text.clone()));
@@ -2480,6 +2495,89 @@ mod tests {
         assert!(!serde_json::to_string(&c.persisted())
             .unwrap()
             .contains("Stand-up"));
+    }
+
+    #[test]
+    fn the_calendar_tab_browses_past_days_without_touching_the_alerts() {
+        let mut c = with_calendar();
+        let day = 86_400_000;
+        let past = T0 - 3 * day;
+        let next = T0 + 30 * 60_000;
+        cmd(
+            &mut c,
+            Command::CalendarEvents {
+                events: vec![event("soon", "Stand-up", next, 15)],
+            },
+            T0,
+        );
+        let range: Command = serde_json::from_value(json!({
+            "cmd": "calendar_range", "from_ms": T0 - 7 * day, "to_ms": T0 + 14 * day,
+            "events": [
+                {"id": "old", "title": "Retro\u{202E}", "start_ms": past, "end_ms": past + 1_800_000},
+                {"id": "soon", "title": "Stand-up", "start_ms": next, "end_ms": next + 900_000},
+                {"id": "holiday", "title": "Holiday", "start_ms": T0 - 3_600_000,
+                 "end_ms": T0 + 20 * 3_600_000, "all_day": true},
+            ]
+        }))
+        .expect("parses");
+        cmd(&mut c, range, T0);
+        let v = c.view(T0).calendar;
+        let r = v.range.expect("browsing");
+        assert_eq!(
+            r.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+            ["old", "holiday", "soon"],
+            "ended and all-day events are listed too"
+        );
+        assert!(r.events[1].all_day);
+        cmd(
+            &mut c,
+            Command::CalendarEvents {
+                events: vec![crate::calendar::EventInput {
+                    all_day: true,
+                    ..event("holiday", "Holiday", T0 - 3_600_000, 1200)
+                }],
+            },
+            T0,
+        );
+        assert!(
+            c.view(T0).calendar.events.is_empty(),
+            "an all-day event is never announced"
+        );
+        cmd(
+            &mut c,
+            Command::CalendarEvents {
+                events: vec![event("soon", "Stand-up", next, 15)],
+            },
+            T0,
+        );
+        assert_eq!(
+            r.events[0].title, "Retro\u{FFFD}",
+            "sanitized like the rest"
+        );
+        assert_eq!(
+            v.events.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+            ["soon"],
+            "the alerts' list is its own"
+        );
+
+        // A past event opened from the window stays open while it is there.
+        cmd(&mut c, detail_cmd("old", past), T0);
+        assert!(c.view(T0).calendar.detail.is_some());
+        cmd(
+            &mut c,
+            Command::CalendarEvents {
+                events: vec![event("soon", "Stand-up", next, 15)],
+            },
+            T0,
+        );
+        assert!(
+            c.view(T0).calendar.detail.is_some(),
+            "a re-read of what is coming does not close it"
+        );
+
+        cmd(&mut c, Command::CalendarRangeClose, T0);
+        assert_eq!(c.view(T0).calendar.range, None);
+        assert_eq!(c.view(T0).calendar.events.len(), 1);
     }
 
     fn detail_cmd(id: &str, start: u64) -> Command {

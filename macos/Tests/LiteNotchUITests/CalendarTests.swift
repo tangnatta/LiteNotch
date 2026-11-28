@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 
 @testable import LiteNotchUI
@@ -520,6 +521,190 @@ final class CalendarTests: XCTestCase {
         let days = CalendarText.days(events, nowMs: now, calendar: utc, locale: locale)
         XCTAssertEqual(days.map(\.title), ["Today", "Tomorrow", "Saturday 14 Nov"])
         XCTAssertEqual(days.map { $0.events.map(\.id) }, [["a", "b"], ["c"], ["d"]])
+        let midnight = 1_794_441_600_000  // 2026-11-12 00:00 UTC
+        XCTAssertEqual(days.map(\.startMs), [midnight, midnight + 24 * h, midnight + 48 * h], "ids are the days' midnights")
+    }
+
+    func testPastDaysKeepTheirOwnDateAndTodayIsAlwaysThere() {
+        let locale = Locale(identifier: "en_GB")
+        let now = 1_794_477_600_000 + 2 * 3_600_000  // Thursday 12 Nov 2026, 12:00 UTC
+        let h = 3_600_000
+        let events = [
+            CalendarEvent(id: "a", title: "Tue", startMs: now - 48 * h, endMs: now - 47 * h),
+            CalendarEvent(id: "b", title: "Wed", startMs: now - 24 * h, endMs: now - 23 * h),
+            CalendarEvent(id: "c", title: "Over", startMs: now - 3 * h, endMs: now - 2 * h),
+            CalendarEvent(id: "d", title: "Overnight", startMs: now - 14 * h, endMs: now + h),
+            CalendarEvent(id: "e", title: "Next year", startMs: now + 60 * 24 * h, endMs: now + 60 * 24 * h + h),
+        ]
+        let days = CalendarText.days(events, nowMs: now, calendar: utc, locale: locale)
+        XCTAssertEqual(days.map(\.title), ["Tuesday 10 Nov", "Yesterday", "Today", "Monday, 11 Jan 2027"])
+        XCTAssertEqual(
+            days.map { $0.events.map(\.id) }, [["a"], ["b"], ["c", "d"]] + [["e"]],
+            "one still running from yesterday counts as today; one that ended stays on its day")
+        XCTAssertEqual(CalendarText.withToday(days, nowMs: now, calendar: utc), days, "today is there already")
+        let noToday = [days[0], days[3]]
+        let filled = CalendarText.withToday(noToday, nowMs: now, calendar: utc)
+        XCTAssertEqual(filled.map(\.title), ["Tuesday 10 Nov", "Today", "Monday, 11 Jan 2027"])
+        XCTAssertEqual(filled[1].startMs, days[2].startMs)
+        XCTAssertTrue(filled[1].events.isEmpty, "an empty today, so there is always one to go back to")
+        XCTAssertEqual(CalendarText.withToday([], nowMs: now, calendar: utc).map(\.title), ["Today"])
+    }
+
+    func testAllDayEventsDecodeWithAnOlderCoreAndSayAllDay() throws {
+        let old = #"{"id": "a", "title": "Holiday", "start_ms": 0, "end_ms": 86400000, "calendar": "", "color": null, "location": ""}"#
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        XCTAssertFalse(try d.decode(CalendarEvent.self, from: Data(old.utf8)).allDay, "missing: a timed event")
+        let new = old.replacingOccurrences(of: #""location": """#, with: #""location": "", "all_day": true"#)
+        XCTAssertTrue(try d.decode(CalendarEvent.self, from: Data(new.utf8)).allDay)
+
+        let locale = Locale(identifier: "en_GB")
+        let midnight = 1_794_441_600_000  // Thursday 12 Nov 2026 UTC
+        let day = 86_400_000
+        XCTAssertEqual(
+            CalendarText.when(
+                startMs: midnight, endMs: midnight + day - 1000, nowMs: midnight + 1000, allDay: true, calendar: utc,
+                locale: locale), "Today, all day")
+        XCTAssertEqual(
+            CalendarText.when(
+                startMs: midnight, endMs: midnight + 3 * day - 1000, nowMs: midnight, allDay: true, calendar: utc,
+                locale: locale), "Today, all day \u{b7} 3 days")
+    }
+
+    func testTheWindowStartsAroundTodayAndGrowsEitherWayUpToSixteenWeeks() throws {
+        let now = 1_794_477_600_000 + 2 * 3_600_000
+        let w = CalendarWindow.around(nowMs: now, calendar: utc)
+        let midnight = 1_794_441_600_000
+        let d = 86_400_000
+        XCTAssertEqual(w.fromMs, midnight - 14 * d)
+        XCTAssertEqual(w.toMs, midnight + 28 * d)
+        let back = try XCTUnwrap(w.extended(back: true, calendar: utc))
+        XCTAssertEqual(back.fromMs, midnight - 42 * d)
+        XCTAssertEqual(back.toMs, w.toMs)
+        var grown = back
+        var steps = 0
+        while let next = grown.extended(back: false, calendar: utc) {
+            grown = next
+            steps += 1
+        }
+        XCTAssertEqual(grown.days(calendar: utc), CalendarWindow.maxDays)
+        XCTAssertEqual(steps, 2, "28 then the 14 that are left")
+        XCTAssertNil(grown.extended(back: true, calendar: utc), "full: no more either way")
+        XCTAssertLessThan(grown.toMs - grown.fromMs, 120 * d, "inside what the core takes")
+    }
+
+    func testTheTabsWindowIsReadSentAndReadAgainOnAChangeUntilItCloses() throws {
+        let (model, bridge, source, observer) = try make(access: .granted, enabled: true)
+        defer { observer.stop() }
+        let ranges = {
+            bridge.sentObjects.filter { $0["cmd"] as? String == "calendar_range" }
+        }
+        observer.browse(fromMs: t0 - 1000, toMs: t0 + 5000)
+        drain()
+        XCTAssertEqual(ranges().count, 1)
+        XCTAssertEqual(ranges().last?["from_ms"] as? Int, t0 - 1000)
+        XCTAssertEqual(ranges().last?["to_ms"] as? Int, t0 + 5000)
+        XCTAssertEqual(source.reads.last.map { $0.0.ms }, t0 - 1000)
+        observer.browse(fromMs: t0 - 1000, toMs: t0 + 5000)
+        drain()
+        XCTAssertEqual(ranges().count, 1, "the same window is not read again")
+
+        source.stored.append(CalendarEventInput(id: "e2", title: "Lunch", startMs: t0 + 10, endMs: t0 + 20))
+        source.onChange?()
+        drain()
+        XCTAssertEqual(ranges().count, 2, "a change in the calendars reaches the tab too")
+        XCTAssertEqual((ranges().last?["events"] as? [[String: Any]])?.count, 2)
+
+        observer.endBrowse()
+        XCTAssertEqual(bridge.sentObjects.last?["cmd"] as? String, "calendar_range_close")
+        source.onChange?()
+        drain()
+        XCTAssertEqual(ranges().count, 2, "closed: not read any more")
+        _ = model
+    }
+
+    func testOpeningTheTabBrowsesAndLeavingItLetsGo() throws {
+        let (model, bridge, _, observer) = try make(access: .granted, enabled: true)
+        defer { observer.stop() }
+        let p = model.primary
+        p.browseCalendar(nowMs: t0)
+        drain()
+        let first = try XCTUnwrap(p.calendarWindow)
+        XCTAssertEqual(bridge.sentObjects.last?["cmd"] as? String, "calendar_range")
+        p.calendarTopDay = 42
+        p.browseCalendar(nowMs: t0 + 86_400_000)
+        XCTAssertEqual(p.calendarWindow, first, "back from an event page: the same window")
+        p.extendCalendar(back: true)
+        XCTAssertLessThan(try XCTUnwrap(p.calendarWindow).fromMs, first.fromMs)
+        p.endCalendarBrowse()
+        XCTAssertNil(p.calendarWindow)
+        XCTAssertNil(p.calendarTopDay, "next time it opens on today")
+        XCTAssertEqual(bridge.sentObjects.last?["cmd"] as? String, "calendar_range_close")
+    }
+
+    func testTheFormWritesNotesAndALinkOnlyWhenChanged() throws {
+        var new = EventDraft.new(now: Date(ms: t0), calendarId: "work")
+        new.title = "Plan"
+        new.notes = "  Agenda\n- one\n"
+        new.url = "meet.example/abc"
+        XCTAssertNil(new.problem)
+        XCTAssertEqual(new.changes.notes, "Agenda\n- one")
+        XCTAssertEqual(new.changes.url, "https://meet.example/abc", "a bare address gets https")
+        new.url = "not a link"
+        XCTAssertEqual(new.problem, "The link is not a web address")
+        new.url = String(repeating: "a", count: EventDraft.maxURL) + ".com"
+        XCTAssertEqual(new.problem, "The link is too long")
+
+        let detail = EventDetail(
+            id: "e1", title: "Plan", startMs: t0, endMs: t0 + 1_800_000, calendar: "Work", color: nil,
+            location: "", notes: "Agenda", notesTruncated: false, url: "https://meet.example/abc", organizer: "",
+            attendees: [], attendeesMore: 0, recurring: false, canEdit: true)
+        var edit = EventDraft.editing(detail)
+        XCTAssertFalse(edit.isChanged)
+        edit.notes = "Agenda\nand more"
+        XCTAssertEqual(edit.changes, EventDraft.Changes(title: nil, start: nil, end: nil, location: nil, notes: "Agenda\nand more"))
+        edit.notes = "Agenda"
+        edit.url = ""
+        XCTAssertEqual(edit.changes.url, "", "emptied: the link is removed")
+
+        var long = detail
+        long.notesTruncated = true
+        var locked = EventDraft.editing(long)
+        XCTAssertFalse(locked.notesEditable)
+        locked.notes = "short"
+        XCTAssertNil(locked.changes.notes, "notes cut short on the page are never written back")
+    }
+
+    func testDaysWithoutEventsGetNoCircleAndLaterDaysKeepTheirDate() {
+        let locale = Locale(identifier: "en_GB")
+        let now = 1_794_477_600_000 + 2 * 3_600_000  // Thursday 12 Nov, 12:00 UTC
+        let d = 86_400_000
+        let events = [
+            CalendarEvent(id: "a", title: "Thu", startMs: now + 3_600_000, endMs: now + 7_200_000),
+            CalendarEvent(id: "b", title: "Mon", startMs: now + 4 * d, endMs: now + 4 * d + 3_600_000),
+            CalendarEvent(id: "c", title: "Wed", startMs: now + 6 * d, endMs: now + 6 * d + 3_600_000),
+        ]
+        let days = CalendarText.days(events, nowMs: now, calendar: utc, locale: locale)
+        XCTAssertEqual(days.map(\.title), ["Today", "Monday 16 Nov", "Wednesday 18 Nov"])
+        let labels = days.map { CalendarText.circleLabel(dayStartMs: $0.startMs, calendar: utc, locale: locale) }
+        XCTAssertEqual(labels.map(\.weekday), ["Thu", "Mon", "Wed"])
+        XCTAssertEqual(labels.map(\.day), ["12", "16", "18"])
+    }
+
+    func testTheStripLightsTheDaysWhoseSectionIsOnScreen() {
+        let ids = [1, 2, 3, 4]
+        let frames: [Int: CGRect] = [
+            1: CGRect(x: 0, y: -120, width: 300, height: 100),  // scrolled past
+            2: CGRect(x: 0, y: -20, width: 300, height: 80),  // its end still shows
+            3: CGRect(x: 0, y: 60, width: 300, height: 80),
+            4: CGRect(x: 0, y: 140, width: 300, height: 80),  // starts below the list
+        ]
+        XCTAssertEqual(CalendarText.shownDays(ids, frames: frames, height: 140), [2, 3])
+        XCTAssertEqual(CalendarText.shownDays(ids, frames: frames, height: 200), [2, 3, 4])
+        XCTAssertEqual(CalendarText.shownDays(ids, frames: frames, height: 0), [], "not laid out yet")
+        XCTAssertEqual(
+            CalendarText.shownDays(ids, frames: [1: CGRect(x: 0, y: -99.5, width: 300, height: 100)], height: 140), [],
+            "half a point peeking in does not count")
     }
 
     func testTimesAndLengthsReadNaturally() {
@@ -604,4 +789,72 @@ final class CalendarTests: XCTestCase {
         XCTAssertEqual(
             list.map(\.title), ["Home \u{b7} iCloud", "Home \u{b7} Shared by Pat", "Ho\u{FFFD}me", "Work"])
     }
+
+    // MARK: The list in a real window
+
+    /// "On first open it fills only today": with three days on screen the
+    /// strip lights all three as soon as the window of days has come.
+    func testOnOpeningTheStripLightsEveryDayOnScreen() throws {
+        let model = AppModel(bridge: MockBridge())
+        var vm = try fixture("idle")
+        vm.settings.calendar.enabled = true
+        model.apply(vm)
+        model.calendarAccess = .granted
+        let editor = StillEditor()
+        model.calendarEditor = editor
+        let p = model.primary
+        p.open()
+        p.selectTab(.calendar)
+
+        let now = Date().ms
+        let day = 86_400_000
+        let today = CalendarText.dayStart(now)
+        func event(_ id: String, _ dayOffset: Int, _ hour: Int, allDay: Bool = false) -> CalendarEvent {
+            let start = today + dayOffset * day + (allDay ? 0 : hour * 3_600_000)
+            return CalendarEvent(
+                id: id, title: id, startMs: start, endMs: allDay ? start + day - 1000 : start + 3_600_000,
+                allDay: allDay)
+        }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 190), styleMask: [.borderless], backing: .buffered,
+            defer: false)
+        let host = NSHostingView(rootView: CalendarTab(vm: try XCTUnwrap(model.view), model: p))
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.orderOut(nil) }
+        spin(0.3)
+
+        // The window of days comes a moment later, past days with it.
+        vm.calendar.range = CalendarRange(
+            fromMs: today - 14 * day, toMs: today + 28 * day,
+            events: [
+                event("past1", -9, 10), event("past2", -5, 10), event("past3", -2, 10),
+                event("lab1", 0, 0, allDay: true), event("lab2", 1, 9), event("lab3", 1, 13),
+                event("mon", 2, 10), event("later", 9, 10),
+            ])
+        model.apply(vm)
+        host.rootView = CalendarTab(vm: try XCTUnwrap(model.view), model: p)
+        spin(0.6)
+
+        let lit = p.calendarLit
+        XCTAssertEqual(lit.first, today, "the list opens on today")
+        XCTAssertGreaterThanOrEqual(lit.count, 2, "every day on screen is lit, not today alone: \(lit)")
+        XCTAssertFalse(lit.contains { $0 < today }, "no past day is on screen on opening")
+    }
+
+    private func spin(_ seconds: TimeInterval) {
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+    }
+}
+
+/// An editor that reads nothing: the test hands the window of days over itself.
+private final class StillEditor: CalendarEditing {
+    func open(id: String, startMs: Int) {}
+    func close() {}
+    func calendars(_ done: @escaping ([CalendarChoice], String?) -> Void) { done([], nil) }
+    func save(_ draft: EventDraft, _ done: @escaping (CalendarWriteResult) -> Void) { done(.failed("")) }
+    func delete(id: String, startMs: Int, _ done: @escaping (CalendarWriteResult) -> Void) { done(.failed("")) }
+    func showInCalendar(startMs: Int) {}
+    func browse(fromMs: Int, toMs: Int) {}
+    func endBrowse() {}
 }

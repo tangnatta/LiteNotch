@@ -4,6 +4,19 @@ What changed in each release. The release workflow copies the section whose
 heading is the version (`## 0.2.4`) into the GitHub release notes, so add
 the section in the pull request that bumps the version in `Cargo.toml`.
 
+## Unreleased
+
+### Improved
+- **Calendar tab: scroll back and ahead, with a date strip.** The tab
+  opens on today and scrolls into past days and further ahead, reading
+  more as you go, with a line between days and finished events dimmed.
+  Along the top, a circle per day that has events; one highlight slides
+  over the days you are looking at, and a click jumps to that day. Today
+  has a ring, and a **Today** button brings you back. All-day events are
+  listed too (never announced).
+- **New event and Edit take a link and notes.** Inviting people is still
+  done in Calendar: macOS lets apps read guests but not add them.
+
 ## 0.2.7-beta
 
 ### New

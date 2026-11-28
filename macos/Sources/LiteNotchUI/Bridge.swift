@@ -78,6 +78,9 @@ public enum ShellCommand: Equatable {
     /// One event in full, read when the user opened it in the Calendar tab.
     case calendarDetail(EventDetailInput)
     case calendarDetailClose
+    /// Every event of the days the Calendar tab is browsing, past ones too.
+    case calendarRange(fromMs: Int, toMs: Int, events: [CalendarEventInput])
+    case calendarRangeClose
     case agentDecide(requestId: String, decision: Decision)
     /// The answers to a question: one list per question, the chosen labels or typed text.
     case agentAnswer(requestId: String, answers: [[String]])
@@ -154,6 +157,9 @@ public enum ShellCommand: Equatable {
         case .calendarEvents(let events): return c("calendar_events", ["events": events.map(\.object)])
         case .calendarDetail(let d): return c("calendar_detail", ["detail": d.object])
         case .calendarDetailClose: return c("calendar_detail_close")
+        case .calendarRange(let from, let to, let events):
+            return c("calendar_range", ["from_ms": from, "to_ms": to, "events": events.map(\.object)])
+        case .calendarRangeClose: return c("calendar_range_close")
         case .agentSeen(let id): return c("agent_seen", ["session_id": id])
         case .updateCheck: return c("update_check")
         case .agentDecide(let id, let d): return c("agent_decide", ["request_id": id, "decision": d.rawValue])
@@ -540,6 +546,15 @@ public final class PanelState: ObservableObject {
     /// The clipboard item shown large instead of the list, if any.
     @Published public var clipPreview: Int?
     @Published public var calendarPage: CalendarPage = .list
+    /// The days the Calendar tab is browsing; nil while it is not shown.
+    @Published public var calendarWindow: CalendarWindow?
+    /// The day at the top of the Calendar list, so the list comes back
+    /// there from an event page; nil until it is first placed (on today).
+    /// Not published: it changes as the list scrolls.
+    var calendarTopDay: Int?
+    /// The days the Calendar strip lights, as last worked out. Not
+    /// published (layout only); tests read it.
+    var calendarLit: [Int] = []
     /// Home's big card chosen by a swipe, a dot or a button on the card;
     /// kept until the panel closes, then Auto (or the fixed choice) again.
     @Published public var homeCardHeld: HomeCardShown?
@@ -548,10 +563,38 @@ public final class PanelState: ObservableObject {
     /// Where Home's big card is, in the hosting view (top-left origin), so
     /// an up/down swipe counts only over it. Not published: layout only.
     var homeCardFrame: CGRect = .null
+    /// Where the Calendar tab's date strip is while it scrolls sideways
+    /// (`.null` when it fits), so a sideways swipe there scrolls it
+    /// instead of changing tab. Not published: layout only.
+    var calendarStripFrame: CGRect = .null
     /// "Added", "Saved", "Deleted": shown beside the Calendar list's title
     /// for a few seconds after a change, so it is clear it happened.
     @Published public var calendarNotice: String?
     private var noticeWork: DispatchWorkItem?
+
+    /// The Calendar tab is shown: browse from two weeks back to four
+    /// ahead, unless it already is.
+    func browseCalendar(nowMs: Int) {
+        let w = calendarWindow ?? CalendarWindow.around(nowMs: nowMs)
+        calendarWindow = w
+        app?.calendarEditor?.browse(fromMs: w.fromMs, toMs: w.toMs)
+    }
+
+    /// The list neared its start (`back`) or end: read further that way.
+    func extendCalendar(back: Bool) {
+        guard let w = calendarWindow, let wider = w.extended(back: back) else { return }
+        calendarWindow = wider
+        app?.calendarEditor?.browse(fromMs: wider.fromMs, toMs: wider.toMs)
+    }
+
+    /// The Calendar tab went away: its days are let go, and it opens on
+    /// today next time.
+    func endCalendarBrowse() {
+        guard calendarWindow != nil else { return }
+        calendarWindow = nil
+        calendarTopDay = nil
+        app?.calendarEditor?.endBrowse()
+    }
 
     public func showCalendarNotice(_ text: String, for seconds: TimeInterval = 3) {
         calendarNotice = text

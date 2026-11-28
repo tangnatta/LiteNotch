@@ -400,7 +400,8 @@
         "end_ms": 1794402040000,
         "calendar": "Work",
         "color": "#1BADF8",
-        "location": "Room 3"
+        "location": "Room 3",
+        "all_day": false
       },
       {
         "id": "e2",
@@ -409,7 +410,8 @@
         "end_ms": 1794406900000,
         "calendar": "Work",
         "color": "#1BADF8",
-        "location": ""
+        "location": "",
+        "all_day": false
       },
       {
         "id": "e3",
@@ -418,7 +420,8 @@
         "end_ms": 1794420700000,
         "calendar": "Home",
         "color": "#FF2968",
-        "location": "12 High Street"
+        "location": "12 High Street",
+        "all_day": false
       }
     ]
   },

@@ -110,6 +110,7 @@ extension PanelState {
         guard expanded, !keyboardRequested, !welcome, view?.agents.pending.isEmpty ?? true else { return }
         switch step.axis {
         case .horizontal:
+            if tab == .calendar, let start, calendarStripFrame.contains(start) { return }
             let tabs = swipeTabs
             guard let i = tabs.firstIndex(of: tab) else { return }
             let j = (i + (step.forward ? 1 : -1) + tabs.count) % tabs.count

@@ -462,7 +462,49 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   access is the only level that allows reading. No event text is stored on
   disk.
   The **Calendar tab** (`CalendarTab.swift`, `PanelState.calendarPage`:
-  list | event | edit | new) lists the view model's events by day. Opening
+  list | event | edit | new) lists a window of days, past ones too,
+  apart from the alerts' list: while the tab is shown the shell reads every
+  event from two weeks back to four ahead (`CalendarWindow`, local
+  midnights) and sends it as `calendar_range`; the core sanitizes it like
+  the rest (`calendar::set_range`, at most `MAX_RANGE_EVENTS`, 120 days)
+  and shows it as `calendar.range` until `calendar_range_close`, which the
+  tab sends when it goes away (`PanelState.endCalendarBrowse`), so the view
+  model carries it only then. Browsing never touches the reminders. A row
+  past either end of the lazy list grows the window by four weeks that
+  way, up to 16 weeks: when the first or last day is on screen after the
+  user scrolled, and only once the window asked for last has come
+  (`reachFurther`); it never shrinks, so a short list cannot make it go
+  back and forth. A calendar change re-reads the window too. The list is
+  placed only once the window has come (the upcoming list leaves out
+  today's ended events, and placing on it once opened the list on
+  tomorrow), on today (`scrollPosition`), and comes back to its place from
+  an event page (`calendarTopDay`, not published: it changes as the list
+  scrolls). Today is always a day of the list and the strip, empty or not
+  (`CalendarText.withToday`); its circle has a ring, and a Today button
+  left of the strip goes back to it. Ended events are dimmed on their own
+  day; one still running counts as today. All-day events are in the window
+  (`all_day`, "All day") but never in the alerts' list, so they are never
+  announced. Above it, a strip of date circles, one per day with events
+  (`DateStrip`): one pill slides behind the days whose section is on
+  screen (`CalendarText.shownDays`, from each section's frame and the
+  list's height kept in `ListGeometry`, a reference so scrolling does not
+  re-render; worked out once per frame, state changed only when that set
+  does). Each section reports its own frame with `onChange`: a preference
+  key was not delivered after the list jumped to today with
+  `scrollPosition`, so only today was lit on opening
+  (`testOnOpeningTheStripLightsEveryDayOnScreen` hosts the real tab in a
+  window to catch it). It opens
+  with today at its left edge, again after past days arrive (`lead`); once
+  the user scrolls it moves as little as needed to keep the pill in view,
+  and the Today button puts both back. The pill animates on the lit days,
+  not their indices, so days arriving do not slide it. A click scrolls the
+  list to that day. A
+  sideways swipe over the strip, when it scrolls, scrolls it instead of
+  changing tab (`calendarStripFrame`). The form writes title, times,
+  calendar, place, link and notes (only what changed; notes cut short on
+  the event page are not editable here). It cannot invite anyone:
+  EventKit has no public way to add attendees, and events with guests
+  belong to Calendar anyway. Opening
   one makes the shell read that occurrence in full from EventKit
   (`CalendarEditing.open`, an occurrence is id + start, since a repeating
   event's occurrences share an id) and send it as `calendar_detail`; the

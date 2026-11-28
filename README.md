@@ -150,7 +150,8 @@ Calendar app (iCloud, Google, Exchange…): your next event on **Home**, a
 reminder a few minutes before (it comes through even during a focus session),
 a countdown in the closed notch, and a **Pause focus** button when it starts.
 
-A **Calendar** tab (beside the inbox) lists the next two days. Click an event
+A **Calendar** tab (beside the inbox) lists your days, past and coming,
+with a strip of dates on top that shows which days are on screen. Click an event
 for everything in it: time, place, link, guests and their answers, notes.
 **New event**, **Edit** and **Delete** change your calendar; for a repeating
 event only that occurrence. An event with guests opens in Calendar instead,

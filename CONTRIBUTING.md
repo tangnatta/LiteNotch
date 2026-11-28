@@ -39,7 +39,7 @@ scripts/coverage.sh                    # Rust line coverage must stay ≥ 90 %
 cargo deny check                       # advisories, licences (brew install cargo-deny)
 swift test --package-path macos        # needs scripts/build-app.sh first
 swift format lint --strict --recursive macos/Sources macos/Tests   # fix with: swift format --in-place --recursive macos/Sources macos/Tests
-scripts/bench.sh --check               # only if you added steady work
+scripts/build-app.sh --bench && scripts/bench.sh --check   # only if you added steady work
 ```
 
 If you changed the view model, regenerate the shell's fixtures:

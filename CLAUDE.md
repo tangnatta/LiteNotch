@@ -33,7 +33,8 @@ scripts/coverage.sh                         # tests under coverage, fails < 90 %
 swift test --package-path macos             # shell tests
 swift format --in-place --recursive macos/Sources macos/Tests   # style: macos/../.swift-format; CI lints with --strict
 scripts/build-app.sh                        # → dist/LiteNotch.app (release, ad-hoc signed)
-scripts/bench.sh                            # memory / CPU / bundle size vs budget (all scenarios side by side, ~35 s)
+scripts/build-app.sh --bench                # → dist/LiteNotch-bench.app (the only build with the bench switches)
+scripts/bench.sh                            # memory / CPU / bundle size vs budget (all scenarios side by side, ~35 s; needs --bench build)
 open dist/LiteNotch.app
 ```
 
@@ -866,10 +867,17 @@ alone and only that result counts. `--serial` runs them one at a time:
 | dayover | the closed notch on day progress after the day ended (every icon change past; `ChangeSchedule` hands SwiftUI only times to come, `.explicit` with past ones redrew nonstop) | ≤ 1.0 % | ≤ 30 MB |
 | closedglass | the closed notch drawn with glass (Island, Match theme, light) and a countdown; needs a display without a notch | ≤ 1.0 % | ≤ 30 MB |
 
-Bundle ≤ 15 MB; Rust line coverage ≥ 90 %. The app reads a few
+Bundle ≤ 15 MB (measured on `dist/LiteNotch.app`); Rust line coverage ≥ 90 %.
+The scenarios run `dist/LiteNotch-bench.app` (`build-app.sh --bench`,
+`-DLITENOTCH_BENCH`), the only build that reads `LITENOTCH_DATA_DIR` and the
 `LITENOTCH_BENCH_*` variables (start-up commands, open the panel, a stand-in
-now-playing library) only when `LITENOTCH_DATA_DIR` is set too; see `Bench`
-in `macos/Sources/LiteNotch/main.swift`. Add a scenario here when a feature
+now-playing library); see `Bench` in `macos/Sources/LiteNotch/main.swift`.
+They were in every build until 0.2.8-beta: the start-up commands go through
+the user's own click path (settings, hook install), which the socket is
+built never to reach, and the library would be loaded into the entitled
+perl, so any process of the user's that relaunched LiteNotch with its own
+environment could use them. `build-app.sh` fails a normal build whose
+binary still names them; CI and the release build both variants. Add a scenario here when a feature
 adds steady work (a timer, an animation, a poll). RSS is about 65 MB but
 mostly shared framework pages, so the budget is on physical footprint.
 Single runs occasionally show a short burst (an outside event such as a
@@ -910,10 +918,7 @@ the plain animation.
 
 ## Not done yet
 
-- Before a public release (security review, Nov 2026): compile the
-  `LITENOTCH_BENCH_*` switches out of release builds (bench a separate
-  build), stop `LITENOTCH_DATA_DIR` from chmod-ing a folder LiteNotch did
-  not create, downsample now-playing artwork and bound pasteboard text
+- Before a public release (security review, Nov 2026): downsample now-playing artwork and bound pasteboard text
   before converting it, Developer ID signing + notarization (then drop the
   cask's quarantine removal). (`cargo deny check` runs in CI and weekly and
   covers RustSec advisories, so a separate `cargo audit` is not needed.)

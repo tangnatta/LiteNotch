@@ -29,6 +29,12 @@ the section in the pull request that bumps the version in `Cargo.toml`.
 - A past event's page no longer stays open after the Calendar tab closes.
 - The update check refuses a redirect away from HTTPS.
 
+### Security
+- The benchmark switches (`LITENOTCH_DATA_DIR`, `LITENOTCH_BENCH_*`) are
+  no longer in the app: another program could relaunch LiteNotch with them
+  to change settings or Claude Code's hooks without a click. Only a
+  separate benchmark build has them now.
+
 ## 0.2.7-beta
 
 ### New

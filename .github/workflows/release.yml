@@ -56,6 +56,9 @@ jobs:
       - name: Shell tests
         run: LITENOTCH_RUST_LIB="$PWD/target/release" swift test --package-path macos
 
+      - name: Build the benchmark variant
+        run: scripts/build-app.sh --bench
+
       - name: Footprint budget
         run: scripts/bench.sh --check
 

@@ -55,8 +55,10 @@ case "${1:-}" in ''|*[!0-9]*) ;; *) WINDOW=$1; shift ;; esac
 ALL="idle timer music panel island glass glassisland calendar pair body bodyclosed closedglass day dayanim treeanim daypanel daypanelanim dayover"
 SCENARIOS=${*:-$ALL}
 
-APP=dist/LiteNotch.app
-[ -x "$APP/Contents/MacOS/LiteNotch" ] || { echo "build first: scripts/build-app.sh" >&2; exit 2; }
+# The benchmark build: only it reads the switches below. The bundle size
+# is measured on the real app.
+APP=dist/LiteNotch-bench.app
+[ -x "$APP/Contents/MacOS/LiteNotch" ] || { echo "build first: scripts/build-app.sh --bench" >&2; exit 2; }
 
 # Everything temporary lives here: the stand-in player and one data
 # directory per scenario. Kept short: the socket path inside must fit in
@@ -219,7 +221,7 @@ else
     for s in $(cat "$WORK/over"); do launch "$s"; measure; done
 fi
 
-BUNDLE_MB=$(du -sk "$APP" | awk '{printf "%.1f", $1 / 1024}')
+BUNDLE_MB=$(du -sk "dist/LiteNotch.app" | awk '{printf "%.1f", $1 / 1024}')
 if awk -v b="$BUNDLE_MB" -v m="$MAX_BUNDLE_MB" 'BEGIN { exit !(b > m) }'; then
     echo "app bundle  $BUNDLE_MB MB (≤ $MAX_BUNDLE_MB)   OVER"; FAILED=1
 else

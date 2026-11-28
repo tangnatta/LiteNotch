@@ -1,7 +1,10 @@
 #!/bin/sh
 # Builds dist/LiteNotch.app: Rust core (static library) + CLI + SwiftUI shell
 # + the now-playing helper library.
-# Usage: scripts/build-app.sh [--debug]
+# Usage: scripts/build-app.sh [--debug] [--bench]
+#   --bench  dist/LiteNotch-bench.app, with the LITENOTCH_DATA_DIR and
+#            LITENOTCH_BENCH_* switches scripts/bench.sh uses. The normal
+#            build has none of them (see `Bench` in macos/Sources/LiteNotch).
 set -eu
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
@@ -10,11 +13,14 @@ export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
 PROFILE=release
 CARGO_FLAGS=--release
 SWIFT_CONFIG=release
-if [ "${1:-}" = "--debug" ]; then
-    PROFILE=debug
-    CARGO_FLAGS=
-    SWIFT_CONFIG=debug
-fi
+BENCH=0
+for ARG in "$@"; do
+    case "$ARG" in
+        --debug) PROFILE=debug CARGO_FLAGS= SWIFT_CONFIG=debug ;;
+        --bench) BENCH=1 ;;
+        *) echo "usage: scripts/build-app.sh [--debug] [--bench]" >&2; exit 2 ;;
+    esac
+done
 
 # Liquid Glass is compiled in only with Swift 6.2+ (the macOS 26 SDK; see
 # Glass.swift). `xcode-select` often still points at old Command Line Tools
@@ -41,6 +47,11 @@ fi
 
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 APP=dist/LiteNotch.app
+SWIFT_DEFINES=
+if [ "$BENCH" = 1 ]; then
+    APP=dist/LiteNotch-bench.app
+    SWIFT_DEFINES="-Xswiftc -DLITENOTCH_BENCH"
+fi
 
 echo "==> Rust core and CLI ($PROFILE)"
 # The CLI is built on its own so it does not pick up the app's frameworks.
@@ -57,13 +68,19 @@ SDK_VERSION=$(xcrun --show-sdk-version)
 SDK_FLAGS="-Xlinker -platform_version -Xlinker macos -Xlinker $MIN_OS -Xlinker $SDK_VERSION"
 # shellcheck disable=SC2086
 LITENOTCH_RUST_LIB="$ROOT/target/$PROFILE" \
-    swift build --package-path macos -c "$SWIFT_CONFIG" --product LiteNotch $SDK_FLAGS
+    swift build --package-path macos -c "$SWIFT_CONFIG" --product LiteNotch $SDK_FLAGS $SWIFT_DEFINES
 # shellcheck disable=SC2086
 BIN_DIR=$(LITENOTCH_RUST_LIB="$ROOT/target/$PROFILE" \
-    swift build --package-path macos -c "$SWIFT_CONFIG" --show-bin-path $SDK_FLAGS)
+    swift build --package-path macos -c "$SWIFT_CONFIG" --show-bin-path $SDK_FLAGS $SWIFT_DEFINES)
 BUILT_SDK=$(vtool -show-build "$BIN_DIR/LiteNotch" | awk '$1 == "sdk" { print $2; exit }')
 if [ "$BUILT_SDK" != "$SDK_VERSION" ]; then
     echo "error: the app records SDK ${BUILT_SDK:-none}, expected $SDK_VERSION" >&2
+    exit 1
+fi
+
+# The app people run must not carry the benchmark switches.
+if [ "$BENCH" = 0 ] && strings "$BIN_DIR/LiteNotch" | grep -qE 'LITENOTCH_(BENCH_|DATA_DIR)'; then
+    echo "error: the app still reads LITENOTCH_DATA_DIR or LITENOTCH_BENCH_*; build them only with --bench" >&2
     exit 1
 fi
 

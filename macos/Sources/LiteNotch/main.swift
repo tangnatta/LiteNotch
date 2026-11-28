@@ -83,8 +83,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "nowplaying_lib": Bundle.main.bundleURL
                 .appendingPathComponent("Contents/Helpers/libnowplaying.dylib").path,
         ]
-        // Development and benchmarking: keep state away from the real app's.
-        if let dataDir = environment["LITENOTCH_DATA_DIR"], !dataDir.isEmpty {
+        // Benchmark builds only: keep state away from the real app's.
+        if let dataDir = Bench.dataDir {
             config["data_dir"] = dataDir
             if let lib = Bench.nowPlayingLib { config["nowplaying_lib"] = lib }
         }
@@ -114,39 +114,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// Switches used by `scripts/bench.sh` to put the app in a known state.
-/// They are read only together with `LITENOTCH_DATA_DIR`, so a normal
-/// launch never sees them.
+/// Switches used by `scripts/bench.sh` to put the app in a known state:
+/// another data directory, start-up commands, the panel open, a stand-in
+/// now-playing library. They exist only in the benchmark build
+/// (`scripts/build-app.sh --bench`, `-DLITENOTCH_BENCH`). In the app people
+/// run they are compiled out: the start-up commands go through the same
+/// path as the user's clicks (settings, hook install), and the library would
+/// be loaded into the entitled perl, so any process that could relaunch
+/// LiteNotch with its own environment could use them. `build-app.sh` fails a
+/// release build whose binary still names them.
 enum Bench {
-    private static let env = ProcessInfo.processInfo.environment
-    static var enabled: Bool { !(env["LITENOTCH_DATA_DIR"] ?? "").isEmpty }
+    #if LITENOTCH_BENCH
+        private static let env = ProcessInfo.processInfo.environment
 
-    /// True when start-up commands were given: a scripted run.
-    static var scripted: Bool { enabled && !(env["LITENOTCH_BENCH_COMMANDS"] ?? "").isEmpty }
+        /// The data directory; the other switches count only with it.
+        static var dataDir: String? { env["LITENOTCH_DATA_DIR"].flatMap { $0.isEmpty ? nil : $0 } }
+        static var enabled: Bool { dataDir != nil }
 
-    /// A stand-in now-playing helper (the benchmark's "music is playing").
-    static var nowPlayingLib: String? {
-        enabled ? env["LITENOTCH_BENCH_NOWPLAYING_LIB"].flatMap { $0.isEmpty ? nil : $0 } : nil
-    }
+        /// True when start-up commands were given: a scripted run.
+        static var scripted: Bool { enabled && !(env["LITENOTCH_BENCH_COMMANDS"] ?? "").isEmpty }
 
-    /// Commands to send at start (JSON array) and whether to open the panel.
-    static func run(model: AppModel) {
-        guard enabled else { return }
-        if let json = env["LITENOTCH_BENCH_COMMANDS"],
-            let list = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]]
-        {
-            for command in list {
-                if let data = try? JSONSerialization.data(withJSONObject: command),
-                    let text = String(data: data, encoding: .utf8)
-                {
-                    _ = text.withCString { ln_send($0) }
+        /// A stand-in now-playing helper (the benchmark's "music is playing").
+        static var nowPlayingLib: String? {
+            enabled ? env["LITENOTCH_BENCH_NOWPLAYING_LIB"].flatMap { $0.isEmpty ? nil : $0 } : nil
+        }
+
+        /// Commands to send at start (JSON array) and whether to open the panel.
+        static func run(model: AppModel) {
+            guard enabled else { return }
+            if let json = env["LITENOTCH_BENCH_COMMANDS"],
+                let list = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]]
+            {
+                for command in list {
+                    if let data = try? JSONSerialization.data(withJSONObject: command),
+                        let text = String(data: data, encoding: .utf8)
+                    {
+                        _ = text.withCString { ln_send($0) }
+                    }
                 }
             }
+            if env["LITENOTCH_BENCH_OPEN"] == "1" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { model.primary.open() }
+            }
         }
-        if env["LITENOTCH_BENCH_OPEN"] == "1" {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { model.primary.open() }
-        }
-    }
+    #else
+        static let dataDir: String? = nil
+        static let enabled = false
+        static let scripted = false
+        static let nowPlayingLib: String? = nil
+        static func run(model: AppModel) {}
+    #endif
 }
 
 /// Called on the core's thread with the new view model. The model outlives

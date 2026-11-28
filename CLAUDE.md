@@ -727,9 +727,11 @@ command after changing the core.
     and bidi characters become U+FFFD). If it cannot be reviewed in full —
     over 4000 chars or 60 lines, or padded with blank lines — it is
     `truncated` and cannot be allowed from the notch: the core turns Allow
-    into Pass, and the shell hides the button. An `AskUserQuestion` that
-    is truncated cannot be answered either (`Agents::answer`), since the
-    answer sends the whole input back. The shell renders such text
+    into Pass, and the shell hides the button. An `AskUserQuestion` is
+    the exception: a long question set is `truncated` in normal use, and
+    it is answered from the form, which shows every question and option in
+    full; the input goes back with only `answers` added. Refusing it was
+    tried in the 0.2.8 audit and dropped, as it broke real questions. The shell renders such text
     with `Text(verbatim:)`.
   - Notifications arriving over the socket are capped in length, limited to
     High priority and a 60 s ttl. Text captured from other apps' banners and

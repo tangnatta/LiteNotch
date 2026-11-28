@@ -466,9 +466,10 @@ impl Agents {
         now_ms: u64,
     ) -> Option<Resolved> {
         let req = self.pending.iter().find(|r| r.id == request_id)?;
-        // Answering sends the whole input back, as Allow does: one that could
-        // not be reviewed in full cannot be answered either.
-        if req.truncated || req.questions.is_empty() || answers.len() != req.questions.len() {
+        // A long question set is `truncated` (its text alone can pass the
+        // review cap) yet answerable: the form shows every question and
+        // option in full, and the input goes back with only `answers` added.
+        if req.questions.is_empty() || answers.len() != req.questions.len() {
             return None;
         }
         let raw = req.input.get("questions")?.as_array()?;
@@ -1192,19 +1193,6 @@ mod tests {
         assert_eq!(input["answers"]["Add tests?"], "No");
         assert_eq!(input["questions"], ask(true)["questions"]);
         assert!(a.pending().is_empty());
-    }
-
-    #[test]
-    fn a_question_whose_input_was_cut_short_cannot_be_answered() {
-        let mut a = agents();
-        let mut input = ask(true);
-        input["padding"] = "x".repeat(5000).into();
-        let id = pending_id(a.on_hook(&perm("s", "AskUserQuestion", input), 0));
-        assert!(a.pending()[0].truncated);
-        assert!(a
-            .answer(&id, &[vec!["Postgres".into()], vec!["No".into()]], 5)
-            .is_none());
-        assert_eq!(a.pending().len(), 1, "it stays waiting");
     }
 
     #[test]

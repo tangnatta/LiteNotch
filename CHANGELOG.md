@@ -4,7 +4,7 @@ What changed in each release. The release workflow copies the section whose
 heading is the version (`## 0.2.4`) into the GitHub release notes, so add
 the section in the pull request that bumps the version in `Cargo.toml`.
 
-## Unreleased
+## 0.2.8-beta
 
 ### Improved
 - **Calendar tab: scroll back and ahead, with a date strip.** The tab
@@ -16,6 +16,18 @@ the section in the pull request that bumps the version in `Cargo.toml`.
   listed too (never announced).
 - **New event and Edit take a link and notes.** Inviting people is still
   done in Calendar: macOS lets apps read guests but not add them.
+- **Pop-ups beside the notch fit what they say.** A short line such as
+  "Relax" makes a small shape, and a new song's artwork sits right beside
+  the camera instead of across an empty gap; long text still scrolls.
+- **Even spacing around music** in the closed notch: the artwork and the
+  bars sit as far from the ends as from the bottom.
+- **Settings › General is one list again**, with notch style, closed
+  notch, Shrink and Panel shown without a "More options" fold.
+- **Homebrew opens LiteNotch after install and upgrade.**
+
+### Fixed
+- A past event's page no longer stays open after the Calendar tab closes.
+- The update check refuses a redirect away from HTTPS.
 
 ## 0.2.7-beta
 

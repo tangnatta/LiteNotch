@@ -1318,7 +1318,7 @@ impl Core {
                 to_ms,
                 events,
             } => self.calendar.set_range(from_ms, to_ms, events, now),
-            Command::CalendarRangeClose => self.calendar.close_range(),
+            Command::CalendarRangeClose => self.calendar.close_range(now),
             Command::ClipCopyPlain { id } => {
                 if let Some(item) = self.clipboard.get(id).filter(|i| i.kind != ClipKind::Image) {
                     fx.push(Effect::WriteClipboard(item.text.clone()));
@@ -2578,6 +2578,10 @@ mod tests {
         cmd(&mut c, Command::CalendarRangeClose, T0);
         assert_eq!(c.view(T0).calendar.range, None);
         assert_eq!(c.view(T0).calendar.events.len(), 1);
+        assert!(
+            c.view(T0).calendar.detail.is_none(),
+            "the past event's page goes with the window that held it"
+        );
     }
 
     fn detail_cmd(id: &str, start: u64) -> Command {

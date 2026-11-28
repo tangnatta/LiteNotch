@@ -302,15 +302,12 @@ extension NotchGeometry {
         case .trackChanged where c.kind == .media: icon = 20
         default: icon = 16
         }
+        // `10:00 left` keeps the equal wings it always had: short and the
+        // same width every time, so nothing was wasted.
+        if peek == .timeWarning { return nil }
         let left = pad + icon + peekNotchGap
-        let right: CGFloat
-        switch peek {
-        // `10:00 left`, the width it always had.
-        case .timeWarning: right = island ? islandWingWidth(for: c) : wingWidth(for: c)
-        default:
-            let cap = island ? islandPeekTextMax : peekTextMax
-            right = min(peekNotchGap + peekTextWidth(peekText(c)) + 2 + pad, cap)
-        }
+        let cap = island ? islandPeekTextMax : peekTextMax
+        let right = min(peekNotchGap + peekTextWidth(peekText(c)) + 2 + pad, cap)
         return (left, max(left, right))
     }
 

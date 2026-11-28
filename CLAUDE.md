@@ -127,7 +127,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   moves by `NotchLayout.shift` so the camera stays between the wings (drawn
   with `.offset`, hit test and pointer column shifted the same). Equal
   130 pt wings left "Relax" in a wide shape and a gap between the song's
-  artwork and the camera. Everything else keeps equal wings; music
+  artwork and the camera. Everything else keeps equal wings (the
+  time-left peek too: short, always the same width); music
   playing, Attached beside a notch, keeps the artwork and the equaliser
   as far from the outer ends as the artwork is from the bottom
   (`NotchLayout.mediaEdge`, 6 pt on a 32 pt notch; 12 pt looked wider than
@@ -726,7 +727,9 @@ command after changing the core.
     and bidi characters become U+FFFD). If it cannot be reviewed in full —
     over 4000 chars or 60 lines, or padded with blank lines — it is
     `truncated` and cannot be allowed from the notch: the core turns Allow
-    into Pass, and the shell hides the button. The shell renders such text
+    into Pass, and the shell hides the button. An `AskUserQuestion` that
+    is truncated cannot be answered either (`Agents::answer`), since the
+    answer sends the whole input back. The shell renders such text
     with `Text(verbatim:)`.
   - Notifications arriving over the socket are capped in length, limited to
     High priority and a 60 s ttl. Text captured from other apps' banners and

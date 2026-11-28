@@ -25,6 +25,10 @@ pub fn curl_args() -> Vec<String> {
         "--location",
         "--proto",
         "=https",
+        "--proto-redir",
+        "=https",
+        "--max-redirs",
+        "3",
         "--tlsv1.2",
         "--max-time",
         "10",
@@ -188,6 +192,7 @@ mod tests {
     fn the_request_is_https_only_and_sends_nothing_about_the_user() {
         let args = curl_args();
         assert!(args.windows(2).any(|w| w == ["--proto", "=https"]));
+        assert!(args.windows(2).any(|w| w == ["--proto-redir", "=https"]));
         assert_eq!(args.last().map(String::as_str), Some(API));
         assert!(API.starts_with("https://api.github.com/repos/tangnatta/LiteNotch/"));
         let joined = args.join(" ");

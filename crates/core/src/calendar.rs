@@ -362,9 +362,11 @@ impl Calendar {
         self.drop_stale_detail(now);
     }
 
-    /// The Calendar tab closed.
-    pub fn close_range(&mut self) {
+    /// The Calendar tab closed. An ended event's page was held open only by
+    /// the window, so it goes too.
+    pub fn close_range(&mut self, now: u64) {
         self.range = None;
+        self.drop_stale_detail(now);
     }
 
     /// The open event was deleted: its page closes. One that has ended

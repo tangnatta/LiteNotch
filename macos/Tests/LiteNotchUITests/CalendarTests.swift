@@ -794,6 +794,40 @@ final class CalendarTests: XCTestCase {
 
     /// "On first open it fills only today": with three days on screen the
     /// strip lights all three as soon as the window of days has come.
+    /// The window of days lives as long as the tab: opening an event page
+    /// and coming back keeps it. The appear/disappear handlers once sat on
+    /// a `Group`, which hands them to each page, so a page change let the
+    /// window go and the list reopened on today.
+    func testAnEventPageKeepsTheWindowOfDays() throws {
+        let model = AppModel(bridge: MockBridge())
+        var vm = try fixture("idle")
+        vm.settings.calendar.enabled = true
+        model.apply(vm)
+        model.calendarAccess = .granted
+        model.calendarEditor = StillEditor()
+        let p = model.primary
+        p.open()
+        p.selectTab(.calendar)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 190), styleMask: [.borderless], backing: .buffered,
+            defer: false)
+        let host = NSHostingView(rootView: CalendarTab(vm: try XCTUnwrap(model.view), model: p))
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.orderOut(nil) }
+        spin(0.3)
+        let opened = try XCTUnwrap(p.calendarWindow, "the tab reads a window of days")
+        p.extendCalendar(back: true)
+        let wider = try XCTUnwrap(p.calendarWindow)
+        XCTAssertNotEqual(wider, opened)
+        p.calendarPage = .event("1-x")
+        spin(0.3)
+        XCTAssertEqual(p.calendarWindow, wider, "an event page keeps the window")
+        p.calendarPage = .list
+        spin(0.3)
+        XCTAssertEqual(p.calendarWindow, wider, "and so does coming back")
+    }
+
     func testOnOpeningTheStripLightsEveryDayOnScreen() throws {
         let model = AppModel(bridge: MockBridge())
         var vm = try fixture("idle")

@@ -6,6 +6,18 @@ productivity and agentic coding, with a measured memory/CPU budget.
 Stage: prototype for early adopters. Windows is a later goal; nothing
 Windows-specific exists yet.
 
+## Keeping this file current
+
+This file is the project's memory, for people and for AI coding tools
+alike. Whoever makes a decision writes it down here in the same pull
+request, with the reason: a design choice, a trade-off, something tried and
+dropped, a CI or release change, a bug whose cause was not obvious, a
+limit of a platform API. Put it where it belongs (How it works, Rules that
+are easy to break, Releasing, Decisions and why, Not done yet), correct
+what it makes wrong rather than adding beside it, and say what was and was
+not checked in the running app. A reviewer should ask for it when it is
+missing. CONTRIBUTING.md points contributors here.
+
 ## Commands
 
 Rust is installed through Homebrew's keg-only `rustup`, so it is not on PATH
@@ -443,7 +455,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   every rebuild.
 - **Calendar** (off by default, `settings.calendar`): the shell reads the
   system's calendars with EventKit (`CalendarObserver.swift`) and sends the
-  timed events of the next 48 hours as one `calendar_events` command, which
+  events of the next 48 hours as one `calendar_events` command, which
   replaces the core's list. It reads again only when EventKit says the
   database changed, at midnight, after waking and when the setting turns
   on; there is no poll, and an unchanged list is not sent. The core
@@ -455,67 +467,81 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   nothing and a moved event is announced again. From the reminder to the
   start the closed notch shows `ActivityKind::Calendar` with the start as
   `ends_at_ms`. The view model lists up to 12 events with absolute times;
-  the shell works out "in 5m" and skips ended ones itself. All-day,
-  cancelled and declined events are left out (the last two in the shell).
+  the shell works out "in 5m" and skips ended ones itself. Cancelled and
+  declined events are left out by the shell; all-day ones are read (the
+  Calendar tab lists them) but the core keeps them out of this list, so
+  they are never announced and never in the closed notch.
   Needs the calendar permission (`NSCalendarsFullAccessUsageDescription`,
   entitlement `com.apple.security.personal-information.calendars`); full
   access is the only level that allows reading. No event text is stored on
   disk.
   The **Calendar tab** (`CalendarTab.swift`, `PanelState.calendarPage`:
-  list | event | edit | new) lists a window of days, past ones too,
-  apart from the alerts' list: while the tab is shown the shell reads every
-  event from two weeks back to four ahead (`CalendarWindow`, local
-  midnights) and sends it as `calendar_range`; the core sanitizes it like
-  the rest (`calendar::set_range`, at most `MAX_RANGE_EVENTS`, 120 days)
-  and shows it as `calendar.range` until `calendar_range_close`, which the
-  tab sends when it goes away (`PanelState.endCalendarBrowse`), so the view
-  model carries it only then. Browsing never touches the reminders. A row
-  past either end of the lazy list grows the window by four weeks that
-  way, up to 16 weeks: when the first or last day is on screen after the
-  user scrolled, and only once the window asked for last has come
-  (`reachFurther`); it never shrinks, so a short list cannot make it go
-  back and forth. A calendar change re-reads the window too. The list is
-  placed only once the window has come (the upcoming list leaves out
-  today's ended events, and placing on it once opened the list on
-  tomorrow), on today (`scrollPosition`), and comes back to its place from
-  an event page (`calendarTopDay`, not published: it changes as the list
-  scrolls). Today is always a day of the list and the strip, empty or not
-  (`CalendarText.withToday`); its circle has a ring, and a Today button
-  left of the strip goes back to it. Ended events are dimmed on their own
-  day; one still running counts as today. All-day events are in the window
-  (`all_day`, "All day") but never in the alerts' list, so they are never
-  announced. Above it, a strip of date circles, one per day with events
-  (`DateStrip`): one pill slides behind the days whose section is on
-  screen (`CalendarText.shownDays`, from each section's frame and the
-  list's height kept in `ListGeometry`, a reference so scrolling does not
-  re-render; worked out once per frame, state changed only when that set
-  does). Each section reports its own frame with `onChange`: a preference
-  key was not delivered after the list jumped to today with
-  `scrollPosition`, so only today was lit on opening
-  (`testOnOpeningTheStripLightsEveryDayOnScreen` hosts the real tab in a
-  window to catch it). It opens
-  with today at its left edge, again after past days arrive (`lead`); once
-  the user scrolls it moves as little as needed to keep the pill in view,
-  and the Today button puts both back. The pill animates on the lit days,
-  not their indices, so days arriving do not slide it. A click scrolls the
-  list to that day. A
-  sideways swipe over the strip, when it scrolls, scrolls it instead of
-  changing tab (`calendarStripFrame`). The form writes title, times,
-  calendar, place, link and notes (only what changed; notes cut short on
-  the event page are not editable here). It cannot invite anyone:
-  EventKit has no public way to add attendees, and events with guests
-  belong to Calendar anyway. Opening
-  one makes the shell read that occurrence in full from EventKit
+  list | event | edit | new):
+  - *Its own window of days*, apart from the alerts' list, so browsing
+    never touches a reminder. While the tab is shown
+    (`PanelState.browseCalendar` / `endCalendarBrowse`, from the tab's
+    appear and disappear) the shell reads every event from two weeks back
+    to four ahead (`CalendarWindow`, local midnights) and sends it as
+    `calendar_range`; the core sanitizes it like the rest
+    (`calendar::set_range`, at most `MAX_RANGE_EVENTS` = 500, 120 days),
+    keeps ended and all-day events, and shows it as `calendar.range` until
+    `calendar_range_close`, so the view model carries it only while the
+    tab is open. A calendar change re-reads it too.
+  - *Loading more*: when the first or last day is on screen after the
+    user scrolled, and the window asked for last has come
+    (`reachFurther`), it grows four weeks that way, up to 16 weeks. It
+    never shrinks, so a short list cannot make it go back and forth.
+    Measured with a full window (Nov 2026, release build): view model
+    8 → 124 KB, decode 0.21 → 1.7 ms, paid only when the view model
+    changes while the tab is open; grouping 500 events into days 0.28 ms.
+    A fixed seven days read up front was tried first and dropped: the
+    past could not be shown, and widening the alerts' list would have
+    pushed reminders out of the core's 50.
+  - *The list* (a `LazyVStack`, a line between days) is placed only once
+    the window has come, on today (`scrollPosition`). Placing on the
+    upcoming list instead opened it on tomorrow whenever today's events
+    had ended. It comes back to its place from an event page
+    (`calendarTopDay`, not published: it changes as the list scrolls).
+    Today is always a day of the list and the strip, empty or not
+    (`CalendarText.withToday`, "Nothing today"). Ended events are dimmed
+    on their own day; one still running counts as today; all-day events
+    say "All day" (the event page says "all day", and the days for
+    several).
+  - *The date strip* (`DateStrip`): a circle per day with events, today's
+    with a ring, and a Today button left of it that brings the list and
+    the strip back. One pill slides behind the days whose section is on
+    screen (`CalendarText.shownDays`). Each section reports its own frame
+    with `onChange` into `ListGeometry`, a reference so scrolling does not
+    re-render; the lit set is worked out once per frame and state changes
+    only when it does. A preference key was used first and was not
+    delivered after the list jumped to today, so only today was lit on
+    opening (`testOnOpeningTheStripLightsEveryDayOnScreen` hosts the real
+    tab in a window to catch it; `PanelState.calendarLit` is there for
+    it). The strip opens with today at its left edge, again after past
+    days arrive (`lead`); once the user scrolls it moves as little as
+    needed to keep the pill in view. The pill animates on the lit days,
+    not their indices, so days arriving do not slide it. A click scrolls
+    the list to that day. A sideways swipe over the strip scrolls it
+    instead of changing tab (`calendarStripFrame`).
+  - *The form* writes title, times, calendar, place, link and notes
+    (`EventDraft.changes`: only what changed; a bare `meet.example/x`
+    gets `https://`; notes cut short on the event page are not editable
+    there, so nothing is lost). It cannot invite anyone: EventKit can read
+    attendees but has no public way to add them, and events with guests
+    belong to Calendar anyway; the form says so.
+  Opening an event makes the shell read that occurrence in full from EventKit
   (`CalendarEditing.open`, an occurrence is id + start, since a repeating
   event's occurrences share an id) and send it as `calendar_detail`; the
   core sanitizes and caps it (`calendar::EventDetail`: notes keep their line
   breaks, each line sanitized, 40 lines / 2000 chars; 30 attendees and a
   count) and shows it as `calendar.detail` until `calendar_detail_close`,
-  the event leaving the list, or the calendar turning off. A calendar
+  the event leaving both lists (an ended one stays open while the tab's
+  window holds it), or the calendar turning off. A calendar
   notice's target is the Calendar tab with pane `<start>-<id>`, so a click
   opens that event; Home's calendar row does the same. The shell writes
   events itself (EventKit is Swift-only, like the reads): New event, Edit
-  (title, start, end, place; moving the start keeps the length) and a
+  (title, start, end, place, link, notes; moving the start keeps the
+  length) and a
   two-step Delete, always `.thisEvent`. `EventDraft` holds the rules and
   writes only the fields the user changed, since the form shows the core's
   cleaned-up text. Someone else's invitation or a read-only calendar
@@ -620,9 +646,17 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   clippy, tests under coverage, the app build, Swift tests, the footprint
   budget, and keeps the built app as an artifact for 14 days.
 - `.github/workflows/codeql.yml` is code scanning (Actions, C, Rust, Swift)
-  of `main`, weekly (Mondays) and on demand from the Actions tab; pull
-  requests get all but Swift, because the Swift scan takes about 18 minutes. Run it by
-  hand before a release. It exists because GitHub's
+  of `main`, weekly (Mondays) and on demand from the Actions tab (run it by
+  hand before a release), and of pull requests. The Swift scan takes about
+  19 minutes, so a pull request gets it only when it changes `macos/` or
+  the workflow (a `changes` job decides; the other languages take a few
+  minutes and always run). Decided Nov 2026: before that, pull requests
+  never got Swift, so a Swift change was first scanned after merging. A
+  pull request without the Swift scan shows "1 configuration not found"
+  on the "CodeQL" check, because GitHub compares it with `main`'s scans,
+  which include Swift: neutral, not a required check, nothing to do. The
+  repository is public, so the macOS runner costs nothing but time.
+  The workflow exists because GitHub's
   default CodeQL setup cannot build the Swift shell: that needs the Rust
   static library first, which this workflow builds before CodeQL starts
   tracing. Default setup has to stay off, or GitHub rejects these results.
@@ -848,6 +882,13 @@ the plain animation.
   listening happens in a browser.
 - Notifications are a priority queue (higher preempts, lower waits; focus
   time holds anything below High), in contrast to Notchy's "newest wins".
+- The Calendar tab browses its own window of days, read as the user
+  scrolls, instead of widening the alerts' list: past days and months
+  ahead would push reminders out of the core's 50 and would cost
+  view-model size even with the panel closed (Nov 2026; numbers in How it
+  works).
+- CodeQL scans Swift on pull requests that change Swift, not on all of
+  them and not never (Nov 2026; see Releasing).
 
 ## Not done yet
 
@@ -870,7 +911,14 @@ the plain animation.
   Not exercised: macOS's permission question and a real event coming due
   in the running app. A benchmark run with start-up commands does not start the
   observer, so it never raises that question. Not built: a "Join" button for
-  the meeting link, choosing which calendars count, and all-day events.
+  the meeting link, choosing which calendars count, and an all-day event
+  shown on each day it spans (it is listed on its first day, or today
+  while it runs). The Calendar tab's list and strip are tested with
+  snapshots and one real window (the lit days on opening). Seen in the
+  running app (Nov 2026): opening on today, the strip with today's ring,
+  all-day events. Not yet seen there: the lit range on opening after its
+  fix, and loading earlier days while scrolling up (snapshots cannot
+  scroll).
 - Reading other apps' notifications (`SystemNotificationObserver`) is
   unit-tested against a fake accessibility tree only. It has never run
   against the real Notification Center, because that needs the user to grant

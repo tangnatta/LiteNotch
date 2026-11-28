@@ -143,18 +143,20 @@ closed notch fills up.
 
 ## Calendar
 
-<img src="docs/preview/calendar.gif" width="680" alt="The Calendar tab listing the next two days, one event in full with its guests and notes, the edit form, the closed notch counting down to the event, and the notification with a Pause focus button when it starts">
+<img src="docs/preview/calendar.gif" width="680" alt="The Calendar tab listing the coming days, one event in full with its guests and notes, the edit form, the closed notch counting down to the event, and the notification with a Pause focus button when it starts">
 
 Turn on **Settings › Calendar**. LiteNotch follows the calendars in the
 Calendar app (iCloud, Google, Exchange…): your next event on **Home**, a
 reminder a few minutes before (it comes through even during a focus session),
 a countdown in the closed notch, and a **Pause focus** button when it starts.
 
-A **Calendar** tab (beside the inbox) lists your days, past and coming,
-with a strip of dates on top that shows which days are on screen. Click an event
-for everything in it: time, place, link, guests and their answers, notes.
-**New event**, **Edit** and **Delete** change your calendar; for a repeating
-event only that occurrence. An event with guests opens in Calendar instead,
+A **Calendar** tab (beside the inbox) opens on today and scrolls back into
+past days and ahead into the coming weeks, all-day events included. The dates
+along the top highlight the days on screen; click one to jump there, or
+**Today** to come back. Click an event for everything in it: time, place,
+link, guests and their answers, notes. **New event**, **Edit** and **Delete**
+change your calendar (title, times, place, link, notes); for a repeating
+event only that occurrence. Inviting people is done in Calendar. An event with guests opens in Calendar instead,
 since changing it sends them an update. Clicking a reminder opens its event.
 Links in invitations are shown and can be copied, never opened by LiteNotch.
 

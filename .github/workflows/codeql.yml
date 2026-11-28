@@ -8,13 +8,18 @@ name: CodeQL
 # Default setup must be off for these results to be accepted: Settings ›
 # Code security › Code scanning › CodeQL analysis › switch to advanced.
 #
-# Weekly, not on every push or pull request: the Swift scan takes about
-# 18 minutes (CodeQL traces the whole build, in x86_64 emulation). It scans
-# `main`, so a finding shows up within a week of merging, not before. Run it
-# by hand from the Actions tab (Run workflow) before a release or after a
-# change that deserves a look sooner.
+# `main` weekly and by hand (Actions tab › Run workflow, before a release);
+# pull requests too. The Swift scan takes about 19 minutes (CodeQL traces
+# the whole build, in x86_64 emulation), so a pull request gets it only
+# when it changes Swift (`macos/`) or this file; the other languages take
+# a minute or three and always run.
+#
+# A pull request without the Swift scan shows "1 configuration not found"
+# on the "CodeQL" check: GitHub compares a PR's scans with `main`'s, which
+# include Swift. That result is neutral, does not block merging (the
+# required checks are `rust` and `app`) and needs no action. The repository
+# is public, so the runners cost nothing; the only cost is the wait.
 on:
-  # Pull requests: every language except Swift (too slow; see above).
   pull_request:
     branches: [main]
   schedule:
@@ -25,8 +30,36 @@ permissions:
   contents: read
 
 jobs:
+  # Whether this run scans Swift: always on `main`, and on a pull request
+  # that changes Swift or this workflow.
+  changes:
+    name: Which languages to scan
+    runs-on: ubuntu-latest
+    outputs:
+      swift: ${{ steps.diff.outputs.swift }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "swift=true" >> "$GITHUB_OUTPUT"
+          elif git diff --name-only "$BASE...$HEAD" | grep -qE '^(macos/|\.github/workflows/codeql\.yml$)'; then
+            echo "swift=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "swift=false" >> "$GITHUB_OUTPUT"
+          fi
+
   analyze:
     name: Analyze (${{ matrix.language }})
+    needs: changes
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -34,9 +67,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Swift is left out of pull requests (the `matrix` context cannot be
-        # used in a job-level `if`, so the list itself depends on the event).
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"language":"actions","build-mode":"none","os":"ubuntu-latest"},{"language":"c-cpp","build-mode":"none","os":"ubuntu-latest"},{"language":"rust","build-mode":"none","os":"ubuntu-latest"}]' || '[{"language":"actions","build-mode":"none","os":"ubuntu-latest"},{"language":"c-cpp","build-mode":"none","os":"ubuntu-latest"},{"language":"rust","build-mode":"none","os":"ubuntu-latest"},{"language":"swift","build-mode":"manual","os":"macos-latest"}]') }}
+        # Swift only when `changes` says so (the `matrix` context cannot be
+        # used in a job-level `if`, so the list itself depends on it).
+        include: ${{ fromJSON(needs.changes.outputs.swift != 'true' && '[{"language":"actions","build-mode":"none","os":"ubuntu-latest"},{"language":"c-cpp","build-mode":"none","os":"ubuntu-latest"},{"language":"rust","build-mode":"none","os":"ubuntu-latest"}]' || '[{"language":"actions","build-mode":"none","os":"ubuntu-latest"},{"language":"c-cpp","build-mode":"none","os":"ubuntu-latest"},{"language":"rust","build-mode":"none","os":"ubuntu-latest"},{"language":"swift","build-mode":"manual","os":"macos-latest"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

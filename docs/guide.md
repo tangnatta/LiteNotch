@@ -6,6 +6,7 @@ agents, and what LiteNotch asks of macOS.
 
 - [The closed notch](#the-closed-notch)
 - [Heads-ups and reminders](#heads-ups-and-reminders)
+- [Calendar](#calendar)
 - [Appearance](#appearance)
 - [Coding agent details](#coding-agent-details)
 - [Permissions and privacy](#permissions-and-privacy)
@@ -56,6 +57,28 @@ Eye break and the gauges count only minutes you are at the Mac: screen on and
 unlocked, lid open (or an external display connected). The eye break starts
 over and the gauges stand still when you lock the screen, the Mac sleeps or
 the lid closes.
+
+## Calendar
+
+Turn it on in **Settings › Calendar**. Reminders come a few minutes before an
+event (you choose how many, or none) and when it starts; the closed notch
+counts down in between. All-day events are listed but never announced.
+
+The **Calendar** tab (beside the inbox) opens on today and scrolls back into
+past days and ahead into the coming weeks, reading more as you reach either
+end (up to 16 weeks). Finished events are dimmed.
+
+- **The dates along the top**: one circle per day that has events. Today's has
+  a ring. The days you can see in the list are highlighted together; click a
+  circle to jump to that day, or **Today** to come back. Scroll the dates
+  sideways with two fingers.
+- **An event**: click it for everything in it: time, place, link (shown and
+  copied, never opened), guests and their answers, notes.
+- **New event** and **Edit**: title, start, end, calendar, place, link and
+  notes. For a repeating event a change applies to that occurrence only.
+  Inviting people, and changing an event that has guests, is done in
+  Calendar: macOS lets apps read guests but not add them, and changing a
+  meeting sends every guest an update, which Calendar asks you about.
 
 ## Appearance
 

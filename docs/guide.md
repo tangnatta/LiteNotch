@@ -4,6 +4,10 @@ The [README](../README.md) shows what LiteNotch does. This page has the
 details: the rules behind the closed notch, every appearance option, coding
 agents, and what LiteNotch asks of macOS.
 
+Point at the notch to open it, move away to close it. In the open panel a
+two-finger swipe left or right changes tab; over Home's big card, up or
+down moves between the day, the gauges and now playing.
+
 - [The closed notch](#the-closed-notch)
 - [Heads-ups and reminders](#heads-ups-and-reminders)
 - [Calendar](#calendar)
@@ -82,8 +86,7 @@ end (up to 16 weeks). Finished events are dimmed.
 
 ## Appearance
 
-All in **Settings › General**; the defaults are the original look. The last
-four rows are under **More options**.
+All in **Settings › General**; the defaults are the original look.
 
 | Setting | Choices |
 |---|---|
@@ -152,6 +155,18 @@ newest release. It sends no version or identifier, and never downloads or
 installs anything.
 
 ## Installing without Homebrew's checks
+
+Recent Homebrew (7 and later) loads a third-party tap only after
+`brew trust tangnatta/litenotch`; without it, install and upgrade stop with
+"Refusing to load cask … from untrusted tap". The beta cask
+(`litenotch@beta`) replaces the stable one, so uninstall one before
+installing the other; `brew upgrade` never moves you between them. After an
+install or upgrade the cask opens LiteNotch.
+
+Without Homebrew: download the zip from the
+[latest release](https://github.com/tangnatta/LiteNotch/releases), drag
+**LiteNotch** into **Applications** and open it. The first time macOS
+refuses: click **Open Anyway** in **System Settings › Privacy & Security**.
 
 The app isn't notarized yet, so the Homebrew cask removes macOS's "downloaded
 from the internet" flag after installing (recent Homebrew warns that this

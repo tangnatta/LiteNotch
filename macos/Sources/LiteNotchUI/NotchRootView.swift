@@ -442,8 +442,10 @@ struct MarqueeText: View {
             // A preview frame partway through the scroll: the same layout,
             // starting a few words in.
             VText(text.split(separator: " ").dropFirst(shift).joined(separator: " ")).wingText(mono: false, tint: tint)
+                .font(Font(MarqueeNSView.font))
         } else if snapshot || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            VText(text).wingText(mono: false, tint: tint)
+            // The scrolling layer's font, which the peek's width is measured in.
+            VText(text).wingText(mono: false, tint: tint).font(Font(MarqueeNSView.font))
         } else {
             MarqueeLayer(text: text, color: NSColor(tint).resolved(dark: scheme == .dark))
                 .frame(height: 16)

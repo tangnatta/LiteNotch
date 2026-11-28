@@ -329,14 +329,15 @@ public enum PreviewRenderer {
                     Shot(vm: pair, secs: 3, expanded: false),
                     Shot(vm: pair, secs: 3, tab: .settings, section: .notch),
                 ]),
-            // A long line scrolls in the app; here it moves along per frame.
+            // A line too long for its side scrolls in the app; here it moves
+            // along per frame. The stretch line fits, so it stays.
             Scene(
                 name: "peeks", height: 110, zoom: 1,
                 shots: [
                     Shot(vm: track, secs: 3, expanded: false, scroll: 2),
                     Shot(vm: warning, secs: 2, expanded: false, at: fiveLeft),
                     Shot(vm: eye, secs: 2, expanded: false),
-                    Shot(vm: move, secs: 3, expanded: false, scroll: 2),
+                    Shot(vm: move, secs: 3, expanded: false),
                     Shot(vm: quote, secs: 3, expanded: false, scroll: 2),
                 ]),
             Scene(

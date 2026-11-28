@@ -455,6 +455,27 @@ public struct NotchLayout: Equatable {
             let w = e + 20 + 8 + (content.waiting ? NotchGeometry.waitingDotSpace : 0)
             return (w, w)
         }
+        if hasNotch, !minimized, let p = content.primary {
+            let pad: CGFloat = island ? NotchGeometry.islandWingPadding : 12
+            if let s = content.secondary {
+                let dot = content.waiting ? NotchGeometry.waitingDotSpace : 0
+                // Two side by side: each side as wide as its own activity, so
+                // an icon alone (an agent) is not given the room of `−125%`.
+                let icon: CGFloat = island ? 16 : 18
+                let cap: CGFloat = island ? 90 : 104
+                func slot(_ c: CompactView) -> CGFloat {
+                    let value = NotchGeometry.pairValueWidth(c)
+                    return pad + icon + (value > 0 ? NotchGeometry.pairGap + value : 0) + 4
+                }
+                return (min(slot(p), cap), min(slot(s) + dot, cap))
+            }
+            if [.day, .body].contains(p.kind), p.peek == nil {
+                // Icon and percent both on the left: the right side only
+                // closes the shape (and holds the dot).
+                let left = island ? NotchGeometry.islandWingWidth(for: p) : NotchGeometry.wingWidth(for: p)
+                return (left, pad + (content.waiting ? NotchGeometry.waitingDot : 0))
+            }
+        }
         let w = wingWidth(for: content)
         return (w, w)
     }

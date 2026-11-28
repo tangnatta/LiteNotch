@@ -182,7 +182,7 @@ struct ClosedActivityView: View {
     private var paired: Bool { content.secondary != nil }
     /// A peek whose sides were fitted to their content: its text starts
     /// right after the camera housing instead of ending at the outer edge.
-    private var fitted: Bool { rightWing.map { $0 != wing } ?? false }
+    private var fitted: Bool { (rightWing.map { $0 != wing } ?? false) && content.primary?.peek != nil }
     /// Day progress alone: its short value sits right after the icon, as
     /// when sharing the notch, rather than across on the other side.
     private var besideIcon: Bool { !paired && [.day, .body].contains(content.primary?.kind) }
@@ -199,7 +199,7 @@ struct ClosedActivityView: View {
                         right.padding(.leading, NotchGeometry.peekNotchGap)
                             .frame(width: rightWing ?? wing, alignment: .leading)
                     } else {
-                        right.frame(width: wing, alignment: .trailing)
+                        right.frame(width: rightWing ?? wing, alignment: .trailing)
                     }
                 }
             }

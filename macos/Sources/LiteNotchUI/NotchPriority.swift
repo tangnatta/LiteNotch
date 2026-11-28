@@ -265,13 +265,14 @@ struct NotchPreview: View {
     var body: some View {
         let layout = Self.layout(island: island, hasNotch: hasNotch)
         let width = Self.shapeWidth(layout, content: content)
+        let wings = layout.wings(for: content)
         ZStack(alignment: .top) {
             RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous).fill(NT.fillHi)
             Group {
                 if island {
                     ClosedActivityView(
                         content: content, notchWidth: layout.centerWidth, ear: 0,
-                        wing: layout.wingWidth(for: content),
+                        wing: wings.left, rightWing: wings.right,
                         edgePadding: NotchGeometry.islandWingPadding,
                         artworkSize: min(20, layout.capsuleHeight - 4),
                         artworkInset: (layout.capsuleHeight - min(20, layout.capsuleHeight - 4)) / 2,
@@ -283,7 +284,8 @@ struct NotchPreview: View {
                 } else {
                     ClosedActivityView(
                         content: content, notchWidth: layout.notch.width, ear: 0,
-                        wing: layout.wingWidth(for: content), oneRow: layout.oneRow
+                        wing: wings.left, rightWing: wings.right, oneRow: layout.oneRow,
+                        mediaEdge: layout.mediaEdge
                     )
                     .frame(width: width, height: Self.bar)
                     .background(
@@ -294,6 +296,8 @@ struct NotchPreview: View {
                 }
             }
             .environment(\.colorScheme, .dark)
+            // Uneven sides: the notch stays in the middle, as in the app.
+            .offset(x: layout.oneRow ? 0 : (wings.right - wings.left) / 2)
         }
         .frame(maxWidth: .infinity)
         .frame(height: Self.bar + 10)

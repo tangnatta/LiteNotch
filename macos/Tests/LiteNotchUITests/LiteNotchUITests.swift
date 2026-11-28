@@ -2706,11 +2706,12 @@ final class AppearanceOptionsTests: XCTestCase {
         XCTAssertFalse(attached.layout.island)
         XCTAssertEqual(
             attached.targetSize,
-            NotchGeometry.closedSize(
-                notch: attached.notch,
-                wing: NotchGeometry.wingWidth(
-                    for: ClosedContent(view: attached.view),
-                    island: false)))
+            {
+                let w = attached.layout.wings(for: ClosedContent(view: attached.view))
+                return CGSize(
+                    width: attached.notch.width + 2 * NotchGeometry.closedEar + w.left + w.right,
+                    height: attached.notch.height)
+            }())
         XCTAssertTrue(attached.shapeContains(CGPoint(x: 1, y: 0)))
 
         let island = try panel { $0.appearance.notchStyle = .island }

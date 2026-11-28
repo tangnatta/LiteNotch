@@ -128,8 +128,12 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   moves by `NotchLayout.shift` so the camera stays between the wings (drawn
   with `.offset`, hit test and pointer column shifted the same). Equal
   130 pt wings left "Relax" in a wide shape and a gap between the song's
-  artwork and the camera. Everything else keeps equal wings (the
-  time-left peek too: short, always the same width); music
+  artwork and the camera. Two activities beside a notch also get a side
+  each of its own width (an agent's lone icon beside the stretch gauge had
+  the gauge's room, mostly empty), and day progress or a gauge alone, whose
+  icon and percent are both on the left, gets a right side of just its
+  padding. One activity otherwise keeps equal wings (the time-left peek
+  too: short, always the same width); music
   playing, Attached beside a notch, keeps the artwork and the equaliser
   as far from the outer ends as the artwork is from the bottom
   (`NotchLayout.mediaEdge`, 6 pt on a 32 pt notch; 12 pt looked wider than

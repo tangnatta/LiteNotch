@@ -1,137 +1,20 @@
 # LiteNotch guide
 
-The [README](../README.md) shows what LiteNotch does. This page explains how
-to install it and how each part works.
+Details you may want later. Installing, getting started and permissions are
+in the [README](../README.md).
 
 **Contents**
 
-1. [Install and update](#1-install-and-update)
-2. [Getting around](#2-getting-around)
-3. [The closed notch](#3-the-closed-notch)
+1. [The closed notch](#1-the-closed-notch)
+2. [Calendar](#2-calendar)
+3. [Coding agents](#3-coding-agents)
 4. [Heads-ups and reminders](#4-heads-ups-and-reminders)
-5. [Calendar](#5-calendar)
-6. [Appearance](#6-appearance)
-7. [Coding agents](#7-coding-agents)
-8. [Permissions and privacy](#8-permissions-and-privacy)
+5. [Appearance](#5-appearance)
+6. [Permissions and privacy](#6-permissions-and-privacy)
 
 ---
 
-## 1. Install and update
-
-LiteNotch needs an Apple silicon Mac with macOS 14 or later. There are two
-channels; pick one.
-
-| Channel | What you get | Cask name |
-|---|---|---|
-| **Stable** | Tested releases | `litenotch` |
-| **Beta** | New features first, may have rough edges | `litenotch@beta` |
-
-### Before you start (once)
-
-Homebrew 7 and later loads casks from another person's tap only after you
-trust it:
-
-```sh
-brew trust tangnatta/litenotch
-```
-
-Without this, Homebrew stops with *"Refusing to load cask … from untrusted
-tap"*.
-
-### Stable channel
-
-Install:
-
-```sh
-brew install --cask tangnatta/litenotch/litenotch
-```
-
-Update:
-
-```sh
-brew update && brew upgrade --cask litenotch
-```
-
-Uninstall (add `--zap` to also delete settings and history):
-
-```sh
-brew uninstall --cask litenotch
-```
-
-### Beta channel
-
-Install:
-
-```sh
-brew install --cask tangnatta/litenotch/litenotch@beta
-```
-
-Update:
-
-```sh
-brew update && brew upgrade --cask litenotch@beta
-```
-
-Uninstall (add `--zap` to also delete settings and history):
-
-```sh
-brew uninstall --cask litenotch@beta
-```
-
-### Switching channels
-
-Only one channel can be installed at a time, and `brew upgrade` never moves
-you from one to the other. To switch, uninstall the one you have, then
-install the other. Your settings are kept.
-
-```sh
-# stable → beta
-brew uninstall --cask litenotch && brew install --cask tangnatta/litenotch/litenotch@beta
-
-# beta → stable
-brew uninstall --cask litenotch@beta && brew install --cask tangnatta/litenotch/litenotch
-```
-
-### After installing or updating
-
-LiteNotch opens by itself. If it doesn't, open it from **Applications**.
-There is no Dock icon: quit it from **Settings › General**.
-
-**Settings › General › Check for updates** tells you when a new version of
-your channel is out and copies the update command for you. It never
-downloads or installs anything itself.
-
-### Without Homebrew
-
-1. Download the zip from the
-   [releases page](https://github.com/tangnatta/LiteNotch/releases).
-2. Drag **LiteNotch** into **Applications** and open it.
-3. The first time, macOS refuses. Click **Open Anyway** in **System
-   Settings › Privacy & Security**.
-
-### Why Gatekeeper doesn't check it
-
-The app isn't notarized by Apple yet. So the Homebrew cask removes macOS's
-"downloaded from the internet" flag after installing. To check the download
-yourself, compare `shasum -a 256` of the zip with the `.sha256` file on the
-release page, or build from source (see the README).
-
----
-
-## 2. Getting around
-
-- **Open**: point at the notch, or click it.
-- **Close**: move the pointer away.
-- **Change tab**: two-finger swipe left or right in the open panel.
-- **Home's big card**: two-finger swipe up or down to move between the day,
-  the gauges and now playing.
-- **Quit**: **Settings › General › Quit**.
-
-The first time it starts, the notch opens once to show you around.
-
----
-
-## 3. The closed notch
+## 1. The closed notch
 
 ### What it shows
 
@@ -169,45 +52,7 @@ Its preview shows the result for a few typical situations.
 
 ---
 
-## 4. Heads-ups and reminders
-
-For a few seconds the closed notch shows one thing, then goes back. These
-never land in the inbox.
-
-### The list
-
-| Heads-up | When | Where to set it |
-|---|---|---|
-| **Time left** | A focus session or countdown has 1, 3, 5 or 10 minutes left | Settings › Timer |
-| **New song** | The track changes | Settings › Music |
-| **A few words after a break** | A break ends (not when you skip it) | Settings › Timer |
-| **Still working?** | A break is running and you're using the keyboard or mouse | Settings › Timer |
-| **Eye break** (off by default) | Every few minutes at the screen | Settings › Day |
-| **Water** and **Stretch** (off by default) | A gauge falls below 20 %, and again when empty | Settings › Day |
-
-### Water and stretch
-
-Two gauges that run down while you are at the Mac.
-
-- **Water**: click **Drank** after a drink. A cup fills half the tank. A cup
-  right after another counts less, so spacing them out (15 minutes or more)
-  counts most.
-- **Stretch**: click **Stretch** once per movement.
-- **On Home**: **Settings › Day › Home's big card › Body** shows the tanks.
-  **Auto** shows them when one runs low.
-
-There is no daily total to reach.
-
-### Only screen time counts
-
-The eye break and the gauges count only minutes you are at the Mac: screen
-on and unlocked, lid open (or an external display connected). When you lock
-the screen, the Mac sleeps or the lid closes, the eye break starts over and
-the gauges stand still.
-
----
-
-## 5. Calendar
+## 2. Calendar
 
 ### Turning it on
 
@@ -246,25 +91,7 @@ The calendar icon beside the inbox. It opens on today.
 
 ---
 
-## 6. Appearance
-
-All in **Settings › General**. The defaults are the original look.
-
-| Setting | Choices |
-|---|---|
-| **Theme** | System, Dark or Light, for the open panel. |
-| **Accent** | macOS's accent colour, black/white, four presets, or any colour (the rainbow swatch). |
-| **Notch** | **Attached** hangs from the top edge. **Island** is a capsule inside the menu bar. |
-| **Closed notch** | Without a hardware notch only: **Always dark**, or **Match theme**. |
-| **Shrink** | Makes the closed notch smaller when there is nothing to show, or always. |
-| **Panel** | **Solid**, or **Glass** (macOS 26's Liquid Glass). |
-
-Without a hardware notch, both styles show what's running in one row.
-Permission requests always use Solid so they stay readable.
-
----
-
-## 7. Coding agents
+## 3. Coding agents
 
 Which agent supports what is in the [README](../README.md#coding-agents).
 
@@ -318,7 +145,63 @@ litenotch hooks uninstall --agent codex
 
 ---
 
-## 8. Permissions and privacy
+## 4. Heads-ups and reminders
+
+For a few seconds the closed notch shows one thing, then goes back. These
+never land in the inbox.
+
+### The list
+
+| Heads-up | When | Where to set it |
+|---|---|---|
+| **Time left** | A focus session or countdown has 1, 3, 5 or 10 minutes left | Settings › Timer |
+| **New song** | The track changes | Settings › Music |
+| **A few words after a break** | A break ends (not when you skip it) | Settings › Timer |
+| **Still working?** | A break is running and you're using the keyboard or mouse | Settings › Timer |
+| **Eye break** (off by default) | Every few minutes at the screen | Settings › Day |
+| **Water** and **Stretch** (off by default) | A gauge falls below 20 %, and again when empty | Settings › Day |
+
+### Water and stretch
+
+Two gauges that run down while you are at the Mac.
+
+- **Water**: click **Drank** after a drink. A cup fills half the tank. A cup
+  right after another counts less, so spacing them out (15 minutes or more)
+  counts most.
+- **Stretch**: click **Stretch** once per movement.
+- **On Home**: **Settings › Day › Home's big card › Body** shows the tanks.
+  **Auto** shows them when one runs low.
+
+There is no daily total to reach.
+
+### Only screen time counts
+
+The eye break and the gauges count only minutes you are at the Mac: screen
+on and unlocked, lid open (or an external display connected). When you lock
+the screen, the Mac sleeps or the lid closes, the eye break starts over and
+the gauges stand still.
+
+---
+
+## 5. Appearance
+
+All in **Settings › General**. The defaults are the original look.
+
+| Setting | Choices |
+|---|---|
+| **Theme** | System, Dark or Light, for the open panel. |
+| **Accent** | macOS's accent colour, black/white, four presets, or any colour (the rainbow swatch). |
+| **Notch** | **Attached** hangs from the top edge. **Island** is a capsule inside the menu bar. |
+| **Closed notch** | Without a hardware notch only: **Always dark**, or **Match theme**. |
+| **Shrink** | Makes the closed notch smaller when there is nothing to show, or always. |
+| **Panel** | **Solid**, or **Glass** (macOS 26's Liquid Glass). |
+
+Without a hardware notch, both styles show what's running in one row.
+Permission requests always use Solid so they stay readable.
+
+---
+
+## 6. Permissions and privacy
 
 ### Permissions
 

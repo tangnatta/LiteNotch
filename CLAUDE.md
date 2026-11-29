@@ -541,8 +541,12 @@ scripts/         build-app.sh, bench.sh, coverage.sh
     new oldest days, which were near the start again, and read on by
     itself, older and older (seen as the pill animating after scrolling
     stopped, and 45–80 % CPU; the 16-week cap had hidden it).
-    `testScrollingToTheTopReadsOnceAndTheListStaysPut` scrolls the real
-    tab with wheel events (SwiftUI ignores a clip-view scroll). Today, once the window has slid away from today, reads the first
+    The rule is `CalendarText.readFurther`, unit-tested;
+    `testScrollingToTheTopReadsOnceAndTheListStaysPut` also scrolls the
+    real tab with wheel events (SwiftUI ignores a clip-view scroll) and
+    holds the fake calendar's answer until the scrolling is over: counting
+    reads while wheel events still came failed on CI, whose slower machine
+    was still scrolling, and reading further, when the check ran. Today, once the window has slid away from today, reads the first
     window again and scrolls there when it comes (`recenterCalendar`,
     `pendingJump`); the list adds an empty today only when the window
     holds today.

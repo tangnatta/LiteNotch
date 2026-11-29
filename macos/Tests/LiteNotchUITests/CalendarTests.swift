@@ -731,6 +731,11 @@ final class CalendarTests: XCTestCase {
         XCTAssertEqual(CalendarText.nearEnd([22, 23], ids: ids), .end, "seven days from the end")
         XCTAssertEqual(CalendarText.nearEnd([21, 22], ids: ids), nil)
         XCTAssertEqual(CalendarText.nearEnd([], ids: ids), nil, "not laid out yet")
+        // Never twice from the same first day: days arriving above once
+        // kept the list near its start and it read on by itself.
+        XCTAssertEqual(CalendarText.readFurther([4, 5], ids: ids, lastFrom: nil), .start)
+        XCTAssertEqual(CalendarText.readFurther([4, 5], ids: ids, lastFrom: 4), nil, "read from here already")
+        XCTAssertEqual(CalendarText.readFurther([3, 4], ids: ids, lastFrom: 4), .start, "the user scrolled on")
         // The first read goes at once; only one right after another waits.
         XCTAssertEqual(CalendarText.readDelay(sinceLast: nil), 0)
         XCTAssertEqual(CalendarText.readDelay(sinceLast: 5), 0, "after a pause, at once")
@@ -958,7 +963,10 @@ final class CalendarTests: XCTestCase {
         p.browseCalendar(nowMs: Date().ms)
         spin(0.5)
         let opened = editor.reads
-        // The user scrolls to the very top, then lets go.
+        // The user scrolls to the very top and stops. The answer to the
+        // read that causes is held until then, so a slow machine (CI)
+        // cannot still be scrolling when the older days arrive.
+        editor.held = true
         let scroll = try XCTUnwrap(Self.scrollViews(in: host).first { $0.documentView?.frame.height ?? 0 > 400 })
         for _ in 0..<10 {
             let e = try XCTUnwrap(
@@ -966,14 +974,17 @@ final class CalendarTests: XCTestCase {
             scroll.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: e)))
             spin(0.05)
         }
-        spin(2)
-        XCTAssertLessThanOrEqual(
-            editor.reads - opened, 1,
-            "one read for the top, not older and older with nobody scrolling (\(editor.reads - opened) reads)")
+        spin(0.5)
         let today = CalendarText.dayStart(Date().ms)
-        XCTAssertEqual(
-            p.calendarLit.first.map { ($0 - today) / day }, -14,
-            "the day at the top when it read is still there, the new days above it")
+        XCTAssertEqual(p.calendarLit.first.map { ($0 - today) / day }, -14, "at the top of the first window")
+        XCTAssertEqual(editor.reads - opened, 1, "reaching the top reads further, once")
+        editor.release()
+        spin(2)
+        // Where the day lands exactly is up to SwiftUI (a day either way);
+        // it must not run to the new oldest days.
+        let after = try XCTUnwrap(p.calendarLit.first.map { ($0 - today) / day })
+        XCTAssertLessThanOrEqual(abs(after + 14), 1, "the day at the top stays there, the new days above it")
+        XCTAssertEqual(editor.reads - opened, 1, "nothing more read with nobody scrolling")
     }
 
     private static func scrollViews(in view: NSView) -> [NSScrollView] {
@@ -1001,6 +1012,15 @@ private final class StillEditor: CalendarEditing {
 private final class AnsweringEditor: CalendarEditing {
     var reads = 0
     var answer: ((Int, Int) -> Void)?
+    /// Answers wait while this is on, until `release`.
+    var held = false
+    private var waiting: [(Int, Int)] = []
+
+    func release() {
+        held = false
+        waiting.forEach { answer?($0.0, $0.1) }
+        waiting = []
+    }
     func open(id: String, startMs: Int) {}
     func close() {}
     func calendars(_ done: @escaping ([CalendarChoice], String?) -> Void) { done([], nil) }
@@ -1009,7 +1029,11 @@ private final class AnsweringEditor: CalendarEditing {
     func showInCalendar(startMs: Int) {}
     func browse(fromMs: Int, toMs: Int) {
         reads += 1
-        DispatchQueue.main.async { self.answer?(fromMs, toMs) }
+        if held {
+            waiting.append((fromMs, toMs))
+        } else {
+            DispatchQueue.main.async { self.answer?(fromMs, toMs) }
+        }
     }
     func endBrowse() {}
 }

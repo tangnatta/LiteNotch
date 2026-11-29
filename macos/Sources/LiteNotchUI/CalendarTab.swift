@@ -249,11 +249,7 @@ private struct CalendarList: View {
         geometry.readWork?.cancel()
         guard scrolled, !snapshot, let w = model.calendarWindow, let r = vm.calendar.range,
             r.fromMs == w.fromMs, r.toMs == w.toMs,
-            let end = CalendarText.nearEnd(onScreen, ids: days.map(\.id)),
-            // Never twice from the same place: only the user scrolling on
-            // reads further (days arriving above once kept reading, older
-            // and older, with nobody scrolling).
-            onScreen.first != geometry.readFrom
+            let end = CalendarText.readFurther(onScreen, ids: days.map(\.id), lastFrom: geometry.readFrom)
         else { return }
         let geometry = geometry
         let work = DispatchWorkItem { [model] in
@@ -1160,6 +1156,15 @@ extension CalendarText {
     }
 
     enum ListEnd { case start, end }
+
+    /// The end to read further toward: near one, and never twice from the
+    /// same first day on screen, so only the user scrolling on reads again.
+    /// Without that, days arriving above kept reading, older and older,
+    /// with nobody scrolling.
+    static func readFurther(_ onScreen: [Int], ids: [Int], lastFrom: Int?) -> ListEnd? {
+        guard onScreen.first != lastFrom else { return nil }
+        return nearEnd(onScreen, ids: ids)
+    }
 
     /// The end of the list the days on screen are within `readAhead` of.
     static func nearEnd(_ onScreen: [Int], ids: [Int]) -> ListEnd? {

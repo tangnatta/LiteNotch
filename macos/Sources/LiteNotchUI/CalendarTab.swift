@@ -66,8 +66,12 @@ private struct CalendarList: View {
     @ObservedObject var model: PanelState
     @Environment(\.isSnapshot) private var snapshot
 
-    /// The days whose section is on screen in the list, for the strip.
-    @State private var shown: [Int] = []
+    /// The days whose section is on screen in the list, for the strip
+    /// only: the list itself does not redraw as they change.
+    @StateObject private var lit = LitDays()
+    /// The grouped days, worked out again only when the events or the
+    /// day change (not on every redraw of a scroll).
+    @State private var cache = DaysCache()
     /// The list's height and its sections' frames, as last laid out. Not
     /// state: they change on every frame of a scroll; `shown` is what
     /// changes the view.
@@ -78,7 +82,7 @@ private struct CalendarList: View {
     /// and only then does nearing an end read further.
     @State private var placedAt: Int?
     @State private var scrolled = false
-    private static let space = "calendar-list"
+    private static let space = CalendarListSpace.name
 
     /// The tab's own window has come (until then the list is the upcoming
     /// events only, which leaves out today's that ended).
@@ -87,8 +91,7 @@ private struct CalendarList: View {
     var body: some View {
         EverySecond(interval: 30) { now in
             let today = CalendarText.dayStart(now)
-            let all = CalendarText.withToday(
-                CalendarText.days(CalendarText.listed(vm.calendar, nowMs: now), nowMs: now), nowMs: now)
+            let all = cache.days(CalendarText.listed(vm.calendar, nowMs: now), nowMs: now)
             // A still image cannot scroll: it starts at today.
             let days = snapshot ? all.filter { $0.startMs >= today } : all
             list(days, now: now, today: today)
@@ -117,8 +120,6 @@ private struct CalendarList: View {
     }
 
     @ViewBuilder private func list(_ days: [CalendarText.Day], now: Int, today: Int) -> some View {
-        // Until the list has reported, the day at the top counts as shown.
-        let lit = Set(shown.isEmpty ? [top ?? today] : shown)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 // On the left, where the strip starts: back to today from
@@ -134,7 +135,8 @@ private struct CalendarList: View {
                 // Opens with today at its left edge; after the user scrolls,
                 // it follows the list as little as it can.
                 DateStrip(
-                    days: days, lit: lit, today: today, lead: scrolled ? nil : placedAt, model: model, select: jump)
+                    days: days, litDays: lit, fallback: placedAt ?? today, today: today, lead: scrolled ? nil : placedAt,
+                    model: model, select: jump)
                 if let notice = model.calendarNotice {
                     Label {
                         Text(verbatim: notice)
@@ -158,7 +160,10 @@ private struct CalendarList: View {
             NotchScroll {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
-                        section(day, first: i == 0, now: now)
+                        DaySection(day: day, first: i == 0, now: now, loaded: loaded, model: model)
+                            .equatable()
+                            .id(day.id)
+                            .background(FrameReporter(id: day.id, report: moved))
                     }
                     if vm.calendar.range?.truncated == true {
                         TextPill(title: "More in Calendar", height: 22) {
@@ -199,7 +204,7 @@ private struct CalendarList: View {
     private func update() {
         let days = geometry.days
         let onScreen = CalendarText.shownDays(days.map(\.id), frames: geometry.frames, height: geometry.height)
-        if onScreen != shown { shown = onScreen }
+        if onScreen != lit.shown { lit.shown = onScreen }
         model.calendarLit = onScreen
         reachFurther(onScreen, days: days)
     }
@@ -210,14 +215,28 @@ private struct CalendarList: View {
         guard scrolled, !snapshot, let w = model.calendarWindow, let r = vm.calendar.range,
             r.fromMs == w.fromMs, r.toMs == w.toMs
         else { return }
-        if onScreen.first != nil && onScreen.first == days.first?.id {
-            model.extendCalendar(back: true)
-        } else if onScreen.last != nil && onScreen.last == days.last?.id {
-            model.extendCalendar(back: false)
+        switch CalendarText.nearEnd(onScreen, ids: days.map(\.id)) {
+        case .start?: model.extendCalendar(back: true)
+        case .end?: model.extendCalendar(back: false)
+        case nil: break
         }
     }
+}
 
-    private func section(_ day: CalendarText.Day, first: Bool, now: Int) -> some View {
+/// One day of the list. Equatable, so a scroll that only changes which
+/// days are lit, or the day at the top, does not rebuild it.
+private struct DaySection: View, Equatable {
+    let day: CalendarText.Day
+    let first: Bool
+    let now: Int
+    let loaded: Bool
+    let model: PanelState
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.day == b.day && a.first == b.first && a.now == b.now && a.loaded == b.loaded && a.model === b.model
+    }
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if !first { Hairline().padding(.horizontal, 4).padding(.vertical, 4) }
             Text(verbatim: day.title).nfont(.caption).foregroundStyle(NT.text3)
@@ -232,19 +251,49 @@ private struct CalendarList: View {
                 EventRow(event: e, nowMs: now) { model.calendarPage = .event(e.key) }
             }
         }
-        .id(day.id)
-        .background(
-            // Each section says where it is whenever that changes. Not a
-            // preference: after the list jumps to today (`scrollPosition`)
-            // none was delivered, so only today was lit until a scroll.
-            GeometryReader { g in
-                let frame = g.frame(in: .named(Self.space))
-                Color.clear
-                    .onAppear { moved { $0.frames[day.id] = frame } }
-                    .onChange(of: frame) { _, f in moved { $0.frames[day.id] = f } }
-                    // A lazy stack lets go of sections far off screen.
-                    .onDisappear { moved { $0.frames[day.id] = nil } }
-            })
+    }
+}
+
+/// Each section says where it is whenever that changes. Not a preference:
+/// after the list jumps to today (`scrollPosition`) none was delivered, so
+/// only today was lit until a scroll.
+private struct FrameReporter: View {
+    let id: Int
+    let report: ((ListGeometry) -> Void) -> Void
+
+    var body: some View {
+        GeometryReader { g in
+            let frame = g.frame(in: .named(CalendarListSpace.name))
+            Color.clear
+                .onAppear { report { $0.frames[id] = frame } }
+                .onChange(of: frame) { _, f in report { $0.frames[id] = f } }
+                // A lazy stack lets go of sections far off screen.
+                .onDisappear { report { $0.frames[id] = nil } }
+        }
+    }
+}
+
+private enum CalendarListSpace { static let name = "calendar-list" }
+
+/// The days on screen, apart from the list's own state.
+private final class LitDays: ObservableObject {
+    @Published var shown: [Int] = []
+}
+
+/// The list's days for the events last seen, kept across redraws.
+private final class DaysCache {
+    private var events: [CalendarEvent] = []
+    private var today = 0
+    private var result: [CalendarText.Day]?
+
+    func days(_ events: [CalendarEvent], nowMs: Int) -> [CalendarText.Day] {
+        let today = CalendarText.dayStart(nowMs)
+        if let result, today == self.today, events == self.events { return result }
+        let days = CalendarText.withToday(CalendarText.days(events, nowMs: nowMs), nowMs: nowMs)
+        self.events = events
+        self.today = today
+        result = days
+        return days
     }
 }
 
@@ -265,7 +314,9 @@ private final class ListGeometry {
 /// tab.
 private struct DateStrip: View {
     let days: [CalendarText.Day]
-    let lit: Set<Int>
+    @ObservedObject var litDays: LitDays
+    /// Lit until the list has reported: the day it was placed on.
+    let fallback: Int
     let today: Int
     /// The day kept at the left edge while the list is where it opened
     /// (today); nil once the user has scrolled.
@@ -275,6 +326,8 @@ private struct DateStrip: View {
 
     static let gap: CGFloat = 4
     private static let motion = Animation.snappy(duration: 0.3)
+
+    private var lit: Set<Int> { Set(litDays.shown.isEmpty ? [fallback] : litDays.shown) }
 
     /// The first and last lit circle.
     private var litSpan: ClosedRange<Int>? {
@@ -302,9 +355,13 @@ private struct DateStrip: View {
     private var circles: some View {
         let pitch = DateCircle.size + Self.gap
         let span = litSpan
+        // Not lazy: a LazyHStack takes all the height offered, which made
+        // the strip tall and the pill square, and saved no measurable time
+        // (the circles are Equatable, so a scroll redraws only lit ones).
         return HStack(spacing: Self.gap) {
             ForEach(days) { day in
                 DateCircle(day: day, lit: lit.contains(day.id), today: day.id == today) { select(day.id) }
+                    .equatable()
                     .id(day.id)
             }
         }
@@ -347,11 +404,15 @@ private struct DateStrip: View {
     }
 }
 
-private struct DateCircle: View {
+/// Equatable without its action, so a scroll redraws only the circles
+/// whose lit state changes.
+private struct DateCircle: View, Equatable {
     let day: CalendarText.Day
     let lit: Bool
     var today = false
     let action: () -> Void
+
+    static func == (a: Self, b: Self) -> Bool { a.day == b.day && a.lit == b.lit && a.today == b.today }
 
     static let size: CGFloat = 30
 
@@ -965,35 +1026,44 @@ extension CalendarText {
         public var id: Int { startMs }
     }
 
-    /// The events by the day they start; one still running that began on
-    /// an earlier day counts as today. Days without events are left out.
+    /// The most days one event is listed on (the tab's window is at most
+    /// 112 days, the core's 120).
+    static let maxSpread = 120
+
+    /// The events under every day they cover, from the day they start to
+    /// the day they end (an end at midnight does not count that day), in
+    /// the order given; an exam from 30 Nov to 11 Dec is under each of
+    /// those days. Days without events are left out.
     public static func days(
         _ events: [CalendarEvent], nowMs: Int, calendar: Calendar = .current, locale: Locale = .current
     ) -> [Day] {
         let today = calendar.startOfDay(for: Date(ms: nowMs))
-        var out: [Day] = []
+        var byDay: [Int: [CalendarEvent]] = [:]
         for e in events {
-            let own = calendar.startOfDay(for: Date(ms: e.startMs))
-            let start = e.endMs > nowMs ? max(own, today) : own
-            if out.last?.startMs == start.ms {
-                out[out.count - 1].events.append(e)
-                continue
+            var day = calendar.startOfDay(for: Date(ms: e.startMs))
+            for _ in 0..<maxSpread {
+                byDay[day.ms, default: []].append(e)
+                guard let next = calendar.date(byAdding: .day, value: 1, to: day), next.ms < e.endMs else { break }
+                day = next
             }
-            let offset = calendar.dateComponents([.day], from: today, to: start).day ?? 0
-            let title: String
-            switch offset {
-            case -1: title = "Yesterday"
-            case 0: title = "Today"
-            case 1: title = "Tomorrow"
-            default:
-                let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
-                    .weekday(.wide).day().month(.abbreviated)
-                title = start.formatted(
-                    calendar.isDate(start, equalTo: today, toGranularity: .year) ? style : style.year())
-            }
-            out.append(Day(startMs: start.ms, title: title, events: [e]))
         }
-        return out
+        return byDay.keys.sorted().map { ms in
+            Day(startMs: ms, title: title(Date(ms: ms), today: today, calendar: calendar, locale: locale), events: byDay[ms] ?? [])
+        }
+    }
+
+    /// `Today`, `Yesterday`, `Tomorrow`, else `Monday 16 Nov` (with the
+    /// year when it is not this one).
+    static func title(_ day: Date, today: Date, calendar: Calendar, locale: Locale) -> String {
+        switch calendar.dateComponents([.day], from: today, to: day).day ?? 0 {
+        case -1: return "Yesterday"
+        case 0: return "Today"
+        case 1: return "Tomorrow"
+        default:
+            let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+                .weekday(.wide).day().month(.abbreviated)
+            return day.formatted(calendar.isDate(day, equalTo: today, toGranularity: .year) ? style : style.year())
+        }
     }
 
     /// A date circle's two lines: `Fri` over `28`.
@@ -1003,6 +1073,22 @@ extension CalendarText {
         let d = Date(ms: dayStartMs)
         let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
         return (d.formatted(style.weekday(.abbreviated)), d.formatted(style.day()))
+    }
+
+    /// How many days from an end of the list the next weeks are read, so
+    /// they come while the user still scrolls through loaded days.
+    static let readAhead = 5
+
+    enum ListEnd { case start, end }
+
+    /// The end of the list the days on screen are within `readAhead` of.
+    static func nearEnd(_ onScreen: [Int], ids: [Int]) -> ListEnd? {
+        guard let first = onScreen.first, let last = onScreen.last,
+            let i = ids.firstIndex(of: first), let j = ids.firstIndex(of: last)
+        else { return nil }
+        if i < readAhead { return .start }
+        if j >= ids.count - readAhead { return .end }
+        return nil
     }
 
     /// The days (in list order) whose section shows in a list `height`
@@ -1048,11 +1134,10 @@ extension CalendarText {
         startMs: Int, endMs: Int, nowMs: Int, allDay: Bool = false, calendar: Calendar = .current,
         locale: Locale = .current
     ) -> String {
-        let day =
-            days(
-                [CalendarEvent(id: "", title: "", startMs: startMs, endMs: endMs)], nowMs: nowMs, calendar: calendar,
-                locale: locale
-            ).first?.title ?? ""
+        // The day it starts; one still running counts as today.
+        let today = calendar.startOfDay(for: Date(ms: nowMs))
+        let own = calendar.startOfDay(for: Date(ms: startMs))
+        let day = title(endMs > nowMs ? max(own, today) : own, today: today, calendar: calendar, locale: locale)
         if allDay {
             // Ends at the last second of its last day, or the next midnight.
             let days = max(1, Int((Double(endMs - startMs) / 86_400_000).rounded()))

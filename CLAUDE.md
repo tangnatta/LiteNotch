@@ -534,6 +534,30 @@ scripts/         build-app.sh, bench.sh, coverage.sh
     upcoming list instead opened it on tomorrow whenever today's events
     had ended. It comes back to its place from an event page
     (`calendarTopDay`, not published: it changes as the list scrolls).
+    An event is listed under every day it covers, its start to its end
+    (an end at midnight leaves that day out, at most 120 days,
+    `CalendarText.days`); the event page still names the day it starts,
+    or today while it runs. Before, an exam from 30 Nov to 11 Dec showed
+    on 30 Nov only.
+    Scrolling must not rebuild the list (Nov 2026: 35–53 % CPU while
+    scrolling, the hover that closes the panel queued behind it, so the
+    panel stayed open, and a 117–120 MB peak on leaving the tab). The
+    grouped days are cached (`DaysCache`, again only when the events or
+    the day change), the days on screen live in `LitDays`, which only the
+    strip observes, and `DaySection` and `DateCircle` are `Equatable`, so
+    a scroll redraws only circles whose lit state changes. After: 20–35 %
+    while scrolling hard (what is left is SwiftUI drawing and laying out
+    the moving list), main thread busy about a quarter of the time, peak
+    84 MB. The next weeks are read when the days on screen are within 5
+    of an end (`CalendarText.nearEnd`), not at the last one, so they come
+    while the user still scrolls. The strip stays a plain `HStack`: a
+    `LazyHStack` took all the height offered (a tall strip, a square pill)
+    and saved nothing measurable. Two seconds after the panel closes,
+    `PanelState.releaseFreedMemory` calls `malloc_zone_pressure_relief`:
+    the allocator otherwise kept the freed pages and the footprint stayed
+    at 50–73 MB; now about 40 MB (16 MB before the tab was opened). Short
+    spikes of 85–92 MB remain while the tab opens and closes. Measured with
+    `sample` on the release build; no bench scenario scrolls.
     Today is always a day of the list and the strip, empty or not
     (`CalendarText.withToday`, "Nothing today"). Ended events are dimmed
     on their own day; one still running counts as today; all-day events
@@ -1044,9 +1068,9 @@ the plain animation.
   Not exercised: macOS's permission question and a real event coming due
   in the running app. A benchmark run with start-up commands does not start the
   observer, so it never raises that question. Not built: a "Join" button for
-  the meeting link, choosing which calendars count, and an all-day event
-  shown on each day it spans (it is listed on its first day, or today
-  while it runs). The Calendar tab's list and strip are tested with
+  the meeting link and choosing which calendars count. An event over
+  several days on each of its days is unit-tested; not yet seen in the
+  running app. The Calendar tab's list and strip are tested with
   snapshots and one real window (the lit days on opening). Seen in the
   running app (Nov 2026): opening on today, the strip with today's ring,
   all-day events. Not yet seen there: the lit range on opening after its

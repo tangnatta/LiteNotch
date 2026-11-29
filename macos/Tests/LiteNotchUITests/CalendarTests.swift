@@ -507,7 +507,7 @@ final class CalendarTests: XCTestCase {
 
     // MARK: Text for the tab
 
-    func testTheListGroupsByDayAndARunningEventCountsAsToday() {
+    func testTheListGroupsByDayAndAnOvernightEventIsOnBothDays() {
         let locale = Locale(identifier: "en_GB")
         // 2026-11-12 12:00 UTC, a Thursday.
         let now = 1_794_477_600_000 + 2 * 3_600_000
@@ -519,10 +519,36 @@ final class CalendarTests: XCTestCase {
             CalendarEvent(id: "d", title: "Sat", startMs: now + 46 * h, endMs: now + 47 * h),
         ]
         let days = CalendarText.days(events, nowMs: now, calendar: utc, locale: locale)
-        XCTAssertEqual(days.map(\.title), ["Today", "Tomorrow", "Saturday 14 Nov"])
-        XCTAssertEqual(days.map { $0.events.map(\.id) }, [["a", "b"], ["c"], ["d"]])
+        XCTAssertEqual(days.map(\.title), ["Yesterday", "Today", "Tomorrow", "Saturday 14 Nov"])
+        XCTAssertEqual(days.map { $0.events.map(\.id) }, [["a"], ["a", "b"], ["c"], ["d"]])
         let midnight = 1_794_441_600_000  // 2026-11-12 00:00 UTC
-        XCTAssertEqual(days.map(\.startMs), [midnight, midnight + 24 * h, midnight + 48 * h], "ids are the days' midnights")
+        XCTAssertEqual(
+            days.map(\.startMs), [midnight - 24 * h, midnight, midnight + 24 * h, midnight + 48 * h],
+            "ids are the days' midnights")
+    }
+
+    func testAnEventOverSeveralDaysIsListedOnEachOfThem() {
+        let locale = Locale(identifier: "en_GB")
+        let now = 1_794_477_600_000 + 2 * 3_600_000  // Thursday 12 Nov 2026, 12:00 UTC
+        let d = 86_400_000
+        let midnight = 1_794_441_600_000
+        let events = [
+            // All day, 30 Nov to 11 Dec: ends at midnight starting 12 Dec.
+            CalendarEvent(id: "exam", title: "Exam", startMs: midnight + 18 * d, endMs: midnight + 30 * d, allDay: true),
+            CalendarEvent(id: "x", title: "Talk", startMs: midnight + 20 * d + 3_600_000, endMs: midnight + 20 * d + 7_200_000),
+        ]
+        let days = CalendarText.days(events, nowMs: now, calendar: utc, locale: locale)
+        XCTAssertEqual(days.count, 12, "30 Nov to 11 Dec, the end's own midnight left out")
+        XCTAssertEqual(days.first?.title, "Monday 30 Nov")
+        XCTAssertEqual(days.last?.title, "Friday 11 Dec")
+        XCTAssertTrue(days.allSatisfy { $0.events.first?.id == "exam" })
+        XCTAssertEqual(days[2].events.map(\.id), ["exam", "x"], "with that day's own events, in order")
+        XCTAssertEqual(
+            CalendarText.when(startMs: events[0].startMs, endMs: events[0].endMs, nowMs: now, allDay: true, calendar: utc, locale: locale),
+            "Monday 30 Nov, all day \u{b7} 12 days", "the event page still names the day it starts")
+
+        let forever = CalendarEvent(id: "f", title: "Long", startMs: midnight, endMs: midnight + 1000 * d)
+        XCTAssertEqual(CalendarText.days([forever], nowMs: now, calendar: utc).count, CalendarText.maxSpread, "capped")
     }
 
     func testPastDaysKeepTheirOwnDateAndTodayIsAlwaysThere() {
@@ -539,8 +565,8 @@ final class CalendarTests: XCTestCase {
         let days = CalendarText.days(events, nowMs: now, calendar: utc, locale: locale)
         XCTAssertEqual(days.map(\.title), ["Tuesday 10 Nov", "Yesterday", "Today", "Monday, 11 Jan 2027"])
         XCTAssertEqual(
-            days.map { $0.events.map(\.id) }, [["a"], ["b"], ["c", "d"]] + [["e"]],
-            "one still running from yesterday counts as today; one that ended stays on its day")
+            days.map { $0.events.map(\.id) }, [["a"], ["b", "d"], ["c", "d"]] + [["e"]],
+            "one still running from yesterday is on both days; one that ended stays on its day")
         XCTAssertEqual(CalendarText.withToday(days, nowMs: now, calendar: utc), days, "today is there already")
         let noToday = [days[0], days[3]]
         let filled = CalendarText.withToday(noToday, nowMs: now, calendar: utc)
@@ -689,6 +715,16 @@ final class CalendarTests: XCTestCase {
         let labels = days.map { CalendarText.circleLabel(dayStartMs: $0.startMs, calendar: utc, locale: locale) }
         XCTAssertEqual(labels.map(\.weekday), ["Thu", "Mon", "Wed"])
         XCTAssertEqual(labels.map(\.day), ["12", "16", "18"])
+    }
+
+    func testTheNextWeeksAreReadBeforeTheListReachesItsEnd() {
+        let ids = Array(0..<30)
+        XCTAssertEqual(CalendarText.nearEnd([10, 11, 12], ids: ids), nil, "the middle reads nothing")
+        XCTAssertEqual(CalendarText.nearEnd([4, 5], ids: ids), .start, "five days from the start")
+        XCTAssertEqual(CalendarText.nearEnd([5, 6], ids: ids), nil)
+        XCTAssertEqual(CalendarText.nearEnd([24, 25], ids: ids), .end, "five days from the end")
+        XCTAssertEqual(CalendarText.nearEnd([23, 24], ids: ids), nil)
+        XCTAssertEqual(CalendarText.nearEnd([], ids: ids), nil, "not laid out yet")
     }
 
     func testTheStripLightsTheDaysWhoseSectionIsOnScreen() {
@@ -874,6 +910,9 @@ final class CalendarTests: XCTestCase {
         XCTAssertEqual(lit.first, today, "the list opens on today")
         XCTAssertGreaterThanOrEqual(lit.count, 2, "every day on screen is lit, not today alone: \(lit)")
         XCTAssertFalse(lit.contains { $0 < today }, "no past day is on screen on opening")
+        // A LazyHStack once took all the height offered: a tall strip and
+        // a square pill. The strip is one row of circles.
+        XCTAssertLessThanOrEqual(p.calendarStripFrame.height, 40, "the strip is one row: \(p.calendarStripFrame)")
     }
 
     private func spin(_ seconds: TimeInterval) {

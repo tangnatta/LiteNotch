@@ -4,6 +4,14 @@ What changed in each release. The release workflow copies the section whose
 heading is the version (`## 0.2.4`) into the GitHub release notes, so add
 the section in the pull request that bumps the version in `Cargo.toml`.
 
+## Unreleased
+
+### Fixed
+- **Updating no longer ends with "The application cannot be opened".**
+  Homebrew can't start apps from a cask, so the cask no longer tries. The
+  update command (also the one **Check for updates** copies) now ends with
+  `open -a LiteNotch`, since an update quits it.
+
 ## 0.2.8-beta
 
 ### Improved
@@ -23,7 +31,6 @@ the section in the pull request that bumps the version in `Cargo.toml`.
   bars sit as far from the ends as from the bottom.
 - **Settings › General is one list again**, with notch style, closed
   notch, Shrink and Panel shown without a "More options" fold.
-- **Homebrew opens LiteNotch after install and upgrade.**
 
 ### Fixed
 - A past event's page no longer stays open after the Calendar tab closes.

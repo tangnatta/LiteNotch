@@ -391,13 +391,13 @@
     }
   ],
   "update": {
-    "current": "0.2.7-beta",
+    "current": "0.2.8-beta",
     "status": "up_to_date",
     "latest": null,
     "url": null,
     "checked_ms": 1794400000002,
     "channel": "beta",
-    "command": "brew update && brew upgrade --cask litenotch@beta"
+    "command": "brew update && brew upgrade --cask litenotch@beta && open -a LiteNotch"
   },
   "settings": {
     "general": {

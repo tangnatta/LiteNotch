@@ -828,7 +828,9 @@ command after changing the core.
   comes back is only data: `update::checked` accepts a version and a release page
   under `RELEASES_PAGE` with a plain character set, and the shell opens only such a
   page and copies only its own fixed `brew update && brew upgrade --cask
-  litenotch` or, on the beta channel, `… litenotch@beta` (the core's
+  litenotch && open -a LiteNotch` or, on the beta channel, the same with
+  `litenotch@beta` (it opens LiteNotch because the upgrade quits it and
+  Homebrew 7 runs a cask's steps where no app can be started) (the core's
   `BREW_COMMAND` / `BREW_COMMAND_BETA`, checked by `ParityTests`).
   **Channels:** a build's channel comes from its own version
   (`update::Channel::of`: a label such as `-beta` means beta, a plain

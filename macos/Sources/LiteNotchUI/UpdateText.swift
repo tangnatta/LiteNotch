@@ -5,10 +5,10 @@ enum UpdateText {
     /// What updates a stable Homebrew install: fixed text, the same as the
     /// core's (`update::BREW_COMMAND`, checked by `ParityTests`). What is
     /// copied is this, never text received from outside.
-    static let brewCommand = "brew update && brew upgrade --cask litenotch"
+    static let brewCommand = "brew update && brew upgrade --cask litenotch && open -a LiteNotch"
 
     /// The same for the beta channel's cask (`update::BREW_COMMAND_BETA`).
-    static let brewCommandBeta = "brew update && brew upgrade --cask litenotch@beta"
+    static let brewCommandBeta = "brew update && brew upgrade --cask litenotch@beta && open -a LiteNotch"
 
     /// The command for this build's channel. A core that does not say gets
     /// the stable one.

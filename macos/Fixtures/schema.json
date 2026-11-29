@@ -1,6 +1,6 @@
 {
-  "brew_command": "brew update && brew upgrade --cask litenotch",
-  "brew_command_beta": "brew update && brew upgrade --cask litenotch@beta",
+  "brew_command": "brew update && brew upgrade --cask litenotch && open -a LiteNotch",
+  "brew_command_beta": "brew update && brew upgrade --cask litenotch@beta && open -a LiteNotch",
   "enums": {
     "activity_kind": [
       "idle",

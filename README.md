@@ -30,17 +30,27 @@ brew trust tangnatta/litenotch
 ### Stable
 
 ```sh
-brew install --cask tangnatta/litenotch/litenotch      # install
-brew update && brew upgrade --cask litenotch           # update
-brew uninstall --cask litenotch                        # uninstall
+# install
+brew install --cask tangnatta/litenotch/litenotch && open -a LiteNotch
+
+# update
+brew update && brew upgrade --cask litenotch && open -a LiteNotch
+
+# uninstall
+brew uninstall --cask litenotch
 ```
 
 ### Beta
 
 ```sh
-brew install --cask tangnatta/litenotch/litenotch@beta   # install
-brew update && brew upgrade --cask litenotch@beta        # update
-brew uninstall --cask litenotch@beta                     # uninstall
+# install
+brew install --cask tangnatta/litenotch/litenotch@beta && open -a LiteNotch
+
+# update
+brew update && brew upgrade --cask litenotch@beta && open -a LiteNotch
+
+# uninstall
+brew uninstall --cask litenotch@beta
 ```
 
 Add `--zap` to an uninstall to also delete settings and history.
@@ -51,8 +61,13 @@ Add `--zap` to an uninstall to also delete settings and history.
 the other; your settings are kept.
 
 ```sh
-brew uninstall --cask litenotch && brew install --cask tangnatta/litenotch/litenotch@beta   # stable → beta
-brew uninstall --cask litenotch@beta && brew install --cask tangnatta/litenotch/litenotch   # beta → stable
+# stable → beta
+brew uninstall --cask litenotch
+brew install --cask tangnatta/litenotch/litenotch@beta && open -a LiteNotch
+
+# beta → stable
+brew uninstall --cask litenotch@beta
+brew install --cask tangnatta/litenotch/litenotch && open -a LiteNotch
 ```
 
 ### Without Homebrew
@@ -68,15 +83,16 @@ The app isn't notarized by Apple yet, so the Homebrew cask removes macOS's
 
 ## Getting started
 
-LiteNotch opens by itself after installing or updating, and the first time
-the notch opens once to show you around.
+An update quits LiteNotch, and Homebrew can't start it again, so the
+commands above end with `open -a LiteNotch`. The first time, the notch
+opens once to show you around.
 
 - **Open**: point at the notch, or click it. **Close**: move away.
 - **Change tab**: two-finger swipe left or right in the open panel.
 - **Home's big card**: two-finger swipe up or down.
 - **Quit**: there is no Dock icon; use **Settings › General › Quit**.
 - **Updates**: **Settings › General › Check for updates** tells you when
-  your channel has a new version and copies the update command.
+  your channel has a new version and copies the update command for you.
 
 ## Coding agents
 

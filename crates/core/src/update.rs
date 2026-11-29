@@ -21,10 +21,13 @@ pub const RELEASES_PAGE: &str = "https://github.com/tangnatta/LiteNotch/releases
 
 /// What updates a stable Homebrew install. Fixed text: the shell copies it,
 /// it is never built from anything received.
-pub const BREW_COMMAND: &str = "brew update && brew upgrade --cask litenotch";
+/// Ends by opening LiteNotch: the upgrade quits it, and Homebrew 7 cannot
+/// start an app from the cask (see the tap's casks).
+pub const BREW_COMMAND: &str = "brew update && brew upgrade --cask litenotch && open -a LiteNotch";
 
 /// The same for the beta channel's cask.
-pub const BREW_COMMAND_BETA: &str = "brew update && brew upgrade --cask litenotch@beta";
+pub const BREW_COMMAND_BETA: &str =
+    "brew update && brew upgrade --cask litenotch@beta && open -a LiteNotch";
 
 /// Which stream of releases a build follows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -512,15 +515,15 @@ mod tests {
     fn each_channel_has_its_own_cask_in_its_command() {
         assert_eq!(
             Channel::Stable.command(),
-            "brew update && brew upgrade --cask litenotch"
+            "brew update && brew upgrade --cask litenotch && open -a LiteNotch"
         );
         assert_eq!(
             Channel::Beta.command(),
-            "brew update && brew upgrade --cask litenotch@beta"
+            "brew update && brew upgrade --cask litenotch@beta && open -a LiteNotch"
         );
         // The names the release workflow writes the casks under.
         assert!(!BREW_COMMAND.contains('@'));
-        assert!(BREW_COMMAND_BETA.ends_with("litenotch@beta"));
+        assert!(BREW_COMMAND_BETA.contains("--cask litenotch@beta "));
     }
 
     fn checked_on(channel: Channel, found: &str, by_timer: bool) -> (UpdateView, Option<Release>) {

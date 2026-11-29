@@ -42,8 +42,8 @@ final class UpdateTests: XCTestCase {
     }
 
     func testEachChannelCopiesItsOwnCaskCommand() {
-        XCTAssertEqual(UpdateText.command(view(.stable)), "brew update && brew upgrade --cask litenotch")
-        XCTAssertEqual(UpdateText.command(view(.beta)), "brew update && brew upgrade --cask litenotch@beta")
+        XCTAssertEqual(UpdateText.command(view(.stable)), "brew update && brew upgrade --cask litenotch && open -a LiteNotch")
+        XCTAssertEqual(UpdateText.command(view(.beta)), "brew update && brew upgrade --cask litenotch@beta && open -a LiteNotch")
         XCTAssertEqual(UpdateText.command(view(nil)), UpdateText.brewCommand, "a core without channels is stable")
         XCTAssertEqual(UpdateText.command(view(.unknown)), UpdateText.brewCommand, "never guesses the beta cask")
     }

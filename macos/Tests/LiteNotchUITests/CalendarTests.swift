@@ -597,26 +597,32 @@ final class CalendarTests: XCTestCase {
                 locale: locale), "Today, all day \u{b7} 3 days")
     }
 
-    func testTheWindowStartsAroundTodayAndGrowsEitherWayUpToSixteenWeeks() throws {
+    func testTheWindowGrowsToEightWeeksThenSlidesSoScrollingNeverStops() {
         let now = 1_794_477_600_000 + 2 * 3_600_000
         let w = CalendarWindow.around(nowMs: now, calendar: utc)
         let midnight = 1_794_441_600_000
         let d = 86_400_000
         XCTAssertEqual(w.fromMs, midnight - 14 * d)
         XCTAssertEqual(w.toMs, midnight + 28 * d)
-        let back = try XCTUnwrap(w.extended(back: true, calendar: utc))
-        XCTAssertEqual(back.fromMs, midnight - 42 * d)
-        XCTAssertEqual(back.toMs, w.toMs)
-        var grown = back
-        var steps = 0
-        while let next = grown.extended(back: false, calendar: utc) {
-            grown = next
-            steps += 1
-        }
-        XCTAssertEqual(grown.days(calendar: utc), CalendarWindow.maxDays)
-        XCTAssertEqual(steps, 2, "28 then the 14 that are left")
-        XCTAssertNil(grown.extended(back: true, calendar: utc), "full: no more either way")
-        XCTAssertLessThan(grown.toMs - grown.fromMs, 120 * d, "inside what the core takes")
+        let full = w.extended(back: true, calendar: utc)
+        XCTAssertEqual(full.fromMs, midnight - 28 * d, "two weeks further back")
+        XCTAssertEqual(full.toMs, w.toMs, "still growing")
+        XCTAssertEqual(full.days(calendar: utc), CalendarWindow.maxDays)
+        // Full, it slides rather than stopping: older events keep coming.
+        let slid = full.extended(back: true, calendar: utc).extended(back: true, calendar: utc)
+            .extended(back: true, calendar: utc)
+        XCTAssertEqual(slid.fromMs, midnight - 70 * d)
+        XCTAssertEqual(slid.toMs, midnight - 14 * d)
+        XCTAssertEqual(slid.days(calendar: utc), CalendarWindow.maxDays)
+        XCTAssertFalse(slid.contains(midnight), "today slid out")
+        let ahead = slid.extended(back: false, calendar: utc)
+        XCTAssertEqual(ahead.days(calendar: utc), CalendarWindow.maxDays)
+        XCTAssertEqual(ahead.toMs, midnight)
+        XCTAssertLessThan(ahead.toMs - ahead.fromMs, 120 * d, "inside what the core takes")
+
+        // A window away from today gets no empty today at its end.
+        XCTAssertEqual(CalendarText.withToday([], nowMs: now, window: slid, calendar: utc), [])
+        XCTAssertEqual(CalendarText.withToday([], nowMs: now, window: w, calendar: utc).map(\.title), ["Today"])
     }
 
     func testTheTabsWindowIsReadSentAndReadAgainOnAChangeUntilItCloses() throws {
@@ -720,11 +726,15 @@ final class CalendarTests: XCTestCase {
     func testTheNextWeeksAreReadBeforeTheListReachesItsEnd() {
         let ids = Array(0..<30)
         XCTAssertEqual(CalendarText.nearEnd([10, 11, 12], ids: ids), nil, "the middle reads nothing")
-        XCTAssertEqual(CalendarText.nearEnd([4, 5], ids: ids), .start, "five days from the start")
-        XCTAssertEqual(CalendarText.nearEnd([5, 6], ids: ids), nil)
-        XCTAssertEqual(CalendarText.nearEnd([24, 25], ids: ids), .end, "five days from the end")
-        XCTAssertEqual(CalendarText.nearEnd([23, 24], ids: ids), nil)
+        XCTAssertEqual(CalendarText.nearEnd([6, 7], ids: ids), .start, "seven days from the start")
+        XCTAssertEqual(CalendarText.nearEnd([7, 8], ids: ids), nil)
+        XCTAssertEqual(CalendarText.nearEnd([22, 23], ids: ids), .end, "seven days from the end")
+        XCTAssertEqual(CalendarText.nearEnd([21, 22], ids: ids), nil)
         XCTAssertEqual(CalendarText.nearEnd([], ids: ids), nil, "not laid out yet")
+        // The first read goes at once; only one right after another waits.
+        XCTAssertEqual(CalendarText.readDelay(sinceLast: nil), 0)
+        XCTAssertEqual(CalendarText.readDelay(sinceLast: 5), 0, "after a pause, at once")
+        XCTAssertEqual(CalendarText.readDelay(sinceLast: 0.05), 0.1, accuracy: 0.0001)
     }
 
     func testTheStripLightsTheDaysWhoseSectionIsOnScreen() {
@@ -915,6 +925,61 @@ final class CalendarTests: XCTestCase {
         XCTAssertLessThanOrEqual(p.calendarStripFrame.height, 40, "the strip is one row: \(p.calendarStripFrame)")
     }
 
+    func testScrollingToTheTopReadsOnceAndTheListStaysPut() throws {
+        let model = AppModel(bridge: MockBridge())
+        var vm = try fixture("idle")
+        vm.settings.calendar.enabled = true
+        model.apply(vm)
+        model.calendarAccess = .granted
+        let editor = AnsweringEditor()
+        model.calendarEditor = editor
+        let p = model.primary
+        p.open()
+        p.selectTab(.calendar)
+        let day = 86_400_000
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 190), styleMask: [.borderless], backing: .buffered,
+            defer: false)
+        let host = NSHostingView(rootView: CalendarTab(vm: try XCTUnwrap(model.view), model: p))
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.orderOut(nil) }
+        // Every read is answered at once, an event on each day, like a
+        // busy calendar; the tab is drawn again with each answer.
+        editor.answer = { from, to in
+            vm.calendar.range = CalendarRange(
+                fromMs: from, toMs: to,
+                events: stride(from: from, to: to, by: day).map {
+                    CalendarEvent(id: "e\($0)", title: "Event", startMs: $0 + 36_000_000, endMs: $0 + 39_600_000)
+                })
+            model.apply(vm)
+            host.rootView = CalendarTab(vm: try! XCTUnwrap(model.view), model: p)
+        }
+        p.browseCalendar(nowMs: Date().ms)
+        spin(0.5)
+        let opened = editor.reads
+        // The user scrolls to the very top, then lets go.
+        let scroll = try XCTUnwrap(Self.scrollViews(in: host).first { $0.documentView?.frame.height ?? 0 > 400 })
+        for _ in 0..<10 {
+            let e = try XCTUnwrap(
+                CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 400, wheel2: 0, wheel3: 0))
+            scroll.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: e)))
+            spin(0.05)
+        }
+        spin(2)
+        XCTAssertLessThanOrEqual(
+            editor.reads - opened, 1,
+            "one read for the top, not older and older with nobody scrolling (\(editor.reads - opened) reads)")
+        let today = CalendarText.dayStart(Date().ms)
+        XCTAssertEqual(
+            p.calendarLit.first.map { ($0 - today) / day }, -14,
+            "the day at the top when it read is still there, the new days above it")
+    }
+
+    private static func scrollViews(in view: NSView) -> [NSScrollView] {
+        (view as? NSScrollView).map { [$0] } ?? [] + view.subviews.flatMap { scrollViews(in: $0) }
+    }
+
     private func spin(_ seconds: TimeInterval) {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
@@ -929,5 +994,22 @@ private final class StillEditor: CalendarEditing {
     func delete(id: String, startMs: Int, _ done: @escaping (CalendarWriteResult) -> Void) { done(.failed("")) }
     func showInCalendar(startMs: Int) {}
     func browse(fromMs: Int, toMs: Int) {}
+    func endBrowse() {}
+}
+
+/// Answers every read of the tab's window at once and counts them.
+private final class AnsweringEditor: CalendarEditing {
+    var reads = 0
+    var answer: ((Int, Int) -> Void)?
+    func open(id: String, startMs: Int) {}
+    func close() {}
+    func calendars(_ done: @escaping ([CalendarChoice], String?) -> Void) { done([], nil) }
+    func save(_ draft: EventDraft, _ done: @escaping (CalendarWriteResult) -> Void) { done(.failed("")) }
+    func delete(id: String, startMs: Int, _ done: @escaping (CalendarWriteResult) -> Void) { done(.failed("")) }
+    func showInCalendar(startMs: Int) {}
+    func browse(fromMs: Int, toMs: Int) {
+        reads += 1
+        DispatchQueue.main.async { self.answer?(fromMs, toMs) }
+    }
     func endBrowse() {}
 }

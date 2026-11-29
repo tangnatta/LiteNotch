@@ -82,6 +82,9 @@ private struct CalendarList: View {
     /// and only then does nearing an end read further.
     @State private var placedAt: Int?
     @State private var scrolled = false
+    /// Today, asked for after the window slid away from it: scrolled to
+    /// once its days come.
+    @State private var pendingJump: Int?
     private static let space = CalendarListSpace.name
 
     /// The tab's own window has come (until then the list is the upcoming
@@ -91,7 +94,8 @@ private struct CalendarList: View {
     var body: some View {
         EverySecond(interval: 30) { now in
             let today = CalendarText.dayStart(now)
-            let all = cache.days(CalendarText.listed(vm.calendar, nowMs: now), nowMs: now)
+            let shownWindow = vm.calendar.range.map { CalendarWindow(fromMs: $0.fromMs, toMs: $0.toMs) }
+            let all = cache.days(CalendarText.listed(vm.calendar, nowMs: now), window: shownWindow, nowMs: now)
             // A still image cannot scroll: it starts at today.
             let days = snapshot ? all.filter { $0.startMs >= today } : all
             list(days, now: now, today: today)
@@ -128,7 +132,13 @@ private struct CalendarList: View {
                     // As on opening: today at the top and at the strip's left.
                     placedAt = today
                     scrolled = false
-                    jump(to: today)
+                    if days.contains(where: { $0.id == today }) {
+                        jump(to: today)
+                    } else {
+                        // The window slid past it: read around today again.
+                        pendingJump = today
+                        model.recenterCalendar(nowMs: now)
+                    }
                 }
                 .fixedSize()
                 .help("Back to today")
@@ -159,12 +169,14 @@ private struct CalendarList: View {
             .padding(.horizontal, 4)
             NotchScroll {
                 LazyVStack(alignment: .leading, spacing: 2) {
+                    if loading(back: true) { LoadingRow() }
                     ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
                         DaySection(day: day, first: i == 0, now: now, loaded: loaded, model: model)
                             .equatable()
                             .id(day.id)
                             .background(FrameReporter(id: day.id, report: moved))
                     }
+                    if loading(back: false) { LoadingRow() }
                     if vm.calendar.range?.truncated == true {
                         TextPill(title: "More in Calendar", height: 22) {
                             model.app?.calendarEditor?.showInCalendar(startMs: days.last?.startMs ?? now)
@@ -184,8 +196,28 @@ private struct CalendarList: View {
                 }
             )
             .onAppear { geometry.days = days }
-            .onChange(of: days) { _, d in moved { $0.days = d } }
+            .onChange(of: days) { old, d in
+                // Days came above: keep the one that was at the top there,
+                // or the list shows the new oldest days and reads again.
+                if let a = geometry.anchor, d.first?.id != old.first?.id, d.contains(where: { $0.id == a }) {
+                    geometry.anchor = nil
+                    var t = Transaction()
+                    t.disablesAnimations = true
+                    withTransaction(t) { top = a }
+                }
+                moved { $0.days = d }
+                if let j = pendingJump, d.contains(where: { $0.id == j }) {
+                    pendingJump = nil
+                    DispatchQueue.main.async { top = j }
+                }
+            }
         }
+    }
+
+    /// Days asked for that way have not come yet.
+    private func loading(back: Bool) -> Bool {
+        guard !snapshot, let w = model.calendarWindow, let r = vm.calendar.range else { return false }
+        return back ? w.fromMs < r.fromMs : w.toMs > r.toMs
     }
 
     /// Something in the list moved or changed: work out the days on screen
@@ -209,17 +241,32 @@ private struct CalendarList: View {
         reachFurther(onScreen, days: days)
     }
 
-    /// The first or last day is on screen after the user scrolled: read
-    /// four more weeks that way, once the window asked for last has come.
+    /// Days near an end are on screen after the user scrolled: read two
+    /// more weeks that way, once the window asked for last has come. The
+    /// first read goes at once; one right after another waits out the
+    /// rest of `spacing`, so a long fling does not read back to back.
     private func reachFurther(_ onScreen: [Int], days: [CalendarText.Day]) {
+        geometry.readWork?.cancel()
         guard scrolled, !snapshot, let w = model.calendarWindow, let r = vm.calendar.range,
-            r.fromMs == w.fromMs, r.toMs == w.toMs
+            r.fromMs == w.fromMs, r.toMs == w.toMs,
+            let end = CalendarText.nearEnd(onScreen, ids: days.map(\.id)),
+            // Never twice from the same place: only the user scrolling on
+            // reads further (days arriving above once kept reading, older
+            // and older, with nobody scrolling).
+            onScreen.first != geometry.readFrom
         else { return }
-        switch CalendarText.nearEnd(onScreen, ids: days.map(\.id)) {
-        case .start?: model.extendCalendar(back: true)
-        case .end?: model.extendCalendar(back: false)
-        case nil: break
+        let geometry = geometry
+        let work = DispatchWorkItem { [model] in
+            guard model.calendarWindow == w else { return }
+            geometry.lastRead = Date()
+            geometry.readFrom = onScreen.first
+            // Days added above must not move what the user is looking at.
+            geometry.anchor = end == .start ? onScreen.first : nil
+            model.extendCalendar(back: end == .start)
         }
+        geometry.readWork = work
+        let wait = CalendarText.readDelay(sinceLast: geometry.lastRead.map { Date().timeIntervalSince($0) })
+        if wait == 0 { work.perform() } else { DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work) }
     }
 }
 
@@ -254,6 +301,15 @@ private struct DaySection: View, Equatable {
     }
 }
 
+/// Shown at an end of the list while more days are on their way there.
+private struct LoadingRow: View {
+    var body: some View {
+        ProgressView().controlSize(.small)
+            .frame(maxWidth: .infinity, minHeight: 30)
+            .accessibilityLabel(Text(verbatim: "Loading more days"))
+    }
+}
+
 /// Each section says where it is whenever that changes. Not a preference:
 /// after the list jumps to today (`scrollPosition`) none was delivered, so
 /// only today was lit until a scroll.
@@ -284,14 +340,16 @@ private final class LitDays: ObservableObject {
 private final class DaysCache {
     private var events: [CalendarEvent] = []
     private var today = 0
+    private var window: CalendarWindow?
     private var result: [CalendarText.Day]?
 
-    func days(_ events: [CalendarEvent], nowMs: Int) -> [CalendarText.Day] {
+    func days(_ events: [CalendarEvent], window: CalendarWindow?, nowMs: Int) -> [CalendarText.Day] {
         let today = CalendarText.dayStart(nowMs)
-        if let result, today == self.today, events == self.events { return result }
-        let days = CalendarText.withToday(CalendarText.days(events, nowMs: nowMs), nowMs: nowMs)
+        if let result, today == self.today, window == self.window, events == self.events { return result }
+        let days = CalendarText.withToday(CalendarText.days(events, nowMs: nowMs), nowMs: nowMs, window: window)
         self.events = events
         self.today = today
+        self.window = window
         result = days
         return days
     }
@@ -305,6 +363,14 @@ private final class ListGeometry {
     var height: CGFloat = 0
     /// An update is already queued for this frame.
     var pending = false
+    /// The next read, while it waits out the spacing.
+    var readWork: DispatchWorkItem?
+    /// When the last read went out.
+    var lastRead: Date?
+    /// The first day on screen when it went out.
+    var readFrom: Int?
+    /// The day to keep at the top when days arrive above it.
+    var anchor: Int?
 }
 
 /// A circle per day with events, and today always, marked with a ring;
@@ -1003,8 +1069,13 @@ extension CalendarText {
 
     /// The days with today among them, empty if it has no events, so the
     /// strip and the list always have a today to show and go back to.
-    static func withToday(_ days: [Day], nowMs: Int, calendar: Calendar = .current) -> [Day] {
+    /// Not when the window shown has slid away from today: an empty today
+    /// at its end would say there is nothing today.
+    static func withToday(
+        _ days: [Day], nowMs: Int, window: CalendarWindow? = nil, calendar: Calendar = .current
+    ) -> [Day] {
         let today = dayStart(nowMs, calendar: calendar)
+        if let window, !window.contains(today) { return days }
         guard !days.contains(where: { $0.startMs == today }) else { return days }
         var out = days
         let i = out.firstIndex { $0.startMs > today } ?? out.count
@@ -1027,7 +1098,7 @@ extension CalendarText {
     }
 
     /// The most days one event is listed on (the tab's window is at most
-    /// 112 days, the core's 120).
+    /// 56 days, the core keeps 120).
     static let maxSpread = 120
 
     /// The events under every day they cover, from the day they start to
@@ -1077,7 +1148,16 @@ extension CalendarText {
 
     /// How many days from an end of the list the next weeks are read, so
     /// they come while the user still scrolls through loaded days.
-    static let readAhead = 5
+    static let readAhead = 7
+    /// The least time between two reads further.
+    static let spacing: TimeInterval = 0.15
+
+    /// How long a read further waits: none for the first or after a pause,
+    /// the rest of `spacing` right after another.
+    static func readDelay(sinceLast: TimeInterval?) -> TimeInterval {
+        guard let sinceLast else { return 0 }
+        return max(0, spacing - sinceLast)
+    }
 
     enum ListEnd { case start, end }
 
@@ -1186,17 +1266,21 @@ extension CalendarText {
 }
 
 /// The days the Calendar tab has asked for, local midnight to midnight: two
-/// weeks back and four ahead at first, then four more weeks either way as
-/// the list nears an end, up to 16 weeks in all (the core takes 120 days).
-/// It only grows, so a short list cannot make it go back and forth.
+/// weeks back and four ahead at first, then two more weeks either way as
+/// the list nears an end, up to 8 weeks in all (the core takes 120 days).
+/// Full, it slides: two weeks more that way, two fewer at the other end,
+/// so scrolling never stops at a date with more events beyond it. Each
+/// read sends the whole window and rebuilds the list, so it is kept small
+/// (16 weeks in steps of 4 cost up to 100 % CPU and 130 MB peaks while
+/// scrolling through months).
 public struct CalendarWindow: Equatable {
     public var fromMs: Int
     public var toMs: Int
 
     static let back = 14
     static let ahead = 28
-    static let step = 28
-    static let maxDays = 112
+    static let step = 14
+    static let maxDays = 56
 
     static func around(nowMs: Int, calendar: Calendar = .current) -> CalendarWindow {
         let today = calendar.startOfDay(for: Date(ms: nowMs))
@@ -1210,17 +1294,25 @@ public struct CalendarWindow: Equatable {
         calendar.dateComponents([.day], from: Date(ms: fromMs), to: Date(ms: toMs)).day ?? 0
     }
 
-    /// Four more weeks that way, or what is left of the 16; nil when full.
-    func extended(back: Bool, calendar: Calendar = .current) -> CalendarWindow? {
+    /// Two more weeks that way, or what is left of the 8; full, the
+    /// window slides two weeks that way instead.
+    func extended(back: Bool, calendar: Calendar = .current) -> CalendarWindow {
+        func add(_ days: Int, to ms: Int) -> Int {
+            (calendar.date(byAdding: .day, value: days, to: Date(ms: ms)) ?? Date(ms: ms)).ms
+        }
         let room = Self.maxDays - days(calendar: calendar)
-        guard room > 0 else { return nil }
-        let n = min(Self.step, room)
+        let grow = min(Self.step, max(0, room))
+        let slide = Self.step - grow
         var w = self
         if back {
-            w.fromMs = (calendar.date(byAdding: .day, value: -n, to: Date(ms: fromMs)) ?? Date(ms: fromMs)).ms
+            w.fromMs = add(-Self.step, to: fromMs)
+            w.toMs = add(-slide, to: toMs)
         } else {
-            w.toMs = (calendar.date(byAdding: .day, value: n, to: Date(ms: toMs)) ?? Date(ms: toMs)).ms
+            w.toMs = add(Self.step, to: toMs)
+            w.fromMs = add(slide, to: fromMs)
         }
         return w
     }
+
+    func contains(_ ms: Int) -> Bool { ms >= fromMs && ms < toMs }
 }

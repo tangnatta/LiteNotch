@@ -519,10 +519,33 @@ scripts/         build-app.sh, bench.sh, coverage.sh
     keeps ended and all-day events, and shows it as `calendar.range` until
     `calendar_range_close`, so the view model carries it only while the
     tab is open. A calendar change re-reads it too.
-  - *Loading more*: when the first or last day is on screen after the
-    user scrolled, and the window asked for last has come
-    (`reachFurther`), it grows four weeks that way, up to 16 weeks. It
-    never shrinks, so a short list cannot make it go back and forth.
+  - *Loading more*: when a day within 7 of either end is on screen after
+    the user scrolled, and the window asked for last has come
+    (`reachFurther`), it grows two weeks
+    that way, up to 8 weeks; full, it slides two weeks that way and drops
+    as many at the other end (`CalendarWindow.extended`). It stopped at 16
+    weeks at first, so scrolling into the past ended about 12 weeks back
+    with nothing saying why; sliding 16 weeks in steps of 4 then cost up
+    to 100 % CPU and 130–147 MB peaks while scrolling through months,
+    since every read sends the whole window and rebuilds the list.
+    Sending only the new weeks was considered and not done: decoding the
+    full window takes 1.7 ms, the cost is SwiftUI rebuilding. A read goes
+    at once; one right after another waits out the rest of 150 ms
+    (`CalendarText.readDelay`), so a fling does not read back to back.
+    Waiting for the list to stand still first was tried and dropped: it
+    delayed every read. While days are on their way to an end, a spinner
+    row stands there (`LoadingRow`), so the list does not look finished.
+    Days arriving above keep the day that was at the top in place
+    (`ListGeometry.anchor`), and no read goes out twice from the same
+    first day on screen (`readFrom`): without both, the list showed the
+    new oldest days, which were near the start again, and read on by
+    itself, older and older (seen as the pill animating after scrolling
+    stopped, and 45–80 % CPU; the 16-week cap had hidden it).
+    `testScrollingToTheTopReadsOnceAndTheListStaysPut` scrolls the real
+    tab with wheel events (SwiftUI ignores a clip-view scroll). Today, once the window has slid away from today, reads the first
+    window again and scrolls there when it comes (`recenterCalendar`,
+    `pendingJump`); the list adds an empty today only when the window
+    holds today.
     Measured with a full window (Nov 2026, release build): view model
     8 → 124 KB, decode 0.21 → 1.7 ms, paid only when the view model
     changes while the tab is open; grouping 500 events into days 0.28 ms.
@@ -548,7 +571,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
     a scroll redraws only circles whose lit state changes. After: 20–35 %
     while scrolling hard (what is left is SwiftUI drawing and laying out
     the moving list), main thread busy about a quarter of the time, peak
-    84 MB. The next weeks are read when the days on screen are within 5
+    84 MB. The next weeks are read when the days on screen are within 7
     of an end (`CalendarText.nearEnd`), not at the last one, so they come
     while the user still scrolls. The strip stays a plain `HStack`: a
     `LazyHStack` took all the height offered (a tall strip, a square pill)

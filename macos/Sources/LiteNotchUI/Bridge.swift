@@ -595,9 +595,18 @@ public final class PanelState: ObservableObject {
 
     /// The list neared its start (`back`) or end: read further that way.
     func extendCalendar(back: Bool) {
-        guard let w = calendarWindow, let wider = w.extended(back: back) else { return }
+        guard let w = calendarWindow else { return }
+        let wider = w.extended(back: back)
         calendarWindow = wider
         app?.calendarEditor?.browse(fromMs: wider.fromMs, toMs: wider.toMs)
+    }
+
+    /// The window slid away from today and Today was pressed: the first
+    /// window again.
+    func recenterCalendar(nowMs: Int) {
+        let w = CalendarWindow.around(nowMs: nowMs)
+        calendarWindow = w
+        app?.calendarEditor?.browse(fromMs: w.fromMs, toMs: w.toMs)
     }
 
     /// The Calendar tab went away: its days are let go, and it opens on

@@ -13,16 +13,30 @@ sessions and approvals. Point at the notch to open it.
 
 ## Install
 
+You need Homebrew and an Apple silicon Mac. First, once:
+
 ```sh
-brew trust tangnatta/litenotch                        # once, Homebrew 7+
-brew install --cask tangnatta/litenotch/litenotch     # beta: litenotch@beta
+brew trust tangnatta/litenotch
 ```
 
-Update with `brew update && brew upgrade --cask litenotch`; LiteNotch opens
-again by itself. There is no Dock icon: quit from **Settings › General**.
-The app isn't notarized yet; see the
-[guide](docs/guide.md#installing-without-homebrews-checks) for what the cask
-does about that and for installing from the zip.
+### Stable
+
+```sh
+brew install --cask tangnatta/litenotch/litenotch      # install
+brew update && brew upgrade --cask litenotch           # update
+```
+
+### Beta (new features first)
+
+```sh
+brew install --cask tangnatta/litenotch/litenotch@beta   # install
+brew update && brew upgrade --cask litenotch@beta        # update
+```
+
+Install one channel only. LiteNotch opens by itself after installing or
+updating; quit it from **Settings › General**. Switching channels,
+uninstalling and installing without Homebrew are in the
+[guide](docs/guide.md#1-install-and-update).
 
 ## Coding agents
 
@@ -43,7 +57,7 @@ you.
 
 <img src="docs/preview/agents.gif" width="680" alt="Sessions from Claude Code and Codex, the waiting dot in the closed notch, and the limits of both on the usage page">
 
-[More in the guide](docs/guide.md#coding-agent-details).
+[More in the guide](docs/guide.md#7-coding-agents).
 
 ## Music
 
@@ -63,7 +77,7 @@ Focus sessions with breaks, a meeting agenda, a countdown.
 
 Turn on **Settings › Calendar**: reminders, a countdown to your next event,
 and a tab to browse, add and edit events.
-[More](docs/guide.md#calendar).
+[More](docs/guide.md#5-calendar).
 
 ## Clipboard
 
@@ -104,13 +118,13 @@ reminder:
 <img src="docs/preview/appearance.gif" width="680" alt="The attached notch, the island capsule, one row on a display without a notch, the light theme and another accent colour">
 
 Theme, accent colour, the **Island** style and Liquid Glass, all in
-**Settings › General**. [More](docs/guide.md#appearance).
+**Settings › General**. [More](docs/guide.md#6-appearance).
 
 ## Privacy
 
 Everything stays on your Mac, and nothing needs a permission to work. The
 only internet request is the update check, when you ask for it.
-[Details](docs/guide.md#permissions-and-privacy).
+[Details](docs/guide.md#8-permissions-and-privacy).
 
 ## Known limits
 

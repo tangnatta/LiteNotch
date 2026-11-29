@@ -197,7 +197,7 @@ struct HomeTab: View {
     private var countdownRow: some View {
         let t = vm.timer
         let running = t.runState == .running
-        return HomeRow(symbol: "hourglass", tint: NT.accent) {
+        return HomeRow(symbol: "hourglass", tint: NT.accentText) {
             EverySecond { now in
                 let left =
                     running && t.endsAtMs != nil
@@ -228,7 +228,7 @@ struct HomeTab: View {
     private var meetingRow: some View {
         let m = vm.meeting
         let running = m.runState == .running
-        return HomeRow(symbol: "person.2.fill", tint: NT.accent) {
+        return HomeRow(symbol: "person.2.fill", tint: NT.accentText) {
             if running {
                 EverySecond { now in meetingClock(MeetingMath.currentLeft(m, nowMs: now)) }
             } else {
@@ -265,7 +265,7 @@ struct HomeTab: View {
         let p = vm.pomodoro
         let running = p.runState == .running
         let onBreak = p.phase == .shortBreak || p.phase == .longBreak
-        return HomeRow(symbol: onBreak ? "leaf.fill" : "timer", tint: p.phase == .focus ? NT.accent : NT.text2) {
+        return HomeRow(symbol: onBreak ? "leaf.fill" : "timer", tint: p.phase == .focus ? NT.accentText : NT.text2) {
             EverySecond { now in
                 let left =
                     running && p.endsAtMs != nil
@@ -323,7 +323,7 @@ struct HomeTab: View {
             let later = vm.calendar.later(nowMs: now)
             let denied = model.calendarAccess == .denied
             let near = event.map { $0.startMs - now <= max(1, vm.settings.calendar.alertMinutes) * 60_000 } ?? false
-            HomeRow(symbol: "calendar", tint: near ? NT.accent : NT.text2) {
+            HomeRow(symbol: "calendar", tint: near ? NT.accentText : NT.text2) {
                 if denied {
                     Text(verbatim: "Calendar needs permission").nfont(.emphasis).foregroundStyle(NT.text2).lineLimit(1)
                     Text(verbatim: "Open Settings \u{203A} Calendar").nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
@@ -371,7 +371,7 @@ struct HomeTab: View {
         // Before an agent is connected "No active sessions · 0 tokens" read
         // as if one already were; say what the row is for instead.
         let unconnected = vm.agents.sessions.isEmpty && !AgentsText.anyConnected(vm.agents)
-        return HomeRow(symbol: "terminal", tint: waiting ? NT.accent : NT.text2) {
+        return HomeRow(symbol: "terminal", tint: waiting ? NT.accentText : NT.text2) {
             VText(unconnected ? "No coding agent yet" : Format.agentsHeadline(vm.agents.sessions))
                 .nfont(.emphasis).foregroundStyle(unconnected ? NT.text2 : NT.text1).lineLimit(1)
             Text(verbatim: unconnected ? "Click to connect Claude Code, Codex\u{2026}" : detail.tokens)
@@ -390,7 +390,7 @@ struct HomeTab: View {
     private var inboxRow: some View {
         let latest = vm.inbox.banner ?? vm.inbox.history.first
         let now = nowMs(Date(), offset: offset)
-        return HomeRow(symbol: "bell", tint: vm.inbox.unread > 0 ? NT.accent : NT.text2) {
+        return HomeRow(symbol: "bell", tint: vm.inbox.unread > 0 ? NT.accentText : NT.text2) {
             if let n = latest {
                 VText(n.title).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
                 VText(Format.sourceTag(n.source) ?? "LiteNotch").nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)

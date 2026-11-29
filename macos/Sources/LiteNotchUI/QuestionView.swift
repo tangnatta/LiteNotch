@@ -323,7 +323,7 @@ struct QuestionForm: View {
     /// An answer of the user's own, added to a multiple-choice question.
     private func extraRow(_ q: Int, _ i: Int, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "checkmark.square.fill").glyph(12, .regular).foregroundStyle(NT.accent)
+            Image(systemName: "checkmark.square.fill").glyph(12, .regular).foregroundStyle(NT.accentText)
             VText(ApprovalPresentation.visible(text)).nfont(.bodyMedium).foregroundStyle(NT.text1)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -349,7 +349,7 @@ struct QuestionForm: View {
         return
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: symbol).glyph(12, .regular)
-                    .foregroundStyle(on ? NT.accent : NT.text2)
+                    .foregroundStyle(on ? NT.accentText : NT.text2)
                 // Label and its note share a line (and wrap together): a
                 // list of choices has to fit the panel without scrolling.
                 Text(optionText(q, i, option))

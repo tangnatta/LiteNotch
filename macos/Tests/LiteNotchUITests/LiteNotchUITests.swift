@@ -2832,3 +2832,55 @@ final class AppearanceOptionsTests: XCTestCase {
         }
     }
 }
+
+/// Reported: a black knob on the orange switch, black text on blue, the
+/// light theme's accent text turning brown, yellow vanishing on the light
+/// panel, and the tree's green blending into it. Every hue of the strip,
+/// the presets and the tree's green must meet each role's floor.
+final class AccentPaletteTests: XCTestCase {
+    let white = ColorMath.RGB(r: 1, g: 1, b: 1)
+    let black = ColorMath.RGB(r: 0, g: 0, b: 0)
+
+    var colours: [ColorMath.RGB] {
+        (0..<24).map { ColorMath.fromHue(Double($0) / 24) }
+            + AccentPresets.all.compactMap(ColorMath.parse) + [NT.growRGB, ColorMath.parse("#FFD60A")!]
+    }
+
+    func testLightRolesReachTheirContrast() {
+        for c in colours {
+            XCTAssertGreaterThanOrEqual(ColorMath.contrast(ColorMath.lightFill(c), ColorMath.lightPanel), 2 - 1e-6, "\(ColorMath.hex(c))")
+            XCTAssertGreaterThanOrEqual(ColorMath.contrast(ColorMath.lightInk(c), ColorMath.lightPanel), 4.5 - 1e-6, "\(ColorMath.hex(c))")
+        }
+    }
+
+    func testTextOnTheFillIsReadable() {
+        for c in colours {
+            for f in [c, ColorMath.lightFill(c)] {
+                let on = ColorMath.prefersDarkText(on: f) ? black : white
+                XCTAssertGreaterThanOrEqual(ColorMath.contrast(on, f), 3, "\(ColorMath.hex(f))")
+            }
+        }
+        // macOS's choices: white on its blue, pink and purple; black on orange and yellow.
+        for hex in ["#0A84FF", "#FF375F", "#BF5AF2"] { XCTAssertFalse(ColorMath.prefersDarkText(on: ColorMath.parse(hex)!), hex) }
+        for hex in ["#FF9E0A", "#FFD60A"] { XCTAssertTrue(ColorMath.prefersDarkText(on: ColorMath.parse(hex)!), hex) }
+    }
+
+    func testDarkeningKeepsTheHue() {
+        // RGB scaling turned orange brown; OKLCH keeps the hue the eye sees.
+        for c in AccentPresets.all.compactMap(ColorMath.parse) {
+            let (a, b) = (ColorMath.oklch(c), ColorMath.oklch(ColorMath.lightInk(c)))
+            let d = abs(a.h - b.h).truncatingRemainder(dividingBy: 360)
+            XCTAssertLessThan(min(d, 360 - d), 12, ColorMath.hex(c))
+        }
+        let rt = ColorMath.rgb(ColorMath.oklch(ColorMath.RGB(r: 0.2, g: 0.5, b: 0.8)))!
+        XCTAssertEqual(rt.g, 0.5, accuracy: 1e-4)
+    }
+
+    @MainActor func testTheSwitchKnobIsWhiteExceptOnMono() {
+        defer { NT.setAccent(AppearanceConfig.defaultAccent) }
+        NT.setAccent("#FF9E0A")
+        XCTAssertEqual(NT.knobOn, .white)
+        NT.setAccent("mono")
+        XCTAssertEqual(NT.knobOn, NT.onAccent)
+    }
+}

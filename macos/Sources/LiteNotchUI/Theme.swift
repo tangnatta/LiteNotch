@@ -14,11 +14,11 @@ enum NT {
     private(set) static var accentHex = AppearanceConfig.defaultAccent
     /// The operating system's accent as `#RRGGBB`. Tests replace it.
     static var systemAccent: () -> String? = { ColorMath.hex(of: NSColor.controlAccentColor) }
-    private(set) static var accent = color(AppearanceConfig.defaultAccent)
-    private(set) static var onAccent = Color.black
+    private(set) static var accent = tokens(AppearanceConfig.defaultAccent).accent
+    private(set) static var onAccent = tokens(AppearanceConfig.defaultAccent).on
     /// The accent for text and icons: on the light panel a pale accent
     /// (the default orange is one) is darkened until it reads.
-    private(set) static var accentText = accentForeground(AppearanceConfig.defaultAccent)
+    private(set) static var accentText = tokens(AppearanceConfig.defaultAccent).text
 
     /// Sets the accent from a settings string: a colour, `system` (the
     /// operating system's accent, as it is now) or `mono`; an invalid one
@@ -40,30 +40,42 @@ enum NT {
         }
         guard hex != accentHex else { return false }
         accentHex = hex
-        accent = color(hex)
-        let dark = ColorMath.parse(hex).map { ColorMath.prefersDarkText(on: $0) } ?? true
-        onAccent = dark ? .black : .white
-        accentText = accentForeground(hex)
+        (accent, onAccent, accentText) = tokens(hex)
         return true
     }
 
-    private static func accentForeground(_ hex: String) -> Color {
-        let c = ColorMath.parse(hex) ?? ColorMath.RGB(r: 1, g: 0.62, b: 0.04)
-        let base = NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1)
-        // Darken toward black until the colour has at least 4.5:1 contrast
-        // with the light panel (WCAG AA for text).
-        var light = base
-        for step in stride(from: 0.0, through: 0.8, by: 0.05) {
-            let k = 1 - step
-            light = NSColor(srgbRed: c.r * k, green: c.g * k, blue: c.b * k, alpha: 1)
-            if ColorMath.contrast(
-                ColorMath.RGB(r: c.r * k, g: c.g * k, b: c.b * k),
-                ColorMath.RGB(r: 0.965, g: 0.965, b: 0.965)) >= 4.5
-            {
-                break
-            }
+    /// One colour, three roles, both schemes (`Palette`).
+    static func tokens(_ hex: String) -> (accent: Color, on: Color, text: Color) {
+        let p = Palette(ColorMath.parse(hex) ?? ColorMath.RGB(r: 1, g: 0.62, b: 0.04))
+        return (p.fill, p.on, p.ink)
+    }
+
+    /// The colour helper: any brand colour (the accent, the tree's green,
+    /// a gauge) becomes the three things the panel draws with it, for the
+    /// dark and the light scheme alike. Use it rather than a raw colour so
+    /// every section follows the same rules:
+    /// - `fill`: shapes (switch tracks, buttons, circles, badges). The
+    ///   colour as chosen on dark; on light darkened in OKLCH to 2:1.
+    /// - `ink`: text and icons on the panel. As chosen on dark; on light
+    ///   darkened in OKLCH to 4.5:1 (WCAG AA).
+    /// - `on`: text and glyphs drawn on `fill`, white when that reaches 3:1.
+    struct Palette {
+        let fill: Color, ink: Color, on: Color
+
+        init(_ c: ColorMath.RGB) {
+            let light = ColorMath.lightFill(c)
+            let (darkOn, lightOn) = (ColorMath.prefersDarkText(on: c), ColorMath.prefersDarkText(on: light))
+            fill = NT.dynamic(dark: NT.ns(c), light: NT.ns(light))
+            ink = NT.dynamic(dark: NT.ns(c), light: NT.ns(ColorMath.lightInk(c)))
+            on =
+                darkOn == lightOn
+                ? (darkOn ? .black : .white)
+                : NT.dynamic(dark: darkOn ? .black : .white, light: lightOn ? .black : .white)
         }
-        return dynamic(dark: base, light: light)
+    }
+
+    fileprivate static func ns(_ c: ColorMath.RGB) -> NSColor {
+        NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1)
     }
 
     static func color(_ hex: String) -> Color {
@@ -72,6 +84,8 @@ enum NT {
     }
 
     static let allow = Color(red: 0.20, green: 0.80, blue: 0.40)
+    /// Allow's green as text or a glyph on the panel (`Palette.ink`).
+    static let allowInk = Palette(ColorMath.RGB(r: 0.20, g: 0.80, b: 0.40)).ink
     static let deny = dynamic(
         dark: NSColor(srgbRed: denyRGB.dark.r, green: denyRGB.dark.g, blue: denyRGB.dark.b, alpha: 1),
         light: NSColor(srgbRed: denyRGB.light.r, green: denyRGB.light.g, blue: denyRGB.light.b, alpha: 1))
@@ -94,7 +108,10 @@ enum NT {
     /// Primary text: titles, values.
     static let text1 = dynamic(.text1)
     /// Day progress's plant in the closed notch; the only place it is green.
-    static let grow = Color(nsColor: .systemGreen)
+    /// Darkened in OKLCH on the light panel: the system green there is
+    /// about 2:1 and the tree blended into the background.
+    static let grow = Palette(growRGB).ink
+    static let growRGB = ColorMath.RGB(r: 0.204, g: 0.780, b: 0.349)
     /// Secondary text: subtitles, body copy.
     static let text2 = dynamic(.text2)
     /// Captions, timestamps, inactive icons. Still 4.5:1 on every surface
@@ -109,8 +126,16 @@ enum NT {
     /// when they follow the theme (`ClosedNotchChoice.theme`); otherwise
     /// those are `Color.black`.
     static let panel = dynamic(.panel)
+    /// The theme's colour laid over Liquid Glass (`PanelFill`).
+    static let glassScrim = dynamic(
+        dark: NSColor(white: 0, alpha: glassScrimAlpha.dark), light: NSColor(white: 0.965, alpha: glassScrimAlpha.light))
+    static let glassScrimAlpha = (dark: 0.30, light: 0.65)
     /// Knob of a switched-off toggle.
     static let knob = dynamic(dark: NSColor(white: 1, alpha: 0.85), light: .white)
+    /// Knob of a switched-on toggle: white on every accent, as macOS draws
+    /// it (it was the text colour on the accent, so black on most). Mono's
+    /// white track on the dark panel is the one place it must be black.
+    static var knobOn: Color { accentHex == "mono" ? onAccent : .white }
 
     /// Two radii by role: a container (the card, the settings pane, the
     /// approval detail) and a control or row (fields, hover fills, tiles).
@@ -157,7 +182,7 @@ enum NT {
             light: NSColor(srgbRed: l.white, green: l.white, blue: l.white, alpha: l.alpha))
     }
 
-    private static func dynamic(dark: NSColor, light: NSColor) -> Color {
+    fileprivate static func dynamic(dark: NSColor, light: NSColor) -> Color {
         Color(
             nsColor: NSColor(name: nil) { appearance in
                 appearance.bestMatch(from: [.darkAqua, .aqua]) == .aqua ? light : dark
@@ -500,7 +525,8 @@ struct NotchToggle: View {
         } label: {
             ZStack(alignment: isOn ? .trailing : .leading) {
                 Capsule().fill(isOn ? NT.accent : NT.fillHi)
-                Circle().fill(isOn ? NT.onAccent : NT.knob)
+                Circle().fill(isOn ? NT.knobOn : NT.knob)
+                    .shadow(color: .black.opacity(isOn ? 0.25 : 0), radius: 1, y: 0.5)
                     .padding(2)
             }
             .frame(width: 30, height: 18)

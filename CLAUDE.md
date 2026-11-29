@@ -341,6 +341,31 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `NT.accent` is one global, so tests that change it must put it back.
   Settings offers system, mono, four presets and a hue strip (fixed
   saturation, `ColorMath.fromHue`) with the screen eyedropper beside it.
+  **Colour roles** (`NT.Palette` in `Theme.swift`, the colour helper):
+  any colour that carries meaning (the accent, the tree's green, Allow's
+  green) becomes `fill` for shapes (switch tracks, round buttons, chips,
+  badges, rings), `ink` for text and icons on the panel (`NT.accentText`)
+  and `on` for what is drawn on a fill (`NT.onAccent`). On the dark panel
+  fill and ink are the colour as chosen; on the light one they are darkened
+  in OKLCH (same hue) to 2:1 and 4.5:1 against it (`ColorMath.lightFill`,
+  `lightInk`); `on` is white whenever white reaches 3:1, else black, as
+  macOS draws its own controls. Before (Nov 2026) the text on the accent
+  came from an equal-contrast cut (luminance 0.179) that put black on blue,
+  pink and purple, the switch knob was that text colour (a black knob on
+  orange), the light-scheme ink was darkened by scaling RGB (orange turned
+  brown, yellow olive), the light fill was the raw colour (yellow at 1.4:1
+  all but vanished) and the tree's green was the system green on light.
+  The rules: no raw colour in a view; `NT.accent` only for shapes, never
+  for text or a glyph; a switch knob is always white with a small shadow
+  (mono's white track on dark is the one exception, it takes `onAccent`);
+  every round primary transport or timer button (play/pause, the timer's)
+  is accent fill with `onAccent`, previous/next plain `text1`; a row's
+  side icon on Home is accent ink while that row is live or needs
+  attention, grey otherwise; grey for anything idle or off; white only for
+  the knob and on artwork or the day sky. `AccentPaletteTests` checks
+  every floor for the 24 hues of the strip, the presets and the greens.
+  Checked as real screenshots with glass (7 accents, both schemes, over a
+  dark desktop) and as snapshots with Solid; not yet over a bright desktop.
   The theme (`appearance.theme`) styles the open panel. The closed notch
   and the toast stay black unless `appearance.closed_notch` is `theme`
   (Settings → General → Closed notch: Always dark | Match theme); the
@@ -374,6 +399,12 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   build with the macOS 26 SDK (`#if compiler(>=6.2)`) and macOS 26 at run
   time (`GlassSupport`); otherwise the row is disabled with the reason and
   the panel draws Solid. `ImageRenderer` snapshots never show glass.
+  Over the glass lies a layer of the theme's colour (`NT.glassScrim`:
+  black at 30 % on dark, the light panel at 65 % on light): without it the
+  light theme over a dark desktop was a mid-grey slab, white text over a
+  bright one had no contrast floor and the windows behind showed through
+  in patches. 45 % on light still read grey in the screenshots. The glass
+  itself stays untinted.
   Glass is always Apple's Frosted (`regular`) glass, untinted; there are
   no style or tint options (tried and dropped), so the system's own glass
   setting applies.

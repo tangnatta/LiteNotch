@@ -142,7 +142,7 @@ enum UsageText {
     /// A limit bar's colour in the panel: the text colour, the accent from
     /// 80 %, red from 95 % (the notch's own gauges are styled apart).
     static func limitTint(_ pct: Double) -> Color {
-        pct >= 95 ? NT.deny : (pct >= 80 ? NT.accent : NT.text1)
+        pct >= 95 ? NT.deny : (pct >= 80 ? NT.accentText : NT.text1)
     }
 
     static let offer = "Show your Claude Code usage limits here."
@@ -338,7 +338,7 @@ struct WeekChart: View {
                                 .foregroundStyle(NT.accentText).lineLimit(1).fixedSize()
                         }
                         RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .fill(today ? NT.accent : NT.text1.opacity(d.tokens > 0 ? 0.30 : 0.12))
+                            .fill(today ? NT.accentText : NT.text1.opacity(d.tokens > 0 ? 0.30 : 0.12))
                             .frame(height: max(2, barHeight * CGFloat(d.tokens) / CGFloat(peak)))
                     }
                     .frame(height: barHeight + 13)

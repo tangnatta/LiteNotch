@@ -58,7 +58,13 @@ struct PanelFill<S: Shape>: View {
                 // the window behind, and the glass leaves the window's own pixels
                 // at alpha 0, so a scroll on an empty part of the panel scrolled
                 // the app underneath. A fill too faint to see keeps them.
-                shape.fill(Color.black.opacity(0.01))
+                //
+                // A layer of the theme's own colour over the glass (the glass
+                // itself stays untinted): without it the light theme over a
+                // dark desktop was a mid-grey slab, white text over a bright
+                // one had no contrast floor, and the blurred windows behind
+                // showed through in patches. It also keeps those pixels.
+                shape.fill(NT.glassScrim)
                     .glassEffect(.regular, in: shape)
             } else {
                 shape.fill(NT.panel)

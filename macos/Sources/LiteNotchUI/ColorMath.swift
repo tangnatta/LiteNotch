@@ -56,11 +56,92 @@ public enum ColorMath {
         return RGB(r: fg.r * a + bg.r * (1 - a), g: fg.g * a + bg.g * (1 - a), b: fg.b * a + bg.b * (1 - a))
     }
 
-    /// True when black text reads better than white on this background:
-    /// the luminance where both have the same contrast ratio is about 0.179.
+    /// True when text on this fill should be black. White wins whenever it
+    /// reaches 3:1 (WCAG for bold UI text and glyphs, which is all that is
+    /// ever drawn on the accent), as macOS does on its blue, pink and
+    /// purple; only light fills (orange, yellow, green) get black. The
+    /// older equal-contrast rule (luminance > 0.179) put black on every
+    /// saturated colour.
     public static func prefersDarkText(on c: RGB) -> Bool {
-        luminance(c) > 0.179
+        contrast(RGB(r: 1, g: 1, b: 1), c) < 3
     }
+
+    // MARK: OKLCH
+
+    /// OKLCH: perceptual lightness 0...1, chroma, hue in degrees. Changing
+    /// only L keeps the hue the eye sees; scaling sRGB toward black does not
+    /// (orange turned brown, yellow olive).
+    public struct LCH: Equatable {
+        public var l: Double, c: Double, h: Double
+    }
+
+    public static func oklch(_ rgb: RGB) -> LCH {
+        func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        let (r, g, b) = (lin(rgb.r), lin(rgb.g), lin(rgb.b))
+        let l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+        let m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+        let s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+        let L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s
+        let A = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s
+        let B = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+        var h = atan2(B, A) * 180 / .pi
+        if h < 0 { h += 360 }
+        return LCH(l: L, c: (A * A + B * B).squareRoot(), h: h)
+    }
+
+    /// The sRGB colour, or nil when it falls outside the gamut.
+    public static func rgb(_ c: LCH) -> RGB? {
+        let A = c.c * cos(c.h * .pi / 180)
+        let B = c.c * sin(c.h * .pi / 180)
+        let l = pow(c.l + 0.3963377774 * A + 0.2158037573 * B, 3)
+        let m = pow(c.l - 0.1055613458 * A - 0.0638541728 * B, 3)
+        let s = pow(c.l - 0.0894841775 * A - 1.2914855480 * B, 3)
+        let r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s
+        let g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s
+        let b = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+        func enc(_ v: Double) -> Double? {
+            guard v >= -1e-4, v <= 1 + 1e-4 else { return nil }
+            let x = min(max(v, 0), 1)
+            return x <= 0.0031308 ? 12.92 * x : 1.055 * pow(x, 1 / 2.4) - 0.055
+        }
+        guard let R = enc(r), let G = enc(g), let Bv = enc(b) else { return nil }
+        return RGB(r: R, g: G, b: Bv)
+    }
+
+    /// `c` at lightness `l`, its chroma reduced until it fits sRGB.
+    static func atLightness(_ c: LCH, _ l: Double) -> RGB {
+        var chroma = c.c
+        while chroma > 0 {
+            if let v = rgb(LCH(l: l, c: chroma, h: c.h)) { return v }
+            chroma -= 0.005
+        }
+        return rgb(LCH(l: l, c: 0, h: c.h)) ?? RGB(r: l, g: l, b: l)
+    }
+
+    /// `c` darkened in OKLCH (same hue, chroma kept where sRGB allows) until
+    /// it has `ratio` contrast with `bg`; `c` itself when it already has.
+    public static func darkened(_ c: RGB, toContrast ratio: Double, with bg: RGB) -> RGB {
+        if contrast(c, bg) >= ratio { return c }
+        let lch = oklch(c)
+        var l = lch.l
+        while l > 0 {
+            l -= 0.01
+            let v = atLightness(lch, l)
+            if contrast(v, bg) >= ratio { return v }
+        }
+        return RGB(r: 0, g: 0, b: 0)
+    }
+
+    /// The light panel's colour, against which the light-scheme accent is fitted.
+    public static let lightPanel = RGB(r: 0.965, g: 0.965, b: 0.965)
+
+    /// Accent for fills on the light panel (switch tracks, buttons, circles):
+    /// at least 2:1 against it so the shape stays visible; yellow at 1.4:1
+    /// nearly vanished. The dark panel takes the colour as chosen.
+    public static func lightFill(_ c: RGB) -> RGB { darkened(c, toContrast: 2, with: lightPanel) }
+
+    /// Accent for text and icons on the light panel: 4.5:1 (WCAG AA).
+    public static func lightInk(_ c: RGB) -> RGB { darkened(c, toContrast: 4.5, with: lightPanel) }
 }
 
 /// Accent swatches offered in Settings › General; the first is the default.

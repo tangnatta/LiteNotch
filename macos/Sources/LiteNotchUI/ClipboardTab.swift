@@ -254,7 +254,7 @@ struct ClipboardTab: View {
             }
             IconButton(
                 symbol: item.pinned ? "pin.fill" : "pin", label: item.pinned ? "Unpin" : "Pin",
-                size: 11, tint: item.pinned ? NT.accent : NT.text3,
+                size: 11, tint: item.pinned ? NT.accentText : NT.text3,
                 help: item.pinned ? "Unpin" : "Pin: keep it when the history is cleared"
             ) {
                 model.send(.clipPin(id: item.id, pinned: !item.pinned))

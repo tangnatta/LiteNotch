@@ -117,7 +117,7 @@ struct PomodoroCard: View {
         }
     }
 
-    private var tint: Color { p.phase == .focus ? NT.accent : NT.text1 }
+    private var tint: Color { p.phase == .focus ? NT.accentText : NT.text1 }
 
     private var ring: some View {
         EverySecond { now in

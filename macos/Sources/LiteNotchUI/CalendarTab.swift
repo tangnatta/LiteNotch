@@ -1262,7 +1262,7 @@ extension CalendarText {
     /// Icon, colour and words for an attendee's answer.
     static func status(_ s: AttendeeStatus) -> (String, Color, String) {
         switch s {
-        case .accepted: return ("checkmark.circle.fill", NT.allow, "Going")
+        case .accepted: return ("checkmark.circle.fill", NT.allowInk, "Going")
         case .declined: return ("xmark.circle.fill", NT.deny, "Not going")
         case .tentative: return ("questionmark.circle.fill", NT.warning, "Maybe")
         case .pending, .unknown: return ("circle", NT.text3, "No answer yet")

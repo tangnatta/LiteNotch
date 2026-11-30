@@ -140,6 +140,12 @@ public enum ColorMath {
     /// nearly vanished. The dark panel takes the colour as chosen.
     public static func lightFill(_ c: RGB) -> RGB { darkened(c, toContrast: 2, with: lightPanel) }
 
+    /// Fill of a round button with a white glyph (play/pause): `c` darkened
+    /// until white on it reaches 3:1, so the glyph is white on every accent
+    /// like the arrows beside it. On the default orange a black glyph sat
+    /// between white arrows.
+    public static func buttonFill(_ c: RGB) -> RGB { darkened(c, toContrast: 3, with: RGB(r: 1, g: 1, b: 1)) }
+
     /// Accent for text and icons on the light panel: 4.5:1 (WCAG AA).
     public static func lightInk(_ c: RGB) -> RGB { darkened(c, toContrast: 4.5, with: lightPanel) }
 }

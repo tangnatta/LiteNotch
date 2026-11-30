@@ -2876,6 +2876,21 @@ final class AccentPaletteTests: XCTestCase {
         XCTAssertEqual(rt.g, 0.5, accuracy: 1e-4)
     }
 
+    /// Reported: a black play glyph on orange between white arrows. Round
+    /// buttons deepen the accent until a white glyph reaches 3:1.
+    func testRoundButtonsTakeAWhiteGlyphOnEveryAccent() {
+        for c in colours {
+            for f in [c, ColorMath.lightFill(c)] {
+                let b = ColorMath.buttonFill(f)
+                XCTAssertGreaterThanOrEqual(ColorMath.contrast(white, b), 3 - 1e-6, ColorMath.hex(f))
+            }
+        }
+        let orange = ColorMath.parse("#FF9E0A")!
+        let (a, b) = (ColorMath.oklch(orange), ColorMath.oklch(ColorMath.buttonFill(orange)))
+        XCTAssertLessThan(abs(a.h - b.h), 12, "still orange")
+        print("orange button", ColorMath.hex(ColorMath.buttonFill(orange)))
+    }
+
     @MainActor func testTheSwitchKnobIsWhiteExceptOnMono() {
         defer { NT.setAccent(AppearanceConfig.defaultAccent) }
         NT.setAccent("#FF9E0A")

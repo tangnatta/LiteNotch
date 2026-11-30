@@ -359,7 +359,11 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   for text or a glyph; a switch knob is always white with a small shadow
   (mono's white track on dark is the one exception, it takes `onAccent`);
   every round primary transport or timer button (play/pause, the timer's)
-  is accent fill with `onAccent`, previous/next plain `text1`; a row's
+  takes `NT.accentButton` with a white glyph (`onAccentButton`): the
+  accent deepened in OKLCH until white on it reaches 3:1
+  (`ColorMath.buttonFill`, #D0800A for the default orange), because a
+  black glyph on the bright orange sat between white arrows; previous/next
+  plain `text1`; a row's
   side icon on Home is accent ink while that row is live or needs
   attention, grey otherwise; grey for anything idle or off; white only for
   the knob and on artwork or the day sky. `AccentPaletteTests` checks

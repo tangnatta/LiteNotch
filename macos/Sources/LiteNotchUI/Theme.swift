@@ -19,6 +19,10 @@ enum NT {
     /// The accent for text and icons: on the light panel a pale accent
     /// (the default orange is one) is darkened until it reads.
     private(set) static var accentText = tokens(AppearanceConfig.defaultAccent).text
+    /// Round play/pause buttons: the accent, deepened until a white glyph
+    /// reads (`Palette.button`); the glyph is `onAccentButton`.
+    private(set) static var accentButton = tokens(AppearanceConfig.defaultAccent).button
+    static var onAccentButton: Color { accentHex == "mono" ? onAccent : .white }
 
     /// Sets the accent from a settings string: a colour, `system` (the
     /// operating system's accent, as it is now) or `mono`; an invalid one
@@ -33,6 +37,7 @@ enum NT {
             // The primary text colour of each scheme, and its opposite on it.
             accent = text1
             accentText = text1
+            accentButton = text1
             onAccent = dynamic(dark: .black, light: .white)
             return true
         case .system: hex = systemAccent().flatMap(ColorMath.normalize) ?? AppearanceConfig.defaultAccent
@@ -40,14 +45,14 @@ enum NT {
         }
         guard hex != accentHex else { return false }
         accentHex = hex
-        (accent, onAccent, accentText) = tokens(hex)
+        (accent, onAccent, accentText, accentButton) = tokens(hex)
         return true
     }
 
     /// One colour, three roles, both schemes (`Palette`).
-    static func tokens(_ hex: String) -> (accent: Color, on: Color, text: Color) {
+    static func tokens(_ hex: String) -> (accent: Color, on: Color, text: Color, button: Color) {
         let p = Palette(ColorMath.parse(hex) ?? ColorMath.RGB(r: 1, g: 0.62, b: 0.04))
-        return (p.fill, p.on, p.ink)
+        return (p.fill, p.on, p.ink, p.button)
     }
 
     /// The colour helper: any brand colour (the accent, the tree's green,
@@ -61,11 +66,15 @@ enum NT {
     /// - `on`: text and glyphs drawn on `fill`, white when that reaches 3:1.
     struct Palette {
         let fill: Color, ink: Color, on: Color
+        /// Round buttons with a glyph (play/pause): darker where needed so
+        /// the glyph is always white.
+        let button: Color
 
         init(_ c: ColorMath.RGB) {
             let light = ColorMath.lightFill(c)
             let (darkOn, lightOn) = (ColorMath.prefersDarkText(on: c), ColorMath.prefersDarkText(on: light))
             fill = NT.dynamic(dark: NT.ns(c), light: NT.ns(light))
+            button = NT.dynamic(dark: NT.ns(ColorMath.buttonFill(c)), light: NT.ns(ColorMath.buttonFill(light)))
             ink = NT.dynamic(dark: NT.ns(c), light: NT.ns(ColorMath.lightInk(c)))
             on =
                 darkOn == lightOn

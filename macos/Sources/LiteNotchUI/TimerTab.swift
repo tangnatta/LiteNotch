@@ -166,7 +166,7 @@ struct PomodoroCard: View {
             circleButton(
                 p.runState == .running ? "pause.fill" : "play.fill",
                 label: p.runState == .running ? "Pause" : "Start",
-                size: 36, fill: NT.accent, tint: NT.onAccent
+                size: 36, fill: NT.accentButton, tint: NT.onAccentButton
             ) { send(.pomodoroToggle) }
             circleButton("forward.end.fill", label: "Skip to the next phase", size: 28, fill: NT.fill, tint: NT.text2) {
                 send(.pomodoroSkip)
@@ -281,7 +281,7 @@ struct CountdownPane: View {
                     round("arrow.counterclockwise", "Reset", 28, NT.fill, NT.text2) { send(.timerReset) }
                     round(
                         t.runState == .running ? "pause.fill" : "play.fill",
-                        t.runState == .running ? "Pause" : "Start", 36, NT.accent, NT.onAccent
+                        t.runState == .running ? "Pause" : "Start", 36, NT.accentButton, NT.onAccentButton
                     ) {
                         send(.timerToggle)
                     }

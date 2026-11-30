@@ -231,7 +231,7 @@ struct MeetingRunCard: View {
                     ) { send(.meetingReset) }
                     roundButton(
                         running ? "pause.fill" : "play.fill", label: running ? "Pause" : "Resume",
-                        size: 36, fill: NT.accent, tint: NT.onAccent
+                        size: 36, fill: NT.accentButton, tint: NT.onAccentButton
                     ) { send(.meetingToggle) }
                     Spacer(minLength: 0)
                     TextPill(title: MeetingMath.nextTitle(m), height: 28, weight: .semibold) {

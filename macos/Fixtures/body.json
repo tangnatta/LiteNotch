@@ -1,10 +1,10 @@
 {
   "compact": {
     "kind": "body",
-    "title": "Stretch",
+    "title": "Water",
     "value": "",
-    "ends_at_ms": 1794404021000,
-    "total_secs": 2700,
+    "ends_at_ms": 1794404200000,
+    "total_secs": 3600,
     "count": 0,
     "peek": null
   },
@@ -382,8 +382,8 @@
     },
     "stretch": {
       "span_ms": 2700000,
-      "left_ms": 1620000,
-      "empty_at_ms": 1794404021000,
+      "left_ms": 1800000,
+      "empty_at_ms": 1794404201000,
       "last_ms": 1794402401000,
       "last_label": "+1"
     }

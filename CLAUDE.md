@@ -274,8 +274,11 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   National Academies, NHS), kidneys clear about 0.8 to 1 L an hour, spread
   drinks are kept a little better (small studies); 90 min to empty is
   about 250 ml an hour. No daily total is shown: thirst is a fine guide for
-  healthy adults at rest, and a total would be a quota. `body_stretch`: `REP_PCT` (10 %) per tap, no
-  limit, one tap per movement. Home's big card (`home_card: body`,
+  healthy adults at rest, and a total would be a quota. `body_stretch`: one tap per movement, a third of the gauge each
+  (`STRETCH_REPS` = 3), so a break of two or three moves fills it; a held
+  stretch is 10 to 30 s, 2 to 4 times (ACSM), and the break does most of
+  the good, so more taps would only ask for clicking (10 % a tap, ten to
+  fill, felt like too many; Nov 2026). Home's big card (`home_card: body`,
   `body.show`: Water | Both) is `BodyCard` (`Body.swift`): each gauge a
   tank filled from the bottom, blue water and orange stretch at every
   level (never a warning colour), the number centred like day progress,

@@ -887,17 +887,17 @@ mod tests {
         );
         assert_eq!(c.next_deadline(), None, "empty: nothing more to say");
 
-        // Five stretches fill half of the 40 minutes; it runs down from there.
+        // Three stretches fill the 40 minutes; it runs down from there.
         let at = T0 + 30 * MIN;
-        for _ in 0..5 {
+        for _ in 0..3 {
             cmd(&mut c, Command::BodyStretch, at);
         }
-        assert_eq!(c.next_deadline(), Some(at + 12 * MIN), "its 20 % again");
+        assert_eq!(c.next_deadline(), Some(at + 32 * MIN), "its 20 % again");
         // Locking stops it; coming back goes on from where it was.
         away(&mut c, true, at + 5 * MIN);
         assert_eq!(c.next_deadline(), None);
         away(&mut c, false, at + 60 * MIN);
-        assert_eq!(c.next_deadline(), Some(at + 67 * MIN));
+        assert_eq!(c.next_deadline(), Some(at + 87 * MIN));
 
         // A sleep without word from the shell: late, so no peek.
         c.apply(Input::Tick, at + 200 * MIN);
@@ -948,8 +948,8 @@ mod tests {
             )
         );
         assert_eq!(v.value, "", "counting: the shell draws the level");
-        // Ten stretches: now water empties first.
-        for _ in 0..10 {
+        // Three stretches fill it: now water empties first.
+        for _ in 0..3 {
             cmd(&mut c, Command::BodyStretch, T0 + 2_000);
         }
         let v = compact(&c, T0 + 3_000);

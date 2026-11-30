@@ -485,7 +485,7 @@ fn main() {
         let at = T0 + 40 * 60_000;
         b.apply(Input::Tick, at);
         b.apply(Input::Command(Command::BodyDrink), at);
-        for _ in 0..6 {
+        for _ in 0..2 {
             b.apply(Input::Command(Command::BodyStretch), at + 1_000);
         }
         views.push((name, b.view(at + 5 * 60_000)));

@@ -15,9 +15,17 @@
 //! clear about 0.8 to 1 L an hour; spread-out drinks are kept better,
 //! though the evidence is small). At 250 ml an hour, about 2 L over a
 //! working day (EFSA, the US National Academies, NHS 6 to 8 glasses), the
-//! tank empties in about 90 minutes. Stretching is quick taps, `REP_PCT`
-//! each, one per movement. There is no goal for the day and nothing counts against the
-//! user: an empty gauge only means it is a good moment.
+//! tank empties in about 90 minutes.
+//!
+//! Stretching is one tap per movement, a third of the gauge each
+//! (`STRETCH_REPS`), so a short break of two or three moves fills it. A
+//! stretch is held 10 to 30 s and repeated 2 to 4 times (ACSM's
+//! guidelines, 2021), and the break itself does most of the good (a NIOSH
+//! study of data-entry work: extra breaks eased discomfort, stretching
+//! added little), so many quick taps would only ask for clicking. Ten taps
+//! of 10 % each were tried first and felt like too many. There is no goal
+//! for the day and nothing counts against the user: an empty gauge only
+//! means it is a good moment.
 
 use serde::{Deserialize, Serialize};
 
@@ -32,8 +40,8 @@ pub const CUP_SPACING_MS: u64 = 15 * 60_000;
 /// Below this a gauge says so once (as when it runs empty), so there is a
 /// little warning before it is empty. Filling it above re-arms it.
 pub const LOW_PCT: u32 = 20;
-/// One stretching movement: ten from empty fill it.
-pub const REP_PCT: u32 = 10;
+/// Stretching movements that fill an empty gauge; each tap is one of them.
+pub const STRETCH_REPS: u32 = 3;
 /// Where a gauge starts when turned on or when LiteNotch starts: half, so
 /// the first drink or stretch already shows.
 pub const START_PCT: u32 = 50;
@@ -218,7 +226,8 @@ impl Gauge {
     /// at `now`.
     fn add(&mut self, amount: u32, whole: u32, now: u64) {
         self.rebase(now);
-        let more = self.span_ms * u64::from(amount) / u64::from(whole.max(1));
+        // Rounded up, so three thirds fill the gauge to the last millisecond.
+        let more = (self.span_ms * u64::from(amount)).div_ceil(u64::from(whole.max(1)));
         self.left_ms = self.left_ms.saturating_add(more).min(self.span_ms);
         self.last = Some((now, amount));
     }
@@ -342,8 +351,8 @@ impl Body {
     pub fn stretch(&mut self, counting: bool, now: u64) -> Option<u32> {
         let g = self.stretch.as_mut()?;
         g.sync(counting, now);
-        g.add(REP_PCT, 100, now);
-        Some(REP_PCT)
+        g.add(1, STRETCH_REPS, now);
+        Some(1)
     }
 
     /// When the next gauge runs empty, while counting.
@@ -499,18 +508,12 @@ mod tests {
             b.sync(true, T0 + 40 * MIN),
             [(Which::Stretch, T0 + 40 * MIN)]
         );
-        // At 18 %, two stretches: 38 %, above the mark again (19 of 50
-        // minutes left, the mark at 10).
+        // At 18 % (9 of 50 minutes left), one stretch adds a third, 16 min
+        // 40 s: 25 min 40 s left, above the mark (10 min) again.
+        let mark = T0 + 56 * MIN + 40_000;
         b.stretch(true, T0 + 41 * MIN);
-        b.stretch(true, T0 + 41 * MIN);
-        assert_eq!(b.next_deadline(), Some(T0 + 50 * MIN));
-        assert_eq!(
-            b.sync(true, T0 + 50 * MIN),
-            [(Which::Stretch, T0 + 50 * MIN)]
-        );
-        // At 18 % again, one stretch: 28 %, the mark 4 minutes away.
-        b.stretch(true, T0 + 51 * MIN);
-        assert_eq!(b.next_deadline(), Some(T0 + 55 * MIN));
+        assert_eq!(b.next_deadline(), Some(mark));
+        assert_eq!(b.sync(true, mark), [(Which::Stretch, mark)]);
     }
 
     #[test]
@@ -572,16 +575,23 @@ mod tests {
     }
 
     #[test]
-    fn stretching_is_quick_taps() {
+    fn three_stretches_fill_it() {
         let mut b = both(0, 45);
         assert_eq!(b.drink(true, T0), None, "water is off");
         b.sync(true, T0 + 45 * MIN);
-        for _ in 0..9 {
-            assert_eq!(b.stretch(true, T0 + 45 * MIN), Some(REP_PCT));
-        }
-        assert_eq!(level(&b, Which::Stretch, T0 + 45 * MIN), 90);
-        b.stretch(true, T0 + 45 * MIN);
-        assert_eq!(level(&b, Which::Stretch, T0 + 45 * MIN), 100);
+        let at = T0 + 45 * MIN;
+        assert_eq!(b.stretch(true, at), Some(1));
+        assert_eq!(level(&b, Which::Stretch, at), 33);
+        b.stretch(true, at);
+        assert_eq!(level(&b, Which::Stretch, at), 67);
+        b.stretch(true, at);
+        assert_eq!(
+            b.stretch.as_ref().unwrap().left_ms,
+            45 * MIN,
+            "full, not 99 %"
+        );
+        b.stretch(true, at);
+        assert_eq!(level(&b, Which::Stretch, at), 100, "a fourth adds nothing");
         let s = b.view().unwrap().stretch.unwrap();
         assert_eq!(s.last_label.as_deref(), Some("+1"));
         assert_eq!(b.view().unwrap().water, None);

@@ -730,7 +730,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   mirrored in the shell, checked by `ParityTests`). The closed notch then
   shows `ActivityKind::Usage` alone: two gauges, the short window left and
   the long one right (`UsageGauge.swift`), a ring with the percentage or a
-  bar (`gauge_style`), coloured by `gauge_colors`: the accent, red from
+  bar (`gauge_style`), each marked with its window (`UsageGauge.mark`:
+  "5" inside the ring or before the bar for the five-hour window, "W" for
+  the weekly one; two equal rings did not say which was which; the reset
+  line was shortened to stay on the ring), coloured by `gauge_colors`: the accent, red from
   90 % (default), or by usage: green while the fill is behind the reset
   line, orange past it, red when full (`UsageGauge.usageTint`; the closed
   notch only, the panel's bars keep their own colours), each with a line for how

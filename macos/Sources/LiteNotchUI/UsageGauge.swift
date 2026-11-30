@@ -35,6 +35,22 @@ struct UsageGauge: View {
 
     private var fraction: Double { min(max(gauge.usedPct / 100, 0), 1) }
 
+    /// Which window this is, in one character: "5" for the five-hour one,
+    /// "W" for the weekly one, otherwise its hours or days. Two equal
+    /// rings did not say which was which.
+    static func mark(windowMins: Int) -> String {
+        if windowMins == 7 * 1440 { return "W" }
+        if windowMins < 1440 { return "\(max(1, windowMins / 60))" }
+        return "\(windowMins / 1440)"
+    }
+
+    private var markText: some View {
+        Text(verbatim: Self.mark(windowMins: gauge.windowMins))
+            .font(.system(size: 6.5, weight: .heavy, design: .rounded))
+            .foregroundStyle(NT.text2)
+            .fixedSize()
+    }
+
     /// Accent: the accent, red from 90 %, when work is about to stop.
     /// By usage: `usageTint`.
     private func tint(_ elapsed: Double?) -> Color {
@@ -58,12 +74,15 @@ struct UsageGauge: View {
                 Circle().trim(from: 0, to: fraction)
                     .stroke(tint(elapsed), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
+                // The reset line sits on the ring only, leaving the middle
+                // to the window's mark.
                 if let elapsed {
                     Capsule().fill(NT.text1)
-                        .frame(width: 1.5, height: 4.5)
+                        .frame(width: 1.5, height: 3.5)
                         .offset(y: -6)
                         .rotationEffect(.degrees(elapsed * 360))
                 }
+                markText
             }
             .frame(width: 12, height: 12)
             // A reading, styled like the water and stretch level: body
@@ -78,7 +97,14 @@ struct UsageGauge: View {
 
     private func bar(_ elapsed: Double?) -> some View {
         let w = Self.barWidth
-        return ZStack(alignment: .leading) {
+        return HStack(spacing: 3) {
+            markText
+            barTrack(elapsed, w)
+        }
+    }
+
+    private func barTrack(_ elapsed: Double?, _ w: CGFloat) -> some View {
+        ZStack(alignment: .leading) {
             Capsule().fill(NT.text3.opacity(0.35))
             Capsule().fill(tint(elapsed)).frame(width: max(fraction > 0 ? 7 : 0, w * fraction))
             if let elapsed {

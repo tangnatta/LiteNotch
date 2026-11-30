@@ -2896,3 +2896,14 @@ final class AccentPaletteTests: XCTestCase {
         XCTAssertEqual(NT.knobOn, NT.onAccent)
     }
 }
+
+/// Reported: the two usage rings in the closed notch did not say which is
+/// the five-hour window and which the weekly one.
+final class UsageGaugeMarkTests: XCTestCase {
+    func testEachWindowCarriesItsMark() {
+        XCTAssertEqual(UsageGauge.mark(windowMins: 300), "5")
+        XCTAssertEqual(UsageGauge.mark(windowMins: 7 * 1440), "W")
+        XCTAssertEqual(UsageGauge.mark(windowMins: 30), "1")
+        XCTAssertEqual(UsageGauge.mark(windowMins: 2 * 1440), "2")
+    }
+}

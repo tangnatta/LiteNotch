@@ -355,8 +355,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
     stand out (switch tracks under the always-white knob, unread dots,
     the timer ring, step marks). Dark: the deep fill; light: the ink.
   - `ink` (`NT.accentText`): text and icons on the panel. Dark: as chosen;
-    light: darkened to 4.5:1. A row's side icon on Home is ink while the
-    row is live or needs attention, grey otherwise.
+    light: darkened to 4.5:1. Home's row icons are always grey
+    (`HomeRow` has no tint): coloured on some rows only read as
+    inconsistent; what is live shows on the right (play, "now", badge).
   Darkening is in OKLCH so the hue holds. Mono stays the scheme's text
   colour with its opposite on it (the knob too). Why (Nov 2026): the owner
   found a black knob on orange, black on blue and a black play glyph

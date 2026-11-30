@@ -343,33 +343,31 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   saturation, `ColorMath.fromHue`) with the screen eyedropper beside it.
   **Colour roles** (`NT.Palette` in `Theme.swift`, the colour helper):
   any colour that carries meaning (the accent, the tree's green, Allow's
-  green) becomes `fill` for shapes (switch tracks, round buttons, chips,
-  badges, rings), `ink` for text and icons on the panel (`NT.accentText`)
-  and `on` for what is drawn on a fill (`NT.onAccent`). On the dark panel
-  fill and ink are the colour as chosen; on the light one they are darkened
-  in OKLCH (same hue) to 2:1 and 4.5:1 against it (`ColorMath.lightFill`,
-  `lightInk`); `on` is white whenever white reaches 3:1, else black, as
-  macOS draws its own controls. Before (Nov 2026) the text on the accent
-  came from an equal-contrast cut (luminance 0.179) that put black on blue,
-  pink and purple, the switch knob was that text colour (a black knob on
-  orange), the light-scheme ink was darkened by scaling RGB (orange turned
-  brown, yellow olive), the light fill was the raw colour (yellow at 1.4:1
-  all but vanished) and the tree's green was the system green on light.
-  The rules: no raw colour in a view; `NT.accent` only for shapes, never
-  for text or a glyph; a switch knob is always white with a small shadow
-  (mono's white track on dark is the one exception, it takes `onAccent`);
-  every round primary transport or timer button (play/pause, the timer's)
-  takes `NT.accentButton` with a white glyph (`onAccentButton`): the
-  accent deepened in OKLCH until white on it reaches 3:1
-  (`ColorMath.buttonFill`, #D0800A for the default orange), because a
-  black glyph on the bright orange sat between white arrows; previous/next
-  plain `text1`; a row's
-  side icon on Home is accent ink while that row is live or needs
-  attention, grey otherwise; grey for anything idle or off; white only for
-  the knob and on artwork or the day sky. `AccentPaletteTests` checks
-  every floor for the 24 hues of the strip, the presets and the greens.
-  Checked as real screenshots with glass (7 accents, both schemes, over a
-  dark desktop) and as snapshots with Solid; not yet over a bright desktop.
+  green) goes through it, never raw in a view. Roles:
+  - `fill` + `on` (`NT.accent` / `NT.onAccent`): anything with text or a
+    glyph on it (play/pause and every round button, pills, badges, chips,
+    day circles). Dark: the colour deepened in OKLCH until white reaches
+    3:1 (#D0800A for the default orange), white on it. Light, the
+    opposite: a soft tint (OKLCH L 0.88, `ColorMath.lightTint`) with the
+    colour darkened to 4.5:1 on it (`lightOn`), as the light Deny button
+    already was. The closed notch is dark, so it takes the dark rule.
+  - `strong` (`NT.accentStrong`): shapes with nothing on them that must
+    stand out (switch tracks under the always-white knob, unread dots,
+    the timer ring, step marks). Dark: the deep fill; light: the ink.
+  - `ink` (`NT.accentText`): text and icons on the panel. Dark: as chosen;
+    light: darkened to 4.5:1. A row's side icon on Home is ink while the
+    row is live or needs attention, grey otherwise.
+  Darkening is in OKLCH so the hue holds. Mono stays the scheme's text
+  colour with its opposite on it (the knob too). Why (Nov 2026): the owner
+  found a black knob on orange, black on blue and a black play glyph
+  between white arrows inconsistent, and preferred deep accent + white on
+  dark and the reverse on light. Earlier the text on the accent came from
+  an equal-contrast cut (luminance 0.179), the light ink from scaling RGB
+  (orange turned brown) and the light fill was the raw colour (yellow at
+  1.4:1). `AccentPaletteTests` checks every floor for the 24 hues of the
+  strip, the presets and the greens. Checked as snapshots (Solid) and,
+  before the light tint, as real glass screenshots over a dark desktop;
+  the running app with this rule is not yet checked.
   The theme (`appearance.theme`) styles the open panel. The closed notch
   and the toast stay black unless `appearance.closed_notch` is `theme`
   (Settings → General → Closed notch: Always dark | Match theme); the

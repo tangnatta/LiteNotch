@@ -134,9 +134,9 @@ struct MediaControls: View {
                 send(.media(.playPause))
             } label: {
                 Image(systemName: media.playing ? "pause.fill" : "play.fill")
-                    .glyph(size * 0.42, .bold).foregroundStyle(NT.onAccentButton)
+                    .glyph(size * 0.42, .bold).foregroundStyle(NT.onAccent)
                     .frame(width: size, height: size)
-                    .background(NT.accentButton, in: Circle())
+                    .background(NT.accent, in: Circle())
                     .contentShape(Circle())
                     .controlHover(Circle())
             }

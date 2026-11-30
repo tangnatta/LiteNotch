@@ -1654,11 +1654,9 @@ final class ColorTests: XCTestCase {
     func testAccentFallsBackToTheDefault() {
         NT.setAccent("#1C3F94")
         XCTAssertEqual(NT.accentHex, "#1C3F94")
-        XCTAssertEqual(NT.onAccent, .white)
         XCTAssertFalse(NT.setAccent("#1c3f94"), "same colour, no change")
         NT.setAccent("nonsense")
         XCTAssertEqual(NT.accentHex, AppearanceConfig.defaultAccent)
-        XCTAssertEqual(NT.onAccent, .black)
     }
 
     /// Requested: an accent that follows macOS, a plain black/white one,
@@ -1683,12 +1681,10 @@ final class ColorTests: XCTestCase {
         NT.systemAccent = { "#8E44AD" }
         NT.setAccent("system")
         XCTAssertEqual(NT.accentHex, "#8E44AD")
-        XCTAssertEqual(NT.onAccent, .white)
         XCTAssertFalse(NT.setAccent("system"), "unchanged while the system's accent is")
         NT.systemAccent = { "#FFD60A" }
         XCTAssertTrue(NT.setAccent("system"), "the system's accent changed")
         XCTAssertEqual(NT.accentHex, "#FFD60A")
-        XCTAssertEqual(NT.onAccent, .black)
         NT.systemAccent = { nil }
         NT.setAccent("system")
         XCTAssertEqual(NT.accentHex, AppearanceConfig.defaultAccent)
@@ -2848,14 +2844,13 @@ final class AccentPaletteTests: XCTestCase {
 
     func testLightRolesReachTheirContrast() {
         for c in colours {
-            XCTAssertGreaterThanOrEqual(ColorMath.contrast(ColorMath.lightFill(c), ColorMath.lightPanel), 2 - 1e-6, "\(ColorMath.hex(c))")
             XCTAssertGreaterThanOrEqual(ColorMath.contrast(ColorMath.lightInk(c), ColorMath.lightPanel), 4.5 - 1e-6, "\(ColorMath.hex(c))")
         }
     }
 
     func testTextOnTheFillIsReadable() {
         for c in colours {
-            for f in [c, ColorMath.lightFill(c)] {
+            for f in [c] {
                 let on = ColorMath.prefersDarkText(on: f) ? black : white
                 XCTAssertGreaterThanOrEqual(ColorMath.contrast(on, f), 3, "\(ColorMath.hex(f))")
             }
@@ -2876,19 +2871,21 @@ final class AccentPaletteTests: XCTestCase {
         XCTAssertEqual(rt.g, 0.5, accuracy: 1e-4)
     }
 
-    /// Reported: a black play glyph on orange between white arrows. Round
-    /// buttons deepen the accent until a white glyph reaches 3:1.
-    func testRoundButtonsTakeAWhiteGlyphOnEveryAccent() {
+    /// Requested: a deep accent with white on it on dark, and the opposite
+    /// on light (a soft tint with the accent's dark ink on it); a black
+    /// glyph on bright orange between white arrows looked wrong.
+    func testFillsTakeWhiteOnDarkAndInkOnATintOnLight() {
         for c in colours {
-            for f in [c, ColorMath.lightFill(c)] {
-                let b = ColorMath.buttonFill(f)
-                XCTAssertGreaterThanOrEqual(ColorMath.contrast(white, b), 3 - 1e-6, ColorMath.hex(f))
-            }
+            XCTAssertGreaterThanOrEqual(ColorMath.contrast(white, ColorMath.buttonFill(c)), 3 - 1e-6, ColorMath.hex(c))
+            XCTAssertGreaterThanOrEqual(
+                ColorMath.contrast(ColorMath.lightOn(c), ColorMath.lightTint(c)), 4.5 - 1e-6, ColorMath.hex(c))
+            XCTAssertGreaterThan(ColorMath.luminance(ColorMath.lightTint(c)), 0.6, "a tint, \(ColorMath.hex(c))")
         }
         let orange = ColorMath.parse("#FF9E0A")!
-        let (a, b) = (ColorMath.oklch(orange), ColorMath.oklch(ColorMath.buttonFill(orange)))
-        XCTAssertLessThan(abs(a.h - b.h), 12, "still orange")
-        print("orange button", ColorMath.hex(ColorMath.buttonFill(orange)))
+        for v in [ColorMath.buttonFill(orange), ColorMath.lightTint(orange), ColorMath.lightOn(orange)] {
+            let d = abs(ColorMath.oklch(orange).h - ColorMath.oklch(v).h)
+            XCTAssertLessThan(min(d, 360 - d), 12, "still orange: \(ColorMath.hex(v))")
+        }
     }
 
     @MainActor func testTheSwitchKnobIsWhiteExceptOnMono() {

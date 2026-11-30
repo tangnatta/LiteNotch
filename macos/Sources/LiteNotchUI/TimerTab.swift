@@ -151,7 +151,7 @@ struct PomodoroCard: View {
             ForEach(0..<max(1, min(p.roundsBeforeLong, 12)), id: \.self) { i in
                 TomatoIcon(
                     size: 14,
-                    tint: i < p.round ? nil : (i == p.round && p.phase == .focus ? NT.accent : NT.fillHi))
+                    tint: i < p.round ? nil : (i == p.round && p.phase == .focus ? NT.accentStrong : NT.fillHi))
             }
         }
         .accessibilityElement(children: .ignore)
@@ -166,7 +166,7 @@ struct PomodoroCard: View {
             circleButton(
                 p.runState == .running ? "pause.fill" : "play.fill",
                 label: p.runState == .running ? "Pause" : "Start",
-                size: 36, fill: NT.accentButton, tint: NT.onAccentButton
+                size: 36, fill: NT.accent, tint: NT.onAccent
             ) { send(.pomodoroToggle) }
             circleButton("forward.end.fill", label: "Skip to the next phase", size: 28, fill: NT.fill, tint: NT.text2) {
                 send(.pomodoroSkip)
@@ -244,7 +244,7 @@ struct CountdownPane: View {
                     ZStack {
                         Circle().stroke(NT.fillHi, lineWidth: 5)
                         Circle().trim(from: 0, to: max(0, min(1, progress)))
-                            .stroke(NT.accent, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                            .stroke(NT.accentStrong, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                         VStack(spacing: 1) {
                             if typed != nil {
@@ -281,7 +281,7 @@ struct CountdownPane: View {
                     round("arrow.counterclockwise", "Reset", 28, NT.fill, NT.text2) { send(.timerReset) }
                     round(
                         t.runState == .running ? "pause.fill" : "play.fill",
-                        t.runState == .running ? "Pause" : "Start", 36, NT.accentButton, NT.onAccentButton
+                        t.runState == .running ? "Pause" : "Start", 36, NT.accent, NT.onAccent
                     ) {
                         send(.timerToggle)
                     }

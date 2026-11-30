@@ -19,10 +19,9 @@ enum NT {
     /// The accent for text and icons: on the light panel a pale accent
     /// (the default orange is one) is darkened until it reads.
     private(set) static var accentText = tokens(AppearanceConfig.defaultAccent).text
-    /// Round play/pause buttons: the accent, deepened until a white glyph
-    /// reads (`Palette.button`); the glyph is `onAccentButton`.
-    private(set) static var accentButton = tokens(AppearanceConfig.defaultAccent).button
-    static var onAccentButton: Color { accentHex == "mono" ? onAccent : .white }
+    /// Shapes with nothing drawn on them (switch tracks, dots, rings):
+    /// `Palette.strong`.
+    private(set) static var accentStrong = tokens(AppearanceConfig.defaultAccent).strong
 
     /// Sets the accent from a settings string: a colour, `system` (the
     /// operating system's accent, as it is now) or `mono`; an invalid one
@@ -37,7 +36,7 @@ enum NT {
             // The primary text colour of each scheme, and its opposite on it.
             accent = text1
             accentText = text1
-            accentButton = text1
+            accentStrong = text1
             onAccent = dynamic(dark: .black, light: .white)
             return true
         case .system: hex = systemAccent().flatMap(ColorMath.normalize) ?? AppearanceConfig.defaultAccent
@@ -45,41 +44,40 @@ enum NT {
         }
         guard hex != accentHex else { return false }
         accentHex = hex
-        (accent, onAccent, accentText, accentButton) = tokens(hex)
+        (accent, onAccent, accentText, accentStrong) = tokens(hex)
         return true
     }
 
     /// One colour, three roles, both schemes (`Palette`).
-    static func tokens(_ hex: String) -> (accent: Color, on: Color, text: Color, button: Color) {
+    static func tokens(_ hex: String) -> (accent: Color, on: Color, text: Color, strong: Color) {
         let p = Palette(ColorMath.parse(hex) ?? ColorMath.RGB(r: 1, g: 0.62, b: 0.04))
-        return (p.fill, p.on, p.ink, p.button)
+        return (p.fill, p.on, p.ink, p.strong)
     }
 
-    /// The colour helper: any brand colour (the accent, the tree's green,
-    /// a gauge) becomes the three things the panel draws with it, for the
-    /// dark and the light scheme alike. Use it rather than a raw colour so
+    /// The colour helper: any colour that carries meaning (the accent, the
+    /// tree's green, Allow's green) becomes the roles the panel draws with,
+    /// for the dark and the light scheme. Use it rather than a raw colour so
     /// every section follows the same rules:
-    /// - `fill`: shapes (switch tracks, buttons, circles, badges). The
-    ///   colour as chosen on dark; on light darkened in OKLCH to 2:1.
-    /// - `ink`: text and icons on the panel. As chosen on dark; on light
-    ///   darkened in OKLCH to 4.5:1 (WCAG AA).
-    /// - `on`: text and glyphs drawn on `fill`, white when that reaches 3:1.
+    /// - `fill` + `on`: anything with text or a glyph on it (buttons, pills,
+    ///   badges, chips, day circles). Dark: the colour deepened in OKLCH
+    ///   until white reaches 3:1, white on it. Light, the opposite: a soft
+    ///   tint (`ColorMath.lightTint`) with the colour darkened to 4.5:1 on
+    ///   it (`lightOn`).
+    /// - `strong`: shapes with nothing on them that must stand out (switch
+    ///   tracks under the white knob, dots, rings, step marks). Dark: the
+    ///   deep fill; light: the ink.
+    /// - `ink`: text and icons on the panel. Dark: as chosen; light:
+    ///   darkened to 4.5:1 (WCAG AA).
     struct Palette {
-        let fill: Color, ink: Color, on: Color
-        /// Round buttons with a glyph (play/pause): darker where needed so
-        /// the glyph is always white.
-        let button: Color
+        let fill: Color, on: Color, strong: Color, ink: Color
 
         init(_ c: ColorMath.RGB) {
-            let light = ColorMath.lightFill(c)
-            let (darkOn, lightOn) = (ColorMath.prefersDarkText(on: c), ColorMath.prefersDarkText(on: light))
-            fill = NT.dynamic(dark: NT.ns(c), light: NT.ns(light))
-            button = NT.dynamic(dark: NT.ns(ColorMath.buttonFill(c)), light: NT.ns(ColorMath.buttonFill(light)))
-            ink = NT.dynamic(dark: NT.ns(c), light: NT.ns(ColorMath.lightInk(c)))
-            on =
-                darkOn == lightOn
-                ? (darkOn ? .black : .white)
-                : NT.dynamic(dark: darkOn ? .black : .white, light: lightOn ? .black : .white)
+            let deep = ColorMath.buttonFill(c)
+            let ink = ColorMath.lightInk(c)
+            fill = NT.dynamic(dark: NT.ns(deep), light: NT.ns(ColorMath.lightTint(c)))
+            on = NT.dynamic(dark: .white, light: NT.ns(ColorMath.lightOn(c)))
+            strong = NT.dynamic(dark: NT.ns(deep), light: NT.ns(ink))
+            self.ink = NT.dynamic(dark: NT.ns(c), light: NT.ns(ink))
         }
     }
 
@@ -533,7 +531,7 @@ struct NotchToggle: View {
             isOn.toggle()
         } label: {
             ZStack(alignment: isOn ? .trailing : .leading) {
-                Capsule().fill(isOn ? NT.accent : NT.fillHi)
+                Capsule().fill(isOn ? NT.accentStrong : NT.fillHi)
                 Circle().fill(isOn ? NT.knobOn : NT.knob)
                     .shadow(color: .black.opacity(isOn ? 0.25 : 0), radius: 1, y: 0.5)
                     .padding(2)

@@ -231,7 +231,7 @@ struct MeetingRunCard: View {
                     ) { send(.meetingReset) }
                     roundButton(
                         running ? "pause.fill" : "play.fill", label: running ? "Pause" : "Resume",
-                        size: 36, fill: NT.accentButton, tint: NT.onAccentButton
+                        size: 36, fill: NT.accent, tint: NT.onAccent
                     ) { send(.meetingToggle) }
                     Spacer(minLength: 0)
                     TextPill(title: MeetingMath.nextTitle(m), height: 28, weight: .semibold) {
@@ -323,7 +323,7 @@ struct AgendaList: View {
                 if done {
                     Image(systemName: "checkmark").glyph(9, .bold).foregroundStyle(NT.text2)
                 } else if current {
-                    Circle().fill(NT.accent).frame(width: 7, height: 7)
+                    Circle().fill(NT.accentStrong).frame(width: 7, height: 7)
                 } else {
                     Circle().stroke(NT.text3, lineWidth: 1).frame(width: 7, height: 7)
                 }

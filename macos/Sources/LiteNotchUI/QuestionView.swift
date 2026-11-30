@@ -216,7 +216,7 @@ struct QuestionForm: View {
             HStack(spacing: 4) {
                 ForEach(0..<draft.count, id: \.self) { i in
                     Circle()
-                        .fill(i == draft.step ? NT.accent : (draft.given(i) > 0 ? NT.text2 : NT.fillHi))
+                        .fill(i == draft.step ? NT.accentStrong : (draft.given(i) > 0 ? NT.text2 : NT.fillHi))
                         .frame(width: 6, height: 6)
                 }
             }
@@ -290,7 +290,7 @@ struct QuestionForm: View {
         if QuestionDraft.isLongQuestion(text) {
             var more = AttributedString(draft.isQuestionExpanded(q) ? " Less" : " More")
             more.font = NType.captionStrong.font
-            more.foregroundColor = NT.accent
+            more.foregroundColor = NT.accentText
             more.link = URL(string: "litenotch-question://\(q)")
             out.append(more)
         }
@@ -313,7 +313,7 @@ struct QuestionForm: View {
         if QuestionDraft.isLongNote(option.description) {
             var more = AttributedString(draft.isExpanded(q, i) ? " Less" : " More")
             more.font = NType.captionStrong.font
-            more.foregroundColor = NT.accent
+            more.foregroundColor = NT.accentText
             more.link = URL(string: "litenotch-note://\(q).\(i)")
             label.append(more)
         }

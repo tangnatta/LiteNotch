@@ -120,7 +120,7 @@ struct StatusChip: View {
         case .waitingApproval:
             chip(label, fg: NT.onAccent, bg: NT.accent, stroke: nil)
         case .waitingInput:
-            chip(label, fg: NT.accentText, bg: .clear, stroke: NT.accent)
+            chip(label, fg: NT.accentText, bg: .clear, stroke: NT.accentStrong)
         case .working:
             chip(label, fg: NT.text1, bg: NT.fillHi, stroke: nil)
         default:

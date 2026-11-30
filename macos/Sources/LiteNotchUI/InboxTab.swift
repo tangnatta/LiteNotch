@@ -118,7 +118,7 @@ struct InboxTab: View {
 
     private func row(_ n: NotificationItem, isBanner: Bool, now: Int) -> some View {
         HStack(alignment: .top, spacing: 9) {
-            Circle().fill(n.read ? Color.clear : NT.accent).frame(width: 7, height: 7).padding(.top, 5)
+            Circle().fill(n.read ? Color.clear : NT.accentStrong).frame(width: 7, height: 7).padding(.top, 5)
                 .accessibilityLabel(Text(verbatim: n.read ? "Read" : "Unread"))
             Button {
                 model.openNotification(n, isBanner: isBanner)

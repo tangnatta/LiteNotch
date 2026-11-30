@@ -213,9 +213,9 @@ struct HomeTab: View {
                 model.send(.timerToggle)
             } label: {
                 Image(systemName: running ? "pause.fill" : "play.fill")
-                    .glyph(11, .bold).foregroundStyle(NT.onAccentButton)
+                    .glyph(11, .bold).foregroundStyle(NT.onAccent)
                     .frame(width: 28, height: 28)
-                    .background(NT.accentButton, in: Circle())
+                    .background(NT.accent, in: Circle())
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -246,9 +246,9 @@ struct HomeTab: View {
                 model.send(.meetingToggle)
             } label: {
                 Image(systemName: running ? "pause.fill" : "play.fill")
-                    .glyph(11, .bold).foregroundStyle(NT.onAccentButton)
+                    .glyph(11, .bold).foregroundStyle(NT.onAccent)
                     .frame(width: 28, height: 28)
-                    .background(NT.accentButton, in: Circle())
+                    .background(NT.accent, in: Circle())
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -281,9 +281,9 @@ struct HomeTab: View {
                 model.send(.pomodoroToggle)
             } label: {
                 Image(systemName: running ? "pause.fill" : "play.fill")
-                    .glyph(11, .bold).foregroundStyle(NT.onAccentButton)
+                    .glyph(11, .bold).foregroundStyle(NT.onAccent)
                     .frame(width: 28, height: 28)
-                    .background(NT.accentButton, in: Circle())
+                    .background(NT.accent, in: Circle())
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)

@@ -135,16 +135,22 @@ public enum ColorMath {
     /// The light panel's colour, against which the light-scheme accent is fitted.
     public static let lightPanel = RGB(r: 0.965, g: 0.965, b: 0.965)
 
-    /// Accent for fills on the light panel (switch tracks, buttons, circles):
-    /// at least 2:1 against it so the shape stays visible; yellow at 1.4:1
-    /// nearly vanished. The dark panel takes the colour as chosen.
-    public static func lightFill(_ c: RGB) -> RGB { darkened(c, toContrast: 2, with: lightPanel) }
-
     /// Fill of a round button with a white glyph (play/pause): `c` darkened
     /// until white on it reaches 3:1, so the glyph is white on every accent
     /// like the arrows beside it. On the default orange a black glyph sat
     /// between white arrows.
     public static func buttonFill(_ c: RGB) -> RGB { darkened(c, toContrast: 3, with: RGB(r: 1, g: 1, b: 1)) }
+
+    /// Fill on the light panel: a soft tint of `c` (OKLCH lightness 0.88,
+    /// the hue kept, chroma capped so it stays a tint), with `lightOn`
+    /// drawn on it. The opposite of the dark scheme's deep fill and white.
+    public static func lightTint(_ c: RGB) -> RGB {
+        let lch = oklch(c)
+        return atLightness(LCH(l: 0.88, c: min(lch.c, 0.11), h: lch.h), 0.88)
+    }
+
+    /// Text and glyphs on `lightTint(c)`: `c` darkened to 4.5:1 on it.
+    public static func lightOn(_ c: RGB) -> RGB { darkened(c, toContrast: 4.5, with: lightTint(c)) }
 
     /// Accent for text and icons on the light panel: 4.5:1 (WCAG AA).
     public static func lightInk(_ c: RGB) -> RGB { darkened(c, toContrast: 4.5, with: lightPanel) }

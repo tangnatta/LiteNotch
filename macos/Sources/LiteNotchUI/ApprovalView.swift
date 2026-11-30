@@ -13,7 +13,7 @@ struct ApprovalHeader: View {
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: 7) {
-                Circle().fill(NT.accent).frame(width: 8, height: 8)
+                Circle().fill(NT.accentStrong).frame(width: 8, height: 8)
                 Text(verbatim: "Approval needed").nfont(.emphasis).foregroundStyle(NT.text1)
             }
             Spacer(minLength: gap)

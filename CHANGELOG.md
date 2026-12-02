@@ -4,7 +4,25 @@ What changed in each release. The release workflow copies the section whose
 heading is the version (`## 0.2.4`) into the GitHub release notes, so add
 the section in the pull request that bumps the version in `Cargo.toml`.
 
-## Unreleased
+## 0.2.9-beta
+
+### New
+- **Usage limits in the closed notch** (Settings › Agents › Limits in the
+  notch: Off, Ring or Bar; off by default). While Claude Code, Claude
+  Desktop or Codex is in front, two gauges show how much of the five-hour
+  (**5**) and weekly (**W**) windows is used, with a line for how far each
+  window is toward its reset. Colour by the accent, red from 90 %, or by
+  usage.
+- **Settings › Agents is one list**: one row per agent, what it gives, its
+  limit bars, and one Connect / Disconnect button. Connecting Claude Code
+  or Claude Desktop also reads its limits (see Permissions and privacy in
+  the README).
+
+### Improved
+- **Peeks fit their text everywhere**: with the waiting dot, the
+  five-minutes-left warning, and on a display without a notch.
+- **Smoother Calendar scrolling**, using less CPU and memory.
+- **Stretch: one tap per movement**, three fill the gauge.
 
 ### Fixed
 - **Updating no longer ends with "The application cannot be opened".**

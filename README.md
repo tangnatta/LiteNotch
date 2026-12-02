@@ -178,7 +178,7 @@ Theme, accent colour, the **Island** style and Liquid Glass, all in
 
 ## Permissions and privacy
 
-LiteNotch works without any permission. Four optional features ask macOS for
+LiteNotch works without any permission. Five optional features ask macOS for
 one:
 
 | Feature | Asks for |
@@ -187,10 +187,21 @@ one:
 | Raising a session's terminal tab | Control of Terminal or iTerm2 |
 | Calendar | Full Access to calendars |
 | Keep awake with the lid closed | Your password, once each time LiteNotch starts |
+| Usage limits for Claude Code / Claude Desktop | Keychain access to that app's sign-in |
 
-Everything stays on your Mac. The only internet request is the update check,
-when you ask for it (or turn on **Check automatically**); it sends no
-identifier.
+Everything stays on your Mac. LiteNotch makes only these internet requests:
+
+- **Update check**: an HTTPS GET to GitHub's releases API for this
+  repository (`api.github.com/repos/tangnatta/LiteNotch/releases`), only when
+  you press **Check for updates** or turn on **Check automatically** (once a
+  day). It sends no identifier, no version and a generic user agent;
+  nothing is downloaded or installed.
+- **Usage limits**, only after you press **Connect** for Claude Code or
+  Claude Desktop in Settings › Agents: LiteNotch reads that app's sign-in
+  from the Keychain (macOS asks first) and asks `api.anthropic.com` or
+  `claude.ai` for your limits. The key goes only to that server and is
+  never stored. If you answer **Always Allow**, macOS grants it to the
+  `security` tool, so other programs of yours could read that item too.
 
 ## Known limits
 

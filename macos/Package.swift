@@ -5,8 +5,8 @@ import PackageDescription
 // The app links the Rust core as a static library. scripts/build-app.sh sets
 // LITENOTCH_RUST_LIB to the cargo output directory; without it the release
 // directory is assumed, so `cargo build --release -p litenotch-app` must run
-// before the `LiteNotch` product is built. The UI library, snapshots and
-// tests do not need the Rust library.
+// before the `LiteNotch` product is built, and before `swift test` (the FFI
+// tests link it too). The UI library and snapshots do not need it.
 let rustLib = ProcessInfo.processInfo.environment["LITENOTCH_RUST_LIB"]
     ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("../target/release").standardized.path
@@ -40,6 +40,18 @@ let package = Package(
         .testTarget(
             name: "LiteNotchUITests",
             dependencies: ["LiteNotchUI"]
+        ),
+        // The real core through the C functions the app uses.
+        .testTarget(
+            name: "LiteNotchFFITests",
+            dependencies: ["LiteNotchUI", "CLiteNotch"],
+            linkerSettings: [
+                .unsafeFlags(["-L", rustLib]),
+                .linkedLibrary("litenotch_app"),
+                .linkedFramework("AppKit"),
+                .linkedFramework("IOKit"),
+                .linkedFramework("CoreFoundation"),
+            ]
         ),
     ]
 )

@@ -22,6 +22,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var signalSources: [DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // First: the socket answers as soon as the core starts, and a kill
+        // before the handler existed ended the app without saving.
+        quitCleanlyOnSignals()
         guard startCore() else {
             // Another LiteNotch owns the socket, or the data directory is unusable.
             NSApp.terminate(nil)
@@ -50,7 +53,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Bench.run(model: model)
         // A benchmark measures the closed notch; it must not open by itself.
         if !Bench.enabled { model.welcomeIfFirstRun() }
-        quitCleanlyOnSignals()
     }
 
     /// `kill` and Ctrl-C go through the normal quit path, so state is saved

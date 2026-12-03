@@ -74,6 +74,8 @@ jobs:
         run: scripts/build-app.sh
       - name: Build the benchmark variant
         run: scripts/build-app.sh --bench
+      - name: Launch smoke test
+        run: scripts/smoke.sh
       - name: Swift format
         run: swift format lint --strict --recursive macos/Sources macos/Tests
       - name: Shell tests under coverage

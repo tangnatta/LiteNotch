@@ -171,7 +171,7 @@ public enum ClaudeCodeLogin {
         r.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
         r.setValue("application/json", forHTTPHeaderField: "Accept")
         guard let (data, response) = try? await ClaudeWeb.session.data(for: r),
-            let http = response as? HTTPURLResponse, http.url?.host == host
+            let http = response as? HTTPURLResponse, http.url?.host == host, http.url?.scheme == "https"
         else { return OAuthResult(body: nil, error: "Could not reach Anthropic") }
         switch http.statusCode {
         case 200 where data.count <= ClaudeWeb.maxBody:
@@ -267,7 +267,8 @@ public final class ClaudeWebRefresher {
             self.oauthRunning = false
             if r.noLogin { self.oauthPaused = true }
             if let wait = r.retryAfter {
-                self.oauthBlockedUntil = now.addingTimeInterval(max(wait, self.oauthBackoff))
+                // `Retry-After` capped at 30 minutes: a huge one would stop readings until a restart.
+                self.oauthBlockedUntil = now.addingTimeInterval(max(min(wait, 1800), self.oauthBackoff))
                 self.oauthBackoff = min(self.oauthBackoff * 2, 1800)
             } else if r.body != nil {
                 self.oauthBackoff = 300

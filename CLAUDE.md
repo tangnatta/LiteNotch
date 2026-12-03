@@ -31,6 +31,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
 scripts/coverage.sh                         # tests under coverage, fails < 90 % lines
 swift test --package-path macos             # shell tests; needs target/release/liblitenotch_app.a (cargo build --release -p litenotch-app)
+scripts/swift-coverage.sh                   # shell tests under coverage, fails < 86 % of testable lines
 swift format --in-place --recursive macos/Sources macos/Tests   # style: macos/../.swift-format; CI lints with --strict
 scripts/build-app.sh                        # → dist/LiteNotch.app (release, ad-hoc signed)
 scripts/build-app.sh --bench                # → dist/LiteNotch-bench.app (the only build with the bench switches)
@@ -1045,7 +1046,18 @@ alone and only that result counts. `--serial` runs them one at a time:
 | dayover | the closed notch on day progress after the day ended (every icon change past; `ChangeSchedule` hands SwiftUI only times to come, `.explicit` with past ones redrew nonstop) | ≤ 1.0 % | ≤ 30 MB |
 | closedglass | the closed notch drawn with glass (Island, Match theme, light) and a countdown; needs a display without a notch | ≤ 1.0 % | ≤ 30 MB |
 
-Bundle ≤ 15 MB (measured on `dist/LiteNotch.app`); Rust line coverage ≥ 90 %.
+Bundle ≤ 15 MB (measured on `dist/LiteNotch.app`); Rust line coverage ≥ 90 %;
+Swift line coverage ≥ 86 % of `macos/Sources/LiteNotchUI` minus what no unit
+test can run (`scripts/swift-coverage.sh` lists each file with its reason:
+the snapshot/preview/sample tooling, the real `NSPanel`, and the
+EventKit, Accessibility and AppleScript wrappers, which need permissions).
+Keep logic out of those files. The budget only goes up. Views are drawn
+off-screen (`OffscreenViewTests`: `ImageRenderer`, every fixture, tab and
+pane), never in a window that clicks: a click sweep over a real window
+was tried (Dec 2026) and opened a real pop-up menu on the developer's
+screen that took over the Mac. What is left uncovered is mostly button
+actions and focus handling, which need a real click; raise the budget
+with targeted tests of the logic behind them (Dec 2026: 72 % → 86.5 %).
 The scenarios run `dist/LiteNotch-bench.app` (`build-app.sh --bench`,
 `-DLITENOTCH_BENCH`), the only build that reads `LITENOTCH_DATA_DIR` and the
 `LITENOTCH_BENCH_*` variables (start-up commands, open the panel, a stand-in

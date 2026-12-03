@@ -11,7 +11,7 @@ import XCTest
 final class LiquidRiseTests: XCTestCase {
     func testTheWaterRisesAfterATap() {
         let win = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 120, height: 240), styleMask: .borderless,
+            contentRect: CGRect(x: -20_000, y: -20_000, width: 120, height: 240), styleMask: .borderless,
             backing: .buffered, defer: false)
         let view = LiquidNSView(frame: CGRect(x: 0, y: 0, width: 100, height: 220))
         win.contentView?.addSubview(view)

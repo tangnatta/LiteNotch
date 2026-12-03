@@ -714,6 +714,11 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   timer included: that is why it is off by default), is never the second
   place, and keeps the notch open under Shrink Always. It is not in
   `notch.order`. No limits known, no gauges.
+  The core wakes once at each shown window's reset (`usage_wake` in
+  `next_deadline`), so the gauge drops to 0 % then with no new reading;
+  without it a 97 % ring stayed until something else redrew (0.2.9 audit).
+  A window already past its reset gives way to a later source that has
+  the new one (`terminal_windows`).
 - **Where the numbers come from**: each source belongs to one account and
   never lends numbers to another. A terminal: its status line and the
   Claude Code login reading, a login reading from the last 10 minutes

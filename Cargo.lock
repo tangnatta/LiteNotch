@@ -63,6 +63,7 @@ dependencies = [
  "litenotch-app",
  "litenotch-core",
  "litenotch-files",
+ "litenotch-platform",
  "serde_json",
 ]
 

@@ -47,6 +47,9 @@ peeks, `origin/main` vs the working tree; `--refs`, `--only`, `--layouts`,
 `--dot`, `--crop`). It runs `LiteNotchSnapshot --samples`
 (`SampleRenderer`) in a worktree per ref. The project skill `.claude/skills/sample-sheet` says
 which flags fit which request; extend the script rather than rewriting it.
+`crates/cli/tests/e2e.rs` runs the real CLI binary over the real socket
+against the real runtime (a do-nothing `Ports`; the shell's clicks sent as
+`Runtime::send` commands); `cli.rs` tests the CLI against a scripted server.
 Drive the real runtime without the UI (end-to-end checks of hooks/CLI):
 `cargo run -p litenotch-app --example headless -- /tmp/ln-e2e allow`, then
 `LITENOTCH_SOCKET=/tmp/ln-e2e/litenotch.sock target/debug/litenotch status`.

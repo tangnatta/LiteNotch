@@ -672,7 +672,19 @@ public final class PanelState: ObservableObject {
     public var accessibilityNeeded: Bool { app?.accessibilityNeeded ?? false }
     public var calendarAccess: CalendarAccess { app?.calendarAccess ?? .unknown }
 
-    public func send(_ command: ShellCommand) { app?.send(command) }
+    public func send(_ command: ShellCommand) {
+        // Reported: "Answer in Terminal" left the user hunting for the
+        // terminal. Passing a request hands it to Claude Code's own prompt,
+        // so that session's terminal comes forward, its own tab if known.
+        let passed: AgentSession? = {
+            guard case .agentDecide(let id, .pass) = command,
+                let request = view?.agents.pending.first(where: { $0.id == id })
+            else { return nil }
+            return view?.agents.sessions.first { $0.id == request.sessionId }
+        }()
+        app?.send(command)
+        if let s = passed, let bundle = s.app { follow(.app(bundleId: bundle, tty: s.tty)) }
+    }
     public func refreshClaudeWeb(_ ids: [String], force: Bool = false) { app?.claudeWeb.refresh(ids, force: force) }
     public func refreshClaudeCodeLogin(force: Bool = true) { app?.claudeWeb.refreshOAuth(force: force) }
 

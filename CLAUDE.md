@@ -426,6 +426,17 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   The shell form is `QuestionView.swift` (`QuestionDraft` holds the rules:
   single choice sends on click, several questions are a stepper, an open
   question is a typing box).
+- **Plans** (`ExitPlanMode`): Allow sends the tool's own input back as
+  `updatedInput` (`Agents::decide`), like an answered question. Claude
+  Code's hooks reference says "allow" alone is not sufficient for this tool
+  (or `AskUserQuestion`); with a bare allow an approved plan was never
+  implemented (reported Dec 2026). No `setMode` is sent, so the session's
+  edit mode is Claude Code's own choice. A long plan is `truncated` like any
+  input, so the notch offers only Answer in Terminal for it. Not yet run
+  against a live Claude Code session.
+- **Answer in Terminal** (Pass) brings that session's terminal forward,
+  its own tab where known, and closes the panel (`PanelState.send`), as a
+  click on the session row does.
 - **Other agents** (`core::agent::connector`): `litenotch hook --agent
   codex|gemini|antigravity [--event NAME]` turns that agent's payload into
   the Claude Code shape (`normalize`; session ids become `codex:<id>` so two

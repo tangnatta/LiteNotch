@@ -30,10 +30,11 @@ cargo test --workspace                      # all Rust tests (~5 s)
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
 scripts/coverage.sh                         # tests under coverage, fails < 90 % lines
-swift test --package-path macos             # shell tests
+swift test --package-path macos             # shell tests; needs target/release/liblitenotch_app.a (cargo build --release -p litenotch-app)
 swift format --in-place --recursive macos/Sources macos/Tests   # style: macos/../.swift-format; CI lints with --strict
 scripts/build-app.sh                        # → dist/LiteNotch.app (release, ad-hoc signed)
 scripts/build-app.sh --bench                # → dist/LiteNotch-bench.app (the only build with the bench switches)
+scripts/smoke.sh                            # launch the --bench build on an empty data dir, `litenotch status`, SIGTERM, no helper left (CI job app)
 scripts/bench.sh                            # memory / CPU / bundle size vs budget (all scenarios side by side, ~35 s; needs --bench build)
 open dist/LiteNotch.app
 ```
@@ -47,6 +48,12 @@ peeks, `origin/main` vs the working tree; `--refs`, `--only`, `--layouts`,
 `--dot`, `--crop`). It runs `LiteNotchSnapshot --samples`
 (`SampleRenderer`) in a worktree per ref. The project skill `.claude/skills/sample-sheet` says
 which flags fit which request; extend the script rather than rewriting it.
+`macos/Tests/LiteNotchFFITests` starts the real core through
+`ln_start`/`ln_send`/`ln_stop`, linked to the static library like the app,
+with a temp `home` and `data_dir` from the start config (no bench switch),
+and decodes what the callback delivers with the shell's `ViewModel`. Keep
+that directory short (`/tmp/...`): a socket path over 104 bytes makes
+`ln_start` return false with no reason given.
 Drive the real runtime without the UI (end-to-end checks of hooks/CLI):
 `cargo run -p litenotch-app --example headless -- /tmp/ln-e2e allow`, then
 `LITENOTCH_SOCKET=/tmp/ln-e2e/litenotch.sock target/debug/litenotch status`.

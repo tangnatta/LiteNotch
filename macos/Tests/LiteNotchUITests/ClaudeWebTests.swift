@@ -91,6 +91,25 @@ final class ClaudeWebTests: XCTestCase {
         XCTAssertFalse(sent.contains { "\($0)".contains("sk-ant") }, "the token never leaves the shell")
     }
 
+    @MainActor
+    func testAHugeRetryAfterWaitsThirtyMinutesAtMost() async throws {
+        let r = AppModel(bridge: MockBridge()).claudeWeb
+        var calls = 0
+        r.fetchOAuth = {
+            calls += 1
+            return OAuthResult(body: nil, error: "Anthropic asked to wait; trying again later", retryAfter: 1e12)
+        }
+        let t0 = Date()
+        r.refreshOAuth(now: t0)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        r.refreshOAuth(force: true, now: t0.addingTimeInterval(1799))
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(calls, 1, "still waiting")
+        r.refreshOAuth(force: true, now: t0.addingTimeInterval(1801))
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(calls, 2, "a server cannot stop readings until a restart")
+    }
+
     /// Encrypts like Chromium on macOS, so decryption can be checked.
     private func chromium(_ plain: [UInt8], password: String) -> Data {
         var key = [UInt8](repeating: 0, count: kCCKeySizeAES128)

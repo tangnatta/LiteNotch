@@ -5,3 +5,6 @@ dist/
 *.profraw
 .DS_Store
 .vscode/
+
+# Claude Code agent worktrees
+.claude/worktrees/

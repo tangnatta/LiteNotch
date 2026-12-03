@@ -938,6 +938,9 @@ pub struct Core {
     /// The next local midnight while day progress is on, when today's
     /// office hours change.
     day_wake: Option<u64>,
+    /// The next reset of a usage gauge shown, so the gauge drops to 0 %
+    /// when its window resets even with no new reading.
+    usage_wake: Option<u64>,
     update: Update,
     /// A still-working check is due: the runtime reads the idle time.
     idle_wanted: bool,
@@ -1059,6 +1062,7 @@ impl Core {
             track_at: None,
             quote_due: None,
             day_wake: None,
+            usage_wake: None,
             update: Update::default(),
             idle_wanted: false,
             break_nags: 0,
@@ -1120,6 +1124,7 @@ impl Core {
             self.calendar.next_deadline(),
             self.peek_deadline(),
             self.day_wake,
+            self.usage_wake,
             self.update
                 .next_deadline(self.settings.general.check_updates),
         ]
@@ -1694,6 +1699,10 @@ impl Core {
     /// Runs every timer and derived rule until nothing more changes at `now`.
     fn settle(&mut self, now: u64, fx: &mut Vec<Effect>) {
         self.day_wake = day::next_deadline(&self.settings.day, now, self.utc_offset_secs);
+        // The gauges list only resets still to come, so this is never past.
+        self.usage_wake = self
+            .usage_gauge(now)
+            .and_then(|g| g.gauges.iter().filter_map(|w| w.resets_at_ms).min());
         let events = self.pomodoro.tick(now);
         self.pomodoro_events(events, now);
         let effects = self.caffeine.tick(now);
@@ -2512,10 +2521,14 @@ impl Core {
             .into_iter()
             .flatten()
             .collect();
+        // A window whose reset has passed gives way to a later source that
+        // has the new one; only when none does is it shown at 0 %.
         let pick = |f: fn(&WebReading) -> &Option<RateWindow>| {
+            let current = |w: &&RateWindow| !w.resets_at_ms.is_some_and(|r| r <= now);
             sources
                 .iter()
-                .find_map(|r| f(r).clone())
+                .find_map(|r| f(r).as_ref().filter(current).cloned())
+                .or_else(|| sources.iter().find_map(|r| f(r).clone()))
                 .map(|w| crate::usage::reset_if_passed(w, now))
         };
         (pick(|r| &r.five_hour), pick(|r| &r.seven_day))
@@ -5719,6 +5732,26 @@ mod tests {
     }
 
     #[test]
+    fn the_core_wakes_when_a_shown_gauge_resets() {
+        let mut c = core();
+        front(&mut c, "com.apple.Terminal");
+        claude_limits(&mut c);
+        let reset = 1_700_010_000_000;
+        assert_eq!(c.next_deadline(), Some(reset), "wakes at the 5h reset");
+        c.apply(Input::Tick, reset);
+        assert_eq!(
+            c.view(reset).compact.gauges[0].used_pct,
+            0.0,
+            "the 5h gauge drops to 0 %"
+        );
+        assert_eq!(
+            c.next_deadline(),
+            Some(1_700_500_000_000),
+            "then the weekly reset"
+        );
+    }
+
+    #[test]
     fn a_window_past_its_reset_shows_zero_until_the_next_reading() {
         let mut c = core();
         claude_limits(&mut c); // 5h resets at 1_700_010_000 s
@@ -5750,6 +5783,36 @@ mod tests {
         );
         front(&mut c, "com.anthropic.claudefordesktop");
         assert_eq!(c.view(T0).compact.gauges[0].used_pct, 42.4);
+    }
+
+    #[test]
+    fn a_login_reading_past_its_reset_gives_way_to_the_new_window() {
+        let mut c = core();
+        set(&mut c, |s| s.agent.oauth_usage = true);
+        front(&mut c, "com.apple.Terminal");
+        let reset = 1_700_017_200_000; // 2023-11-15T03:00:00Z
+        cmd(
+            &mut c,
+            Command::ClaudeOauthUsage {
+                body: Some(
+                    json!({"five_hour":{"utilization":97.0,"resets_at":"2023-11-15T03:00:00Z"}})
+                        .to_string(),
+                ),
+                error: None,
+            },
+            reset - 120_000,
+        );
+        // Two minutes after the reset the login reading is still fresh, but
+        // the status line already has the new window.
+        let after = reset + 120_000;
+        c.apply(
+            Input::Statusline(
+                json!({"rate_limits":{"five_hour":{"used_percentage":12.0,"resets_at":1_700_035_200}}})
+                    .to_string(),
+            ),
+            after,
+        );
+        assert_eq!(c.view(after).compact.gauges[0].used_pct, 12.0);
     }
 
     #[test]

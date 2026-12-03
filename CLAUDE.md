@@ -47,6 +47,9 @@ peeks, `origin/main` vs the working tree; `--refs`, `--only`, `--layouts`,
 `--dot`, `--crop`). It runs `LiteNotchSnapshot --samples`
 (`SampleRenderer`) in a worktree per ref. The project skill `.claude/skills/sample-sheet` says
 which flags fit which request; extend the script rather than rewriting it.
+`crates/cli/tests/e2e.rs` runs the real CLI binary over the real socket
+against the real runtime (a do-nothing `Ports`; the shell's clicks sent as
+`Runtime::send` commands); `cli.rs` tests the CLI against a scripted server.
 Drive the real runtime without the UI (end-to-end checks of hooks/CLI):
 `cargo run -p litenotch-app --example headless -- /tmp/ln-e2e allow`, then
 `LITENOTCH_SOCKET=/tmp/ln-e2e/litenotch.sock target/debug/litenotch status`.
@@ -722,6 +725,11 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   timer included: that is why it is off by default), is never the second
   place, and keeps the notch open under Shrink Always. It is not in
   `notch.order`. No limits known, no gauges.
+  The core wakes once at each shown window's reset (`usage_wake` in
+  `next_deadline`), so the gauge drops to 0 % then with no new reading;
+  without it a 97 % ring stayed until something else redrew (0.2.9 audit).
+  A window already past its reset gives way to a later source that has
+  the new one (`terminal_windows`).
 - **Where the numbers come from**: each source belongs to one account and
   never lends numbers to another. A terminal: its status line and the
   Claude Code login reading, a login reading from the last 10 minutes

@@ -15,3 +15,4 @@ libc = "0.2"
 
 [dev-dependencies]
 litenotch-app.workspace = true
+litenotch-platform.workspace = true

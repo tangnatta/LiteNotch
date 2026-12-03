@@ -540,10 +540,16 @@ impl Agents {
             }
             s.last_event_ms = now_ms;
         }
+        // Reported: an approved plan was never implemented. Claude Code's
+        // hooks reference: for `ExitPlanMode` (as for `AskUserQuestion`)
+        // "allow" alone is not sufficient; it must carry `updatedInput`.
+        // Its own input (the plan and its file) goes back unchanged.
+        let updated_input =
+            (decision == Decision::Allow && req.tool_name == "ExitPlanMode").then_some(req.input);
         Some(Resolved {
             request_id: req.id,
             decision,
-            updated_input: None,
+            updated_input,
         })
     }
 
@@ -676,6 +682,34 @@ mod tests {
             HookOutcome::Pending(id) => id,
             other => panic!("expected Pending, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn an_approved_plan_goes_back_with_its_own_input() {
+        let mut a = agents();
+        let plan = json!({"plan":"1. Do it","planFilePath":"/w/.claude/plans/p.md"});
+        let id = pending_id(a.on_hook(&perm("s", "ExitPlanMode", plan.clone()), 0));
+        let r = a.decide(&id, Decision::Allow, 1).expect("pending");
+        assert_eq!(
+            r.updated_input,
+            Some(plan.clone()),
+            "allow alone does not exit plan mode"
+        );
+        let id = pending_id(a.on_hook(&perm("s", "ExitPlanMode", plan), 2));
+        assert_eq!(
+            a.decide(&id, Decision::Deny, 3)
+                .expect("pending")
+                .updated_input,
+            None
+        );
+        let id = pending_id(a.on_hook(&perm("s", "Bash", json!({"command":"ls"})), 4));
+        assert_eq!(
+            a.decide(&id, Decision::Allow, 5)
+                .expect("pending")
+                .updated_input,
+            None,
+            "other tools keep a plain allow"
+        );
     }
 
     #[test]

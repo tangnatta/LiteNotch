@@ -2258,6 +2258,30 @@ final class ReportedIssueTests: XCTestCase {
         XCTAssertEqual(activated.last, .app(bundleId: "com.apple.Terminal", tty: "ttys003"))
     }
 
+    /// Reported: "Answer in Terminal" handed the request back to Claude
+    /// Code's own prompt but left the user hunting for the terminal.
+    func testAnsweringInTheTerminalBringsThatTerminalForward() throws {
+        let bridge = MockBridge()
+        let model = AppModel(bridge: bridge)
+        app = model
+        var vm = try loadFixture("approval")
+        let request = try XCTUnwrap(vm.agents.pending.first)
+        let i = try XCTUnwrap(vm.agents.sessions.firstIndex { $0.id == request.sessionId })
+        vm.agents.sessions[i].app = "com.apple.Terminal"
+        vm.agents.sessions[i].tty = "ttys003"
+        model.apply(vm)
+        var activated: [OpenTarget] = []
+        model.activateApp = { activated.append($0) }
+        let p = model.primary
+        p.open()
+        p.send(.agentDecide(requestId: request.id, decision: .deny))
+        XCTAssertTrue(activated.isEmpty, "Deny is answered here: nothing to go to")
+        p.send(.agentDecide(requestId: request.id, decision: .pass))
+        XCTAssertTrue(bridge.sent.last?.contains(#""decision":"pass""#) ?? false, "the decision still goes to the core")
+        XCTAssertEqual(activated, [.app(bundleId: "com.apple.Terminal", tty: "ttys003")])
+        XCTAssertFalse(p.expanded, "the panel steps aside for the terminal")
+    }
+
     func testOnlyATerminalDeviceNameReachesTheWindowScript() throws {
         for good in ["ttys0", "ttys003", "ttys9999"] { XCTAssertTrue(TerminalWindow.validTTY(good), good) }
         for bad in [

@@ -157,8 +157,6 @@ extension NotchGeometry {
     /// Width between the wings on a screen without a notch: nothing to step
     /// around, so only a little room between the two sides.
     public static let islandCenterWidth: CGFloat = 50
-    /// The island toast overlaps the bottom of the menu bar by this much.
-    public static let islandToastLift: CGFloat = 8
     /// Gap between the bottom of the menu bar and the island panel, so
     /// the panel reads as island rather than hanging from the bar.
     public static let islandPanelDrop: CGFloat = 6
@@ -555,11 +553,10 @@ public struct NotchLayout: Equatable {
         // The strip is flush with the top edge; beside a camera housing the
         // shrunk shape is the ordinary capsule with nothing in it.
         case .closed: return minimized && !hasNotch ? 0 : NotchGeometry.islandMargin
-        // Overlapping the bar is fine over a menu bar, but beside a notch
-        // it put the toast over the camera: there it starts where the
-        // panel does.
-        case .toast:
-            return hasNotch ? bar + NotchGeometry.islandPanelDrop : max(0, bar - NotchGeometry.islandToastLift)
+        // The toast starts where the panel does, below the band: over a
+        // notch an overlap covered the camera, and over a menu bar it hid
+        // the menu bar's middle.
+        case .toast: return bar + NotchGeometry.islandPanelDrop
         case .expanded: return bar + NotchGeometry.islandPanelDrop
         }
     }

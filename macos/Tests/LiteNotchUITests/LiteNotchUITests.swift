@@ -690,8 +690,8 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(
             bare.size(for: .closed, compact: pomo).width,
             NotchGeometry.islandCenterWidth + 2 * NotchGeometry.islandWingWidth(for: pomo))
-        // The toast overlaps the menu bar; the panel starts below it.
-        XCTAssertEqual(bare.top(for: .toast), 24 - NotchGeometry.islandToastLift)
+        // The toast and the panel both start below the menu bar.
+        XCTAssertEqual(bare.top(for: .toast), 24 + NotchGeometry.islandPanelDrop)
         XCTAssertEqual(bare.top(for: .expanded), 24 + NotchGeometry.islandPanelDrop)
         XCTAssertGreaterThanOrEqual(NotchGeometry.islandPanelDrop, 4, "a visible gap under the menu bar")
         XCTAssertEqual(
@@ -705,11 +705,11 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(notched.capsuleHeight, 32)
         XCTAssertEqual(notched.top(for: .expanded), 38 + NotchGeometry.islandPanelDrop)
         // Beside a notch the toast starts where the panel does, below the
-        // camera, not over it; without one it still overlaps the menu bar.
+        // camera, not over it.
         XCTAssertEqual(notched.top(for: .toast), notched.top(for: .expanded))
         XCTAssertEqual(notched.toastRowTop, notched.top(for: .toast))
         XCTAssertEqual(notched.size(for: .toast, compact: nil).height, 38 + NotchGeometry.islandPanelDrop + NotchGeometry.toastExtraHeight)
-        XCTAssertEqual(bare.toastRowTop, 24 - NotchGeometry.islandToastLift)
+        XCTAssertEqual(bare.toastRowTop, 24 + NotchGeometry.islandPanelDrop)
         // Above the open panel only the column under the notch takes the pointer.
         let open = bare.size(for: .expanded, compact: nil)
         XCTAssertFalse(bare.contains(CGPoint(x: 10, y: 5), mode: .expanded, in: open))

@@ -115,24 +115,14 @@ struct StatusChip: View {
     let status: AgentStatus
 
     var body: some View {
-        let label = Format.statusLabel(status)
-        switch status {
-        case .waitingApproval:
-            chip(label, fg: NT.onAccent, bg: NT.accent, stroke: nil)
-        case .waitingInput:
-            chip(label, fg: NT.accentText, bg: .clear, stroke: NT.accent)
-        case .working:
-            chip(label, fg: NT.text1, bg: NT.fillHi, stroke: nil)
-        default:
-            chip(label, fg: NT.text3, bg: NT.fill, stroke: nil)
-        }
-    }
-
-    private func chip(_ t: String, fg: Color, bg: Color, stroke: Color?) -> some View {
-        Text(verbatim: t).nfont(.captionStrong).foregroundStyle(fg)
-            .padding(.horizontal, NSpace.s).frame(height: 17)
-            .background(bg, in: Capsule())
-            .overlay { if let s = stroke { Capsule().stroke(s, lineWidth: 1) } }
+        let tone: StatusTag.Tone =
+            switch status {
+            case .waitingApproval: .accent
+            case .waitingInput: .accentOutline
+            case .working: .strong
+            default: .neutral
+            }
+        StatusTag(title: Format.statusLabel(status), tone: tone)
     }
 }
 

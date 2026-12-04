@@ -182,7 +182,7 @@ struct AgentList: View {
                     HStack(spacing: NSpace.xs) {
                         Text(verbatim: name).nfont(.body).foregroundStyle(dim ? NT.text2 : NT.text1).lineLimit(1)
                         if AccountsText.permission(kind) != nil { infoButton(kind) }
-                        if kind.beta { BetaTag() }
+                        if kind.beta { StatusTag(title: "Beta", tone: .neutral) }
                     }
                     Text(verbatim: reading?.error ?? caption).nfont(.caption)
                         .foregroundStyle(reading?.error != nil ? NT.deny : NT.text3).lineLimit(1)
@@ -279,15 +279,5 @@ enum AccountsText {
                 }
             return (g, g.isEmpty ? "Shows after Codex\u{2019}s next reply" : nil)
         }
-    }
-}
-
-/// A small "Beta" tag beside something not yet tried in the running app.
-struct BetaTag: View {
-    var body: some View {
-        Text(verbatim: "Beta").nfont(.caption).foregroundStyle(NT.text2)
-            .padding(.horizontal, NSpace.xs).padding(.vertical, NSpace.xxs)
-            .background(NT.fill, in: Capsule())
-            .accessibilityLabel(Text(verbatim: "Beta"))
     }
 }

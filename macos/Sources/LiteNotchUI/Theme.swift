@@ -790,6 +790,44 @@ struct MiniStepper: View {
 /// An icon-only button. The glyph can be small, but the hit area is at
 /// least 28 × 28 pt, and the label doubles as the tooltip unless `help`
 /// says more.
+/// A short state word in a capsule: an agent's status, "Beta" beside
+/// something not yet tried in the running app. Tones: neutral (idle, beta),
+/// strong (working), accent (waits for the user's decision), accentOutline
+/// (waits for the user's words), warning.
+struct StatusTag: View {
+    enum Tone { case neutral, strong, accent, accentOutline, warning }
+
+    let title: String
+    var tone: Tone = .neutral
+
+    var body: some View {
+        Text(verbatim: title).nfont(.captionStrong).foregroundStyle(foreground)
+            .padding(.horizontal, NSpace.s).frame(height: 17)
+            .background(background, in: Capsule())
+            .overlay { if tone == .accentOutline { Capsule().stroke(NT.accent, lineWidth: 1) } }
+    }
+
+    private var foreground: Color {
+        switch tone {
+        case .neutral: return NT.text3
+        case .strong: return NT.text1
+        case .accent: return NT.onAccent
+        case .accentOutline: return NT.accentText
+        case .warning: return NT.warning
+        }
+    }
+
+    private var background: Color {
+        switch tone {
+        case .neutral: return NT.fill
+        case .strong: return NT.fillHi
+        case .accent: return NT.accent
+        case .accentOutline: return .clear
+        case .warning: return NT.warning.opacity(0.16)
+        }
+    }
+}
+
 /// The one way back from a page inside a tab (an event, its form, a clip's
 /// preview): a chevron at the start of the header, before the page's title.
 struct BackButton: View {

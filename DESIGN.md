@@ -41,7 +41,7 @@ Pick one; a seventh needs a reason.
 
 ## Components to reuse
 
-`BackButton` (the one way back from a page in a tab), `NotchToggle`, `IconButton`, `TextPill`, `ConfirmPill`, `SegmentedPill`,
+`BackButton` (the one way back from a page in a tab), `StatusTag` (a state word in a capsule; tones neutral, strong, accent, accentOutline, warning), `NotchToggle`, `IconButton`, `TextPill`, `ConfirmPill`, `SegmentedPill`,
 `MiniStepper`, `ProgressBar`, `SectionLabel`, `Card`, `Hairline`,
 `EmptyState` (a whole tab) and `EmptyRowText` (a row with nothing to show), `WarningText`, `NotchScroll`, `.rowHover()`, `.controlHover()`.
 
@@ -72,3 +72,6 @@ Pick one; a seventh needs a reason.
 - **Motion:** eight durations from 0.12 to 0.3 s became fast and base;
   some of them ignored Reduce Motion, which every token now honours.
   Continuous motion (equaliser, marquee, the wave) stays Core Animation.
+- **Status tags:** the agent status chip and the "Beta" tag were two
+  views; both are `StatusTag`. Beta is now caption-strong in text3, like
+  Idle (it was caption in text2).

@@ -446,6 +446,11 @@ public struct NotchLayout: Equatable {
         return menuBarHeight > 0 ? menuBarHeight : NotchGeometry.fallbackSize.height
     }
 
+    /// Height of the closed attached shape: the notch, or without one the
+    /// measured menu bar, so it ends where the menu bar does (a fixed 32 pt
+    /// hung 8 pt below a 24 pt menu bar).
+    public var closedHeight: CGFloat { hasNotch ? notch.height : bar }
+
     /// Room between the wings.
     public var centerWidth: CGFloat {
         island && !hasNotch ? NotchGeometry.islandCenterWidth : notch.width
@@ -538,13 +543,13 @@ public struct NotchLayout: Equatable {
             if island {
                 return CGSize(width: max(centerWidth, row), height: top(for: .closed) + capsuleHeight)
             }
-            return CGSize(width: max(notch.width, row) + 2 * NotchGeometry.closedEar, height: notch.height)
+            return CGSize(width: max(notch.width, row) + 2 * NotchGeometry.closedEar, height: closedHeight)
         }
         let w = wings(for: content)
         if island {
             return CGSize(width: centerWidth + w.left + w.right, height: top(for: .closed) + capsuleHeight)
         }
-        return CGSize(width: notch.width + 2 * NotchGeometry.closedEar + w.left + w.right, height: notch.height)
+        return CGSize(width: notch.width + 2 * NotchGeometry.closedEar + w.left + w.right, height: closedHeight)
     }
 
     /// Empty space between the top of the screen and the shape; always 0
@@ -562,7 +567,10 @@ public struct NotchLayout: Equatable {
 
     /// Size of the area the shape takes, including the space above it.
     public func size(for mode: NotchMode, compact: CompactView?) -> CGSize {
-        guard island else { return NotchGeometry.size(for: mode, compact: compact, notch: notch) }
+        guard island else {
+            let size = NotchGeometry.size(for: mode, compact: compact, notch: notch)
+            return mode == .closed ? CGSize(width: size.width, height: closedHeight) : size
+        }
         switch mode {
         case .closed:
             let wing = compact.map(wingWidth(for:)) ?? 0

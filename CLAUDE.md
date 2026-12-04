@@ -121,7 +121,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   both styles the same content is one row with no gap in the middle
   (`NotchLayout.oneRow`, `NotchGeometry.rowWidth`): one activity is its
   icon then its value through the middle, two sit side by side; never
-  narrower than the idle shape.
+  narrower than the idle shape. Attached there, the closed shape is as tall
+  as the measured menu bar (`NotchLayout.closedHeight`; 32 pt when it is
+  hidden): the fixed 32 pt stand-in hung 8 pt below a 24 pt menu bar.
   Nothing rotates. Settings › Notch (`NotchPriority.swift`) edits the
   order with a preview drawn by the real closed-notch view; its
   `NotchPriority.resolve` repeats the core's rule and both are tested

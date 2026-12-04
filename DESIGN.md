@@ -45,6 +45,26 @@ Pick one; a seventh needs a reason.
 `MiniStepper`, `ProgressBar`, `SectionLabel`, `Card`, `Hairline`,
 `EmptyState` (a whole tab) and `EmptyRowText` (a row with nothing to show), `WarningText`, `NotchScroll`, `.rowHover()`, `.controlHover()`.
 
+## States
+
+Read from the code (Dec 2026); none of it is drawn twice. Buttons use
+`.buttonStyle(.plain)`, so nothing has a pressed look, and the panel never
+takes key focus except while a number is being typed.
+
+| Component | Hover | Pressed | Focus | Disabled |
+|---|---|---|---|---|
+| List row (`.rowHover()`) | `NT.fill` behind, 6 pt past the edges, `NMotion.fast` | none | none | not used |
+| `IconButton`, `BackButton` | `NT.fill` circle (`.controlHover`) | none | none | `NT.disabledOpacity` where a screen sets it |
+| `TextPill` | `NT.fill` capsule | none | none | `NT.disabledOpacity` (e.g. Reset) |
+| `ConfirmPill` | `NT.fill` capsule; first click arms it (red text, red tint) | none | none | `enabled: false`: text3, no action |
+| `SegmentedPill` | `NT.fill` on an option | none | none | `NT.disabledOpacity` on the row |
+| `NotchToggle` | none | none | none | `NT.disabledOpacity` on the row |
+| `MiniStepper` | `NT.fill` on − / + | none | while typing: the field has the keyboard; Escape restores, a click elsewhere ends it | not used |
+| Approval and question buttons | none | none | none | `NT.disabledOpacity`, never hidden except Allow on a truncated request |
+
+A new pressed or focus look would be the first one: add it here and to the
+component, not to one screen.
+
 ## Why the values are what they are
 
 - **Spacing:** 15 loose values (1 to 18) were snapped onto the scale in

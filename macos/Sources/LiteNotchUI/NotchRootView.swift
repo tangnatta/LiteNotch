@@ -295,19 +295,19 @@ struct ClosedActivityView: View {
         switch compact.kind {
         case .pomodoro:
             Image(systemName: Self.pomodoroSymbol(title: compact.title))
-                .font(.system(size: 12, weight: .semibold)).foregroundStyle(NT.accentText)
+                .font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
         case .media:
             ClosedArtwork(path: artworkPath, size: artworkSize, round: artworkInset != nil, media: ring)
         case .caffeine:
-            Image(systemName: "cup.and.heat.waves.fill").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(NT.text1)
+            Image(systemName: "cup.and.heat.waves.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.text1)
         case .agent:
-            Image(systemName: "terminal.fill").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "terminal.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
         case .timer:
-            Image(systemName: "hourglass").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "hourglass").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
         case .meeting:
-            Image(systemName: "person.2.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "person.2.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
         case .calendar:
-            Image(systemName: "calendar").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "calendar").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
         case .day:
             DayIcon(compact: compact)
         case .body:
@@ -319,13 +319,13 @@ struct ClosedActivityView: View {
         case .approval:
             Circle().fill(NT.accentText).frame(width: 9, height: 9)
         case .banner:
-            Image(systemName: "bell.fill").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "bell.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
         case .nudge:
             if compact.peek == .eyeBreak {
                 BlinkingFace()
             } else {
                 Image(systemName: Self.nudgeSymbol(compact))
-                    .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(NT.accentText)
+                    .font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
             }
         case .idle, .unknown:
             EmptyView()
@@ -485,7 +485,7 @@ final class MarqueeNSView: NSView {
     /// scrolls (or in height) rebuilds, so the scroll does not restart.
     private var builtFor: (scrolls: Bool, height: CGFloat)?
     private let strip = CALayer()
-    static let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+    static let font = NSFont.systemFont(ofSize: NType.wing.size, weight: .semibold)
     /// Points per second, and the pause before it starts moving.
     static let speed: CGFloat = 40
     static let delay: CFTimeInterval = 0.5
@@ -695,7 +695,7 @@ private struct BlinkingFaceLayer: NSViewRepresentable {
 
 final class BlinkingFaceNSView: NSView {
     static let size = CGSize(width: 26, height: 16)
-    static let font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .bold)
+    static let font = NSFont.monospacedSystemFont(ofSize: NGlyph.wing, weight: .bold)
     /// One blink every `period` seconds.
     static let period: CFTimeInterval = 1.6
     /// The open face, then the shut one on top of it.
@@ -1144,7 +1144,7 @@ struct DayIcon: View {
             symbolFont: font, plantSize: plant, color: color, motion: motion && !snapshot)
     }
 
-    private var font: Font { .system(size: 11.5, weight: .semibold) }
+    private var font: Font { .system(size: NGlyph.wing, weight: .semibold) }
     private var plant: CGFloat { 15 }
     private var color: Color { icons == .tree ? NT.grow : NT.text1 }
 }

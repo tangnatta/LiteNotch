@@ -285,7 +285,7 @@ extension NotchGeometry {
     static let timeLeftWidth: CGFloat = ceil(
         NSAttributedString(
             string: "00:00 left",
-            attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)]
+            attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: NType.wing.size, weight: .semibold)]
         ).size().width)
 
     /// Width of a line in the font the scrolling peek text is drawn in.

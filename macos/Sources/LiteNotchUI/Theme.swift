@@ -406,6 +406,9 @@ enum NType: CaseIterable {
     case display
     /// Counters on badges.
     case badge
+    /// Text in the closed notch and peeks (scrolling titles, the time-left
+    /// countdown); digits keep their width.
+    case wing
 
     var size: CGFloat {
         switch self {
@@ -415,6 +418,7 @@ enum NType: CaseIterable {
         case .heading: return 17
         case .display: return 26
         case .badge: return 9
+        case .wing: return 12
         }
     }
 
@@ -422,14 +426,14 @@ enum NType: CaseIterable {
         switch self {
         case .caption, .body: return .regular
         case .bodyMedium: return .medium
-        case .captionStrong, .emphasis, .title, .heading, .display: return .semibold
+        case .captionStrong, .emphasis, .title, .heading, .display, .wing: return .semibold
         case .badge: return .bold
         }
     }
 
     var font: Font {
         let f = Font.system(size: size, weight: weight)
-        return self == .display || self == .badge ? f.monospacedDigit() : f
+        return self == .display || self == .badge || self == .wing ? f.monospacedDigit() : f
     }
 }
 
@@ -468,6 +472,9 @@ enum NGlyph {
     static let regular: CGFloat = 12
     /// Empty-state and toolbar icons.
     static let large: CGFloat = 20
+    /// Activity icons in the closed notch and peeks (semibold). Was 11,
+    /// 11.5 or 12 by icon.
+    static let wing: CGFloat = 11.5
 }
 
 extension View {

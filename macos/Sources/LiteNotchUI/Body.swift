@@ -529,7 +529,7 @@ struct BodyIcon: View {
     var body: some View {
         let kind = BodyKind(title: compact.title)
         Image(systemName: kind == .water ? "drop.fill" : "figure.flexibility")
-            .font(.system(size: 11.5, weight: .semibold))
+            .font(.system(size: NGlyph.wing, weight: .semibold))
             .foregroundStyle(Color(nsColor: kind.color))
             .accessibilityHidden(true)
     }

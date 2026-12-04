@@ -1095,6 +1095,19 @@ A feature was removed for cost: bars that followed the music through a
 Core Audio tap cost about 3 % CPU and 7 MB while playing, against 0 % for
 the plain animation.
 
+## Design tokens (`Theme.swift`)
+
+Use these instead of numbers; add a token rather than a one-off value.
+Colours `NT`, type `NType` (`.nfont(...)`), glyph sizes `NGlyph`
+(`.glyph(...)`), spacing `NSpace`, shared panel measures `NPanel`, radii
+`NT.radiusContainer` / `NT.radiusControl`.
+
+- Closed notch and peeks: icons `NGlyph.wing` (11.5 semibold; was 11, 11.5
+  or 12 by icon), text `NType.wing` (12 semibold, monospaced digits: the
+  scrolling title `MarqueeNSView`, the time-left width
+  `NotchGeometry.timeLeftWidth`). The eye-break face uses `NGlyph.wing` in
+  bold monospaced.
+
 ## Decisions and why
 
 - SwiftUI shell instead of a Rust GUI toolkit or Tauri: the notch needs an

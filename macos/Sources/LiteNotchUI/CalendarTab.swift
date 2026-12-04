@@ -640,7 +640,7 @@ private struct EventPage: View {
 
     private var header: some View {
         HStack(spacing: NSpace.s) {
-            IconButton(symbol: "chevron.left", label: "Back to the list", size: NGlyph.small, action: back)
+            BackButton(action: back)
             VText(detail?.title ?? listed?.title ?? "Event")
                 .nfont(.title).foregroundStyle(NT.text1).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -830,7 +830,7 @@ private struct EventForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: NSpace.s) {
             HStack(spacing: NSpace.s) {
-                IconButton(symbol: "chevron.left", label: "Cancel", size: NGlyph.small, action: cancel)
+                BackButton(label: "Cancel", action: cancel)
                 Text(verbatim: draft.isNew ? "New event" : "Edit event").nfont(.title).foregroundStyle(NT.text1)
                     .layoutPriority(1)
                 Spacer(minLength: 6)

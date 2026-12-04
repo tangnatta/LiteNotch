@@ -774,6 +774,17 @@ struct MiniStepper: View {
 /// An icon-only button. The glyph can be small, but the hit area is at
 /// least 28 × 28 pt, and the label doubles as the tooltip unless `help`
 /// says more.
+/// The one way back from a page inside a tab (an event, its form, a clip's
+/// preview): a chevron at the start of the header, before the page's title.
+struct BackButton: View {
+    var label = "Back to the list"
+    let action: () -> Void
+
+    var body: some View {
+        IconButton(symbol: "chevron.left", label: label, size: NGlyph.small, action: action)
+    }
+}
+
 struct IconButton: View {
     let symbol: String
     let label: String

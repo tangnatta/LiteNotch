@@ -162,20 +162,7 @@ struct ClipPreview: View {
     var body: some View {
         VStack(spacing: NSpace.s) {
             HStack(spacing: NSpace.s) {
-                Button(action: close) {
-                    HStack(spacing: NSpace.xs) {
-                        Image(systemName: "chevron.left").glyph(NGlyph.small, .bold)
-                        Text(verbatim: "Back").nfont(.bodyMedium)
-                    }
-                    .foregroundStyle(NT.text1)
-                    .padding(.horizontal, NSpace.m).frame(height: NControl.regular)
-                    .background(NT.fill, in: Capsule())
-                    .contentShape(Capsule())
-                    .controlHover(Capsule())
-                }
-                .buttonStyle(.plain)
-                .help("Back to the list")
-                .accessibilityLabel(Text(verbatim: "Back to the list"))
+                BackButton(action: close)
                 VText(caption).nfont(.body).foregroundStyle(NT.text2).lineLimit(1).truncationMode(.middle)
                     .frame(maxWidth: .infinity)
                 TextPill(

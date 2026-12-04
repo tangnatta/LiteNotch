@@ -33,13 +33,13 @@ Pick one; a seventh needs a reason.
 1. **Lead card + list:** card 226 wide, gap 12, rows on the right (Home, Timer, Meeting, Usage).
 2. **Full-width list:** top row of controls 24 high, rows with icon 20 + gap 8 (Sessions, Inbox, Clipboard, Calendar).
 3. **Sidebar + pane:** sidebar 132, hairline, pane with title + caption + control rows (Settings).
-4. **Detail with label column:** back header, labels 62 wide in caption text3 (Calendar detail and edit).
+4. **Detail with label column:** `BackButton` header, labels 62 wide in caption text3 (Calendar detail and edit).
 5. **Media hero:** artwork 150, heading 17 title (Music).
 6. **Decision sheet:** replaces the tab bar; content box radius 14; three equal buttons 34 high (Approval, Question).
 
 ## Components to reuse
 
-`NotchToggle`, `IconButton`, `TextPill`, `ConfirmPill`, `SegmentedPill`,
+`BackButton` (the one way back from a page in a tab), `NotchToggle`, `IconButton`, `TextPill`, `ConfirmPill`, `SegmentedPill`,
 `MiniStepper`, `ProgressBar`, `SectionLabel`, `Card`, `Hairline`,
 `EmptyState`, `WarningText`, `NotchScroll`, `.rowHover()`, `.controlHover()`.
 
@@ -63,3 +63,5 @@ Pick one; a seventh needs a reason.
 - **Glyphs:** the scale said 10 / 12 / 20 while the code used 9 and 11 by
   hand about 35 times; the scale now follows the code (9 · 11 · 12 · 20).
   `small` grew from 10 to 11; 8, 9.5 and 10 went to the nearest step, 13 to 12.
+- **Back:** Calendar used a chevron, the clip preview a "‹ Back" pill;
+  both are `BackButton` (the chevron) now.

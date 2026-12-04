@@ -409,6 +409,13 @@ enum NType: CaseIterable {
     /// Text in the closed notch and peeks (scrolling titles, the time-left
     /// countdown); digits keep their width.
     case wing
+    /// The one big reading on a lead card (day progress, a gauge), light.
+    case hero
+    /// The unit after a hero number (`%`), half its size.
+    case heroUnit
+    /// A hero number in a card half as wide (two gauges side by side).
+    case heroSmall
+    case heroSmallUnit
 
     var size: CGFloat {
         switch self {
@@ -419,6 +426,10 @@ enum NType: CaseIterable {
         case .display: return 26
         case .badge: return 9
         case .wing: return 12
+        case .hero: return 52
+        case .heroUnit: return 26
+        case .heroSmall: return 36
+        case .heroSmallUnit: return 18
         }
     }
 
@@ -428,12 +439,16 @@ enum NType: CaseIterable {
         case .bodyMedium: return .medium
         case .captionStrong, .emphasis, .title, .heading, .display, .wing: return .semibold
         case .badge: return .bold
+        case .hero, .heroUnit, .heroSmall, .heroSmallUnit: return .light
         }
     }
 
     var font: Font {
         let f = Font.system(size: size, weight: weight)
-        return self == .display || self == .badge || self == .wing ? f.monospacedDigit() : f
+        switch self {
+        case .display, .badge, .wing, .hero, .heroSmall: return f.monospacedDigit()
+        default: return f
+        }
     }
 }
 

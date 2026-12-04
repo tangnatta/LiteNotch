@@ -93,8 +93,8 @@ struct HomeTab: View {
                         motion: vm.settings.day.motion)
                     // The number large and light, the `%` at half size on its baseline.
                     (Text(verbatim: String(Format.dayProgress(p).dropLast()))
-                        .font(.system(size: 52, weight: .light)).monospacedDigit()
-                        + Text(verbatim: "%").font(.system(size: 26, weight: .light)))
+                        .font(NType.hero.font)
+                        + Text(verbatim: "%").font(NType.heroUnit.font))
                         .foregroundStyle(ink1).lineLimit(1).minimumScaleFactor(0.6)
                         .accessibilityLabel(Text(verbatim: Format.dayProgress(p)))
                     VText(d.line).nfont(.body).foregroundStyle(ink2)

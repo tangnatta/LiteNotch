@@ -154,8 +154,8 @@ private struct GaugeColumn: View {
                     }
                     .foregroundStyle(NT.text2)
                     let p = BodyMath.percent(gauge, nowMs: now)
-                    (Text(verbatim: "\(p)").font(.system(size: wide ? 52 : 36, weight: .light)).monospacedDigit()
-                        + Text(verbatim: "%").font(.system(size: wide ? 26 : 18, weight: .light)))
+                    (Text(verbatim: "\(p)").font((wide ? NType.hero : .heroSmall).font)
+                        + Text(verbatim: "%").font((wide ? NType.heroUnit : .heroSmallUnit).font))
                         .foregroundStyle(NT.text1).lineLimit(1).minimumScaleFactor(0.6)
                         .accessibilityLabel(Text(verbatim: "\(kind.title) \(p)%"))
                     Text(verbatim: BodyMath.since(gauge.lastMs, nowMs: now, verb: kind.verb))

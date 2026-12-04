@@ -1107,6 +1107,9 @@ Colours `NT`, type `NType` (`.nfont(...)`), glyph sizes `NGlyph`
   scrolling title `MarqueeNSView`, the time-left width
   `NotchGeometry.timeLeftWidth`). The eye-break face uses `NGlyph.wing` in
   bold monospaced.
+- The one big number on a lead card: `NType.hero` 52 light with
+  `heroUnit` 26 for the `%`; in a half-width card (two gauges)
+  `heroSmall` 36 / `heroSmallUnit` 18. Digits keep their width.
 
 ## Decisions and why
 

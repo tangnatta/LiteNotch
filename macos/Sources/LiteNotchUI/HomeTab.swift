@@ -534,7 +534,8 @@ struct WelcomeCard: View {
             Spacer(minLength: 0)
             HStack {
                 Spacer()
-                TextPill(title: "Got it", tint: NT.onAccent, background: NT.accent, height: 24, weight: .semibold, action: done)
+                TextPill(
+                    title: "Got it", tint: NT.onAccent, background: NT.accent, height: NControl.regular, weight: .semibold, action: done)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

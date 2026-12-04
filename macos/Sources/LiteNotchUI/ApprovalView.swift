@@ -125,7 +125,7 @@ struct ApprovalView: View {
                 .nfont(.emphasis)
                 .foregroundStyle(foreground(d))
                 .frame(maxWidth: .infinity)
-                .frame(height: 34)
+                .frame(height: NControl.decision)
                 .background(background(d), in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
                 .opacity(enabled ? 1 : 0.4)
                 .contentShape(Rectangle())

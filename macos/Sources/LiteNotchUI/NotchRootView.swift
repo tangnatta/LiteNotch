@@ -814,12 +814,12 @@ struct ToastView: View {
                 .buttonStyle(.plain)
                 .help("Open")
                 if banner.action == .pauseFocus {
-                    TextPill(title: "Pause focus", tint: NT.onAccent, background: NT.accent, height: 22, weight: .semibold) {
+                    TextPill(title: "Pause focus", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
                         act(.pauseFocus)
                     }
                     .help("Pause the focus session while you are in the meeting")
                 } else if banner.action == .skipBreak {
-                    TextPill(title: "Skip break", tint: NT.onAccent, background: NT.accent, height: 22, weight: .semibold) {
+                    TextPill(title: "Skip break", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
                         act(.skipBreak)
                     }
                     .help("End the break and go back to work")

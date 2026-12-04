@@ -128,7 +128,7 @@ private struct CalendarList: View {
             HStack(spacing: NSpace.s) {
                 // On the left, where the strip starts: back to today from
                 // however far it scrolled.
-                TextPill(title: "Today", height: 22) {
+                TextPill(title: "Today", height: NControl.small) {
                     // As on opening: today at the top and at the strip's left.
                     placedAt = today
                     scrolled = false
@@ -158,7 +158,7 @@ private struct CalendarList: View {
                     .accessibilityAddTraits(.updatesFrequently)
                 }
                 Spacer(minLength: 4)
-                TextPill(title: "New event", tint: NT.onAccent, background: NT.accent, height: 22, weight: .semibold) {
+                TextPill(title: "New event", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
                     // A click: the form may take the keyboard.
                     model.requestKeyboard(true)
                     model.calendarPage = .new
@@ -178,7 +178,7 @@ private struct CalendarList: View {
                     }
                     if loading(back: false) { LoadingRow() }
                     if vm.calendar.range?.truncated == true {
-                        TextPill(title: "More in Calendar", height: 22) {
+                        TextPill(title: "More in Calendar", height: NControl.small) {
                             model.app?.calendarEditor?.showInCalendar(startMs: days.last?.startMs ?? now)
                         }
                         .padding(.horizontal, NSpace.xs).padding(.vertical, NSpace.s)
@@ -646,7 +646,7 @@ private struct EventPage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let d = detail {
                 if d.canEdit {
-                    TextPill(title: "Edit", height: 22) {
+                    TextPill(title: "Edit", height: NControl.small) {
                         model.requestKeyboard(true)
                         model.calendarPage = .edit(key)
                     }
@@ -654,9 +654,9 @@ private struct EventPage: View {
                     ConfirmPill(
                         title: "Delete", question: d.recurring ? "Delete this one?" : "Delete event?",
                         help: d.recurring ? "Delete this occurrence; the others stay" : "Delete it from your calendar",
-                        enabled: !busy, height: 22, action: { delete(d) })
+                        enabled: !busy, height: NControl.small, action: { delete(d) })
                 } else {
-                    TextPill(title: "Open Calendar", height: 22) {
+                    TextPill(title: "Open Calendar", height: NControl.small) {
                         model.app?.calendarEditor?.showInCalendar(startMs: d.startMs)
                     }
                     .help("An event with guests, or in a calendar that cannot be changed here")
@@ -844,7 +844,7 @@ private struct EventForm: View {
                     title: busy ? "Saving\u{2026}" : (draft.isNew ? "Add" : "Save"),
                     tint: canSave ? NT.onAccent : NT.text2,
                     background: canSave ? NT.accent : NT.accent.opacity(0.22),
-                    height: 22, weight: .semibold, action: save
+                    height: NControl.small, weight: .semibold, action: save
                 )
                 .disabled(!canSave)
                 .help(blocked ?? (draft.isNew ? "Add it to your calendar" : "Save the changes"))
@@ -948,7 +948,7 @@ private struct EventForm: View {
     private func box<C: View>(_ content: C) -> some View {
         content
             .padding(.horizontal, NSpace.s)
-            .frame(height: 24)
+            .frame(height: NControl.regular)
             .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
     }
 

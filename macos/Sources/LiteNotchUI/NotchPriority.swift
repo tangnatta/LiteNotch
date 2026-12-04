@@ -144,7 +144,7 @@ struct NotchPriorityPane: View {
                 selection: Binding(
                     get: { situation.id },
                     set: { id in situation = NotchPriority.situations.first { $0.id == id } ?? situation }),
-                label: "Situation to preview", height: 22
+                label: "Situation to preview", height: NControl.small
             )
             .frame(maxWidth: .infinity)
             Text(verbatim: NotchPriority.explanation(for: situation, config: config))
@@ -163,7 +163,7 @@ struct NotchPriorityPane: View {
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
-                TextPill(title: "Reset", tint: NT.text2, height: 22) { config = .default }
+                TextPill(title: "Reset", tint: NT.text2, height: NControl.small) { config = .default }
                     .help("Back to the order LiteNotch comes with")
                     .disabled(config == .default)
                     .opacity(config == .default ? 0.5 : 1)

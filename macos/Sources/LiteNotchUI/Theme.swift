@@ -468,6 +468,15 @@ enum NSpace {
     static let xxl: CGFloat = 24
 }
 
+/// Heights of pills and buttons: small for pills in rows and Settings,
+/// regular for segmented controls and toolbars, decision for the equal
+/// buttons that answer an approval or a question.
+enum NControl {
+    static let small: CGFloat = 22
+    static let regular: CGFloat = 24
+    static let decision: CGFloat = 34
+}
+
 /// Panel measures shared by several tabs.
 enum NPanel {
     /// Width of a tab's lead card (Home, Timer, Meeting, Usage limits);
@@ -792,7 +801,7 @@ struct TextPill: View {
     let title: String
     var tint: Color = NT.text1
     var background: Color = NT.fill
-    var height: CGFloat = 24
+    var height: CGFloat = NControl.regular
     var weight: Font.Weight = .medium
     let action: () -> Void
 
@@ -854,7 +863,7 @@ struct ConfirmPill: View {
     let question: String
     var help: String = ""
     var enabled = true
-    var height: CGFloat = 24
+    var height: CGFloat = NControl.regular
     let action: () -> Void
 
     @State private var gate = ConfirmGate()
@@ -967,7 +976,7 @@ struct SegmentedPill<Value: Hashable>: View {
     let options: [(value: Value, title: String)]
     @Binding var selection: Value
     var label: String = ""
-    var height: CGFloat = 24
+    var height: CGFloat = NControl.regular
     /// Drawn before each option's title, if given.
     var optionIcon: ((Value) -> AnyView)? = nil
     /// An SF Symbol before each title, in the same order; none if empty.
@@ -1013,7 +1022,7 @@ struct SegmentedPill<Value: Hashable>: View {
 extension SegmentedPill {
     init<Icon: View>(
         options: [(value: Value, title: String)], selection: Binding<Value>, label: String = "",
-        height: CGFloat = 24, @ViewBuilder icon: @escaping (Value) -> Icon
+        height: CGFloat = NControl.regular, @ViewBuilder icon: @escaping (Value) -> Icon
     ) {
         // `optionIcon:`, not `icon:`: with `icon:` this init called itself
         // forever and hung the app the moment Settings › Day opened.

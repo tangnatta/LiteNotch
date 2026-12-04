@@ -162,7 +162,7 @@ private struct GaugeColumn: View {
                         .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
                     // The button sits at the bottom, the reading centred above it.
-                    TextPill(title: kind.button, tint: NT.text1, background: NT.fillHi, height: 22) { send(kind.command) }
+                    TextPill(title: kind.button, tint: NT.text1, background: NT.fillHi, height: NControl.small) { send(kind.command) }
                         // "+1 cup" rises from the button, past the number.
                         .overlay {
                             ForEach(floats) { f in

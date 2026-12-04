@@ -140,7 +140,7 @@ struct MeetingPresets: View {
                     VText(Self.shortTitle(p)).nfont(on ? .captionStrong : .caption)
                         .foregroundStyle(on ? NT.text1 : NT.text2)
                         .lineLimit(1).fixedSize()
-                        .padding(.horizontal, NSpace.m).frame(height: 22)
+                        .padding(.horizontal, NSpace.m).frame(height: NControl.small)
                         .background(on ? NT.fillHi : NT.fill, in: Capsule())
                         .contentShape(Capsule())
                         .controlHover(Capsule())
@@ -234,7 +234,7 @@ struct MeetingRunCard: View {
                         size: 36, fill: NT.accent, tint: NT.onAccent
                     ) { send(.meetingToggle) }
                     Spacer(minLength: 0)
-                    TextPill(title: MeetingMath.nextTitle(m), height: 28, weight: .semibold) {
+                    TextPill(title: MeetingMath.nextTitle(m), height: NControl.regular, weight: .semibold) {
                         send(.meetingNext)
                     }
                     .help(MeetingMath.nextTitle(m) == "Finish" ? "Finish the meeting" : "Finish this item and start the next")
@@ -418,7 +418,7 @@ struct AgendaEditor: View {
                                 Text(verbatim: "Add item").nfont(.bodyMedium)
                             }
                             .foregroundStyle(NT.text2)
-                            .padding(.horizontal, NSpace.m).frame(height: 24)
+                            .padding(.horizontal, NSpace.m).frame(height: NControl.regular)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                             .rowHover(inset: 0)
@@ -466,7 +466,7 @@ struct AgendaEditor: View {
                 }
             }
             .padding(.horizontal, NSpace.s)
-            .frame(height: 24)
+            .frame(height: NControl.regular)
             .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
             MiniStepper(value: line.minutes, range: MeetingMath.minutes, label: "Minutes")
             Text(verbatim: "min").nfont(.caption).foregroundStyle(NT.text3)

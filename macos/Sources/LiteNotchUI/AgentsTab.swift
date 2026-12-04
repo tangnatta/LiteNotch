@@ -20,7 +20,7 @@ struct AgentsTab: View {
                     connectButton
                 }
             }
-            .frame(height: 24)
+            .frame(height: NControl.regular)
             switch model.agentsPane {
             case .sessions:
                 if vm.agents.sessions.isEmpty {
@@ -53,7 +53,7 @@ struct AgentsTab: View {
     }
 
     private var connectButton: some View {
-        TextPill(title: "Connect an agent", tint: NT.onAccent, background: NT.accent, height: 22, weight: .semibold) {
+        TextPill(title: "Connect an agent", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
             model.openSettings(.agents)
         }
         .help("Opens Settings \u{203A} Agents, with every agent LiteNotch can connect to")
@@ -244,7 +244,7 @@ struct UsagePane: View {
     }
 
     private var showLimitsButton: some View {
-        TextPill(title: "Show usage limits", tint: NT.onAccent, background: NT.accent, height: 24, weight: .semibold) {
+        TextPill(title: "Show usage limits", tint: NT.onAccent, background: NT.accent, height: NControl.regular, weight: .semibold) {
             send(.statuslineInstall)
         }
         .help("Makes LiteNotch Claude Code\u{2019}s status line, keeping the one you have")

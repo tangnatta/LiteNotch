@@ -68,7 +68,7 @@ struct TimerTab: View {
                 }
             }
             Spacer(minLength: 4)
-            TextPill(title: "Edit", tint: NT.text1, height: 22) { model.openSettings(.timer) }
+            TextPill(title: "Edit", tint: NT.text1, height: NControl.small) { model.openSettings(.timer) }
                 .help("Change the lengths in Settings \u{203A} Timer")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -96,7 +96,7 @@ struct TimerHeader: View {
                 MeetingPresets(m: vm.meeting, send: model.send)
             }
         }
-        .frame(height: 24)
+        .frame(height: NControl.regular)
     }
 }
 

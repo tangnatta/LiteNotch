@@ -168,7 +168,7 @@ struct ClipPreview: View {
                         Text(verbatim: "Back").nfont(.bodyMedium)
                     }
                     .foregroundStyle(NT.text1)
-                    .padding(.horizontal, NSpace.m).frame(height: 24)
+                    .padding(.horizontal, NSpace.m).frame(height: NControl.regular)
                     .background(NT.fill, in: Capsule())
                     .contentShape(Capsule())
                     .controlHover(Capsule())
@@ -179,7 +179,7 @@ struct ClipPreview: View {
                 VText(caption).nfont(.body).foregroundStyle(NT.text2).lineLimit(1).truncationMode(.middle)
                     .frame(maxWidth: .infinity)
                 TextPill(
-                    title: "Copy", tint: NT.onAccent, background: NT.accent, height: 24, weight: .semibold,
+                    title: "Copy", tint: NT.onAccent, background: NT.accent, height: NControl.regular, weight: .semibold,
                     action: copy)
             }
             ZStack {

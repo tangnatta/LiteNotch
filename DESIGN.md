@@ -19,7 +19,7 @@ first, with a one-line reason, then use it.
 | Glyph | `.glyph(NGlyph.x)` | small 10 · regular 12 · large 20 · wing 11.5 semibold (closed notch, peeks) |
 | Radius | `NT.radiusX` | container 14 · control 8 |
 | Spacing | `NSpace.x` | xxs 2 · xs 4 · s 6 · m 8 · l 12 · xl 16 · xxl 24 |
-| Control height | literal for now | 22 small · 24 default · 34 decision buttons |
+| Control height | `NControl.x` | small 22 (pills in rows, Settings controls) · regular 24 (segmented controls, toolbars; the pills' default) · decision 34 (approval and question buttons) |
 | Panel | `NotchGeometry`, `NPanel` | 600 × 280 · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 552 × 220 · lead card `NPanel.leadCardWidth` 226, gap `NPanel.leadCardGap` 12 |
 
 Text: SF Pro only. Hierarchy from size, weight and text1/2/3; never capitals
@@ -57,3 +57,6 @@ Pick one; a seventh needs a reason.
   (`NotchLayout.closedHeight`).
 - **Hero numbers:** the day and gauge cards set 52/26 and 36/18 light by
   hand; now named.
+- **Control heights:** pills were 22, 24 or 28 by hand. Settings keeps
+  `small` for every control, Settings › Notch included, so its rows line
+  up; the meeting's next-item button went from 28 to `regular`.

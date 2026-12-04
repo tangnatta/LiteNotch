@@ -1062,6 +1062,21 @@ extension SegmentedPill {
 }
 
 /// Centred icon + what the feature does and how to start it.
+/// `EmptyState`'s words for a row that has nothing to show (Home's
+/// calendar and inbox rows): the same title and hint styles, one line each,
+/// no icon (the row has its own).
+struct EmptyRowText: View {
+    let title: String
+    var hint: String = ""
+
+    var body: some View {
+        Text(verbatim: title).nfont(.emphasis).foregroundStyle(NT.text2).lineLimit(1)
+        if !hint.isEmpty {
+            Text(verbatim: hint).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+        }
+    }
+}
+
 struct EmptyState<Action: View>: View {
     let symbol: String
     let title: String

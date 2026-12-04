@@ -43,7 +43,7 @@ Pick one; a seventh needs a reason.
 
 `BackButton` (the one way back from a page in a tab), `NotchToggle`, `IconButton`, `TextPill`, `ConfirmPill`, `SegmentedPill`,
 `MiniStepper`, `ProgressBar`, `SectionLabel`, `Card`, `Hairline`,
-`EmptyState`, `WarningText`, `NotchScroll`, `.rowHover()`, `.controlHover()`.
+`EmptyState` (a whole tab) and `EmptyRowText` (a row with nothing to show), `WarningText`, `NotchScroll`, `.rowHover()`, `.controlHover()`.
 
 ## Why the values are what they are
 

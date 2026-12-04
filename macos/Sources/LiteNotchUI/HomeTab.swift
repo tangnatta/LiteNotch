@@ -325,8 +325,7 @@ struct HomeTab: View {
             let near = event.map { $0.startMs - now <= max(1, vm.settings.calendar.alertMinutes) * 60_000 } ?? false
             HomeRow(symbol: "calendar", tint: near ? NT.accent : NT.text2) {
                 if denied {
-                    Text(verbatim: "Calendar needs permission").nfont(.emphasis).foregroundStyle(NT.text2).lineLimit(1)
-                    Text(verbatim: "Open Settings \u{203A} Calendar").nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+                    EmptyRowText(title: "Calendar needs permission", hint: "Open Settings \u{203A} Calendar")
                 } else if let e = event {
                     HStack(spacing: NSpace.xs) {
                         if let hex = e.color {
@@ -337,8 +336,7 @@ struct HomeTab: View {
                     VText(CalendarText.detail(e, nowMs: now))
                         .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
                 } else {
-                    Text(verbatim: "No upcoming events").nfont(.emphasis).foregroundStyle(NT.text2).lineLimit(1)
-                    Text(verbatim: "Nothing in the next two days").nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+                    EmptyRowText(title: "No upcoming events", hint: "Nothing in the next two days")
                 }
             } trailing: {
                 if !denied, let e = event {
@@ -395,8 +393,7 @@ struct HomeTab: View {
                 VText(n.title).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
                 VText(Format.sourceTag(n.source) ?? "LiteNotch").nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
             } else {
-                Text(verbatim: "No notifications").nfont(.emphasis).foregroundStyle(NT.text2)
-                Text(verbatim: "You\u{2019}re all caught up").nfont(.caption).foregroundStyle(NT.text3)
+                EmptyRowText(title: "No notifications", hint: "You\u{2019}re all caught up")
             }
         } trailing: {
             if let n = latest {

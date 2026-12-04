@@ -166,7 +166,7 @@ struct NotchPriorityPane: View {
                 TextPill(title: "Reset", tint: NT.text2, height: NControl.small) { config = .default }
                     .help("Back to the order LiteNotch comes with")
                     .disabled(config == .default)
-                    .opacity(config == .default ? 0.5 : 1)
+                    .opacity(config == .default ? NT.disabledOpacity : 1)
             }
             VStack(spacing: NSpace.xxs) {
                 ForEach(Array(order.enumerated()), id: \.element) { index, kind in
@@ -229,7 +229,7 @@ struct NotchPriorityPane: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.35)
+        .opacity(enabled ? 1 : NT.disabledOpacity)
         .help(label)
         .accessibilityLabel(Text(verbatim: label))
     }

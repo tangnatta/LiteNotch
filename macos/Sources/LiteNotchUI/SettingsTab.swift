@@ -318,7 +318,7 @@ struct SettingsTab: View {
                 label: "Panel material", height: NControl.small
             )
             .disabled(reason != nil)
-            .opacity(reason == nil ? 1 : 0.5)
+            .opacity(reason == nil ? 1 : NT.disabledOpacity)
             .help(reason ?? "Liquid Glass lets the desktop show through the open panel")
         }
     }
@@ -482,7 +482,7 @@ struct SettingsTab: View {
                 selection: $draft.day.homeCard, label: "Home's big card", height: NControl.small,
                 symbols: ["wand.and.stars", "sun.max", "music.note", "figure.mind.and.body"])
         }
-        .opacity(homeCardWorks ? 1 : 0.5)
+        .opacity(homeCardWorks ? 1 : NT.disabledOpacity)
         if draft.day.homeCard == .body {
             row("Show") {
                 SegmentedPill(
@@ -490,7 +490,7 @@ struct SettingsTab: View {
                     selection: $draft.body.show, label: "Show", height: NControl.small,
                     symbols: ["drop", "figure.flexibility"])
             }
-            .opacity(bodyOn ? 1 : 0.5)
+            .opacity(bodyOn ? 1 : NT.disabledOpacity)
         }
     }
 

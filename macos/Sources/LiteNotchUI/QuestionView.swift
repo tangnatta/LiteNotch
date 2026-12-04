@@ -429,7 +429,7 @@ struct QuestionForm: View {
             Text(verbatim: title).nfont(.emphasis).foregroundStyle(fg)
                 .frame(maxWidth: .infinity).frame(height: NControl.decision)
                 .background(bg, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
-                .opacity(enabled ? 1 : 0.4)
+                .opacity(enabled ? 1 : NT.disabledOpacity)
                 .contentShape(Rectangle())
                 .controlHover(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
         }

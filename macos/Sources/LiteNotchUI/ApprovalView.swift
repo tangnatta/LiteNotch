@@ -127,7 +127,7 @@ struct ApprovalView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: NControl.decision)
                 .background(background(d), in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
-                .opacity(enabled ? 1 : 0.4)
+                .opacity(enabled ? 1 : NT.disabledOpacity)
                 .contentShape(Rectangle())
                 .controlHover(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
         }

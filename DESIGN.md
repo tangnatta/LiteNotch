@@ -18,6 +18,7 @@ first, with a one-line reason, then use it.
 | Colour | `NT.x` | text1 · text2 · text3 · fill · fillHi · hairline · panel · accent (user's) · allow (green) · deny (red) · warning · grow |
 | Glyph | `.glyph(NGlyph.x)` | tiny 9 · small 11 · regular 12 · large 20 · wing 11.5 semibold (closed notch, peeks) |
 | Radius | `NT.radiusX` | container 14 · control 8 |
+| Disabled | `.opacity(NT.disabledOpacity)` | 0.4 for anything that cannot be used right now |
 | Spacing | `NSpace.x` | xxs 2 · xs 4 · s 6 · m 8 · l 12 · xl 16 · xxl 24 |
 | Control height | `NControl.x` | small 22 (pills in rows, Settings controls) · regular 24 (segmented controls, toolbars; the pills' default) · decision 34 (approval and question buttons) |
 | Panel | `NotchGeometry`, `NPanel` | 600 × 280 · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 552 × 220 · lead card `NPanel.leadCardWidth` 226, gap `NPanel.leadCardGap` 12 |
@@ -65,3 +66,5 @@ Pick one; a seventh needs a reason.
   `small` grew from 10 to 11; 8, 9.5 and 10 went to the nearest step, 13 to 12.
 - **Back:** Calendar used a chevron, the clip preview a "‹ Back" pill;
   both are `BackButton` (the chevron) now.
+- **Disabled:** was 0.35 (Settings › Notch arrows), 0.4 (approval and
+  question buttons) or 0.5 (Reset, Settings rows); 0.4 everywhere now.

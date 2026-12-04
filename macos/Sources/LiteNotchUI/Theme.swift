@@ -116,6 +116,9 @@ enum NT {
     /// approval detail) and a control or row (fields, hover fills, tiles).
     static let radiusContainer: CGFloat = 14
     static let radiusControl: CGFloat = 8
+    /// Opacity of a control or row that cannot be used right now (was
+    /// 0.35, 0.4 or 0.5 by screen).
+    static let disabledOpacity: Double = 0.4
 
     /// The neutral tokens as grey levels with alpha, per scheme. The colours
     /// are built from this table and the contrast test reads it.

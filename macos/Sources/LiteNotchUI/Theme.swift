@@ -480,6 +480,19 @@ enum NControl {
     static let decision: CGFloat = 34
 }
 
+/// Three motions for the whole shell, each off when the user asks macOS to
+/// reduce motion (`nil` means no animation): fast for hover, toggles and
+/// tab changes; base for things that slide or scroll into place; spring
+/// for the notch opening and closing. Was eight durations from 0.12 to
+/// 0.3 s. The float of a Drink or Stretch label (1.1 s) is an effect of
+/// its own and keeps its time.
+enum NMotion {
+    static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static var fast: Animation? { reduced ? nil : .easeOut(duration: 0.15) }
+    static var base: Animation? { reduced ? nil : .snappy(duration: 0.25) }
+    static var spring: Animation? { reduced ? nil : NotchPresentation.spring }
+}
+
 /// Panel measures shared by several tabs.
 enum NPanel {
     /// Width of a tab's lead card (Home, Timer, Meeting, Usage limits);
@@ -530,7 +543,7 @@ private struct RowHover: ViewModifier {
                     .fill(hover ? NT.fill : Color.clear)
                     .padding(.horizontal, -inset)
             )
-            .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
+            .onHover { h in withAnimation(NMotion.fast) { hover = h } }
     }
 }
 
@@ -542,7 +555,7 @@ private struct ControlHover<S: Shape>: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay(shape.fill(hover ? NT.fill : Color.clear).allowsHitTesting(false))
-            .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
+            .onHover { h in withAnimation(NMotion.fast) { hover = h } }
     }
 }
 
@@ -567,7 +580,7 @@ struct NotchToggle: View {
                     .padding(NSpace.xxs)
             }
             .frame(width: 30, height: 18)
-            .animation(reduceMotion ? nil : .snappy(duration: 0.16), value: isOn)
+            .animation(NMotion.fast, value: isOn)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(verbatim: label))

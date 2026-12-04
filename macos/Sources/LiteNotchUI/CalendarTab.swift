@@ -120,7 +120,7 @@ private struct CalendarList: View {
     }
 
     private func jump(to id: Int) {
-        withAnimation(.snappy(duration: 0.3)) { top = id }
+        withAnimation(NMotion.base) { top = id }
     }
 
     @ViewBuilder private func list(_ days: [CalendarText.Day], now: Int, today: Int) -> some View {
@@ -387,7 +387,7 @@ private struct DateStrip: View {
     let select: (Int) -> Void
 
     static let gap: CGFloat = 4
-    private static let motion = Animation.snappy(duration: 0.3)
+    private static var motion: Animation? { NMotion.base }
 
     private var lit: Set<Int> { Set(litDays.shown.isEmpty ? [fallback] : litDays.shown) }
 

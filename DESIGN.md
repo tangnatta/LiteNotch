@@ -19,6 +19,7 @@ first, with a one-line reason, then use it.
 | Glyph | `.glyph(NGlyph.x)` | tiny 9 · small 11 · regular 12 · large 20 · wing 11.5 semibold (closed notch, peeks) |
 | Radius | `NT.radiusX` | container 14 · control 8 |
 | Disabled | `.opacity(NT.disabledOpacity)` | 0.4 for anything that cannot be used right now |
+| Motion | `withAnimation(NMotion.x)`, `.animation(NMotion.x, value:)` | fast 0.15 s ease-out (hover, toggles, tabs) · base 0.25 s snappy (slides, scrolls) · spring (the notch opening); all `nil` under Reduce Motion |
 | Spacing | `NSpace.x` | xxs 2 · xs 4 · s 6 · m 8 · l 12 · xl 16 · xxl 24 |
 | Control height | `NControl.x` | small 22 (pills in rows, Settings controls) · regular 24 (segmented controls, toolbars; the pills' default) · decision 34 (approval and question buttons) |
 | Panel | `NotchGeometry`, `NPanel` | 600 × 280 · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 552 × 220 · lead card `NPanel.leadCardWidth` 226, gap `NPanel.leadCardGap` 12 |
@@ -68,3 +69,6 @@ Pick one; a seventh needs a reason.
   both are `BackButton` (the chevron) now.
 - **Disabled:** was 0.35 (Settings › Notch arrows), 0.4 (approval and
   question buttons) or 0.5 (Reset, Settings rows); 0.4 everywhere now.
+- **Motion:** eight durations from 0.12 to 0.3 s became fast and base;
+  some of them ignored Reduce Motion, which every token now honours.
+  Continuous motion (equaliser, marquee, the wave) stays Core Animation.

@@ -897,7 +897,7 @@ struct ExpandedView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: model.tab)
+        .animation(NMotion.fast, value: model.tab)
     }
 }
 

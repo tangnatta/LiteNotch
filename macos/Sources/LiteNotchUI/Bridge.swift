@@ -475,7 +475,7 @@ public final class AppModel: ObservableObject {
             latestBanner = (b, uptime())
         }
         if before != after {
-            withAnimation(NotchPresentation.spring) { view = vm }
+            withAnimation(NMotion.spring) { view = vm }
         } else {
             view = vm
         }
@@ -949,7 +949,7 @@ public final class PanelState: ObservableObject {
     private func setExpanded(_ value: Bool, landing land: Bool = true) {
         guard expanded != value else { return }
         if value && land { landing() }
-        withAnimation(NotchPresentation.spring) { expanded = value }
+        withAnimation(NMotion.spring) { expanded = value }
         if !value {
             keyboardRequested = false
             hoverOpenedAt = nil

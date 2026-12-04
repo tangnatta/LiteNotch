@@ -1,0 +1,59 @@
+# DESIGN.md
+
+The visual standard for the SwiftUI shell. Read it before any change to what
+the user sees. A change that needs a new token, template or component updates
+this file in the same pull request, with the reason.
+
+## Rule zero
+
+Never invent a font, size, colour, spacing or radius. Use the tokens in
+`macos/Sources/LiteNotchUI/Theme.swift`. If none fits, add a token there
+first, with a one-line reason, then use it.
+
+## Tokens
+
+| Kind | Use | Values |
+|---|---|---|
+| Type | `.nfont(NType.x)` | caption 10.5 · captionStrong 10.5 semibold · body 12 · bodyMedium 12 medium · emphasis 12 semibold · title 13.5 semibold · heading 17 semibold · display 26 semibold · badge 9 bold · wing 12 semibold (closed notch, peeks) · hero 52 light + heroUnit 26 · heroSmall 36 + heroSmallUnit 18 (half-width card) |
+| Colour | `NT.x` | text1 · text2 · text3 · fill · fillHi · hairline · panel · accent (user's) · allow (green) · deny (red) · warning · grow |
+| Glyph | `.glyph(NGlyph.x)` | small 10 · regular 12 · large 20 · wing 11.5 semibold (closed notch, peeks) |
+| Radius | `NT.radiusX` | container 14 · control 8 |
+| Spacing | `NSpace.x` | xxs 2 · xs 4 · s 6 · m 8 · l 12 · xl 16 · xxl 24 |
+| Control height | literal for now | 22 small · 24 default · 34 decision buttons |
+| Panel | `NotchGeometry`, `NPanel` | 600 × 280 · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 552 × 220 · lead card `NPanel.leadCardWidth` 226, gap `NPanel.leadCardGap` 12 |
+
+Text: SF Pro only. Hierarchy from size, weight and text1/2/3; never capitals
+or letter spacing. Labels in sentence case. Strings from the view model go
+through `VText` / `Text(verbatim:)`.
+
+## Panel templates
+
+Pick one; a seventh needs a reason.
+
+1. **Lead card + list:** card 226 wide, gap 12, rows on the right (Home, Timer, Meeting, Usage).
+2. **Full-width list:** top row of controls 24 high, rows with icon 20 + gap 8 (Sessions, Inbox, Clipboard, Calendar).
+3. **Sidebar + pane:** sidebar 132, hairline, pane with title + caption + control rows (Settings).
+4. **Detail with label column:** back header, labels 62 wide in caption text3 (Calendar detail and edit).
+5. **Media hero:** artwork 150, heading 17 title (Music).
+6. **Decision sheet:** replaces the tab bar; content box radius 14; three equal buttons 34 high (Approval, Question).
+
+## Components to reuse
+
+`NotchToggle`, `IconButton`, `TextPill`, `ConfirmPill`, `SegmentedPill`,
+`MiniStepper`, `ProgressBar`, `SectionLabel`, `Card`, `Hairline`,
+`EmptyState`, `WarningText`, `NotchScroll`, `.rowHover()`, `.controlHover()`.
+
+## Why the values are what they are
+
+- **Spacing:** 15 loose values (1 to 18) were snapped onto the scale in
+  Dec 2026, rounding down on a tie (3→2, 5→4, 7→6, 10→8, 14→12, 18→16;
+  1→2) so no tab grows past 220 pt. The closed notch's gaps are not on it:
+  they are measured to fit the camera (`NotchGeometry`, `NotchLayout`).
+  Fractional and negative insets that line one thing up with another stay
+  as they are.
+- **Lead card:** was 220, 226 or 236 by tab; 226 is the middle one.
+- **Closed notch:** icons were 11, 11.5 or 12 by activity; now one size.
+  Its height without a hardware notch follows the measured menu bar
+  (`NotchLayout.closedHeight`).
+- **Hero numbers:** the day and gauge cards set 52/26 and 36/18 light by
+  hand; now named.

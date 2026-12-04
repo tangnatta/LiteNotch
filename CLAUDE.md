@@ -893,6 +893,14 @@ command after changing the core.
 
 ## Rules that are easy to break
 
+- **UI follows `DESIGN.md`.** Before changing anything the user sees in the
+  SwiftUI shell, read `DESIGN.md`: the tokens in `Theme.swift` (`NType`,
+  `NT`, `NGlyph`, `NSpace`, radii), the six panel templates and the
+  components to reuse. Never set a font, size, colour, spacing or radius by
+  hand; if no token fits, add one in `Theme.swift` and to `DESIGN.md` in the
+  same pull request, with the reason. Agents kept picking new fonts and
+  spacing before this existed (Dec 2026 interface inventory: 15 spacing
+  values, three lead-card widths).
 - Core modules take `now_ms: u64` and never read a clock; tests rely on it.
   The runtime's `SteadyClock` follows wall time but never goes backwards.
 - No `unwrap`/`expect`/`panic!` outside tests (release builds use
@@ -1094,22 +1102,6 @@ still desktop only, not over moving content.
 A feature was removed for cost: bars that followed the music through a
 Core Audio tap cost about 3 % CPU and 7 MB while playing, against 0 % for
 the plain animation.
-
-## Design tokens (`Theme.swift`)
-
-Use these instead of numbers; add a token rather than a one-off value.
-Colours `NT`, type `NType` (`.nfont(...)`), glyph sizes `NGlyph`
-(`.glyph(...)`), spacing `NSpace`, shared panel measures `NPanel`, radii
-`NT.radiusContainer` / `NT.radiusControl`.
-
-- Closed notch and peeks: icons `NGlyph.wing` (11.5 semibold; was 11, 11.5
-  or 12 by icon), text `NType.wing` (12 semibold, monospaced digits: the
-  scrolling title `MarqueeNSView`, the time-left width
-  `NotchGeometry.timeLeftWidth`). The eye-break face uses `NGlyph.wing` in
-  bold monospaced.
-- The one big number on a lead card: `NType.hero` 52 light with
-  `heroUnit` 26 for the `%`; in a half-width card (two gauges)
-  `heroSmall` 36 / `heroSmallUnit` 18. Digits keep their width.
 
 ## Decisions and why
 

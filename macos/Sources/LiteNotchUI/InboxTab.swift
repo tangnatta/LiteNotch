@@ -94,7 +94,7 @@ struct InboxTab: View {
         warning: Bool = false, help: String, run: @escaping () -> Void
     ) -> some View {
         HStack(spacing: NSpace.m) {
-            Image(systemName: symbol).glyph(11)
+            Image(systemName: symbol).glyph(NGlyph.small)
                 .foregroundStyle(warning ? NT.warning : (primary ? NT.accentText : NT.text3))
                 .frame(width: 16)
             Text(verbatim: text).nfont(.body).foregroundStyle(warning ? NT.warning : NT.text2)
@@ -150,7 +150,7 @@ struct InboxTab: View {
                 Text(verbatim: Format.relative(from: n.createdMs, nowMs: now))
                     .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1).fixedSize()
                 if n.open != nil {
-                    Image(systemName: "arrow.up.forward").glyph(9)
+                    Image(systemName: "arrow.up.forward").glyph(NGlyph.tiny)
                         .foregroundStyle(NT.text3)
                         .accessibilityHidden(true)
                 }

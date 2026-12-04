@@ -788,7 +788,7 @@ private struct AttendeeLabel: View {
         let (symbol, tint, said) = CalendarText.status(attendee.status)
         let name = CalendarText.guestName(attendee, organizer: organizer)
         HStack(spacing: NSpace.xs) {
-            Image(systemName: symbol).glyph(9.5).foregroundStyle(tint).frame(width: 12)
+            Image(systemName: symbol).glyph(NGlyph.tiny).foregroundStyle(tint).frame(width: 12)
             VText(name).nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
         }
         .accessibilityElement(children: .ignore)
@@ -1043,7 +1043,7 @@ private struct EventForm: View {
                             Circle().fill(NT.color(hex)).frame(width: 7, height: 7)
                         }
                         Text(verbatim: chosen?.title ?? "Choose").nfont(.body).foregroundStyle(NT.text1)
-                        Image(systemName: "chevron.up.chevron.down").glyph(8).foregroundStyle(NT.text3)
+                        Image(systemName: "chevron.up.chevron.down").glyph(NGlyph.tiny).foregroundStyle(NT.text3)
                     })
             }
             .menuStyle(.borderlessButton)

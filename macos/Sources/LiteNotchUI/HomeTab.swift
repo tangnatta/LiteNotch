@@ -148,7 +148,7 @@ struct HomeTab: View {
                         VStack(alignment: .leading, spacing: NSpace.xxs) {
                             HStack(spacing: NSpace.s) {
                                 Image(systemName: m.playing ? "play.fill" : "pause.fill")
-                                    .glyph(9, .bold).foregroundStyle(NT.text3)
+                                    .glyph(NGlyph.tiny, .bold).foregroundStyle(NT.text3)
                                 VText(m.playing ? "Playing in \(m.app)" : "Paused in \(m.app)")
                                     .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
                             }
@@ -213,7 +213,7 @@ struct HomeTab: View {
                 model.send(.timerToggle)
             } label: {
                 Image(systemName: running ? "pause.fill" : "play.fill")
-                    .glyph(11, .bold).foregroundStyle(NT.onAccent)
+                    .glyph(NGlyph.small, .bold).foregroundStyle(NT.onAccent)
                     .frame(width: 28, height: 28)
                     .background(NT.accent, in: Circle())
                     .contentShape(Circle())
@@ -246,7 +246,7 @@ struct HomeTab: View {
                 model.send(.meetingToggle)
             } label: {
                 Image(systemName: running ? "pause.fill" : "play.fill")
-                    .glyph(11, .bold).foregroundStyle(NT.onAccent)
+                    .glyph(NGlyph.small, .bold).foregroundStyle(NT.onAccent)
                     .frame(width: 28, height: 28)
                     .background(NT.accent, in: Circle())
                     .contentShape(Circle())
@@ -281,7 +281,7 @@ struct HomeTab: View {
                 model.send(.pomodoroToggle)
             } label: {
                 Image(systemName: running ? "pause.fill" : "play.fill")
-                    .glyph(11, .bold).foregroundStyle(NT.onAccent)
+                    .glyph(NGlyph.small, .bold).foregroundStyle(NT.onAccent)
                     .frame(width: 28, height: 28)
                     .background(NT.accent, in: Circle())
                     .contentShape(Circle())
@@ -525,7 +525,7 @@ struct WelcomeCard: View {
             Text(verbatim: "Welcome to LiteNotch").nfont(.title).foregroundStyle(NT.text1)
             ForEach(Self.lines, id: \.text) { line in
                 HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
-                    Image(systemName: line.symbol).glyph(11).foregroundStyle(NT.accentText)
+                    Image(systemName: line.symbol).glyph(NGlyph.small).foregroundStyle(NT.accentText)
                         .frame(width: 16)
                     VText(line.text).nfont(.body).foregroundStyle(NT.text2)
                         .fixedSize(horizontal: false, vertical: true)

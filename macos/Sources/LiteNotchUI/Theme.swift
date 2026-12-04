@@ -490,8 +490,10 @@ enum NPanel {
 
 /// Glyph sizes for SF Symbols that sit beside text.
 enum NGlyph {
-    /// Chevrons, row affordances, small status marks.
-    static let small: CGFloat = 10
+    /// Marks inside small things: badges, checkmarks, gauge labels.
+    static let tiny: CGFloat = 9
+    /// Chevrons, row affordances, small status marks, icon buttons in rows.
+    static let small: CGFloat = 11
     /// Icons in rows and on buttons.
     static let regular: CGFloat = 12
     /// Empty-state and toolbar icons.
@@ -757,7 +759,7 @@ struct MiniStepper: View {
             finish()
             value = min(max(value + delta, range.lowerBound), range.upperBound)
         } label: {
-            Image(systemName: symbol).glyph(9, .bold)
+            Image(systemName: symbol).glyph(NGlyph.tiny, .bold)
                 .foregroundStyle(NT.text2)
                 .frame(width: 22, height: 22)
                 .contentShape(Rectangle())
@@ -994,7 +996,7 @@ struct SegmentedPill<Value: Hashable>: View {
                         if let optionIcon {
                             optionIcon(o.value)
                         } else if i < symbols.count {
-                            Image(systemName: symbols[i]).glyph(10, on ? .semibold : .medium)
+                            Image(systemName: symbols[i]).glyph(NGlyph.small, on ? .semibold : .medium)
                                 .accessibilityHidden(true)
                         }
                         Text(verbatim: o.title)

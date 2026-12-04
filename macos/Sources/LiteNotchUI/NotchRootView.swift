@@ -997,7 +997,7 @@ struct TabBar: View {
             model.send(.caffeineToggle)
         } label: {
             Image(systemName: on ? "cup.and.heat.waves.fill" : "cup.and.heat.waves")
-                .glyph(13)
+                .glyph(NGlyph.regular)
                 .foregroundStyle(on ? NT.accentText : NT.text3)
                 .frame(width: 30, height: 24)
                 .background(on ? NT.fillHi : Color.clear, in: Capsule())
@@ -1017,7 +1017,7 @@ struct TabBar: View {
         return Button {
             model.selectTab(t)
         } label: {
-            Image(systemName: t.symbol).glyph(13)
+            Image(systemName: t.symbol).glyph(NGlyph.regular)
                 .foregroundStyle(selected ? NT.text1 : NT.text3)
                 .frame(width: 30, height: 24)
                 .background(selected ? NT.fillHi : Color.clear, in: Capsule())

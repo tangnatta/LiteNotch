@@ -149,7 +149,7 @@ private struct GaugeColumn: View {
                 VStack(spacing: wide ? 6 : 4) {
                     Spacer(minLength: 0)
                     HStack(spacing: NSpace.xs) {
-                        Image(systemName: kind.symbol).glyph(11, .medium)
+                        Image(systemName: kind.symbol).glyph(NGlyph.small, .medium)
                         Text(verbatim: kind.title).nfont(.caption)
                     }
                     .foregroundStyle(NT.text2)

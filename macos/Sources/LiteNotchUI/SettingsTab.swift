@@ -102,7 +102,7 @@ struct SettingsTab: View {
                             model.settingsSection = s
                         } label: {
                             HStack(spacing: NSpace.s) {
-                                Image(systemName: s.symbol).glyph(11)
+                                Image(systemName: s.symbol).glyph(NGlyph.small)
                                     .frame(width: 16)
                                 Text(verbatim: s.title).nfont(on ? .emphasis : .body).lineLimit(1)
                                 Spacer(minLength: 0)
@@ -256,7 +256,7 @@ struct SettingsTab: View {
                 HStack(spacing: NSpace.s) {
                     HueStrip(hue: accentHue) { draft.appearance.accent = ColorMath.hex(ColorMath.fromHue($0)) }
                     IconButton(
-                        symbol: "eyedropper", label: "Pick from the screen", size: 11, frame: 22,
+                        symbol: "eyedropper", label: "Pick from the screen", size: NGlyph.small, frame: 22,
                         help: "Pick the accent from anywhere on the screen"
                     ) { model.app?.pickAccent() }
                 }
@@ -905,7 +905,7 @@ struct SoundPicker: View {
                 preview(name)
             } label: {
                 HStack(spacing: NSpace.xs) {
-                    Image(systemName: "speaker.wave.2.fill").glyph(9)
+                    Image(systemName: "speaker.wave.2.fill").glyph(NGlyph.tiny)
                     Text(verbatim: name).nfont(.bodyMedium).lineLimit(1)
                 }
                 .foregroundStyle(NT.text1)
@@ -926,7 +926,7 @@ struct SoundPicker: View {
             name = Self.next(after: name, step: step)
             preview(name)
         } label: {
-            Image(systemName: symbol).glyph(9, .bold)
+            Image(systemName: symbol).glyph(NGlyph.tiny, .bold)
                 .foregroundStyle(NT.text2)
                 .frame(width: 22, height: 22)
                 .contentShape(Rectangle())

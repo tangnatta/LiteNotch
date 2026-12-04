@@ -16,7 +16,7 @@ first, with a one-line reason, then use it.
 |---|---|---|
 | Type | `.nfont(NType.x)` | caption 10.5 · captionStrong 10.5 semibold · body 12 · bodyMedium 12 medium · emphasis 12 semibold · title 13.5 semibold · heading 17 semibold · display 26 semibold · badge 9 bold · wing 12 semibold (closed notch, peeks) · hero 52 light + heroUnit 26 · heroSmall 36 + heroSmallUnit 18 (half-width card) |
 | Colour | `NT.x` | text1 · text2 · text3 · fill · fillHi · hairline · panel · accent (user's) · allow (green) · deny (red) · warning · grow |
-| Glyph | `.glyph(NGlyph.x)` | small 10 · regular 12 · large 20 · wing 11.5 semibold (closed notch, peeks) |
+| Glyph | `.glyph(NGlyph.x)` | tiny 9 · small 11 · regular 12 · large 20 · wing 11.5 semibold (closed notch, peeks) |
 | Radius | `NT.radiusX` | container 14 · control 8 |
 | Spacing | `NSpace.x` | xxs 2 · xs 4 · s 6 · m 8 · l 12 · xl 16 · xxl 24 |
 | Control height | `NControl.x` | small 22 (pills in rows, Settings controls) · regular 24 (segmented controls, toolbars; the pills' default) · decision 34 (approval and question buttons) |
@@ -60,3 +60,6 @@ Pick one; a seventh needs a reason.
 - **Control heights:** pills were 22, 24 or 28 by hand. Settings keeps
   `small` for every control, Settings › Notch included, so its rows line
   up; the meeting's next-item button went from 28 to `regular`.
+- **Glyphs:** the scale said 10 / 12 / 20 while the code used 9 and 11 by
+  hand about 35 times; the scale now follows the code (9 · 11 · 12 · 20).
+  `small` grew from 10 to 11; 8, 9.5 and 10 went to the nearest step, 13 to 12.

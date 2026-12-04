@@ -93,7 +93,7 @@ struct SessionRow: View {
                 Text(verbatim: Format.relative(from: session.lastEventMs, nowMs: now))
                     .nfont(.caption).foregroundStyle(NT.text3)
                 if session.app != nil {
-                    Image(systemName: "arrow.up.forward").glyph(9)
+                    Image(systemName: "arrow.up.forward").glyph(NGlyph.tiny)
                         .foregroundStyle(NT.text3)
                 }
             }

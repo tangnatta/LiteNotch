@@ -195,7 +195,7 @@ struct NotchPriorityPane: View {
         return HStack(spacing: NSpace.s) {
             Text(verbatim: "\(index + 1)").nfont(.caption).monospacedDigit().foregroundStyle(NT.text3)
                 .frame(width: 12, alignment: .trailing)
-            Image(systemName: NotchPriority.symbol(kind)).glyph(11)
+            Image(systemName: NotchPriority.symbol(kind)).glyph(NGlyph.small)
                 .foregroundStyle(shown ? NT.text1 : NT.text3).frame(width: 18)
             Text(verbatim: name).nfont(.body).foregroundStyle(shown ? NT.text1 : NT.text3).lineLimit(1)
             Spacer(minLength: 4)
@@ -220,7 +220,7 @@ struct NotchPriorityPane: View {
 
     private func arrow(_ symbol: String, _ label: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).glyph(9, .bold)
+            Image(systemName: symbol).glyph(NGlyph.tiny, .bold)
                 .foregroundStyle(NT.text2)
                 .frame(width: 22, height: 22)
                 .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))

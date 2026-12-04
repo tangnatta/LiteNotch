@@ -95,3 +95,12 @@ component, not to one screen.
 - **Status tags:** the agent status chip and the "Beta" tag were two
   views; both are `StatusTag`. Beta is now caption-strong in text3, like
   Idle (it was caption in text2).
+
+## Not settled yet
+
+- The usage gauge's window mark ("5", "W") is 6.5 pt inside a 12 pt ring.
+  At the 9 pt minimum the ring must be 16 pt, which no longer fits the
+  closed notch's gauge wings (`ClosedSpaceTests`); widening the wings is a
+  layout decision of its own.
+- Settings › Notch was reported to look wider than the other pages; in the
+  snapshots its pane ends where the others' do, so the cause is not found.

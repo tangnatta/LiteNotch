@@ -12,7 +12,7 @@ struct ApprovalHeader: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 7) {
+            HStack(spacing: NSpace.s) {
                 Circle().fill(NT.accent).frame(width: 8, height: 8)
                 Text(verbatim: "Approval needed").nfont(.emphasis).foregroundStyle(NT.text1)
             }
@@ -57,8 +57,8 @@ struct ApprovalView: View {
 
     var body: some View {
         let p = ApprovalPresentation(request)
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+        VStack(alignment: .leading, spacing: NSpace.m) {
+            HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
                 VText(ApprovalPresentation.headline(request))
                     .nfont(.title).foregroundStyle(NT.text1)
                     .lineLimit(1).truncationMode(.middle)
@@ -84,14 +84,14 @@ struct ApprovalView: View {
                         .foregroundStyle(NT.text1)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
-                        .padding(10)
+                        .padding(NSpace.m)
                 }
                 .frame(maxWidth: .infinity, minHeight: 36, maxHeight: .infinity)
                 .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
                 .clipShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
 
                 if p.showTruncatedNotice {
-                    HStack(spacing: 6) {
+                    HStack(spacing: NSpace.s) {
                         Image(systemName: "exclamationmark.triangle.fill").glyph(11, .regular)
                         Text(verbatim: ApprovalPresentation.truncatedNotice).nfont(.bodyMedium)
                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -99,7 +99,7 @@ struct ApprovalView: View {
                     .foregroundStyle(NT.warning)
                 }
 
-                HStack(spacing: 8) {
+                HStack(spacing: NSpace.m) {
                     ForEach(p.offeredDecisions, id: \.self) { d in
                         decisionButton(d)
                     }

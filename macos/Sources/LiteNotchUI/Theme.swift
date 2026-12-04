@@ -433,6 +433,33 @@ enum NType: CaseIterable {
     }
 }
 
+/// The spacing scale for stacks and padding in the panel, the toast and
+/// Settings: 2, 4, 6, 8, 12, 16, 24. Fifteen loose values (1 to 18) were
+/// snapped onto it in Dec 2026, rounding down on a tie so nothing grows
+/// past the 220 pt a tab has. The closed notch is not on it: its gaps are
+/// measured to fit the camera (`NotchGeometry`, `NotchLayout`), and so
+/// are fractional and negative insets that line one thing up with another.
+enum NSpace {
+    static let xxs: CGFloat = 2
+    static let xs: CGFloat = 4
+    static let s: CGFloat = 6
+    static let m: CGFloat = 8
+    static let l: CGFloat = 12
+    static let xl: CGFloat = 16
+    static let xxl: CGFloat = 24
+}
+
+/// Panel measures shared by several tabs.
+enum NPanel {
+    /// Width of a tab's lead card (Home, Timer, Meeting, Usage limits);
+    /// Home's was 236 and Usage's 220 before.
+    static let leadCardWidth: CGFloat = 226
+    /// Gap between the lead card and what is beside it (Timer used 16).
+    static let leadCardGap: CGFloat = NSpace.l
+    /// Space under a tab's content, the approval's included (it used 18).
+    static let bottomInset: CGFloat = 20
+}
+
 /// Glyph sizes for SF Symbols that sit beside text.
 enum NGlyph {
     /// Chevrons, row affordances, small status marks.
@@ -501,7 +528,7 @@ struct NotchToggle: View {
             ZStack(alignment: isOn ? .trailing : .leading) {
                 Capsule().fill(isOn ? NT.accent : NT.fillHi)
                 Circle().fill(isOn ? NT.onAccent : NT.knob)
-                    .padding(2)
+                    .padding(NSpace.xxs)
             }
             .frame(width: 30, height: 18)
             .animation(reduceMotion ? nil : .snappy(duration: 0.16), value: isOn)
@@ -753,7 +780,7 @@ struct TextPill: View {
                 .font(.system(size: NType.body.size, weight: weight))
                 .foregroundStyle(tint)
                 .lineLimit(1).fixedSize()
-                .padding(.horizontal, 10)
+                .padding(.horizontal, NSpace.m)
                 .frame(height: height)
                 .background(background, in: Capsule())
                 .contentShape(Capsule())
@@ -817,7 +844,7 @@ struct ConfirmPill: View {
                 .nfont(armed ? .emphasis : .bodyMedium)
                 .foregroundStyle(armed ? NT.deny : (enabled ? NT.text2 : NT.text3))
                 .lineLimit(1).fixedSize()
-                .padding(.horizontal, 10)
+                .padding(.horizontal, NSpace.m)
                 .frame(height: height)
                 .background(armed ? NT.deny.opacity(0.16) : Color.clear, in: Capsule())
                 .contentShape(Capsule())
@@ -926,7 +953,7 @@ struct SegmentedPill<Value: Hashable>: View {
     var symbols: [String] = []
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: NSpace.xxs) {
             ForEach(Array(options.enumerated()), id: \.offset) { i, o in
                 let on = o.value == selection
                 Button {
@@ -944,7 +971,7 @@ struct SegmentedPill<Value: Hashable>: View {
                     .nfont(on ? .emphasis : .bodyMedium)
                     .foregroundStyle(on ? NT.text1 : NT.text2)
                     .lineLimit(1).fixedSize()
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, NSpace.m)
                     .frame(height: height - 4)
                     .background(on ? NT.fillHi : Color.clear, in: Capsule())
                     .contentShape(Capsule())
@@ -954,7 +981,7 @@ struct SegmentedPill<Value: Hashable>: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(2)
+        .padding(NSpace.xxs)
         .background(NT.fill, in: Capsule())
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: label))
@@ -982,9 +1009,9 @@ struct EmptyState<Action: View>: View {
     @ViewBuilder var action: Action
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: NSpace.s) {
             Image(systemName: symbol).glyph(NGlyph.large, .regular).foregroundStyle(NT.text3)
-                .padding(.bottom, 2)
+                .padding(.bottom, NSpace.xxs)
             Text(verbatim: title).nfont(.emphasis).foregroundStyle(NT.text2)
             if !hint.isEmpty {
                 Text(verbatim: hint).nfont(.caption).foregroundStyle(NT.text3)
@@ -992,7 +1019,7 @@ struct EmptyState<Action: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 340)
             }
-            action.padding(.top, 4)
+            action.padding(.top, NSpace.xs)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -1008,7 +1035,7 @@ extension EmptyState where Action == EmptyView {
 struct WarningText: View {
     let text: String
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
+        HStack(alignment: .firstTextBaseline, spacing: NSpace.xs) {
             Image(systemName: "exclamationmark.triangle.fill").glyph(NGlyph.small)
             Text(verbatim: text).fixedSize(horizontal: false, vertical: true)
         }

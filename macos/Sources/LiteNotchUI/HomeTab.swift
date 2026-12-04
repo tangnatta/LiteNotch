@@ -19,13 +19,13 @@ struct HomeTab: View {
 
     private var dashboard: some View {
         HomeCardTimeline(vm: vm, held: model.homeCardHeld) { shown in
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: NPanel.leadCardGap) {
                 ZStack {
                     bigCard(shown)
                         .id(shown)
                         .transition(.push(from: model.homeCardForward ? .bottom : .top))
                 }
-                .frame(width: 236)
+                .frame(width: NPanel.leadCardWidth)
                 .clipped()
                 // Outside the sliding card, so the dots stay put.
                 .modifier(
@@ -85,7 +85,7 @@ struct HomeTab: View {
             let ink1 = sky == nil ? NT.text1 : Color.white
             let ink2 = sky == nil ? NT.text2 : Color.white.opacity(0.85)
             Card(padding: 12, expand: true) {
-                VStack(spacing: 6) {
+                VStack(spacing: NSpace.s) {
                     Spacer(minLength: 0)
                     DayGlyph(
                         icons: icons, startMs: d.startMs, endMs: d.endMs, nowMs: now,
@@ -124,9 +124,9 @@ struct HomeTab: View {
         Card(padding: 12, expand: true) {
             if let m = vm.media {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: NSpace.m) {
                         ArtworkView(path: m.artworkPath, size: 56, radius: 10)
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: NSpace.xxs) {
                             VText(m.title.isEmpty ? "Unknown title" : m.title)
                                 .nfont(.title).foregroundStyle(NT.text1)
                                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -137,7 +137,7 @@ struct HomeTab: View {
                     }
                     Spacer(minLength: 8)
                     if m.controllable {
-                        MediaControls(media: m, size: 34, spacing: 12) { command in
+                        MediaControls(media: m, size: 34, spacing: NSpace.l) { command in
                             model.showHomeCard(.media)
                             model.send(command)
                         }
@@ -145,8 +145,8 @@ struct HomeTab: View {
                     } else {
                         // No controls for this player: say what is playing
                         // where, instead of leaving a hole.
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
+                        VStack(alignment: .leading, spacing: NSpace.xxs) {
+                            HStack(spacing: NSpace.s) {
                                 Image(systemName: m.playing ? "play.fill" : "pause.fill")
                                     .glyph(9, .bold).foregroundStyle(NT.text3)
                                 VText(m.playing ? "Playing in \(m.app)" : "Paused in \(m.app)")
@@ -162,7 +162,7 @@ struct HomeTab: View {
                     MediaProgress(media: m, showTimes: false, height: 3)
                 }
             } else {
-                VStack(spacing: 6) {
+                VStack(spacing: NSpace.s) {
                     ArtworkView(path: nil, size: 56, radius: 10, dimmed: true)
                     Text(verbatim: vm.settings.media.enabled ? "Nothing playing" : "Now playing is off")
                         .nfont(.emphasis).foregroundStyle(NT.text2)
@@ -234,7 +234,7 @@ struct HomeTab: View {
             } else {
                 meetingClock(MeetingMath.currentLeft(m, nowMs: 0))
             }
-            HStack(spacing: 6) {
+            HStack(spacing: NSpace.s) {
                 VText(running ? MeetingMath.currentItem(m)?.name ?? m.title : "Paused")
                     .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
                 Spacer(minLength: 4)
@@ -328,7 +328,7 @@ struct HomeTab: View {
                     Text(verbatim: "Calendar needs permission").nfont(.emphasis).foregroundStyle(NT.text2).lineLimit(1)
                     Text(verbatim: "Open Settings \u{203A} Calendar").nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
                 } else if let e = event {
-                    HStack(spacing: 5) {
+                    HStack(spacing: NSpace.xs) {
                         if let hex = e.color {
                             Circle().fill(NT.color(hex)).frame(width: 6, height: 6).accessibilityHidden(true)
                         }
@@ -407,7 +407,7 @@ struct HomeTab: View {
                 Text(verbatim: vm.inbox.unread > 9 ? "9+" : "\(vm.inbox.unread)")
                     .nfont(.badge)
                     .foregroundStyle(NT.onAccent)
-                    .padding(.horizontal, 5)
+                    .padding(.horizontal, NSpace.xs)
                     .frame(minWidth: 18, minHeight: 18)
                     .background(NT.accent, in: Capsule())
                     .accessibilityLabel(Text(verbatim: "\(vm.inbox.unread) unread"))
@@ -437,7 +437,7 @@ private struct HomeRow<Lines: View, Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: NSpace.m) {
             Group {
                 if let plant {
                     GrowthIcon(stage: plant, size: 16, color: tint)
@@ -446,7 +446,7 @@ private struct HomeRow<Lines: View, Trailing: View>: View {
                 }
             }
             .frame(width: 22)
-            VStack(alignment: .leading, spacing: 1) { lines }
+            VStack(alignment: .leading, spacing: NSpace.xxs) { lines }
                 .frame(maxWidth: .infinity, alignment: .leading)
             trailing
         }
@@ -521,10 +521,10 @@ struct WelcomeCard: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: NSpace.m) {
             Text(verbatim: "Welcome to LiteNotch").nfont(.title).foregroundStyle(NT.text1)
             ForEach(Self.lines, id: \.text) { line in
-                HStack(alignment: .firstTextBaseline, spacing: 9) {
+                HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
                     Image(systemName: line.symbol).glyph(11).foregroundStyle(NT.accentText)
                         .frame(width: 16)
                     VText(line.text).nfont(.body).foregroundStyle(NT.text2)

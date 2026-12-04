@@ -160,15 +160,15 @@ struct ClipPreview: View {
     @State private var pixels: CGSize?
 
     var body: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 6) {
+        VStack(spacing: NSpace.s) {
+            HStack(spacing: NSpace.s) {
                 Button(action: close) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: NSpace.xs) {
                         Image(systemName: "chevron.left").glyph(NGlyph.small, .bold)
                         Text(verbatim: "Back").nfont(.bodyMedium)
                     }
                     .foregroundStyle(NT.text1)
-                    .padding(.horizontal, 9).frame(height: 24)
+                    .padding(.horizontal, NSpace.m).frame(height: 24)
                     .background(NT.fill, in: Capsule())
                     .contentShape(Capsule())
                     .controlHover(Capsule())
@@ -185,7 +185,7 @@ struct ClipPreview: View {
             ZStack {
                 RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous).fill(NT.fill)
                 ClipThumb(source: source, size: 120, radius: 8, px: Thumbnails.previewPixels, fit: true)
-                    .padding(8)
+                    .padding(NSpace.m)
             }
             .frame(maxWidth: .infinity, maxHeight: 220)
         }

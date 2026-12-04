@@ -9,8 +9,8 @@ struct AgentsTab: View {
     private var anyConnected: Bool { AgentsText.anyConnected(vm.agents) }
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(spacing: NSpace.m) {
+            HStack(spacing: NSpace.m) {
                 SegmentedPill(
                     options: [(AgentsPane.sessions, "Sessions"), (AgentsPane.usage, "Usage")],
                     selection: $model.agentsPane, label: "Agents view")
@@ -71,9 +71,9 @@ struct AgentsTab: View {
                 .buttonStyle(.plain)
                 .rowHover()
                 .help(s.app == nil ? "Its terminal is not known yet" : "Show this session\u{2019}s window")
-                if i < vm.agents.sessions.count - 1 { Hairline().padding(.horizontal, 6) }
+                if i < vm.agents.sessions.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, NSpace.s)
         }
         .padding(.horizontal, -6)
     }
@@ -85,8 +85,8 @@ struct SessionRow: View {
     let now: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: NSpace.xxs) {
+            HStack(spacing: NSpace.m) {
                 VText(session.project).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
                 StatusChip(status: session.status)
                 Spacer(minLength: 0)
@@ -97,7 +97,7 @@ struct SessionRow: View {
                         .foregroundStyle(NT.text3)
                 }
             }
-            HStack(spacing: 6) {
+            HStack(spacing: NSpace.s) {
                 Text(verbatim: Format.agentName(sessionId: session.id))
                     .nfont(.captionStrong).foregroundStyle(NT.text3).fixedSize()
                 if let m = session.lastMessage, !m.isEmpty {
@@ -105,7 +105,7 @@ struct SessionRow: View {
                 }
             }
         }
-        .padding(.vertical, 7)
+        .padding(.vertical, NSpace.s)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
@@ -130,7 +130,7 @@ struct StatusChip: View {
 
     private func chip(_ t: String, fg: Color, bg: Color, stroke: Color?) -> some View {
         Text(verbatim: t).nfont(.captionStrong).foregroundStyle(fg)
-            .padding(.horizontal, 7).frame(height: 17)
+            .padding(.horizontal, NSpace.s).frame(height: 17)
             .background(bg, in: Capsule())
             .overlay { if let s = stroke { Capsule().stroke(s, lineWidth: 1) } }
     }
@@ -180,8 +180,8 @@ struct UsagePane: View {
                 .padding(.horizontal, 40)
             }
         } else {
-            HStack(alignment: .top, spacing: 12) {
-                limits.frame(width: 220)
+            HStack(alignment: .top, spacing: NPanel.leadCardGap) {
+                limits.frame(width: NPanel.leadCardWidth)
                 breakdown.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
@@ -193,8 +193,8 @@ struct UsagePane: View {
         Card(padding: 12, expand: true) {
             let now = nowMs(Date(), offset: offset)
             NotchScroll {
-                VStack(alignment: .leading, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 7) {
+                VStack(alignment: .leading, spacing: NSpace.l) {
+                    VStack(alignment: .leading, spacing: NSpace.s) {
                         SectionLabel(text: "Claude Code")
                         if let w = usage.fiveHour {
                             windowRow("5-hour", w.usedPct, w.resetsAtMs, 300, now)
@@ -209,7 +209,7 @@ struct UsagePane: View {
                         }
                     }
                     if let app = usage.web.first(where: { $0.id == ClaudeAppSignIn.accountId }) {
-                        VStack(alignment: .leading, spacing: 7) {
+                        VStack(alignment: .leading, spacing: NSpace.s) {
                             SectionLabel(text: "Claude Desktop")
                             if let w = app.fiveHour { windowRow("5-hour", w.usedPct, w.resetsAtMs, 300, now) }
                             if let w = app.sevenDay { windowRow("7-day", w.usedPct, w.resetsAtMs, 10_080, now) }
@@ -222,7 +222,7 @@ struct UsagePane: View {
                     }
                     if let codex = usage.codex, hasCodexLimits {
                         let windows = [codex.primary, codex.secondary].compactMap { $0 }
-                        VStack(alignment: .leading, spacing: 7) {
+                        VStack(alignment: .leading, spacing: NSpace.s) {
                             SectionLabel(text: "Codex")
                             // Readings come only with Codex's replies: after
                             // a quiet spell every window has reset since.
@@ -256,8 +256,8 @@ struct UsagePane: View {
     /// time has passed shows as reset: its share is from before.
     private func windowRow(_ title: String, _ pct: Double, _ resetsAt: Int?, _ windowMins: Int, _ now: Int) -> some View {
         let reset = resetsAt.map { $0 <= now } ?? false
-        return VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
+        return VStack(alignment: .leading, spacing: NSpace.xxs) {
+            HStack(spacing: NSpace.s) {
                 Text(verbatim: title).nfont(.bodyMedium).foregroundStyle(NT.text2)
                 if let r = resetsAt {
                     Text(verbatim: reset ? "reset" : Format.resetsIn(resetsAtMs: r, nowMs: now))
@@ -279,13 +279,13 @@ struct UsagePane: View {
 
     @ViewBuilder private var breakdown: some View {
         if Format.hasTokenData(usage) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: NSpace.m) {
                 // Today's total is the number on the last bar.
                 SectionLabel(text: "Claude Code tokens this week")
                 if !usage.week.isEmpty {
                     WeekChart(days: usage.week)
                 }
-                HStack(alignment: .top, spacing: 16) {
+                HStack(alignment: .top, spacing: NSpace.xl) {
                     shares("By model", usage.models)
                     shares("By project", usage.projects)
                 }
@@ -295,18 +295,18 @@ struct UsagePane: View {
                 .nfont(.body).foregroundStyle(NT.text3)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, NSpace.xxl)
         }
     }
 
     private func shares(_ title: String, _ items: [UsageShare]) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: NSpace.xxs) {
             SectionLabel(text: title)
             if items.isEmpty {
                 Text(verbatim: "Nothing yet today").nfont(.caption).foregroundStyle(NT.text3)
             }
             ForEach(Array(items.prefix(3).enumerated()), id: \.offset) { _, s in
-                HStack(spacing: 6) {
+                HStack(spacing: NSpace.s) {
                     VText(s.name).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 4)
                     Text(verbatim: Format.tokens(s.tokens)).nfont(.caption).monospacedDigit()
@@ -326,11 +326,11 @@ struct WeekChart: View {
 
     var body: some View {
         let peak = max(1, days.map(\.tokens).max() ?? 1)
-        HStack(alignment: .bottom, spacing: 8) {
+        HStack(alignment: .bottom, spacing: NSpace.m) {
             ForEach(Array(days.enumerated()), id: \.offset) { i, d in
                 let today = i == days.count - 1
-                VStack(spacing: 3) {
-                    VStack(spacing: 2) {
+                VStack(spacing: NSpace.xxs) {
+                    VStack(spacing: NSpace.xxs) {
                         Spacer(minLength: 0)
                         if today {
                             Text(verbatim: Format.tokens(d.tokens))

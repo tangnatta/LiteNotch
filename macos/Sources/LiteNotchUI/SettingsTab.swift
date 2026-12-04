@@ -54,15 +54,15 @@ struct SettingsTab: View {
     private var send: (ShellCommand) -> Void { model.send }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: NSpace.l) {
             sidebar
                 .frame(width: 132)
             Rectangle().fill(NT.hairline).frame(width: 1).accessibilityHidden(true)
             NotchScroll {
-                VStack(alignment: .leading, spacing: 9) { pane }
-                    .padding(.leading, 4)
-                    .padding(.trailing, 2)
-                    .padding(.vertical, 2)
+                VStack(alignment: .leading, spacing: NSpace.m) { pane }
+                    .padding(.leading, NSpace.xs)
+                    .padding(.trailing, NSpace.xxs)
+                    .padding(.vertical, NSpace.xxs)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -95,20 +95,20 @@ struct SettingsTab: View {
     private var sidebar: some View {
         ScrollViewReader { proxy in
             NotchScroll {
-                VStack(spacing: 2) {
+                VStack(spacing: NSpace.xxs) {
                     ForEach(SettingsSection.allCases, id: \.self) { s in
                         let on = s == model.settingsSection
                         Button {
                             model.settingsSection = s
                         } label: {
-                            HStack(spacing: 7) {
+                            HStack(spacing: NSpace.s) {
                                 Image(systemName: s.symbol).glyph(11)
                                     .frame(width: 16)
                                 Text(verbatim: s.title).nfont(on ? .emphasis : .body).lineLimit(1)
                                 Spacer(minLength: 0)
                             }
                             .foregroundStyle(on ? NT.text1 : NT.text2)
-                            .padding(.horizontal, 8)
+                            .padding(.horizontal, NSpace.m)
                             .frame(height: 24)
                             .background(
                                 on ? NT.fillHi : Color.clear, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous)
@@ -160,9 +160,9 @@ struct SettingsTab: View {
             TextPill(title: "Quit", tint: NT.text1, height: 22) { model.app?.onQuit() }
                 .help("Quit LiteNotch")
         }
-        Hairline().padding(.vertical, 2)
+        Hairline().padding(.vertical, NSpace.xxs)
         updateBlock
-        Hairline().padding(.vertical, 2)
+        Hairline().padding(.vertical, NSpace.xxs)
         if let app = model.app { LaunchAtLoginRow(app: app) }
         toggle(
             "Open on hover", $draft.general.hoverToExpand,
@@ -170,7 +170,7 @@ struct SettingsTab: View {
         toggle(
             "Show on every display", $draft.general.allScreens,
             caption: "When off, it shows on the built-in or main display only.")
-        Hairline().padding(.vertical, 2)
+        Hairline().padding(.vertical, NSpace.xxs)
         row("Theme") {
             SegmentedPill(
                 options: [(ThemeChoice.system, "System"), (ThemeChoice.dark, "Dark"), (ThemeChoice.light, "Light")],
@@ -180,7 +180,7 @@ struct SettingsTab: View {
                 label: "Theme", height: 22)
         }
         accentRow
-        Hairline().padding(.vertical, 2)
+        Hairline().padding(.vertical, NSpace.xxs)
         moreLookRows
     }
 
@@ -232,7 +232,7 @@ struct SettingsTab: View {
 
     @ViewBuilder private var accentRow: some View {
         row("Accent") {
-            HStack(spacing: 5) {
+            HStack(spacing: NSpace.xs) {
                 namedSwatch(.system, help: "Use the accent colour chosen in macOS", label: "System accent") {
                     Circle().fill(NT.color(NT.systemAccent() ?? AppearanceConfig.defaultAccent))
                         .overlay(
@@ -253,7 +253,7 @@ struct SettingsTab: View {
         }
         if customAccent || accentChoice.isCustom {
             row("Custom", caption: "Drag, or pick from the screen.") {
-                HStack(spacing: 6) {
+                HStack(spacing: NSpace.s) {
                     HueStrip(hue: accentHue) { draft.appearance.accent = ColorMath.hex(ColorMath.fromHue($0)) }
                     IconButton(
                         symbol: "eyedropper", label: "Pick from the screen", size: 11, frame: 22,
@@ -279,7 +279,7 @@ struct SettingsTab: View {
         }
         if u.status == .available, let latest = u.latest {
             row("Version \(latest) is available") {
-                HStack(spacing: 6) {
+                HStack(spacing: NSpace.s) {
                     TextPill(title: "Copy update command", tint: .black, background: NT.allow, height: 22) {
                         model.app?.copyText(UpdateText.command(u))
                     }
@@ -297,7 +297,7 @@ struct SettingsTab: View {
             "Check automatically", $draft.general.checkUpdates,
             caption: "At start and once a day. This contacts GitHub; with it off nothing is sent until you press the button."
         )
-        .padding(.top, 6)
+        .padding(.top, NSpace.s)
     }
 
     /// Solid or Liquid Glass for the open panel. Shown everywhere so the
@@ -393,7 +393,7 @@ struct SettingsTab: View {
         stepper("Rounds before a long break", $draft.pomodoro.roundsBeforeLong, SettingsLimits.rounds)
         toggle("Auto-start breaks", $draft.pomodoro.autoStartBreaks)
         toggle("Auto-start focus", $draft.pomodoro.autoStartFocus)
-        Hairline().padding(.vertical, 2)
+        Hairline().padding(.vertical, NSpace.xxs)
         wideRow("Heads-up before it ends", caption: "Focus sessions and the timer show the time left for a moment.") {
             SegmentedPill(
                 options: SettingsLimits.timeWarningSecs.map { ($0, $0 == 0 ? "Off" : $0 == 600 ? "10 min" : "\($0 / 60)") },
@@ -407,7 +407,7 @@ struct SettingsTab: View {
                 SoundPicker(name: $draft.sound.name) { send(.soundPreview(name: $0)) }
             }
         }
-        Hairline().padding(.vertical, 2)
+        Hairline().padding(.vertical, NSpace.xxs)
         toggle(
             "A few words after a break", $draft.peek.breakQuote,
             caption: "The closed notch shows a short line of encouragement when a break ends.")
@@ -461,7 +461,7 @@ struct SettingsTab: View {
         }
         // Eye break, water and stretch: like day progress, a quiet reading
         // of the day that Home can show; on or off apart from it.
-        Hairline().padding(.vertical, 2)
+        Hairline().padding(.vertical, NSpace.xxs)
         wideRow("Eye break", caption: "A quick blink and look away, every so many minutes at the Mac.") {
             SegmentedPill(
                 options: SettingsLimits.eyeBreakMins.map { ($0, $0 == 0 ? "Off" : $0 == 20 ? "20 min" : "\($0)") },
@@ -475,7 +475,7 @@ struct SettingsTab: View {
             caption: "Tap once for each stretch. The notch says so at 20 % and when either runs out.")
         // Home's big card shows the day, the gauges or the music; all three
         // are set on this page, so the choice lives here too.
-        Hairline().padding(.vertical, 2)
+        Hairline().padding(.vertical, NSpace.xxs)
         wideRow("Home's big card", caption: homeCardCaption) {
             SegmentedPill(
                 options: [(HomeCard.auto, "Auto"), (.day, "Day"), (.media, "Music"), (.body, "Body")],
@@ -571,7 +571,7 @@ struct SettingsTab: View {
             }
         }
         row("Remind before it starts", caption: draft.calendar.alertMinutes == 0 ? "No reminder." : "0 turns the reminder off.") {
-            HStack(spacing: 6) {
+            HStack(spacing: NSpace.s) {
                 MiniStepper(value: $draft.calendar.alertMinutes, range: SettingsLimits.alertMinutes, label: "Remind before it starts")
                 Text(verbatim: "min").nfont(.caption).foregroundStyle(NT.text3)
                     .frame(minWidth: 24, alignment: .leading)
@@ -622,7 +622,7 @@ struct SettingsTab: View {
             VText(note).nfont(.caption).foregroundStyle(NT.text2)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        Hairline().padding(.vertical, 2)
+        Hairline().padding(.vertical, NSpace.xxs)
         row("Limits in the notch", caption: "While that agent\u{2019}s app or terminal is in front.") {
             SegmentedPill(
                 options: [(UsageNotchChoice.off, "Off"), (.ring, "Ring"), (.bar, "Bar")],
@@ -675,7 +675,7 @@ struct SettingsTab: View {
             .nfont(.caption).foregroundStyle(NT.text2)
             .fixedSize(horizontal: false, vertical: true)
         row("Keep awake now for", caption: awakeCaption(c)) {
-            HStack(spacing: 4) {
+            HStack(spacing: NSpace.xs) {
                 chip("30m", 1800)
                 chip("1h", 3600)
                 chip("2h", 7200)
@@ -722,7 +722,7 @@ struct SettingsTab: View {
         } label: {
             Text(verbatim: title).nfont(.captionStrong).foregroundStyle(NT.text1)
                 .lineLimit(1).fixedSize()
-                .frame(minWidth: 22).padding(.horizontal, 6).frame(height: 22)
+                .frame(minWidth: 22).padding(.horizontal, NSpace.s).frame(height: 22)
                 .background(NT.fillHi, in: Capsule())
                 .overlay(Capsule().strokeBorder(selected ? NT.text1 : Color.clear, lineWidth: 1.5))
                 .contentShape(Capsule())
@@ -738,7 +738,7 @@ struct SettingsTab: View {
         toggle(
             "Usage statistics (stays on this Mac)", $draft.analytics.enabled,
             caption: "Daily counts only. Nothing leaves this Mac.")
-        VStack(spacing: 3) {
+        VStack(spacing: NSpace.xxs) {
             ForEach(Array(vm.analytics.prefix(5).enumerated()), id: \.offset) { _, f in
                 HStack {
                     Text(verbatim: Format.featureName(f.feature)).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
@@ -751,7 +751,7 @@ struct SettingsTab: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, NSpace.xxs)
         row("Stored counts") {
             TextPill(title: "Clear counts", tint: NT.text2, height: 22) { send(.analyticsClear) }
         }
@@ -768,8 +768,8 @@ struct SettingsTab: View {
         captionTint: Color = NT.text3,
         @ViewBuilder _ control: () -> C
     ) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
+        HStack(alignment: .center, spacing: NSpace.m) {
+            VStack(alignment: .leading, spacing: NSpace.xxs) {
                 Text(verbatim: title).nfont(.body).foregroundStyle(tint).lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 if !caption.isEmpty {
@@ -789,8 +789,8 @@ struct SettingsTab: View {
         _ title: String, caption: String = "",
         @ViewBuilder _ control: () -> C
     ) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: NSpace.xs) {
+            VStack(alignment: .leading, spacing: NSpace.xxs) {
                 Text(verbatim: title).nfont(.body).foregroundStyle(NT.text1)
                 if !caption.isEmpty {
                     Text(verbatim: caption).nfont(.caption).foregroundStyle(NT.text3)
@@ -804,7 +804,7 @@ struct SettingsTab: View {
 
     /// A row whose text is a warning (amber, with an icon).
     private func warningRow<C: View>(_ text: String, @ViewBuilder _ control: () -> C) -> some View {
-        HStack(alignment: .center, spacing: 8) {
+        HStack(alignment: .center, spacing: NSpace.m) {
             WarningText(text: text).nfont(.body)
             Spacer(minLength: 4)
             control()
@@ -827,7 +827,7 @@ struct SettingsTab: View {
         unit: String = "", caption: String = ""
     ) -> some View {
         row(title, caption: caption) {
-            HStack(spacing: 6) {
+            HStack(spacing: NSpace.s) {
                 MiniStepper(value: b, range: r, step: step, label: title)
                 if !unit.isEmpty {
                     Text(verbatim: unit).nfont(.caption).foregroundStyle(NT.text3)
@@ -899,12 +899,12 @@ struct SoundPicker: View {
     }
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: NSpace.xxs) {
             arrow("chevron.left", "Previous sound", step: -1)
             Button {
                 preview(name)
             } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: NSpace.xs) {
                     Image(systemName: "speaker.wave.2.fill").glyph(9)
                     Text(verbatim: name).nfont(.bodyMedium).lineLimit(1)
                 }
@@ -993,7 +993,7 @@ struct TimeStepper: View {
     var label = ""
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: NSpace.xxs) {
             button("minus", -step, "Earlier")
             Text(verbatim: Format.minutesOfDay(minutes))
                 .nfont(.body).monospacedDigit().foregroundStyle(NT.text1)
@@ -1023,7 +1023,7 @@ struct WeekdayPicker: View {
     private static let names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
     var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: NSpace.xxs) {
             ForEach(0..<7, id: \.self) { i in
                 let on = days & (1 << i) != 0
                 Button {
@@ -1050,8 +1050,8 @@ struct LaunchAtLoginRow: View {
 
     var body: some View {
         let status = app.launchAtLogin
-        HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
+        HStack(alignment: .center, spacing: NSpace.m) {
+            VStack(alignment: .leading, spacing: NSpace.xxs) {
                 Text(verbatim: LoginItemStatus.title).nfont(.body).foregroundStyle(NT.text1)
                 Text(verbatim: status.caption).nfont(.caption)
                     .foregroundStyle(status == .off || status == .on ? NT.text3 : NT.text2)

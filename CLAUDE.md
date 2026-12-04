@@ -1117,6 +1117,19 @@ the plain animation.
 - CodeQL scans `main` weekly only, not pull requests (Dec 2026; see
   Releasing). Scanning pull requests, Swift only when it changed, was
   tried in Nov 2026 and dropped for its runner cost.
+- Spacing in the panel is on one scale, `NSpace` (2, 4, 6, 8, 12, 16, 24,
+  `Theme.swift`), and the measures tabs share are `NPanel` (lead card
+  226 pt wide with 12 pt beside it, 20 pt under every tab and the
+  approval) (Dec 2026). Before, stacks and padding used 15 loose values
+  from 1 to 18 and the lead card was 220, 226 or 236. Off-scale values were
+  snapped down on a tie (3→2, 5→4, 7→6, 10→8, 14→12, 18→16; 1→2), so
+  nothing grows past a tab's 220 pt; Home's card got 10 pt narrower, Usage
+  limits 6 pt wider, Settings rows 2 pt tighter. Left alone on purpose:
+  the closed notch (its gaps are measured to the camera, `NotchGeometry`),
+  the panel's `ear + 14` side inset, fractional and negative insets that
+  line one thing up with another, and a few large one-off offsets (24, 26,
+  40). Checked with before/after renders of every fixture
+  (`LiteNotchSnapshot`) and `OverflowTests`; not yet seen in the running app.
 
 ## Not done yet
 

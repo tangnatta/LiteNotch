@@ -555,13 +555,29 @@ public struct NotchLayout: Equatable {
         // The strip is flush with the top edge; beside a camera housing the
         // shrunk shape is the ordinary capsule with nothing in it.
         case .closed: return minimized && !hasNotch ? 0 : NotchGeometry.islandMargin
-        case .toast: return max(0, bar - NotchGeometry.islandToastLift)
+        // Overlapping the bar is fine over a menu bar, but beside a notch
+        // it put the toast over the camera: there it starts where the
+        // panel does.
+        case .toast:
+            return hasNotch ? bar + NotchGeometry.islandPanelDrop : max(0, bar - NotchGeometry.islandToastLift)
         case .expanded: return bar + NotchGeometry.islandPanelDrop
         }
     }
 
+    /// Empty space above the toast's row. Attached beside a notch it is the
+    /// notch itself; without one there is nothing to cover, so the row is
+    /// flush with the top edge (it used to keep a notch-high gap).
+    public var toastRowTop: CGFloat {
+        if island { return top(for: .toast) }
+        return hasNotch ? notch.height : 0
+    }
+
     /// Size of the area the shape takes, including the space above it.
     public func size(for mode: NotchMode, compact: CompactView?) -> CGSize {
+        if !island, !hasNotch, mode == .toast {
+            let size = NotchGeometry.toastSize(notch: notch)
+            return CGSize(width: size.width, height: NotchGeometry.toastExtraHeight)
+        }
         guard island else { return NotchGeometry.size(for: mode, compact: compact, notch: notch) }
         switch mode {
         case .closed:

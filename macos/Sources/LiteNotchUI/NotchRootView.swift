@@ -120,7 +120,7 @@ public struct NotchRootView: View {
             case .toast:
                 if let b = model.view?.inbox.banner {
                     ToastView(
-                        banner: b, top: layout.island ? top : model.notch.height,
+                        banner: b, top: layout.toastRowTop,
                         rowHeight: NotchGeometry.toastExtraHeight - (layout.island ? 0 : 6), ear: ear,
                         open: { model.openNotification(b, isBanner: true) },
                         dismiss: { model.send(.notifyDismissBanner) },

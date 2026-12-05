@@ -347,8 +347,20 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Two notch styles (`appearance.notch_style`, Settings → General): Attached
   (default, the original geometry; keep it pixel-identical for existing
   users on a display with a notch; without one it uses the one row above) and Island (called Floating before; saved settings with `floating` still load, `serde(alias)`), a capsule inset 3 pt inside the menu bar or notch
-  band, with the toast overlapping it by 8 pt and the panel 6 pt below
+  band, with the toast and the panel 6 pt below it
   (`islandPanelDrop`; at 0 it looked hung from the bar).
+  Toast placement (`NotchLayout.toastRowTop`, Dec 2026): Attached beside a
+  notch the toast's row starts under the notch (unchanged); Attached
+  without one it starts at the top edge, and the shape is only the row
+  (`toastExtraHeight`) tall. It used to keep the notch-high gap there too,
+  because the toast took `notch.height` as its top in both cases, and
+  without a notch that is the 32 pt stand-in, so an empty black band sat
+  above the text. Island: the toast starts where the panel
+  does (`bar + islandPanelDrop`); overlapping the band by 8 pt put it over
+  the camera. Island without a notch does the same: overlapping the menu
+  bar by 8 pt hid its middle (`islandToastLift`, removed).
+  Checked with `scripts/sample-sheet.py --only banner --crop 220` and
+  `LiteNotchUITests`; not yet seen in the running app.
   Island sizes derive from the measured menu bar height; all geometry
   lives in `NotchLayout` (`Geometry.swift`).
   The accent (`appearance.accent`) is `#RRGGBB`, `system` (macOS's accent,

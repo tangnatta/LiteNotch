@@ -29,6 +29,16 @@ the section in the pull request that bumps the version in `Cargo.toml`.
   Homebrew can't start apps from a cask, so the cask no longer tries. The
   update command (also the one **Check for updates** copies) now ends with
   `open -a LiteNotch`, since an update quits it.
+- **Approving a plan from the notch now lets Claude implement it.** Before,
+  Allow on a plan was not taken as approval and Claude stayed in plan mode.
+- **Answer in Terminal brings the terminal forward**, on the session's own
+  tab in Terminal and iTerm2.
+- **Usage gauges drop to 0 % when their window resets**, instead of
+  showing the old figure until something else changed.
+- A server asking LiteNotch to wait can no longer stop limit readings for
+  longer than 30 minutes.
+- Quitting LiteNotch with `kill` or Ctrl-C right after it starts now saves
+  and quits cleanly.
 
 ## 0.2.8-beta
 

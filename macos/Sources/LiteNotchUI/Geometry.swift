@@ -157,8 +157,6 @@ extension NotchGeometry {
     /// Width between the wings on a screen without a notch: nothing to step
     /// around, so only a little room between the two sides.
     public static let islandCenterWidth: CGFloat = 50
-    /// The island toast overlaps the bottom of the menu bar by this much.
-    public static let islandToastLift: CGFloat = 8
     /// Gap between the bottom of the menu bar and the island panel, so
     /// the panel reads as island rather than hanging from the bar.
     public static let islandPanelDrop: CGFloat = 6
@@ -555,13 +553,28 @@ public struct NotchLayout: Equatable {
         // The strip is flush with the top edge; beside a camera housing the
         // shrunk shape is the ordinary capsule with nothing in it.
         case .closed: return minimized && !hasNotch ? 0 : NotchGeometry.islandMargin
-        case .toast: return max(0, bar - NotchGeometry.islandToastLift)
+        // The toast starts where the panel does, below the band: over a
+        // notch an overlap covered the camera, and over a menu bar it hid
+        // the menu bar's middle.
+        case .toast: return bar + NotchGeometry.islandPanelDrop
         case .expanded: return bar + NotchGeometry.islandPanelDrop
         }
     }
 
+    /// Empty space above the toast's row. Attached beside a notch it is the
+    /// notch itself; without one there is nothing to cover, so the row is
+    /// flush with the top edge (it used to keep a notch-high gap).
+    public var toastRowTop: CGFloat {
+        if island { return top(for: .toast) }
+        return hasNotch ? notch.height : 0
+    }
+
     /// Size of the area the shape takes, including the space above it.
     public func size(for mode: NotchMode, compact: CompactView?) -> CGSize {
+        if !island, !hasNotch, mode == .toast {
+            let size = NotchGeometry.toastSize(notch: notch)
+            return CGSize(width: size.width, height: NotchGeometry.toastExtraHeight)
+        }
         guard island else { return NotchGeometry.size(for: mode, compact: compact, notch: notch) }
         switch mode {
         case .closed:

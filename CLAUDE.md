@@ -121,7 +121,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   both styles the same content is one row with no gap in the middle
   (`NotchLayout.oneRow`, `NotchGeometry.rowWidth`): one activity is its
   icon then its value through the middle, two sit side by side; never
-  narrower than the idle shape.
+  narrower than the idle shape. Attached there, the closed shape is as tall
+  as the measured menu bar (`NotchLayout.closedHeight`; 32 pt when it is
+  hidden): the fixed 32 pt stand-in hung 8 pt below a 24 pt menu bar.
   Nothing rotates. Settings › Notch (`NotchPriority.swift`) edits the
   order with a preview drawn by the real closed-notch view; its
   `NotchPriority.resolve` repeats the core's rule and both are tested
@@ -903,6 +905,14 @@ command after changing the core.
 
 ## Rules that are easy to break
 
+- **UI follows `DESIGN.md`.** Before changing anything the user sees in the
+  SwiftUI shell, read `DESIGN.md`: the tokens in `Theme.swift` (`NType`,
+  `NT`, `NGlyph`, `NSpace`, radii), the six panel templates and the
+  components to reuse. Never set a font, size, colour, spacing or radius by
+  hand; if no token fits, add one in `Theme.swift` and to `DESIGN.md` in the
+  same pull request, with the reason. Agents kept picking new fonts and
+  spacing before this existed (Dec 2026 interface inventory: 15 spacing
+  values, three lead-card widths).
 - Core modules take `now_ms: u64` and never read a clock; tests rely on it.
   The runtime's `SteadyClock` follows wall time but never goes backwards.
 - No `unwrap`/`expect`/`panic!` outside tests (release builds use

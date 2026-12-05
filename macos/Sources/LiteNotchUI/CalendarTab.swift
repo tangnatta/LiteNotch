@@ -120,7 +120,7 @@ private struct CalendarList: View {
     }
 
     private func jump(to id: Int) {
-        withAnimation(.snappy(duration: 0.3)) { top = id }
+        withAnimation(NMotion.base) { top = id }
     }
 
     @ViewBuilder private func list(_ days: [CalendarText.Day], now: Int, today: Int) -> some View {
@@ -128,7 +128,7 @@ private struct CalendarList: View {
             HStack(spacing: NSpace.s) {
                 // On the left, where the strip starts: back to today from
                 // however far it scrolled.
-                TextPill(title: "Today", height: 22) {
+                TextPill(title: "Today", height: NControl.small) {
                     // As on opening: today at the top and at the strip's left.
                     placedAt = today
                     scrolled = false
@@ -158,7 +158,7 @@ private struct CalendarList: View {
                     .accessibilityAddTraits(.updatesFrequently)
                 }
                 Spacer(minLength: 4)
-                TextPill(title: "New event", tint: NT.onAccent, background: NT.accent, height: 22, weight: .semibold) {
+                TextPill(title: "New event", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
                     // A click: the form may take the keyboard.
                     model.requestKeyboard(true)
                     model.calendarPage = .new
@@ -178,7 +178,7 @@ private struct CalendarList: View {
                     }
                     if loading(back: false) { LoadingRow() }
                     if vm.calendar.range?.truncated == true {
-                        TextPill(title: "More in Calendar", height: 22) {
+                        TextPill(title: "More in Calendar", height: NControl.small) {
                             model.app?.calendarEditor?.showInCalendar(startMs: days.last?.startMs ?? now)
                         }
                         .padding(.horizontal, NSpace.xs).padding(.vertical, NSpace.s)
@@ -387,7 +387,7 @@ private struct DateStrip: View {
     let select: (Int) -> Void
 
     static let gap: CGFloat = 4
-    private static let motion = Animation.snappy(duration: 0.3)
+    private static var motion: Animation? { NMotion.base }
 
     private var lit: Set<Int> { Set(litDays.shown.isEmpty ? [fallback] : litDays.shown) }
 
@@ -640,13 +640,13 @@ private struct EventPage: View {
 
     private var header: some View {
         HStack(spacing: NSpace.s) {
-            IconButton(symbol: "chevron.left", label: "Back to the list", size: NGlyph.small, action: back)
+            BackButton(action: back)
             VText(detail?.title ?? listed?.title ?? "Event")
                 .nfont(.title).foregroundStyle(NT.text1).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let d = detail {
                 if d.canEdit {
-                    TextPill(title: "Edit", height: 22) {
+                    TextPill(title: "Edit", height: NControl.small) {
                         model.requestKeyboard(true)
                         model.calendarPage = .edit(key)
                     }
@@ -654,9 +654,9 @@ private struct EventPage: View {
                     ConfirmPill(
                         title: "Delete", question: d.recurring ? "Delete this one?" : "Delete event?",
                         help: d.recurring ? "Delete this occurrence; the others stay" : "Delete it from your calendar",
-                        enabled: !busy, height: 22, action: { delete(d) })
+                        enabled: !busy, height: NControl.small, action: { delete(d) })
                 } else {
-                    TextPill(title: "Open Calendar", height: 22) {
+                    TextPill(title: "Open Calendar", height: NControl.small) {
                         model.app?.calendarEditor?.showInCalendar(startMs: d.startMs)
                     }
                     .help("An event with guests, or in a calendar that cannot be changed here")
@@ -788,7 +788,7 @@ private struct AttendeeLabel: View {
         let (symbol, tint, said) = CalendarText.status(attendee.status)
         let name = CalendarText.guestName(attendee, organizer: organizer)
         HStack(spacing: NSpace.xs) {
-            Image(systemName: symbol).glyph(9.5).foregroundStyle(tint).frame(width: 12)
+            Image(systemName: symbol).glyph(NGlyph.tiny).foregroundStyle(tint).frame(width: 12)
             VText(name).nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
         }
         .accessibilityElement(children: .ignore)
@@ -830,7 +830,7 @@ private struct EventForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: NSpace.s) {
             HStack(spacing: NSpace.s) {
-                IconButton(symbol: "chevron.left", label: "Cancel", size: NGlyph.small, action: cancel)
+                BackButton(label: "Cancel", action: cancel)
                 Text(verbatim: draft.isNew ? "New event" : "Edit event").nfont(.title).foregroundStyle(NT.text1)
                     .layoutPriority(1)
                 Spacer(minLength: 6)
@@ -844,7 +844,7 @@ private struct EventForm: View {
                     title: busy ? "Saving\u{2026}" : (draft.isNew ? "Add" : "Save"),
                     tint: canSave ? NT.onAccent : NT.text2,
                     background: canSave ? NT.accent : NT.accent.opacity(0.22),
-                    height: 22, weight: .semibold, action: save
+                    height: NControl.small, weight: .semibold, action: save
                 )
                 .disabled(!canSave)
                 .help(blocked ?? (draft.isNew ? "Add it to your calendar" : "Save the changes"))
@@ -948,7 +948,7 @@ private struct EventForm: View {
     private func box<C: View>(_ content: C) -> some View {
         content
             .padding(.horizontal, NSpace.s)
-            .frame(height: 24)
+            .frame(height: NControl.regular)
             .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
     }
 
@@ -1043,7 +1043,7 @@ private struct EventForm: View {
                             Circle().fill(NT.color(hex)).frame(width: 7, height: 7)
                         }
                         Text(verbatim: chosen?.title ?? "Choose").nfont(.body).foregroundStyle(NT.text1)
-                        Image(systemName: "chevron.up.chevron.down").glyph(8).foregroundStyle(NT.text3)
+                        Image(systemName: "chevron.up.chevron.down").glyph(NGlyph.tiny).foregroundStyle(NT.text3)
                     })
             }
             .menuStyle(.borderlessButton)

@@ -92,7 +92,7 @@ struct ApprovalView: View {
 
                 if p.showTruncatedNotice {
                     HStack(spacing: NSpace.s) {
-                        Image(systemName: "exclamationmark.triangle.fill").glyph(11, .regular)
+                        Image(systemName: "exclamationmark.triangle.fill").glyph(NGlyph.small, .regular)
                         Text(verbatim: ApprovalPresentation.truncatedNotice).nfont(.bodyMedium)
                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
@@ -125,9 +125,9 @@ struct ApprovalView: View {
                 .nfont(.emphasis)
                 .foregroundStyle(foreground(d))
                 .frame(maxWidth: .infinity)
-                .frame(height: 34)
+                .frame(height: NControl.decision)
                 .background(background(d), in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
-                .opacity(enabled ? 1 : 0.4)
+                .opacity(enabled ? 1 : NT.disabledOpacity)
                 .contentShape(Rectangle())
                 .controlHover(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
         }

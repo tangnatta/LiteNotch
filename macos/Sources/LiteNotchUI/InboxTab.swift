@@ -30,7 +30,7 @@ struct InboxTab: View {
                 }
                 Spacer(minLength: 4)
                 if vm.inbox.unread > 0 {
-                    TextPill(title: "Mark all read", height: 24) { send(.notifyMarkRead) }
+                    TextPill(title: "Mark all read", height: NControl.regular) { send(.notifyMarkRead) }
                 }
                 ConfirmPill(
                     title: "Clear inbox", question: ConfirmGate.question(count: rows.count),
@@ -39,7 +39,7 @@ struct InboxTab: View {
                     send(.notifyClear)
                 }
             }
-            .frame(height: 24)
+            .frame(height: NControl.regular)
             systemRow
             if rows.isEmpty {
                 EmptyState(
@@ -94,7 +94,7 @@ struct InboxTab: View {
         warning: Bool = false, help: String, run: @escaping () -> Void
     ) -> some View {
         HStack(spacing: NSpace.m) {
-            Image(systemName: symbol).glyph(11)
+            Image(systemName: symbol).glyph(NGlyph.small)
                 .foregroundStyle(warning ? NT.warning : (primary ? NT.accentText : NT.text3))
                 .frame(width: 16)
             Text(verbatim: text).nfont(.body).foregroundStyle(warning ? NT.warning : NT.text2)
@@ -102,12 +102,12 @@ struct InboxTab: View {
             Spacer(minLength: 4)
             if primary {
                 TextPill(
-                    title: action, tint: NT.onAccent, background: NT.accent, height: 22, weight: .semibold,
+                    title: action, tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold,
                     action: run
                 )
                 .help(help)
             } else {
-                TextPill(title: action, tint: NT.text1, height: 22, action: run)
+                TextPill(title: action, tint: NT.text1, height: NControl.small, action: run)
                     .help(help)
             }
         }
@@ -150,7 +150,7 @@ struct InboxTab: View {
                 Text(verbatim: Format.relative(from: n.createdMs, nowMs: now))
                     .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1).fixedSize()
                 if n.open != nil {
-                    Image(systemName: "arrow.up.forward").glyph(9)
+                    Image(systemName: "arrow.up.forward").glyph(NGlyph.tiny)
                         .foregroundStyle(NT.text3)
                         .accessibilityHidden(true)
                 }

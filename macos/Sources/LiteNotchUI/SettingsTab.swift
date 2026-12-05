@@ -102,14 +102,14 @@ struct SettingsTab: View {
                             model.settingsSection = s
                         } label: {
                             HStack(spacing: NSpace.s) {
-                                Image(systemName: s.symbol).glyph(11)
+                                Image(systemName: s.symbol).glyph(NGlyph.small)
                                     .frame(width: 16)
                                 Text(verbatim: s.title).nfont(on ? .emphasis : .body).lineLimit(1)
                                 Spacer(minLength: 0)
                             }
                             .foregroundStyle(on ? NT.text1 : NT.text2)
                             .padding(.horizontal, NSpace.m)
-                            .frame(height: 24)
+                            .frame(height: NControl.regular)
                             .background(
                                 on ? NT.fillHi : Color.clear, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous)
                             )
@@ -157,7 +157,7 @@ struct SettingsTab: View {
     @ViewBuilder private var general: some View {
         // First: with no Dock icon, this is the only way out.
         row("Quit LiteNotch", caption: "It has no Dock icon; quit it here.") {
-            TextPill(title: "Quit", tint: NT.text1, height: 22) { model.app?.onQuit() }
+            TextPill(title: "Quit", tint: NT.text1, height: NControl.small) { model.app?.onQuit() }
                 .help("Quit LiteNotch")
         }
         Hairline().padding(.vertical, NSpace.xxs)
@@ -177,7 +177,7 @@ struct SettingsTab: View {
                 selection: Binding(
                     get: { draft.appearance.theme == .unknown ? .system : draft.appearance.theme },
                     set: { draft.appearance.theme = $0 }),
-                label: "Theme", height: 22)
+                label: "Theme", height: NControl.small)
         }
         accentRow
         Hairline().padding(.vertical, NSpace.xxs)
@@ -191,7 +191,7 @@ struct SettingsTab: View {
                 selection: Binding(
                     get: { draft.appearance.notchStyle == .island ? .island : .attached },
                     set: { draft.appearance.notchStyle = $0 }),
-                label: "Notch style", height: 22)
+                label: "Notch style", height: NControl.small)
         }
         // A display with a camera housing always draws the closed notch black,
         // so the choice is offered only on one without.
@@ -202,7 +202,7 @@ struct SettingsTab: View {
                     selection: Binding(
                         get: { draft.appearance.closedNotch == .unknown ? .dark : draft.appearance.closedNotch },
                         set: { draft.appearance.closedNotch = $0 }),
-                    label: "Closed notch", height: 22)
+                    label: "Closed notch", height: NControl.small)
             }
             wideRow("Shrink", caption: "A thin strip at the top edge instead of the closed notch.") {
                 SegmentedPill(
@@ -213,7 +213,7 @@ struct SettingsTab: View {
                     selection: Binding(
                         get: { draft.appearance.shrink == .unknown ? .off : draft.appearance.shrink },
                         set: { draft.appearance.shrink = $0 }),
-                    label: "Shrink", height: 22)
+                    label: "Shrink", height: NControl.small)
             }
         } else {
             // Beside a camera housing the only useful choice is to keep
@@ -224,7 +224,7 @@ struct SettingsTab: View {
                     selection: Binding(
                         get: { draft.appearance.shrink == .always ? .always : .off },
                         set: { draft.appearance.shrink = $0 }),
-                    label: "Shrink", height: 22)
+                    label: "Shrink", height: NControl.small)
             }
         }
         materialRow
@@ -256,7 +256,7 @@ struct SettingsTab: View {
                 HStack(spacing: NSpace.s) {
                     HueStrip(hue: accentHue) { draft.appearance.accent = ColorMath.hex(ColorMath.fromHue($0)) }
                     IconButton(
-                        symbol: "eyedropper", label: "Pick from the screen", size: 11, frame: 22,
+                        symbol: "eyedropper", label: "Pick from the screen", size: NGlyph.small, frame: 22,
                         help: "Pick the accent from anywhere on the screen"
                     ) { model.app?.pickAccent() }
                 }
@@ -272,7 +272,7 @@ struct SettingsTab: View {
         row("LiteNotch \(u.current)", caption: UpdateText.caption(u)) {
             TextPill(
                 title: u.status == .checking ? "Checking\u{2026}" : "Check for updates",
-                tint: NT.text1, height: 22
+                tint: NT.text1, height: NControl.small
             ) { send(.updateCheck) }
             .disabled(u.status == .checking)
             .help("Asks GitHub for the newest release")
@@ -280,12 +280,12 @@ struct SettingsTab: View {
         if u.status == .available, let latest = u.latest {
             row("Version \(latest) is available") {
                 HStack(spacing: NSpace.s) {
-                    TextPill(title: "Copy update command", tint: .black, background: NT.allow, height: 22) {
+                    TextPill(title: "Copy update command", tint: .black, background: NT.allow, height: NControl.small) {
                         model.app?.copyText(UpdateText.command(u))
                     }
                     .help(UpdateText.command(u))
                     if let page = UpdateText.releasePage(u.url) {
-                        TextPill(title: "Release page", tint: NT.text1, height: 22) { model.app?.openURL(page) }
+                        TextPill(title: "Release page", tint: NT.text1, height: NControl.small) { model.app?.openURL(page) }
                     }
                 }
             }
@@ -315,10 +315,10 @@ struct SettingsTab: View {
                 selection: Binding(
                     get: { draft.appearance.material == .glass && reason == nil ? .glass : .solid },
                     set: { draft.appearance.material = $0 }),
-                label: "Panel material", height: 22
+                label: "Panel material", height: NControl.small
             )
             .disabled(reason != nil)
-            .opacity(reason == nil ? 1 : 0.5)
+            .opacity(reason == nil ? 1 : NT.disabledOpacity)
             .help(reason ?? "Liquid Glass lets the desktop show through the open panel")
         }
     }
@@ -397,7 +397,7 @@ struct SettingsTab: View {
         wideRow("Heads-up before it ends", caption: "Focus sessions and the timer show the time left for a moment.") {
             SegmentedPill(
                 options: SettingsLimits.timeWarningSecs.map { ($0, $0 == 0 ? "Off" : $0 == 600 ? "10 min" : "\($0 / 60)") },
-                selection: $draft.peek.timeWarningSecs, label: "Heads-up before it ends", height: 22)
+                selection: $draft.peek.timeWarningSecs, label: "Heads-up before it ends", height: NControl.small)
         }
         toggle(
             "Sound when time is up", $draft.sound.enabled,
@@ -447,7 +447,7 @@ struct SettingsTab: View {
             ) {
                 SegmentedPill(
                     options: [(DayIcons.sun, "Default"), (.tree, "Grow a tree")],
-                    selection: $draft.day.icons, label: "Icon", height: 22
+                    selection: $draft.day.icons, label: "Icon", height: NControl.small
                 ) { icon in
                     switch icon {
                     case .sun: Image(systemName: "sun.max.fill").font(.system(size: 11, weight: .semibold))
@@ -465,7 +465,7 @@ struct SettingsTab: View {
         wideRow("Eye break", caption: "A quick blink and look away, every so many minutes at the Mac.") {
             SegmentedPill(
                 options: SettingsLimits.eyeBreakMins.map { ($0, $0 == 0 ? "Off" : $0 == 20 ? "20 min" : "\($0)") },
-                selection: $draft.peek.eyeBreakMins, label: "Eye break", height: 22)
+                selection: $draft.peek.eyeBreakMins, label: "Eye break", height: NControl.small)
         }
         toggle(
             "Water", gauge($draft.body.waterMins, SettingsLimits.waterMins),
@@ -479,18 +479,18 @@ struct SettingsTab: View {
         wideRow("Home's big card", caption: homeCardCaption) {
             SegmentedPill(
                 options: [(HomeCard.auto, "Auto"), (.day, "Day"), (.media, "Music"), (.body, "Body")],
-                selection: $draft.day.homeCard, label: "Home's big card", height: 22,
+                selection: $draft.day.homeCard, label: "Home's big card", height: NControl.small,
                 symbols: ["wand.and.stars", "sun.max", "music.note", "figure.mind.and.body"])
         }
-        .opacity(homeCardWorks ? 1 : 0.5)
+        .opacity(homeCardWorks ? 1 : NT.disabledOpacity)
         if draft.day.homeCard == .body {
             row("Show") {
                 SegmentedPill(
                     options: [(BodyShow.water, "Water"), (.both, "Water and stretch")],
-                    selection: $draft.body.show, label: "Show", height: 22,
+                    selection: $draft.body.show, label: "Show", height: NControl.small,
                     symbols: ["drop", "figure.flexibility"])
             }
-            .opacity(bodyOn ? 1 : 0.5)
+            .opacity(bodyOn ? 1 : NT.disabledOpacity)
         }
     }
 
@@ -536,13 +536,13 @@ struct SettingsTab: View {
         toggle("Notifications from other apps", $draft.notify.system, caption: systemCaption)
         if draft.notify.system && model.accessibilityNeeded {
             warningRow("Allow LiteNotch to read other apps\u{2019} notifications in System Settings") {
-                TextPill(title: "Open Settings", tint: NT.onAccent, background: NT.accent, height: 22, weight: .semibold) {
+                TextPill(title: "Open Settings", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
                     model.app?.onOpenAccessibilitySettings()
                 }
                 .help("Opens Privacy & Security \u{203A} Accessibility")
             }
             row("Already allowed it?", tint: NT.text2) {
-                TextPill(title: "Reset and ask again", tint: NT.text1, height: 22) { model.app?.onResetAccessibility() }
+                TextPill(title: "Reset and ask again", tint: NT.text1, height: NControl.small) { model.app?.onResetAccessibility() }
                     .help("macOS forgets the permission when LiteNotch is updated")
             }
         }
@@ -564,7 +564,7 @@ struct SettingsTab: View {
         toggle("Show calendar events", $draft.calendar.enabled, caption: calendarCaption)
         if draft.calendar.enabled && model.calendarAccess == .denied {
             warningRow("Allow LiteNotch to see your calendars in System Settings") {
-                TextPill(title: "Open Settings", tint: NT.onAccent, background: NT.accent, height: 22, weight: .semibold) {
+                TextPill(title: "Open Settings", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
                     model.app?.onOpenCalendarSettings()
                 }
                 .help("Opens Privacy & Security \u{203A} Calendars. Choose Full Access.")
@@ -612,7 +612,7 @@ struct SettingsTab: View {
             missing: vm.agents.otherCopiesMissing ?? 0)
         {
             warningRow(warning) {
-                TextPill(title: "Remove them", tint: NT.onAccent, background: NT.accent, height: 22, weight: .semibold) {
+                TextPill(title: "Remove them", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
                     send(.hooksClean)
                 }
                 .help("Removes the other copies\u{2019} hooks from Claude Code\u{2019}s settings. This copy stays connected.")
@@ -629,7 +629,7 @@ struct SettingsTab: View {
                 selection: Binding(
                     get: { UsageNotchChoice(draft.agent) },
                     set: { $0.apply(to: &draft.agent) }),
-                label: "Limits in the notch", height: 22)
+                label: "Limits in the notch", height: NControl.small)
         }
         row("Gauge colour", caption: "By usage: green while behind the reset line, orange past it, red when full.") {
             SegmentedPill(
@@ -637,7 +637,7 @@ struct SettingsTab: View {
                 selection: Binding(
                     get: { draft.agent.gaugeColors == .usage ? .usage : .accent },
                     set: { draft.agent.gaugeColors = $0 }),
-                label: "Gauge colour", height: 22)
+                label: "Gauge colour", height: NControl.small)
         }
         toggle(
             "Alert near the limit", $draft.general.usageAlerts,
@@ -658,7 +658,7 @@ struct SettingsTab: View {
                 selection: Binding(
                     get: { draft.caffeine.defaultMode == .system ? .system : .display },
                     set: { draft.caffeine.defaultMode = $0 }),
-                label: "Default keep-awake mode", height: 22)
+                label: "Default keep-awake mode", height: NControl.small)
         }
         row("With the lid closed", caption: c.lid == .pending ? "" : lidCaption(c)) {
             NotchToggle(isOn: $draft.caffeine.lidClosed, label: "Keep awake with lid closed")
@@ -722,7 +722,7 @@ struct SettingsTab: View {
         } label: {
             Text(verbatim: title).nfont(.captionStrong).foregroundStyle(NT.text1)
                 .lineLimit(1).fixedSize()
-                .frame(minWidth: 22).padding(.horizontal, NSpace.s).frame(height: 22)
+                .frame(minWidth: 22).padding(.horizontal, NSpace.s).frame(height: NControl.small)
                 .background(NT.fillHi, in: Capsule())
                 .overlay(Capsule().strokeBorder(selected ? NT.text1 : Color.clear, lineWidth: 1.5))
                 .contentShape(Capsule())
@@ -753,7 +753,7 @@ struct SettingsTab: View {
         }
         .padding(.vertical, NSpace.xxs)
         row("Stored counts") {
-            TextPill(title: "Clear counts", tint: NT.text2, height: 22) { send(.analyticsClear) }
+            TextPill(title: "Clear counts", tint: NT.text2, height: NControl.small) { send(.analyticsClear) }
         }
     }
 
@@ -905,7 +905,7 @@ struct SoundPicker: View {
                 preview(name)
             } label: {
                 HStack(spacing: NSpace.xs) {
-                    Image(systemName: "speaker.wave.2.fill").glyph(9)
+                    Image(systemName: "speaker.wave.2.fill").glyph(NGlyph.tiny)
                     Text(verbatim: name).nfont(.bodyMedium).lineLimit(1)
                 }
                 .foregroundStyle(NT.text1)
@@ -926,7 +926,7 @@ struct SoundPicker: View {
             name = Self.next(after: name, step: step)
             preview(name)
         } label: {
-            Image(systemName: symbol).glyph(9, .bold)
+            Image(systemName: symbol).glyph(NGlyph.tiny, .bold)
                 .foregroundStyle(NT.text2)
                 .frame(width: 22, height: 22)
                 .contentShape(Rectangle())
@@ -1059,7 +1059,7 @@ struct LaunchAtLoginRow: View {
             }
             Spacer(minLength: 4)
             if status == .needsApproval {
-                TextPill(title: "Open", tint: NT.text1, height: 22) { app.loginItem.openSystemSettings() }
+                TextPill(title: "Open", tint: NT.text1, height: NControl.small) { app.loginItem.openSystemSettings() }
                     .help("Opens Login Items in System Settings")
             }
             NotchToggle(

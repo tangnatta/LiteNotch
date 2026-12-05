@@ -535,6 +535,20 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(bare.size(for: .toast, content: ClosedContent(primary: nil)), size)
     }
 
+    /// Attached without a notch the closed shape is as tall as the menu bar,
+    /// not the 32 pt stand-in; with a hidden menu bar it keeps the stand-in.
+    func testAttachedWithoutANotchIsAsTallAsTheMenuBar() {
+        let pomo = CompactView(kind: .pomodoro, title: "Focus", value: "", endsAtMs: 1, totalSecs: 1500, count: 0)
+        let bare = NotchLayout(style: .attached, notch: NotchGeometry.fallbackSize, hasNotch: false, menuBarHeight: 24)
+        XCTAssertEqual(bare.size(for: .closed, content: ClosedContent(primary: nil)).height, 24)
+        XCTAssertEqual(bare.size(for: .closed, content: ClosedContent(primary: pomo)).height, 24)
+        XCTAssertEqual(bare.size(for: .closed, compact: pomo).height, 24)
+        let hidden = NotchLayout(style: .attached, notch: NotchGeometry.fallbackSize, hasNotch: false)
+        XCTAssertEqual(hidden.size(for: .closed, compact: nil).height, 32)
+        let notched = NotchLayout(style: .attached, notch: CGSize(width: 185, height: 38), hasNotch: true, menuBarHeight: 24)
+        XCTAssertEqual(notched.size(for: .closed, compact: pomo).height, 38)
+    }
+
     func testAPeekBesideANotchFitsEachSideToItsContent() throws {
         let notch = CGSize(width: 185, height: 32)
         for island in [false, true] {

@@ -137,7 +137,7 @@ extension PanelState {
         }
         let pages = HomeCardPick.pages(vm)
         let forward = (pages.firstIndex(of: card) ?? 0) > (pages.firstIndex(of: current) ?? 0)
-        let slide = { withAnimation(.easeOut(duration: 0.22)) { self.homeCardHeld = card } }
+        let slide = { withAnimation(NMotion.base) { self.homeCardHeld = card } }
         if forward == homeCardForward {
             slide()
         } else {
@@ -172,7 +172,7 @@ struct AutoHidingDots: ViewModifier {
                         .padding(.trailing, 1)
                         .opacity(visible ? 1 : 0)
                         .allowsHitTesting(visible)
-                        .animation(.easeOut(duration: 0.2), value: visible)
+                        .animation(NMotion.base, value: visible)
                 }
             }
             .onChange(of: shown) { _, _ in flash() }

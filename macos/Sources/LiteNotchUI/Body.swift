@@ -149,20 +149,20 @@ private struct GaugeColumn: View {
                 VStack(spacing: wide ? 6 : 4) {
                     Spacer(minLength: 0)
                     HStack(spacing: NSpace.xs) {
-                        Image(systemName: kind.symbol).glyph(11, .medium)
+                        Image(systemName: kind.symbol).glyph(NGlyph.small, .medium)
                         Text(verbatim: kind.title).nfont(.caption)
                     }
                     .foregroundStyle(NT.text2)
                     let p = BodyMath.percent(gauge, nowMs: now)
-                    (Text(verbatim: "\(p)").font(.system(size: wide ? 52 : 36, weight: .light)).monospacedDigit()
-                        + Text(verbatim: "%").font(.system(size: wide ? 26 : 18, weight: .light)))
+                    (Text(verbatim: "\(p)").font((wide ? NType.hero : .heroSmall).font)
+                        + Text(verbatim: "%").font((wide ? NType.heroUnit : .heroSmallUnit).font))
                         .foregroundStyle(NT.text1).lineLimit(1).minimumScaleFactor(0.6)
                         .accessibilityLabel(Text(verbatim: "\(kind.title) \(p)%"))
                     Text(verbatim: BodyMath.since(gauge.lastMs, nowMs: now, verb: kind.verb))
                         .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
                     // The button sits at the bottom, the reading centred above it.
-                    TextPill(title: kind.button, tint: NT.text1, background: NT.fillHi, height: 22) { send(kind.command) }
+                    TextPill(title: kind.button, tint: NT.text1, background: NT.fillHi, height: NControl.small) { send(kind.command) }
                         // "+1 cup" rises from the button, past the number.
                         .overlay {
                             ForEach(floats) { f in
@@ -529,7 +529,7 @@ struct BodyIcon: View {
     var body: some View {
         let kind = BodyKind(title: compact.title)
         Image(systemName: kind == .water ? "drop.fill" : "figure.flexibility")
-            .font(.system(size: 11.5, weight: .semibold))
+            .font(.system(size: NGlyph.wing, weight: .semibold))
             .foregroundStyle(Color(nsColor: kind.color))
             .accessibilityHidden(true)
     }

@@ -144,7 +144,7 @@ struct NotchPriorityPane: View {
                 selection: Binding(
                     get: { situation.id },
                     set: { id in situation = NotchPriority.situations.first { $0.id == id } ?? situation }),
-                label: "Situation to preview", height: 22
+                label: "Situation to preview", height: NControl.small
             )
             .frame(maxWidth: .infinity)
             Text(verbatim: NotchPriority.explanation(for: situation, config: config))
@@ -163,10 +163,10 @@ struct NotchPriorityPane: View {
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
-                TextPill(title: "Reset", tint: NT.text2, height: 22) { config = .default }
+                TextPill(title: "Reset", tint: NT.text2, height: NControl.small) { config = .default }
                     .help("Back to the order LiteNotch comes with")
                     .disabled(config == .default)
-                    .opacity(config == .default ? 0.5 : 1)
+                    .opacity(config == .default ? NT.disabledOpacity : 1)
             }
             VStack(spacing: NSpace.xxs) {
                 ForEach(Array(order.enumerated()), id: \.element) { index, kind in
@@ -195,7 +195,7 @@ struct NotchPriorityPane: View {
         return HStack(spacing: NSpace.s) {
             Text(verbatim: "\(index + 1)").nfont(.caption).monospacedDigit().foregroundStyle(NT.text3)
                 .frame(width: 12, alignment: .trailing)
-            Image(systemName: NotchPriority.symbol(kind)).glyph(11)
+            Image(systemName: NotchPriority.symbol(kind)).glyph(NGlyph.small)
                 .foregroundStyle(shown ? NT.text1 : NT.text3).frame(width: 18)
             Text(verbatim: name).nfont(.body).foregroundStyle(shown ? NT.text1 : NT.text3).lineLimit(1)
             Spacer(minLength: 4)
@@ -220,7 +220,7 @@ struct NotchPriorityPane: View {
 
     private func arrow(_ symbol: String, _ label: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).glyph(9, .bold)
+            Image(systemName: symbol).glyph(NGlyph.tiny, .bold)
                 .foregroundStyle(NT.text2)
                 .frame(width: 22, height: 22)
                 .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
@@ -229,7 +229,7 @@ struct NotchPriorityPane: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.35)
+        .opacity(enabled ? 1 : NT.disabledOpacity)
         .help(label)
         .accessibilityLabel(Text(verbatim: label))
     }

@@ -62,7 +62,7 @@ struct AgentList: View {
     private func connector(_ flag: String) -> ConnectorView? { vm.agents.connectors?.first { $0.agent == flag } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: NSpace.m) {
             claudeCodeRow
             claudeAppRow
             ForEach(vm.agents.connectors ?? []) { c in connectorRow(c) }
@@ -174,12 +174,12 @@ struct AgentList: View {
         @ViewBuilder button: () -> B
     ) -> some View {
         let reading = showLimits ? kind.limits.map { AccountsText.reading($0, vm.usage) } : nil
-        return VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 8) {
+        return VStack(alignment: .leading, spacing: NSpace.xs) {
+            HStack(spacing: NSpace.m) {
                 Image(systemName: kind.symbol).font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(dim ? NT.text3 : NT.text2).frame(width: 18)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 4) {
+                VStack(alignment: .leading, spacing: NSpace.xxs) {
+                    HStack(spacing: NSpace.xs) {
                         Text(verbatim: name).nfont(.body).foregroundStyle(dim ? NT.text2 : NT.text1).lineLimit(1)
                         if AccountsText.permission(kind) != nil { infoButton(kind) }
                         if kind.beta { BetaTag() }
@@ -190,9 +190,9 @@ struct AgentList: View {
                 Spacer(minLength: 4)
                 if let reading, !reading.gauges.isEmpty {
                     // The panel's own bars, as in Agents › Usage.
-                    VStack(alignment: .trailing, spacing: 4) {
+                    VStack(alignment: .trailing, spacing: NSpace.xs) {
                         ForEach(Array(reading.gauges.enumerated()), id: \.offset) { _, g in
-                            HStack(spacing: 5) {
+                            HStack(spacing: NSpace.xs) {
                                 Text(verbatim: g.windowMins >= 1440 ? "wk" : g.label).nfont(.caption).foregroundStyle(NT.text3)
                                 ProgressBar(
                                     value: g.usedPct / 100, tint: UsageText.limitTint(g.usedPct),
@@ -209,7 +209,7 @@ struct AgentList: View {
             if info == kind, let text = AccountsText.permission(kind) {
                 Text(verbatim: text).nfont(.caption).foregroundStyle(NT.text2)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(8)
+                    .padding(NSpace.m)
                     .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
                     .padding(.leading, 26)
             }
@@ -286,7 +286,7 @@ enum AccountsText {
 struct BetaTag: View {
     var body: some View {
         Text(verbatim: "Beta").nfont(.caption).foregroundStyle(NT.text2)
-            .padding(.horizontal, 5).padding(.vertical, 1)
+            .padding(.horizontal, NSpace.xs).padding(.vertical, NSpace.xxs)
             .background(NT.fill, in: Capsule())
             .accessibilityLabel(Text(verbatim: "Beta"))
     }

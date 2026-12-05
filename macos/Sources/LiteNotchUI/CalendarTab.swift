@@ -124,8 +124,8 @@ private struct CalendarList: View {
     }
 
     @ViewBuilder private func list(_ days: [CalendarText.Day], now: Int, today: Int) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            HStack(spacing: NSpace.s) {
                 // On the left, where the strip starts: back to today from
                 // however far it scrolled.
                 TextPill(title: "Today", height: 22) {
@@ -166,9 +166,9 @@ private struct CalendarList: View {
                 .fixedSize()
                 .help("Add an event to your calendar")
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, NSpace.xs)
             NotchScroll {
-                LazyVStack(alignment: .leading, spacing: 2) {
+                LazyVStack(alignment: .leading, spacing: NSpace.xxs) {
                     if loading(back: true) { LoadingRow() }
                     ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
                         DaySection(day: day, first: i == 0, now: now, loaded: loaded, model: model)
@@ -181,7 +181,7 @@ private struct CalendarList: View {
                         TextPill(title: "More in Calendar", height: 22) {
                             model.app?.calendarEditor?.showInCalendar(startMs: days.last?.startMs ?? now)
                         }
-                        .padding(.horizontal, 4).padding(.vertical, 6)
+                        .padding(.horizontal, NSpace.xs).padding(.vertical, NSpace.s)
                     }
                 }
                 .scrollTargetLayout()
@@ -280,15 +280,15 @@ private struct DaySection: View, Equatable {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if !first { Hairline().padding(.horizontal, 4).padding(.vertical, 4) }
+        VStack(alignment: .leading, spacing: NSpace.xxs) {
+            if !first { Hairline().padding(.horizontal, NSpace.xs).padding(.vertical, NSpace.xs) }
             Text(verbatim: day.title).nfont(.caption).foregroundStyle(NT.text3)
-                .padding(.horizontal, 4).padding(.top, first ? 4 : 0)
+                .padding(.horizontal, NSpace.xs).padding(.top, first ? 4 : 0)
                 .accessibilityAddTraits(.isHeader)
             if day.events.isEmpty {
                 Text(verbatim: loaded ? "Nothing today" : "\u{2026}")
                     .nfont(.body).foregroundStyle(NT.text3)
-                    .padding(.horizontal, 6).frame(minHeight: 30, alignment: .leading)
+                    .padding(.horizontal, NSpace.s).frame(minHeight: 30, alignment: .leading)
             }
             ForEach(day.events, id: \.key) { e in
                 EventRow(event: e, nowMs: now) { model.calendarPage = .event(e.key) }
@@ -438,7 +438,7 @@ private struct DateStrip: View {
         // Keyed on the days, not their places: past days arriving move
         // every index, and the pill must not slide for that.
         .animation(Self.motion, value: lit)
-        .padding(.vertical, 1)
+        .padding(.vertical, NSpace.xxs)
     }
 
     /// The lead day at the left edge (after this layout, so it counts
@@ -530,7 +530,7 @@ private struct EventRow: View {
         let running = event.startMs <= nowMs && !ended
         let times = event.allDay ? "All day" : CalendarText.timeRange(startMs: event.startMs, endMs: event.endMs)
         Button(action: open) {
-            HStack(spacing: 10) {
+            HStack(spacing: NSpace.m) {
                 Capsule().fill(event.color.map(NT.color) ?? NT.text3)
                     .frame(width: 3, height: 26)
                     .accessibilityHidden(true)
@@ -541,7 +541,7 @@ private struct EventRow: View {
                     // 24-hour times fit 112 pt; 12-hour ones take what they need.
                     .fixedSize()
                     .frame(minWidth: 112, alignment: .leading)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: NSpace.xxs) {
                     VText(event.title).nfont(.emphasis).foregroundStyle(ended ? NT.text2 : NT.text1).lineLimit(1)
                     let place = CalendarText.place(event)
                     if !place.isEmpty {
@@ -560,7 +560,7 @@ private struct EventRow: View {
                 Image(systemName: "chevron.right").glyph(NGlyph.small).foregroundStyle(NT.text3)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, NSpace.s)
             .frame(minHeight: 34)
             .contentShape(Rectangle())
             .rowHover(inset: 0)
@@ -599,10 +599,10 @@ private struct EventPage: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: NSpace.s) {
             header
             if let error {
-                WarningText(text: error).nfont(.caption).padding(.horizontal, 4)
+                WarningText(text: error).nfont(.caption).padding(.horizontal, NSpace.xs)
             }
             if let d = detail {
                 NotchScroll { fields(d) }
@@ -639,7 +639,7 @@ private struct EventPage: View {
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: NSpace.s) {
             IconButton(symbol: "chevron.left", label: "Back to the list", size: NGlyph.small, action: back)
             VText(detail?.title ?? listed?.title ?? "Event")
                 .nfont(.title).foregroundStyle(NT.text1).lineLimit(1)
@@ -664,7 +664,7 @@ private struct EventPage: View {
             }
         }
         .padding(.leading, -6)
-        .padding(.trailing, 4)
+        .padding(.trailing, NSpace.xs)
     }
 
     private func delete(_ d: EventDetail) {
@@ -684,7 +684,7 @@ private struct EventPage: View {
     }
 
     @ViewBuilder private func fields(_ d: EventDetail) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: NSpace.s) {
             field("When") {
                 VText(
                     CalendarText.when(
@@ -703,7 +703,7 @@ private struct EventPage: View {
             }
             if !d.calendar.isEmpty {
                 field("Calendar") {
-                    HStack(spacing: 5) {
+                    HStack(spacing: NSpace.xs) {
                         if let hex = d.color {
                             Circle().fill(NT.color(hex)).frame(width: 7, height: 7).accessibilityHidden(true)
                         }
@@ -716,7 +716,7 @@ private struct EventPage: View {
             }
             if !d.url.isEmpty {
                 field("Link") {
-                    HStack(spacing: 6) {
+                    HStack(spacing: NSpace.s) {
                         Text(verbatim: d.url).nfont(.body).foregroundStyle(NT.text2)
                             .lineLimit(1).truncationMode(.middle)
                             .textSelection(.enabled)
@@ -740,7 +740,7 @@ private struct EventPage: View {
                     // Two to a row; plain stacks so the label lines up with
                     // the first row's text.
                     ForEach(Array(stride(from: 0, to: d.attendees.count, by: 2)), id: \.self) { i in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
                             AttendeeLabel(attendee: d.attendees[i], organizer: d.organizer).frame(maxWidth: .infinity, alignment: .leading)
                             Group {
                                 if i + 1 < d.attendees.count {
@@ -766,15 +766,15 @@ private struct EventPage: View {
                 }
             }
         }
-        .padding(.horizontal, 4)
-        .padding(.bottom, 4)
+        .padding(.horizontal, NSpace.xs)
+        .padding(.bottom, NSpace.xs)
     }
 
     private func field<C: View>(_ label: String, @ViewBuilder _ content: () -> C) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
             Text(verbatim: label).nfont(.caption).foregroundStyle(NT.text3)
                 .frame(width: 62, alignment: .leading)
-            VStack(alignment: .leading, spacing: 2) { content() }
+            VStack(alignment: .leading, spacing: NSpace.xxs) { content() }
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -787,7 +787,7 @@ private struct AttendeeLabel: View {
     var body: some View {
         let (symbol, tint, said) = CalendarText.status(attendee.status)
         let name = CalendarText.guestName(attendee, organizer: organizer)
-        HStack(spacing: 5) {
+        HStack(spacing: NSpace.xs) {
             Image(systemName: symbol).glyph(9.5).foregroundStyle(tint).frame(width: 12)
             VText(name).nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
         }
@@ -828,8 +828,8 @@ private struct EventForm: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            HStack(spacing: NSpace.s) {
                 IconButton(symbol: "chevron.left", label: "Cancel", size: NGlyph.small, action: cancel)
                 Text(verbatim: draft.isNew ? "New event" : "Edit event").nfont(.title).foregroundStyle(NT.text1)
                     .layoutPriority(1)
@@ -850,9 +850,9 @@ private struct EventForm: View {
                 .help(blocked ?? (draft.isNew ? "Add it to your calendar" : "Save the changes"))
             }
             .padding(.leading, -6)
-            .padding(.trailing, 4)
+            .padding(.trailing, NSpace.xs)
             NotchScroll {
-                VStack(alignment: .leading, spacing: 7) {
+                VStack(alignment: .leading, spacing: NSpace.s) {
                     row("Title") { text($draft.title, "Event title", .title) }
                     row("Starts") {
                         date(
@@ -879,8 +879,8 @@ private struct EventForm: View {
                         .nfont(.caption).foregroundStyle(NT.text3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.horizontal, 4)
-                .padding(.bottom, 4)
+                .padding(.horizontal, NSpace.xs)
+                .padding(.bottom, NSpace.xs)
             }
         }
         .onAppear {
@@ -937,24 +937,24 @@ private struct EventForm: View {
     }
 
     private func row<C: View>(_ label: String, @ViewBuilder _ content: () -> C) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: NSpace.m) {
             Text(verbatim: label).nfont(.caption).foregroundStyle(NT.text3)
                 .frame(width: 62, alignment: .leading)
-            HStack(spacing: 8) { content() }
+            HStack(spacing: NSpace.m) { content() }
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private func box<C: View>(_ content: C) -> some View {
         content
-            .padding(.horizontal, 7)
+            .padding(.horizontal, NSpace.s)
             .frame(height: 24)
             .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
     }
 
     /// Several lines; Return starts a new one (Save is the button).
     @ViewBuilder private var notesRow: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
             Text(verbatim: "Notes").nfont(.caption).foregroundStyle(NT.text3)
                 .frame(width: 62, alignment: .leading)
             Group {
@@ -966,7 +966,7 @@ private struct EventForm: View {
                         .nfont(.body).foregroundStyle(draft.notes.isEmpty ? NT.text3 : NT.text1)
                         .lineLimit(1...5)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 7).padding(.vertical, 4)
+                        .padding(.horizontal, NSpace.s).padding(.vertical, NSpace.xs)
                         .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
                 } else {
                     TextField(
@@ -980,7 +980,7 @@ private struct EventForm: View {
                     .focused($focus, equals: .notes)
                     .simultaneousGesture(TapGesture().onEnded { model.requestKeyboard(true) })
                     .accessibilityLabel(Text(verbatim: "Notes"))
-                    .padding(.horizontal, 7).padding(.vertical, 4)
+                    .padding(.horizontal, NSpace.s).padding(.vertical, NSpace.xs)
                     .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
                 }
             }
@@ -1038,7 +1038,7 @@ private struct EventForm: View {
                 }
             } label: {
                 box(
-                    HStack(spacing: 5) {
+                    HStack(spacing: NSpace.xs) {
                         if let hex = chosen?.color {
                             Circle().fill(NT.color(hex)).frame(width: 7, height: 7)
                         }

@@ -27,8 +27,8 @@ struct ClipboardTab: View {
     }
 
     private var list: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(spacing: NSpace.m) {
+            HStack(spacing: NSpace.m) {
                 searchField
                 IconButton(
                     symbol: "eyedropper", label: "Pick a colour from the screen", size: 12, frame: 30,
@@ -49,9 +49,9 @@ struct ClipboardTab: View {
                     let now = nowMs(Date(), offset: offset)
                     ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
                         row(item, now: now)
-                        if idx < items.count - 1 { Hairline().padding(.horizontal, 6) }
+                        if idx < items.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
                     }
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, NSpace.s)
                 }
                 // Rows reach 6 pt past the column so their hover fill has
                 // room while the text stays aligned with the search field.
@@ -64,7 +64,7 @@ struct ClipboardTab: View {
     }
 
     private var searchField: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: NSpace.s) {
             Image(systemName: "magnifyingglass").glyph(11)
                 .foregroundStyle(NT.text3)
             if snapshot {
@@ -89,7 +89,7 @@ struct ClipboardTab: View {
                 IconButton(symbol: "xmark.circle.fill", label: "Clear search", size: 11, frame: 24) { query = "" }
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, NSpace.m)
         .frame(height: 30)
         .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
     }
@@ -98,7 +98,7 @@ struct ClipboardTab: View {
     @ViewBuilder private var swatches: some View {
         let colors = vm.colors.compactMap(ColorMath.normalize).prefix(8)
         if !colors.isEmpty {
-            HStack(spacing: 7) {
+            HStack(spacing: NSpace.s) {
                 Image(systemName: "eyedropper").glyph(NGlyph.small)
                     .foregroundStyle(NT.text3)
                     .help("Colours you picked from the screen")
@@ -120,7 +120,7 @@ struct ClipboardTab: View {
                     VText(first).nfont(.caption).monospaced().foregroundStyle(NT.text3)
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, NSpace.xs)
             .frame(height: 20)
         }
     }
@@ -175,12 +175,12 @@ struct ClipboardTab: View {
     }
 
     private func row(_ item: ClipView, now: Int) -> some View {
-        HStack(alignment: .center, spacing: 2) {
+        HStack(alignment: .center, spacing: NSpace.xxs) {
             let source = Thumbnails.source(of: item)
             Button {
                 copy(item)
             } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: NSpace.m) {
                     if let source {
                         ClipThumb(source: source)
                     } else {
@@ -191,11 +191,11 @@ struct ClipboardTab: View {
                             // Same column as the thumbnails.
                             .frame(width: 34, alignment: .leading)
                     }
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: NSpace.xxs) {
                         VText(item.preview).nfont(.body).foregroundStyle(NT.text1)
                             .lineLimit(2).multilineTextAlignment(.leading)
                         if copiedId == item.id {
-                            HStack(spacing: 4) {
+                            HStack(spacing: NSpace.xs) {
                                 Image(systemName: "checkmark").glyph(9, .bold)
                                 Text(verbatim: "Copied")
                             }
@@ -213,7 +213,7 @@ struct ClipboardTab: View {
                         .opacity(hovering ? 0 : 1)
                         .overlay(alignment: .trailing) {
                             if hovering {
-                                HStack(spacing: 4) {
+                                HStack(spacing: NSpace.xs) {
                                     Image(systemName: "doc.on.doc").glyph(9, .semibold)
                                     Text(verbatim: "Copy")
                                 }
@@ -221,7 +221,7 @@ struct ClipboardTab: View {
                                 .fixedSize()
                             }
                         }
-                        .padding(.trailing, 4)
+                        .padding(.trailing, NSpace.xs)
                 }
                 .contentShape(Rectangle())
             }
@@ -266,7 +266,7 @@ struct ClipboardTab: View {
                 model.send(.clipRemove(id: item.id))
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, NSpace.xs)
         .rowHover()
     }
 }

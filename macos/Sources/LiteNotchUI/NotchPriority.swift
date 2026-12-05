@@ -135,7 +135,7 @@ struct NotchPriorityPane: View {
     private var order: [ActivityKind] { NotchPriority.normalizedOrder(config.order) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: NSpace.m) {
             NotchPreview(
                 content: NotchPriority.content(for: situation, config: config), island: island,
                 hasNotch: hasNotch)
@@ -151,12 +151,12 @@ struct NotchPriorityPane: View {
                 .nfont(.caption).foregroundStyle(NT.text2)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, minHeight: 26, alignment: .topLeading)
-            Hairline().padding(.vertical, 2)
+            Hairline().padding(.vertical, NSpace.xxs)
             option("Show two at once", "The second activity sits beside the first.", $config.twoPlaces)
             option("Dot when an agent is waiting", "A small dot until you answer it or open the inbox.", $config.waitingDot)
-            Hairline().padding(.vertical, 2)
+            Hairline().padding(.vertical, NSpace.xxs)
             HStack {
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: NSpace.xxs) {
                     Text(verbatim: "Order").nfont(.body).foregroundStyle(NT.text1)
                     Text(verbatim: "The highest one running gets the notch. Switch one off to keep it on Home only.")
                         .nfont(.caption).foregroundStyle(NT.text3)
@@ -168,7 +168,7 @@ struct NotchPriorityPane: View {
                     .disabled(config == .default)
                     .opacity(config == .default ? 0.5 : 1)
             }
-            VStack(spacing: 2) {
+            VStack(spacing: NSpace.xxs) {
                 ForEach(Array(order.enumerated()), id: \.element) { index, kind in
                     row(kind, index: index)
                 }
@@ -177,8 +177,8 @@ struct NotchPriorityPane: View {
     }
 
     private func option(_ title: String, _ caption: String, _ value: Binding<Bool>) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
+        HStack(alignment: .center, spacing: NSpace.m) {
+            VStack(alignment: .leading, spacing: NSpace.xxs) {
                 Text(verbatim: title).nfont(.body).foregroundStyle(NT.text1)
                 Text(verbatim: caption).nfont(.caption).foregroundStyle(NT.text3)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -192,7 +192,7 @@ struct NotchPriorityPane: View {
     private func row(_ kind: ActivityKind, index: Int) -> some View {
         let shown = !config.hidden.contains(kind)
         let name = NotchPriority.name(kind)
-        return HStack(spacing: 6) {
+        return HStack(spacing: NSpace.s) {
             Text(verbatim: "\(index + 1)").nfont(.caption).monospacedDigit().foregroundStyle(NT.text3)
                 .frame(width: 12, alignment: .trailing)
             Image(systemName: NotchPriority.symbol(kind)).glyph(11)
@@ -214,7 +214,7 @@ struct NotchPriorityPane: View {
                     }),
                 label: "Show \(name) in the notch")
         }
-        .padding(.leading, 2)
+        .padding(.leading, NSpace.xxs)
         .frame(height: 26)
     }
 

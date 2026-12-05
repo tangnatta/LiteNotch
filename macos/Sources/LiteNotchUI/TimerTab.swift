@@ -8,7 +8,7 @@ struct TimerTab: View {
     @ObservedObject var model: PanelState
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: NSpace.m) {
             TimerHeader(vm: vm, model: model)
             switch model.timerPane {
             case .focus: focus
@@ -19,16 +19,16 @@ struct TimerTab: View {
     }
 
     private var focus: some View {
-        HStack(alignment: .top, spacing: 16) {
+        HStack(alignment: .top, spacing: NPanel.leadCardGap) {
             PomodoroCard(p: vm.pomodoro, send: model.send)
-                .frame(width: 226)
-            VStack(alignment: .leading, spacing: 12) {
+                .frame(width: NPanel.leadCardWidth)
+            VStack(alignment: .leading, spacing: NSpace.l) {
                 today
                 Hairline()
                 schedule
                 Spacer(minLength: 0)
             }
-            .padding(.top, 6)
+            .padding(.top, NSpace.s)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -46,8 +46,8 @@ struct TimerTab: View {
     }
 
     private func stat(_ value: String, _ caption: String, tomato: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 4) {
+        VStack(alignment: .leading, spacing: NSpace.xxs) {
+            HStack(spacing: NSpace.xs) {
                 if tomato { TomatoIcon(size: 22) }
                 Text(verbatim: value).nfont(.display)
                     .foregroundStyle(NT.text1).lineLimit(1)
@@ -59,8 +59,8 @@ struct TimerTab: View {
     }
 
     private var schedule: some View {
-        HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .top, spacing: NSpace.m) {
+            VStack(alignment: .leading, spacing: NSpace.xxs) {
                 SectionLabel(text: "Schedule")
                 ForEach(Format.scheduleLines(vm.settings.pomodoro), id: \.self) { line in
                     Text(verbatim: line).nfont(.body).foregroundStyle(NT.text2).lineLimit(1)
@@ -82,7 +82,7 @@ struct TimerHeader: View {
     @ObservedObject var model: PanelState
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: NSpace.m) {
             SegmentedPill(
                 options: [
                     (TimerPane.focus, "Focus"), (TimerPane.meeting, "Meeting"),
@@ -108,7 +108,7 @@ struct PomodoroCard: View {
 
     var body: some View {
         Card(padding: 10, expand: true) {
-            VStack(spacing: 8) {
+            VStack(spacing: NSpace.m) {
                 ring
                 dots
                 controls
@@ -130,7 +130,7 @@ struct PomodoroCard: View {
                 Circle().trim(from: 0, to: max(0, min(1, progress)))
                     .stroke(tint, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                VStack(spacing: 1) {
+                VStack(spacing: NSpace.xxs) {
                     Text(verbatim: Format.countdown(seconds: left))
                         .nfont(.display)
                         .foregroundStyle(NT.text1)
@@ -147,7 +147,7 @@ struct PomodoroCard: View {
     private var dots: some View {
         // Done rounds are ripe tomatoes, the one being focused on is in the
         // accent, the rest are grey: how far it is to the long break.
-        HStack(spacing: 4) {
+        HStack(spacing: NSpace.xs) {
             ForEach(0..<max(1, min(p.roundsBeforeLong, 12)), id: \.self) { i in
                 TomatoIcon(
                     size: 14,
@@ -159,7 +159,7 @@ struct PomodoroCard: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: NSpace.m) {
             circleButton("arrow.counterclockwise", label: "Reset", size: 28, fill: NT.fill, tint: NT.text2) {
                 send(.pomodoroReset)
             }
@@ -206,9 +206,9 @@ struct CountdownPane: View {
     private var editable: Bool { !t.isActive }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
-            clock.frame(width: 226)
-            VStack(alignment: .leading, spacing: 12) {
+        HStack(alignment: .top, spacing: NPanel.leadCardGap) {
+            clock.frame(width: NPanel.leadCardWidth)
+            VStack(alignment: .leading, spacing: NSpace.l) {
                 if editable {
                     presets
                     Hairline()
@@ -216,7 +216,7 @@ struct CountdownPane: View {
                 } else {
                     // Lengths only change while stopped, so they are not
                     // shown at all rather than shown disabled.
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: NSpace.xxs) {
                         Text(verbatim: "Set for \(Format.timerPreset(t.durationSecs))")
                             .nfont(.title).foregroundStyle(NT.text1)
                         Text(verbatim: "Reset the timer to change its length.")
@@ -225,7 +225,7 @@ struct CountdownPane: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.top, 6)
+            .padding(.top, NSpace.s)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
@@ -237,7 +237,7 @@ struct CountdownPane: View {
 
     private var clock: some View {
         Card(padding: 10, expand: true) {
-            VStack(spacing: 10) {
+            VStack(spacing: NSpace.m) {
                 EverySecond { now in
                     let l = left(now)
                     let progress = t.durationSecs > 0 ? 1 - Double(l) / Double(t.durationSecs) : 0
@@ -246,7 +246,7 @@ struct CountdownPane: View {
                         Circle().trim(from: 0, to: max(0, min(1, progress)))
                             .stroke(NT.accent, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                             .rotationEffect(.degrees(-90))
-                        VStack(spacing: 1) {
+                        VStack(spacing: NSpace.xxs) {
                             if typed != nil {
                                 timeField
                             } else if !editable {
@@ -277,7 +277,7 @@ struct CountdownPane: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: "Timer, \(Format.countdown(seconds: l)) left, \(status)"))
                 }
-                HStack(spacing: 10) {
+                HStack(spacing: NSpace.m) {
                     round("arrow.counterclockwise", "Reset", 28, NT.fill, NT.text2) { send(.timerReset) }
                     round(
                         t.runState == .running ? "pause.fill" : "play.fill",
@@ -360,7 +360,7 @@ struct CountdownPane: View {
 
     /// Preset lengths; they read as times, so no label.
     private var presets: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: NSpace.s), count: 3), spacing: NSpace.s) {
             ForEach(t.presets, id: \.self) { secs in
                 let selected = secs == t.durationSecs
                 Button {
@@ -385,8 +385,8 @@ struct CountdownPane: View {
     }
 
     private var length: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: NSpace.m) {
+            VStack(alignment: .leading, spacing: NSpace.xxs) {
                 SectionLabel(text: "Length in minutes")
                 Text(verbatim: "Or click the time or this number to type")
                     .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)

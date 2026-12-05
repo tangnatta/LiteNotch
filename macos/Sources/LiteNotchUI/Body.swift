@@ -121,7 +121,7 @@ struct BodyCard: View {
         ].compactMap { $0 }
         // Water alone, or stretch alone when water is off.
         let shown = columns.isEmpty ? gauges.stretch.map { [(BodyKind.stretch, $0)] } ?? [] : columns
-        HStack(spacing: 6) {
+        HStack(spacing: NSpace.s) {
             ForEach(shown, id: \.0.title) { kind, gauge in
                 GaugeColumn(kind: kind, gauge: gauge, wide: shown.count == 1, send: send)
             }
@@ -148,7 +148,7 @@ private struct GaugeColumn: View {
             EverySecond(interval: BodyMath.redrawSecs(gauge)) { now in
                 VStack(spacing: wide ? 6 : 4) {
                     Spacer(minLength: 0)
-                    HStack(spacing: 4) {
+                    HStack(spacing: NSpace.xs) {
                         Image(systemName: kind.symbol).glyph(11, .medium)
                         Text(verbatim: kind.title).nfont(.caption)
                     }
@@ -173,8 +173,8 @@ private struct GaugeColumn: View {
                         }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, 6)
-                .padding(.bottom, 10)
+                .padding(.horizontal, NSpace.s)
+                .padding(.bottom, NSpace.m)
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))

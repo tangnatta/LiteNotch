@@ -18,8 +18,8 @@ struct InboxTab: View {
 
     var body: some View {
         let now = nowMs(Date(), offset: offset)
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(spacing: NSpace.m) {
+            HStack(spacing: NSpace.m) {
                 if vm.inbox.dnd {
                     Image(systemName: "moon.fill").glyph(NGlyph.small).foregroundStyle(NT.accentText)
                     Text(verbatim: "Focus: less urgent notifications wait until it ends")
@@ -51,9 +51,9 @@ struct InboxTab: View {
                 NotchScroll {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { i, n in
                         row(n, isBanner: n.id == vm.inbox.banner?.id, now: now)
-                        if i < rows.count - 1 { Hairline().padding(.horizontal, 6) }
+                        if i < rows.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
                     }
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, NSpace.s)
                 }
                 .padding(.horizontal, -6)
             }
@@ -93,7 +93,7 @@ struct InboxTab: View {
         symbol: String, text: String, action: String, primary: Bool = true,
         warning: Bool = false, help: String, run: @escaping () -> Void
     ) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: NSpace.m) {
             Image(systemName: symbol).glyph(11)
                 .foregroundStyle(warning ? NT.warning : (primary ? NT.accentText : NT.text3))
                 .frame(width: 16)
@@ -111,14 +111,14 @@ struct InboxTab: View {
                     .help(help)
             }
         }
-        .padding(.leading, 10).padding(.trailing, 5)
+        .padding(.leading, NSpace.m).padding(.trailing, NSpace.xs)
         .frame(height: 32)
         .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
     }
 
     private func row(_ n: NotificationItem, isBanner: Bool, now: Int) -> some View {
-        HStack(alignment: .top, spacing: 9) {
-            Circle().fill(n.read ? Color.clear : NT.accent).frame(width: 7, height: 7).padding(.top, 5)
+        HStack(alignment: .top, spacing: NSpace.m) {
+            Circle().fill(n.read ? Color.clear : NT.accent).frame(width: 7, height: 7).padding(.top, NSpace.xs)
                 .accessibilityLabel(Text(verbatim: n.read ? "Read" : "Unread"))
             Button {
                 model.openNotification(n, isBanner: isBanner)
@@ -132,15 +132,15 @@ struct InboxTab: View {
             }
             .padding(.top, -6)
         }
-        .padding(.vertical, 7)
+        .padding(.vertical, NSpace.s)
         .rowHover()
     }
 
     /// Title and time on the first line, the message below, the source
     /// as a quiet tag after the title.
     private func content(_ n: NotificationItem, now: Int) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+        VStack(alignment: .leading, spacing: NSpace.xxs) {
+            HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
                 VText(n.title).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
                     .layoutPriority(1)
                 if let tag = Format.sourceTag(n.source) {

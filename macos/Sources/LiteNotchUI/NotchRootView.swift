@@ -798,13 +798,13 @@ struct ToastView: View {
     var body: some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: top)
-            HStack(spacing: 10) {
+            HStack(spacing: NSpace.m) {
                 Image(systemName: Self.symbol(banner))
                     .glyph(NGlyph.regular)
                     .foregroundStyle(NT.accentText)
                     .frame(width: 18)
                 Button(action: open) {
-                    VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: NSpace.xxs) {
                         VText(banner.title).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
                         VText(banner.body).nfont(.body).foregroundStyle(NT.text2).lineLimit(1)
                     }
@@ -868,8 +868,8 @@ struct ExpandedView: View {
                 ApprovalView(request: request, send: model.send, keyboard: model.requestKeyboard)
                     .id(request.id)
                     .padding(.horizontal, ear + 14)
-                    .padding(.top, 8)
-                    .padding(.bottom, 18)
+                    .padding(.top, NSpace.m)
+                    .padding(.bottom, NPanel.bottomInset)
             } else {
                 TabBar(model: model, ear: ear)
                     .frame(height: headerHeight)
@@ -889,8 +889,8 @@ struct ExpandedView: View {
                     .id(model.tab)
                     .transition(.opacity)
                     .padding(.horizontal, ear + 14)
-                    .padding(.top, 8)
-                    .padding(.bottom, 20)
+                    .padding(.top, NSpace.m)
+                    .padding(.bottom, NPanel.bottomInset)
                 } else {
                     Spacer()
                 }
@@ -956,7 +956,7 @@ struct TabBar: View {
     private var right: [Tab] { Self.right(calendar: model.view?.settings.calendar.enabled ?? false) }
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: NSpace.xxs) {
             ForEach(Self.left, id: \.self) { tabButton($0) }
             Spacer(minLength: model.layout.island ? 0 : model.notch.width + 24)
             keepAwakeButton

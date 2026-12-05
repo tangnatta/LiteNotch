@@ -164,18 +164,18 @@ struct QuestionForm: View {
     var body: some View {
         let q = draft.step
         let question = request.questions[q]
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: NSpace.m) {
             if draft.count > 1 { progress }
             NotchScroll {
                 questionBlock(q, question)
-                    .padding(10)
+                    .padding(NSpace.m)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .frame(maxWidth: .infinity, minHeight: 36, maxHeight: .infinity)
             .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
 
-            HStack(spacing: 8) {
+            HStack(spacing: NSpace.m) {
                 button("Answer in Terminal", fg: NT.text1, bg: NT.fillHi, enabled: true) {
                     keyboard(false)
                     send(.agentDecide(requestId: request.id, decision: .pass))
@@ -210,10 +210,10 @@ struct QuestionForm: View {
 
     /// `Question 2 of 3` with a dot per question; answered ones are filled.
     private var progress: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: NSpace.s) {
             Text(verbatim: "Question \(draft.step + 1) of \(draft.count)")
                 .nfont(.captionStrong).foregroundStyle(NT.text2)
-            HStack(spacing: 4) {
+            HStack(spacing: NSpace.xs) {
                 ForEach(0..<draft.count, id: \.self) { i in
                     Circle()
                         .fill(i == draft.step ? NT.accent : (draft.given(i) > 0 ? NT.text2 : NT.fillHi))
@@ -251,11 +251,11 @@ struct QuestionForm: View {
 
     @ViewBuilder
     private func questionBlock(_ q: Int, _ question: AgentQuestion) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: NSpace.xs) {
+            HStack(spacing: NSpace.s) {
                 if !question.header.isEmpty {
                     VText(question.header).nfont(.captionStrong).foregroundStyle(NT.text2)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .padding(.horizontal, NSpace.s).padding(.vertical, NSpace.xxs)
                         .background(NT.fillHi, in: Capsule())
                 }
                 if question.multiSelect {
@@ -322,7 +322,7 @@ struct QuestionForm: View {
 
     /// An answer of the user's own, added to a multiple-choice question.
     private func extraRow(_ q: Int, _ i: Int, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
             Image(systemName: "checkmark.square.fill").glyph(12, .regular).foregroundStyle(NT.accent)
             VText(ApprovalPresentation.visible(text)).nfont(.bodyMedium).foregroundStyle(NT.text1)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -331,7 +331,7 @@ struct QuestionForm: View {
                 draft.removeExtra(at: i, in: q)
             }
         }
-        .padding(.vertical, 3).padding(.horizontal, 8)
+        .padding(.vertical, NSpace.xxs).padding(.horizontal, NSpace.m)
         .background(NT.fillHi, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
     }
 
@@ -347,7 +347,7 @@ struct QuestionForm: View {
             if clickMoves { advance() }
         }
         return
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
                 Image(systemName: symbol).glyph(12, .regular)
                     .foregroundStyle(on ? NT.accent : NT.text2)
                 // Label and its note share a line (and wrap together): a
@@ -363,7 +363,7 @@ struct QuestionForm: View {
                         })
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, 3).padding(.horizontal, 8)
+            .padding(.vertical, NSpace.xxs).padding(.horizontal, NSpace.m)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 on ? NT.fillHi : Color.clear,
@@ -387,7 +387,7 @@ struct QuestionForm: View {
     private func otherField(_ q: Int, roomy: Bool, multi: Bool) -> some View {
         let binding = Binding(get: { draft.typed[q] }, set: { draft.type($0, in: q) })
         let prompt = roomy ? "Type your answer\u{2026}" : (multi ? "Add your own\u{2026}" : "Something else\u{2026}")
-        HStack(alignment: roomy ? .top : .center, spacing: 6) {
+        HStack(alignment: roomy ? .top : .center, spacing: NSpace.s) {
             Image(systemName: "pencil").glyph(11, .regular).foregroundStyle(NT.text3)
                 .padding(.top, roomy ? 4 : 0)
             if snapshot {
@@ -416,7 +416,7 @@ struct QuestionForm: View {
                 }
             }
         }
-        .padding(.horizontal, 8).padding(.vertical, roomy ? 6 : 0)
+        .padding(.horizontal, NSpace.m).padding(.vertical, roomy ? 6 : 0)
         .frame(minHeight: roomy ? 58 : 26, alignment: roomy ? .top : .center)
         .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
     }

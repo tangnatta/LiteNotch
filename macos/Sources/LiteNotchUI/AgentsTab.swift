@@ -20,7 +20,7 @@ struct AgentsTab: View {
                     connectButton
                 }
             }
-            .frame(height: 24)
+            .frame(height: NControl.regular)
             switch model.agentsPane {
             case .sessions:
                 if vm.agents.sessions.isEmpty {
@@ -53,7 +53,7 @@ struct AgentsTab: View {
     }
 
     private var connectButton: some View {
-        TextPill(title: "Connect an agent", tint: NT.onAccent, background: NT.accent, height: 22, weight: .semibold) {
+        TextPill(title: "Connect an agent", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
             model.openSettings(.agents)
         }
         .help("Opens Settings \u{203A} Agents, with every agent LiteNotch can connect to")
@@ -93,7 +93,7 @@ struct SessionRow: View {
                 Text(verbatim: Format.relative(from: session.lastEventMs, nowMs: now))
                     .nfont(.caption).foregroundStyle(NT.text3)
                 if session.app != nil {
-                    Image(systemName: "arrow.up.forward").glyph(9)
+                    Image(systemName: "arrow.up.forward").glyph(NGlyph.tiny)
                         .foregroundStyle(NT.text3)
                 }
             }
@@ -115,24 +115,14 @@ struct StatusChip: View {
     let status: AgentStatus
 
     var body: some View {
-        let label = Format.statusLabel(status)
-        switch status {
-        case .waitingApproval:
-            chip(label, fg: NT.onAccent, bg: NT.accent, stroke: nil)
-        case .waitingInput:
-            chip(label, fg: NT.accentText, bg: .clear, stroke: NT.accent)
-        case .working:
-            chip(label, fg: NT.text1, bg: NT.fillHi, stroke: nil)
-        default:
-            chip(label, fg: NT.text3, bg: NT.fill, stroke: nil)
-        }
-    }
-
-    private func chip(_ t: String, fg: Color, bg: Color, stroke: Color?) -> some View {
-        Text(verbatim: t).nfont(.captionStrong).foregroundStyle(fg)
-            .padding(.horizontal, NSpace.s).frame(height: 17)
-            .background(bg, in: Capsule())
-            .overlay { if let s = stroke { Capsule().stroke(s, lineWidth: 1) } }
+        let tone: StatusTag.Tone =
+            switch status {
+            case .waitingApproval: .accent
+            case .waitingInput: .accentOutline
+            case .working: .strong
+            default: .neutral
+            }
+        StatusTag(title: Format.statusLabel(status), tone: tone)
     }
 }
 
@@ -244,7 +234,7 @@ struct UsagePane: View {
     }
 
     private var showLimitsButton: some View {
-        TextPill(title: "Show usage limits", tint: NT.onAccent, background: NT.accent, height: 24, weight: .semibold) {
+        TextPill(title: "Show usage limits", tint: NT.onAccent, background: NT.accent, height: NControl.regular, weight: .semibold) {
             send(.statuslineInstall)
         }
         .help("Makes LiteNotch Claude Code\u{2019}s status line, keeping the one you have")

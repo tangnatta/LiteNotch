@@ -93,8 +93,8 @@ struct HomeTab: View {
                         motion: vm.settings.day.motion)
                     // The number large and light, the `%` at half size on its baseline.
                     (Text(verbatim: String(Format.dayProgress(p).dropLast()))
-                        .font(.system(size: 52, weight: .light)).monospacedDigit()
-                        + Text(verbatim: "%").font(.system(size: 26, weight: .light)))
+                        .font(NType.hero.font)
+                        + Text(verbatim: "%").font(NType.heroUnit.font))
                         .foregroundStyle(ink1).lineLimit(1).minimumScaleFactor(0.6)
                         .accessibilityLabel(Text(verbatim: Format.dayProgress(p)))
                     VText(d.line).nfont(.body).foregroundStyle(ink2)
@@ -148,7 +148,7 @@ struct HomeTab: View {
                         VStack(alignment: .leading, spacing: NSpace.xxs) {
                             HStack(spacing: NSpace.s) {
                                 Image(systemName: m.playing ? "play.fill" : "pause.fill")
-                                    .glyph(9, .bold).foregroundStyle(NT.text3)
+                                    .glyph(NGlyph.tiny, .bold).foregroundStyle(NT.text3)
                                 VText(m.playing ? "Playing in \(m.app)" : "Paused in \(m.app)")
                                     .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
                             }
@@ -213,7 +213,7 @@ struct HomeTab: View {
                 model.send(.timerToggle)
             } label: {
                 Image(systemName: running ? "pause.fill" : "play.fill")
-                    .glyph(11, .bold).foregroundStyle(NT.onAccent)
+                    .glyph(NGlyph.small, .bold).foregroundStyle(NT.onAccent)
                     .frame(width: 28, height: 28)
                     .background(NT.accent, in: Circle())
                     .contentShape(Circle())
@@ -246,7 +246,7 @@ struct HomeTab: View {
                 model.send(.meetingToggle)
             } label: {
                 Image(systemName: running ? "pause.fill" : "play.fill")
-                    .glyph(11, .bold).foregroundStyle(NT.onAccent)
+                    .glyph(NGlyph.small, .bold).foregroundStyle(NT.onAccent)
                     .frame(width: 28, height: 28)
                     .background(NT.accent, in: Circle())
                     .contentShape(Circle())
@@ -281,7 +281,7 @@ struct HomeTab: View {
                 model.send(.pomodoroToggle)
             } label: {
                 Image(systemName: running ? "pause.fill" : "play.fill")
-                    .glyph(11, .bold).foregroundStyle(NT.onAccent)
+                    .glyph(NGlyph.small, .bold).foregroundStyle(NT.onAccent)
                     .frame(width: 28, height: 28)
                     .background(NT.accent, in: Circle())
                     .contentShape(Circle())
@@ -325,8 +325,7 @@ struct HomeTab: View {
             let near = event.map { $0.startMs - now <= max(1, vm.settings.calendar.alertMinutes) * 60_000 } ?? false
             HomeRow(symbol: "calendar", tint: near ? NT.accent : NT.text2) {
                 if denied {
-                    Text(verbatim: "Calendar needs permission").nfont(.emphasis).foregroundStyle(NT.text2).lineLimit(1)
-                    Text(verbatim: "Open Settings \u{203A} Calendar").nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+                    EmptyRowText(title: "Calendar needs permission", hint: "Open Settings \u{203A} Calendar")
                 } else if let e = event {
                     HStack(spacing: NSpace.xs) {
                         if let hex = e.color {
@@ -337,8 +336,7 @@ struct HomeTab: View {
                     VText(CalendarText.detail(e, nowMs: now))
                         .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
                 } else {
-                    Text(verbatim: "No upcoming events").nfont(.emphasis).foregroundStyle(NT.text2).lineLimit(1)
-                    Text(verbatim: "Nothing in the next two days").nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+                    EmptyRowText(title: "No upcoming events", hint: "Nothing in the next two days")
                 }
             } trailing: {
                 if !denied, let e = event {
@@ -395,8 +393,7 @@ struct HomeTab: View {
                 VText(n.title).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
                 VText(Format.sourceTag(n.source) ?? "LiteNotch").nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
             } else {
-                Text(verbatim: "No notifications").nfont(.emphasis).foregroundStyle(NT.text2)
-                Text(verbatim: "You\u{2019}re all caught up").nfont(.caption).foregroundStyle(NT.text3)
+                EmptyRowText(title: "No notifications", hint: "You\u{2019}re all caught up")
             }
         } trailing: {
             if let n = latest {
@@ -525,7 +522,7 @@ struct WelcomeCard: View {
             Text(verbatim: "Welcome to LiteNotch").nfont(.title).foregroundStyle(NT.text1)
             ForEach(Self.lines, id: \.text) { line in
                 HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
-                    Image(systemName: line.symbol).glyph(11).foregroundStyle(NT.accentText)
+                    Image(systemName: line.symbol).glyph(NGlyph.small).foregroundStyle(NT.accentText)
                         .frame(width: 16)
                     VText(line.text).nfont(.body).foregroundStyle(NT.text2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -534,7 +531,8 @@ struct WelcomeCard: View {
             Spacer(minLength: 0)
             HStack {
                 Spacer()
-                TextPill(title: "Got it", tint: NT.onAccent, background: NT.accent, height: 24, weight: .semibold, action: done)
+                TextPill(
+                    title: "Got it", tint: NT.onAccent, background: NT.accent, height: NControl.regular, weight: .semibold, action: done)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

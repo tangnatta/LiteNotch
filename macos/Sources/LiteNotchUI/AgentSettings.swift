@@ -86,7 +86,7 @@ struct AgentList: View {
                     startClaudeCodeLimits()
                 }
             } else if !limitsOn {
-                TextPill(title: "Show limits", tint: NT.text1, height: 22) { startClaudeCodeLimits() }
+                TextPill(title: "Show limits", tint: NT.text1, height: NControl.small) { startClaudeCodeLimits() }
             } else {
                 disconnectButton {
                     model.send(.hooksUninstall)
@@ -136,7 +136,7 @@ struct AgentList: View {
                         agent.codexUsage = true
                     }
                 } else if !agent.codexUsage {
-                    TextPill(title: "Show limits", tint: NT.text1, height: 22) { agent.codexUsage = true }
+                    TextPill(title: "Show limits", tint: NT.text1, height: NControl.small) { agent.codexUsage = true }
                 } else {
                     disconnectButton {
                         model.send(.connectorUninstall(agent: c.agent))
@@ -182,7 +182,7 @@ struct AgentList: View {
                     HStack(spacing: NSpace.xs) {
                         Text(verbatim: name).nfont(.body).foregroundStyle(dim ? NT.text2 : NT.text1).lineLimit(1)
                         if AccountsText.permission(kind) != nil { infoButton(kind) }
-                        if kind.beta { BetaTag() }
+                        if kind.beta { StatusTag(title: "Beta", tone: .neutral) }
                     }
                     Text(verbatim: reading?.error ?? caption).nfont(.caption)
                         .foregroundStyle(reading?.error != nil ? NT.deny : NT.text3).lineLimit(1)
@@ -229,11 +229,11 @@ struct AgentList: View {
     }
 
     private func connectButton(_ action: @escaping () -> Void) -> some View {
-        TextPill(title: "Connect", tint: NT.onAccent, background: NT.accent, height: 22, weight: .semibold, action: action)
+        TextPill(title: "Connect", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold, action: action)
     }
 
     private func disconnectButton(_ action: @escaping () -> Void) -> some View {
-        TextPill(title: "Disconnect", tint: NT.text2, height: 22, action: action)
+        TextPill(title: "Disconnect", tint: NT.text2, height: NControl.small, action: action)
     }
 }
 
@@ -279,15 +279,5 @@ enum AccountsText {
                 }
             return (g, g.isEmpty ? "Shows after Codex\u{2019}s next reply" : nil)
         }
-    }
-}
-
-/// A small "Beta" tag beside something not yet tried in the running app.
-struct BetaTag: View {
-    var body: some View {
-        Text(verbatim: "Beta").nfont(.caption).foregroundStyle(NT.text2)
-            .padding(.horizontal, NSpace.xs).padding(.vertical, NSpace.xxs)
-            .background(NT.fill, in: Capsule())
-            .accessibilityLabel(Text(verbatim: "Beta"))
     }
 }

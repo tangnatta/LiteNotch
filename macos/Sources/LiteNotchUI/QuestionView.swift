@@ -323,11 +323,11 @@ struct QuestionForm: View {
     /// An answer of the user's own, added to a multiple-choice question.
     private func extraRow(_ q: Int, _ i: Int, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
-            Image(systemName: "checkmark.square.fill").glyph(12, .regular).foregroundStyle(NT.accent)
+            Image(systemName: "checkmark.square.fill").glyph(NGlyph.regular, .regular).foregroundStyle(NT.accent)
             VText(ApprovalPresentation.visible(text)).nfont(.bodyMedium).foregroundStyle(NT.text1)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            IconButton(symbol: "xmark.circle.fill", label: "Remove \(text)", size: 11, frame: 22) {
+            IconButton(symbol: "xmark.circle.fill", label: "Remove \(text)", size: NGlyph.small, frame: 22) {
                 draft.removeExtra(at: i, in: q)
             }
         }
@@ -348,7 +348,7 @@ struct QuestionForm: View {
         }
         return
             HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
-                Image(systemName: symbol).glyph(12, .regular)
+                Image(systemName: symbol).glyph(NGlyph.regular, .regular)
                     .foregroundStyle(on ? NT.accent : NT.text2)
                 // Label and its note share a line (and wrap together): a
                 // list of choices has to fit the panel without scrolling.
@@ -388,7 +388,7 @@ struct QuestionForm: View {
         let binding = Binding(get: { draft.typed[q] }, set: { draft.type($0, in: q) })
         let prompt = roomy ? "Type your answer\u{2026}" : (multi ? "Add your own\u{2026}" : "Something else\u{2026}")
         HStack(alignment: roomy ? .top : .center, spacing: NSpace.s) {
-            Image(systemName: "pencil").glyph(11, .regular).foregroundStyle(NT.text3)
+            Image(systemName: "pencil").glyph(NGlyph.small, .regular).foregroundStyle(NT.text3)
                 .padding(.top, roomy ? 4 : 0)
             if snapshot {
                 Text(verbatim: draft.typed[q].isEmpty ? prompt : draft.typed[q])
@@ -410,7 +410,7 @@ struct QuestionForm: View {
         }
         .overlay(alignment: .trailing) {
             if multi, draft.canAdd(q), !draft.typed[q].trimmingCharacters(in: .whitespaces).isEmpty {
-                IconButton(symbol: "plus.circle.fill", label: "Add this answer", size: 12, frame: 24) {
+                IconButton(symbol: "plus.circle.fill", label: "Add this answer", size: NGlyph.regular, frame: 24) {
                     draft.commit(q)
                     focus = q
                 }
@@ -427,9 +427,9 @@ struct QuestionForm: View {
     ) -> some View {
         Button(action: action) {
             Text(verbatim: title).nfont(.emphasis).foregroundStyle(fg)
-                .frame(maxWidth: .infinity).frame(height: 34)
+                .frame(maxWidth: .infinity).frame(height: NControl.decision)
                 .background(bg, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
-                .opacity(enabled ? 1 : 0.4)
+                .opacity(enabled ? 1 : NT.disabledOpacity)
                 .contentShape(Rectangle())
                 .controlHover(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
         }

@@ -31,7 +31,7 @@ struct ClipboardTab: View {
             HStack(spacing: NSpace.m) {
                 searchField
                 IconButton(
-                    symbol: "eyedropper", label: "Pick a colour from the screen", size: 12, frame: 30,
+                    symbol: "eyedropper", label: "Pick a colour from the screen", size: NGlyph.regular, frame: 30,
                     help: "Pick a colour from anywhere on the screen and copy it as #RRGGBB"
                 ) { model.pickColor() }
                 ConfirmPill(
@@ -65,7 +65,7 @@ struct ClipboardTab: View {
 
     private var searchField: some View {
         HStack(spacing: NSpace.s) {
-            Image(systemName: "magnifyingglass").glyph(11)
+            Image(systemName: "magnifyingglass").glyph(NGlyph.small)
                 .foregroundStyle(NT.text3)
             if snapshot {
                 Text(verbatim: query.isEmpty ? "Search clipboard" : query)
@@ -86,7 +86,7 @@ struct ClipboardTab: View {
                 .accessibilityLabel(Text(verbatim: "Search clipboard"))
             }
             if !query.isEmpty && !snapshot {
-                IconButton(symbol: "xmark.circle.fill", label: "Clear search", size: 11, frame: 24) { query = "" }
+                IconButton(symbol: "xmark.circle.fill", label: "Clear search", size: NGlyph.small, frame: 24) { query = "" }
             }
         }
         .padding(.horizontal, NSpace.m)
@@ -185,7 +185,7 @@ struct ClipboardTab: View {
                         ClipThumb(source: source)
                     } else {
                         Image(systemName: icon(item.kind))
-                            .glyph(11, .medium).foregroundStyle(NT.text2)
+                            .glyph(NGlyph.small, .medium).foregroundStyle(NT.text2)
                             .frame(width: 24, height: 24)
                             .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
                             // Same column as the thumbnails.
@@ -196,7 +196,7 @@ struct ClipboardTab: View {
                             .lineLimit(2).multilineTextAlignment(.leading)
                         if copiedId == item.id {
                             HStack(spacing: NSpace.xs) {
-                                Image(systemName: "checkmark").glyph(9, .bold)
+                                Image(systemName: "checkmark").glyph(NGlyph.tiny, .bold)
                                 Text(verbatim: "Copied")
                             }
                             .nfont(.captionStrong).foregroundStyle(NT.accentText)
@@ -214,7 +214,7 @@ struct ClipboardTab: View {
                         .overlay(alignment: .trailing) {
                             if hovering {
                                 HStack(spacing: NSpace.xs) {
-                                    Image(systemName: "doc.on.doc").glyph(9, .semibold)
+                                    Image(systemName: "doc.on.doc").glyph(NGlyph.tiny, .semibold)
                                     Text(verbatim: "Copy")
                                 }
                                 .nfont(.captionStrong).foregroundStyle(NT.accentText)
@@ -240,21 +240,21 @@ struct ClipboardTab: View {
             let actions = ClipActions.of(item, hasPreview: source != nil)
             if actions.contains(.copyPlain) {
                 IconButton(
-                    symbol: "textformat", label: "Copy as plain text", size: 11,
+                    symbol: "textformat", label: "Copy as plain text", size: NGlyph.small,
                     tint: item.rich ? NT.text2 : NT.text3, help: "Copy without formatting"
                 ) {
                     copyPlain(item)
                 }
             }
             if actions.contains(.preview) {
-                IconButton(symbol: "eye", label: "Preview", size: 11, tint: NT.text3) {
+                IconButton(symbol: "eye", label: "Preview", size: NGlyph.small, tint: NT.text3) {
                     model.requestKeyboard(false)
                     model.clipPreview = item.id
                 }
             }
             IconButton(
                 symbol: item.pinned ? "pin.fill" : "pin", label: item.pinned ? "Unpin" : "Pin",
-                size: 11, tint: item.pinned ? NT.accent : NT.text3,
+                size: NGlyph.small, tint: item.pinned ? NT.accent : NT.text3,
                 help: item.pinned ? "Unpin" : "Pin: keep it when the history is cleared"
             ) {
                 model.send(.clipPin(id: item.id, pinned: !item.pinned))

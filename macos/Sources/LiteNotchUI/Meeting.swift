@@ -94,7 +94,7 @@ struct MeetingPane: View {
     private var m: MeetingView { vm.meeting }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: NPanel.leadCardGap) {
             Group {
                 switch m.runState {
                 case .finished: MeetingSummaryCard(m: m, send: model.send)
@@ -102,7 +102,7 @@ struct MeetingPane: View {
                 case .stopped, .unknown: MeetingStartCard(m: m, send: model.send)
                 }
             }
-            .frame(width: 226)
+            .frame(width: NPanel.leadCardWidth)
             if m.runState == .stopped || m.runState == .unknown {
                 AgendaEditor(meeting: m, model: model)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -131,7 +131,7 @@ struct MeetingPresets: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: NSpace.xs) {
             ForEach(Array(m.presets.enumerated()), id: \.offset) { _, p in
                 let on = p.title == m.title
                 Button {
@@ -140,7 +140,7 @@ struct MeetingPresets: View {
                     VText(Self.shortTitle(p)).nfont(on ? .captionStrong : .caption)
                         .foregroundStyle(on ? NT.text1 : NT.text2)
                         .lineLimit(1).fixedSize()
-                        .padding(.horizontal, 8).frame(height: 22)
+                        .padding(.horizontal, NSpace.m).frame(height: NControl.small)
                         .background(on ? NT.fillHi : NT.fill, in: Capsule())
                         .contentShape(Capsule())
                         .controlHover(Capsule())
@@ -178,13 +178,13 @@ struct MeetingStartCard: View {
 
     var body: some View {
         Card(padding: 12, expand: true) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: NSpace.xxs) {
                 VText(m.title.isEmpty ? "Untitled meeting" : m.title)
                     .nfont(.title).foregroundStyle(NT.text1).lineLimit(1)
                 Text(verbatim: Format.countdown(seconds: m.totalPlannedSecs))
                     .nfont(.display)
                     .foregroundStyle(NT.text1).lineLimit(1)
-                    .padding(.top, 2)
+                    .padding(.top, NSpace.xxs)
                 Text(verbatim: m.items.count == 1 ? "1 item planned" : "\(m.items.count) items planned")
                     .nfont(.caption).foregroundStyle(NT.text2)
                 Spacer(minLength: 6)
@@ -208,8 +208,8 @@ struct MeetingRunCard: View {
     var body: some View {
         let running = m.runState == .running
         Card(padding: 12, expand: true) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+            VStack(alignment: .leading, spacing: NSpace.xxs) {
+                HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
                     VText(MeetingMath.currentItem(m)?.name ?? m.title)
                         .nfont(.title).foregroundStyle(NT.text1).lineLimit(1)
                     Spacer(minLength: 4)
@@ -224,7 +224,7 @@ struct MeetingRunCard: View {
                     numbers(now: 0)
                 }
                 Spacer(minLength: 6)
-                HStack(spacing: 8) {
+                HStack(spacing: NSpace.m) {
                     roundButton(
                         "arrow.counterclockwise", label: "Reset meeting", size: 28,
                         fill: NT.fill, tint: NT.text2
@@ -234,7 +234,7 @@ struct MeetingRunCard: View {
                         size: 36, fill: NT.accent, tint: NT.onAccent
                     ) { send(.meetingToggle) }
                     Spacer(minLength: 0)
-                    TextPill(title: MeetingMath.nextTitle(m), height: 28, weight: .semibold) {
+                    TextPill(title: MeetingMath.nextTitle(m), height: NControl.regular, weight: .semibold) {
                         send(.meetingNext)
                     }
                     .help(MeetingMath.nextTitle(m) == "Finish" ? "Finish the meeting" : "Finish this item and start the next")
@@ -247,9 +247,9 @@ struct MeetingRunCard: View {
     private func numbers(now: Int) -> some View {
         let left = MeetingMath.currentLeft(m, nowMs: now)
         let total = MeetingMath.totalElapsed(m, nowMs: now)
-        return VStack(alignment: .leading, spacing: 2) {
+        return VStack(alignment: .leading, spacing: NSpace.xxs) {
             OverrunText(left: left, font: .display)
-                .padding(.top, 2)
+                .padding(.top, NSpace.xxs)
             Text(verbatim: "\(Format.countdown(seconds: total)) of \(Format.countdown(seconds: m.totalPlannedSecs)) planned")
                 .nfont(.caption).monospacedDigit().foregroundStyle(NT.text2).lineLimit(1)
         }
@@ -264,8 +264,8 @@ struct MeetingSummaryCard: View {
     var body: some View {
         let over = m.totalElapsedSecs > m.totalPlannedSecs
         Card(padding: 12, expand: true) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+            VStack(alignment: .leading, spacing: NSpace.xxs) {
+                HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
                     VText(m.title.isEmpty ? "Meeting" : m.title)
                         .nfont(.title).foregroundStyle(NT.text1).lineLimit(1)
                     Spacer(minLength: 4)
@@ -273,7 +273,7 @@ struct MeetingSummaryCard: View {
                 }
                 Text(verbatim: Format.countdown(seconds: m.totalElapsedSecs))
                     .nfont(.display)
-                    .padding(.top, 2)
+                    .padding(.top, NSpace.xxs)
                     .foregroundStyle(over ? NT.deny : NT.text1).lineLimit(1)
                 Text(verbatim: "Planned \(Format.countdown(seconds: m.totalPlannedSecs))")
                     .nfont(.caption).monospacedDigit().foregroundStyle(NT.text2)
@@ -293,7 +293,7 @@ struct AgendaList: View {
     let m: MeetingView
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: NSpace.s) {
             HStack {
                 SectionLabel(text: m.runState == .finished ? "Planned vs actual" : "Agenda")
                 Spacer(minLength: 4)
@@ -303,25 +303,25 @@ struct AgendaList: View {
                         .foregroundStyle(m.totalElapsedSecs > m.totalPlannedSecs ? NT.deny : NT.text2)
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, NSpace.m)
             NotchScroll {
-                VStack(spacing: 2) {
+                VStack(spacing: NSpace.xxs) {
                     ForEach(Array(m.items.enumerated()), id: \.offset) { i, item in
                         row(i, item)
                     }
                 }
             }
         }
-        .padding(.top, 4)
+        .padding(.top, NSpace.xs)
     }
 
     private func row(_ i: Int, _ item: MeetingItem) -> some View {
         let current = i == m.current && m.runState != .finished
         let done = item.state == .done
-        return HStack(spacing: 8) {
+        return HStack(spacing: NSpace.m) {
             Group {
                 if done {
-                    Image(systemName: "checkmark").glyph(9, .bold).foregroundStyle(NT.text2)
+                    Image(systemName: "checkmark").glyph(NGlyph.tiny, .bold).foregroundStyle(NT.text2)
                 } else if current {
                     Circle().fill(NT.accent).frame(width: 7, height: 7)
                 } else {
@@ -343,7 +343,7 @@ struct AgendaList: View {
                     .nfont(.caption).monospacedDigit().foregroundStyle(NT.text3)
             }
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, NSpace.m)
         .frame(height: 26)
         .background(current ? NT.fill : Color.clear, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
         .opacity(done && m.runState != .finished ? 0.55 : 1)
@@ -355,7 +355,7 @@ struct AgendaList: View {
     /// `26:05 / 25m`: time spent against the plan, red with a mark when over.
     private func actual(_ secs: Int, _ item: MeetingItem) -> some View {
         let over = secs > item.plannedSecs
-        return HStack(spacing: 4) {
+        return HStack(spacing: NSpace.xs) {
             if over {
                 Image(systemName: "exclamationmark.circle").glyph(NGlyph.small)
                     .accessibilityLabel(Text(verbatim: "Over time"))
@@ -398,27 +398,27 @@ struct AgendaEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: NSpace.s) {
             HStack {
                 SectionLabel(text: "Agenda")
                 Spacer(minLength: 4)
                 Text(verbatim: "\(lines.reduce(0) { $0 + $1.minutes }) min")
                     .nfont(.caption).monospacedDigit().foregroundStyle(NT.text3)
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, NSpace.xs)
             NotchScroll {
-                VStack(spacing: 4) {
+                VStack(spacing: NSpace.xs) {
                     ForEach($lines) { $line in
                         row($line)
                     }
                     if lines.count < MeetingMath.maxItems {
                         Button(action: add) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "plus").glyph(9, .bold)
+                            HStack(spacing: NSpace.s) {
+                                Image(systemName: "plus").glyph(NGlyph.tiny, .bold)
                                 Text(verbatim: "Add item").nfont(.bodyMedium)
                             }
                             .foregroundStyle(NT.text2)
-                            .padding(.horizontal, 8).frame(height: 24)
+                            .padding(.horizontal, NSpace.m).frame(height: NControl.regular)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                             .rowHover(inset: 0)
@@ -428,7 +428,7 @@ struct AgendaEditor: View {
                 }
             }
         }
-        .padding(.top, 4)
+        .padding(.top, NSpace.xs)
         .onChange(of: lines) { _, new in schedule(new) }
         .onChange(of: meeting) { _, incoming in
             // Take the core's version (cleaned names, a loaded preset) unless
@@ -446,7 +446,7 @@ struct AgendaEditor: View {
 
     private func row(_ line: Binding<Line>) -> some View {
         let id = line.wrappedValue.id
-        return HStack(spacing: 6) {
+        return HStack(spacing: NSpace.s) {
             Group {
                 if snapshot {
                     VText(line.wrappedValue.name).nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
@@ -465,12 +465,12 @@ struct AgendaEditor: View {
                     .accessibilityLabel(Text(verbatim: "Item name"))
                 }
             }
-            .padding(.horizontal, 7)
-            .frame(height: 24)
+            .padding(.horizontal, NSpace.s)
+            .frame(height: NControl.regular)
             .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
             MiniStepper(value: line.minutes, range: MeetingMath.minutes, label: "Minutes")
             Text(verbatim: "min").nfont(.caption).foregroundStyle(NT.text3)
-            IconButton(symbol: "minus.circle", label: "Remove item", size: 11, tint: NT.text3) {
+            IconButton(symbol: "minus.circle", label: "Remove item", size: NGlyph.small, tint: NT.text3) {
                 lines.removeAll { $0.id == id }
             }
             // 28 pt to click, without making the row taller.
@@ -509,7 +509,7 @@ struct OverrunText: View {
     var font: NType = .display
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
+        HStack(alignment: .firstTextBaseline, spacing: NSpace.xs) {
             if left < 0 {
                 Image(systemName: "exclamationmark.circle")
                     .font(.system(size: font.size * 0.7, weight: .semibold))

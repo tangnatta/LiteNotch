@@ -295,19 +295,19 @@ struct ClosedActivityView: View {
         switch compact.kind {
         case .pomodoro:
             Image(systemName: Self.pomodoroSymbol(title: compact.title))
-                .font(.system(size: 12, weight: .semibold)).foregroundStyle(NT.accentText)
+                .font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
         case .media:
             ClosedArtwork(path: artworkPath, size: artworkSize, round: artworkInset != nil, media: ring)
         case .caffeine:
-            Image(systemName: "cup.and.heat.waves.fill").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(NT.text1)
+            Image(systemName: "cup.and.heat.waves.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.text1)
         case .agent:
-            Image(systemName: "terminal.fill").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "terminal.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
         case .timer:
-            Image(systemName: "hourglass").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "hourglass").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
         case .meeting:
-            Image(systemName: "person.2.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "person.2.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
         case .calendar:
-            Image(systemName: "calendar").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "calendar").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
         case .day:
             DayIcon(compact: compact)
         case .body:
@@ -319,13 +319,13 @@ struct ClosedActivityView: View {
         case .approval:
             Circle().fill(NT.accentText).frame(width: 9, height: 9)
         case .banner:
-            Image(systemName: "bell.fill").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "bell.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
         case .nudge:
             if compact.peek == .eyeBreak {
                 BlinkingFace()
             } else {
                 Image(systemName: Self.nudgeSymbol(compact))
-                    .font(.system(size: 11.5, weight: .semibold)).foregroundStyle(NT.accentText)
+                    .font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
             }
         case .idle, .unknown:
             EmptyView()
@@ -485,7 +485,7 @@ final class MarqueeNSView: NSView {
     /// scrolls (or in height) rebuilds, so the scroll does not restart.
     private var builtFor: (scrolls: Bool, height: CGFloat)?
     private let strip = CALayer()
-    static let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+    static let font = NSFont.systemFont(ofSize: NType.wing.size, weight: .semibold)
     /// Points per second, and the pause before it starts moving.
     static let speed: CGFloat = 40
     static let delay: CFTimeInterval = 0.5
@@ -695,7 +695,7 @@ private struct BlinkingFaceLayer: NSViewRepresentable {
 
 final class BlinkingFaceNSView: NSView {
     static let size = CGSize(width: 26, height: 16)
-    static let font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .bold)
+    static let font = NSFont.monospacedSystemFont(ofSize: NGlyph.wing, weight: .bold)
     /// One blink every `period` seconds.
     static let period: CFTimeInterval = 1.6
     /// The open face, then the shut one on top of it.
@@ -798,13 +798,13 @@ struct ToastView: View {
     var body: some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: top)
-            HStack(spacing: 10) {
+            HStack(spacing: NSpace.m) {
                 Image(systemName: Self.symbol(banner))
                     .glyph(NGlyph.regular)
                     .foregroundStyle(NT.accentText)
                     .frame(width: 18)
                 Button(action: open) {
-                    VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: NSpace.xxs) {
                         VText(banner.title).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
                         VText(banner.body).nfont(.body).foregroundStyle(NT.text2).lineLimit(1)
                     }
@@ -814,12 +814,12 @@ struct ToastView: View {
                 .buttonStyle(.plain)
                 .help("Open")
                 if banner.action == .pauseFocus {
-                    TextPill(title: "Pause focus", tint: NT.onAccent, background: NT.accent, height: 22, weight: .semibold) {
+                    TextPill(title: "Pause focus", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
                         act(.pauseFocus)
                     }
                     .help("Pause the focus session while you are in the meeting")
                 } else if banner.action == .skipBreak {
-                    TextPill(title: "Skip break", tint: NT.onAccent, background: NT.accent, height: 22, weight: .semibold) {
+                    TextPill(title: "Skip break", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
                         act(.skipBreak)
                     }
                     .help("End the break and go back to work")
@@ -868,8 +868,8 @@ struct ExpandedView: View {
                 ApprovalView(request: request, send: model.send, keyboard: model.requestKeyboard)
                     .id(request.id)
                     .padding(.horizontal, ear + 14)
-                    .padding(.top, 8)
-                    .padding(.bottom, 18)
+                    .padding(.top, NSpace.m)
+                    .padding(.bottom, NPanel.bottomInset)
             } else {
                 TabBar(model: model, ear: ear)
                     .frame(height: headerHeight)
@@ -889,15 +889,15 @@ struct ExpandedView: View {
                     .id(model.tab)
                     .transition(.opacity)
                     .padding(.horizontal, ear + 14)
-                    .padding(.top, 8)
-                    .padding(.bottom, 20)
+                    .padding(.top, NSpace.m)
+                    .padding(.bottom, NPanel.bottomInset)
                 } else {
                     Spacer()
                 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: model.tab)
+        .animation(NMotion.fast, value: model.tab)
     }
 }
 
@@ -956,7 +956,7 @@ struct TabBar: View {
     private var right: [Tab] { Self.right(calendar: model.view?.settings.calendar.enabled ?? false) }
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: NSpace.xxs) {
             ForEach(Self.left, id: \.self) { tabButton($0) }
             Spacer(minLength: model.layout.island ? 0 : model.notch.width + 24)
             keepAwakeButton
@@ -997,7 +997,7 @@ struct TabBar: View {
             model.send(.caffeineToggle)
         } label: {
             Image(systemName: on ? "cup.and.heat.waves.fill" : "cup.and.heat.waves")
-                .glyph(13)
+                .glyph(NGlyph.regular)
                 .foregroundStyle(on ? NT.accentText : NT.text3)
                 .frame(width: 30, height: 24)
                 .background(on ? NT.fillHi : Color.clear, in: Capsule())
@@ -1017,7 +1017,7 @@ struct TabBar: View {
         return Button {
             model.selectTab(t)
         } label: {
-            Image(systemName: t.symbol).glyph(13)
+            Image(systemName: t.symbol).glyph(NGlyph.regular)
                 .foregroundStyle(selected ? NT.text1 : NT.text3)
                 .frame(width: 30, height: 24)
                 .background(selected ? NT.fillHi : Color.clear, in: Capsule())
@@ -1144,7 +1144,7 @@ struct DayIcon: View {
             symbolFont: font, plantSize: plant, color: color, motion: motion && !snapshot)
     }
 
-    private var font: Font { .system(size: 11.5, weight: .semibold) }
+    private var font: Font { .system(size: NGlyph.wing, weight: .semibold) }
     private var plant: CGFloat { 15 }
     private var color: Color { icons == .tree ? NT.grow : NT.text1 }
 }

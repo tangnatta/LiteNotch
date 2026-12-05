@@ -116,6 +116,9 @@ enum NT {
     /// approval detail) and a control or row (fields, hover fills, tiles).
     static let radiusContainer: CGFloat = 14
     static let radiusControl: CGFloat = 8
+    /// Opacity of a control or row that cannot be used right now (was
+    /// 0.35, 0.4 or 0.5 by screen).
+    static let disabledOpacity: Double = 0.4
 
     /// The neutral tokens as grey levels with alpha, per scheme. The colours
     /// are built from this table and the contrast test reads it.
@@ -406,6 +409,16 @@ enum NType: CaseIterable {
     case display
     /// Counters on badges.
     case badge
+    /// Text in the closed notch and peeks (scrolling titles, the time-left
+    /// countdown); digits keep their width.
+    case wing
+    /// The one big reading on a lead card (day progress, a gauge), light.
+    case hero
+    /// The unit after a hero number (`%`), half its size.
+    case heroUnit
+    /// A hero number in a card half as wide (two gauges side by side).
+    case heroSmall
+    case heroSmallUnit
 
     var size: CGFloat {
         switch self {
@@ -415,6 +428,11 @@ enum NType: CaseIterable {
         case .heading: return 17
         case .display: return 26
         case .badge: return 9
+        case .wing: return 12
+        case .hero: return 52
+        case .heroUnit: return 26
+        case .heroSmall: return 36
+        case .heroSmallUnit: return 18
         }
     }
 
@@ -422,25 +440,83 @@ enum NType: CaseIterable {
         switch self {
         case .caption, .body: return .regular
         case .bodyMedium: return .medium
-        case .captionStrong, .emphasis, .title, .heading, .display: return .semibold
+        case .captionStrong, .emphasis, .title, .heading, .display, .wing: return .semibold
         case .badge: return .bold
+        case .hero, .heroUnit, .heroSmall, .heroSmallUnit: return .light
         }
     }
 
     var font: Font {
         let f = Font.system(size: size, weight: weight)
-        return self == .display || self == .badge ? f.monospacedDigit() : f
+        switch self {
+        case .display, .badge, .wing, .hero, .heroSmall: return f.monospacedDigit()
+        default: return f
+        }
     }
+}
+
+/// The spacing scale for stacks and padding in the panel, the toast and
+/// Settings: 2, 4, 6, 8, 12, 16, 24. Fifteen loose values (1 to 18) were
+/// snapped onto it in Dec 2026, rounding down on a tie so nothing grows
+/// past the 220 pt a tab has. The closed notch is not on it: its gaps are
+/// measured to fit the camera (`NotchGeometry`, `NotchLayout`), and so
+/// are fractional and negative insets that line one thing up with another.
+enum NSpace {
+    static let xxs: CGFloat = 2
+    static let xs: CGFloat = 4
+    static let s: CGFloat = 6
+    static let m: CGFloat = 8
+    static let l: CGFloat = 12
+    static let xl: CGFloat = 16
+    static let xxl: CGFloat = 24
+}
+
+/// Heights of pills and buttons: small for pills in rows and Settings,
+/// regular for segmented controls and toolbars, decision for the equal
+/// buttons that answer an approval or a question.
+enum NControl {
+    static let small: CGFloat = 22
+    static let regular: CGFloat = 24
+    static let decision: CGFloat = 34
+}
+
+/// Three motions for the whole shell, each off when the user asks macOS to
+/// reduce motion (`nil` means no animation): fast for hover, toggles and
+/// tab changes; base for things that slide or scroll into place; spring
+/// for the notch opening and closing. Was eight durations from 0.12 to
+/// 0.3 s. The float of a Drink or Stretch label (1.1 s) is an effect of
+/// its own and keeps its time.
+enum NMotion {
+    static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static var fast: Animation? { reduced ? nil : .easeOut(duration: 0.15) }
+    static var base: Animation? { reduced ? nil : .snappy(duration: 0.25) }
+    static var spring: Animation? { reduced ? nil : NotchPresentation.spring }
+}
+
+/// Panel measures shared by several tabs.
+enum NPanel {
+    /// Width of a tab's lead card (Home, Timer, Meeting, Usage limits);
+    /// Home's was 236 and Usage's 220 before.
+    static let leadCardWidth: CGFloat = 226
+    /// Gap between the lead card and what is beside it (Timer used 16).
+    static let leadCardGap: CGFloat = NSpace.l
+    /// Space under a tab's content, the approval's included (it used 18).
+    static let bottomInset: CGFloat = 20
 }
 
 /// Glyph sizes for SF Symbols that sit beside text.
 enum NGlyph {
-    /// Chevrons, row affordances, small status marks.
-    static let small: CGFloat = 10
+    /// Marks inside small things: badges, checkmarks, gauge labels.
+    static let tiny: CGFloat = 9
+    /// Chevrons, row affordances, small status marks, icon buttons in rows.
+    static let small: CGFloat = 11
     /// Icons in rows and on buttons.
     static let regular: CGFloat = 12
     /// Empty-state and toolbar icons.
     static let large: CGFloat = 20
+    /// Activity icons in the closed notch and peeks (semibold). Was 11,
+    /// 11.5 or 12 by icon.
+    static let wing: CGFloat = 11.5
 }
 
 extension View {
@@ -467,7 +543,7 @@ private struct RowHover: ViewModifier {
                     .fill(hover ? NT.fill : Color.clear)
                     .padding(.horizontal, -inset)
             )
-            .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
+            .onHover { h in withAnimation(NMotion.fast) { hover = h } }
     }
 }
 
@@ -479,7 +555,7 @@ private struct ControlHover<S: Shape>: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay(shape.fill(hover ? NT.fill : Color.clear).allowsHitTesting(false))
-            .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
+            .onHover { h in withAnimation(NMotion.fast) { hover = h } }
     }
 }
 
@@ -501,10 +577,10 @@ struct NotchToggle: View {
             ZStack(alignment: isOn ? .trailing : .leading) {
                 Capsule().fill(isOn ? NT.accent : NT.fillHi)
                 Circle().fill(isOn ? NT.onAccent : NT.knob)
-                    .padding(2)
+                    .padding(NSpace.xxs)
             }
             .frame(width: 30, height: 18)
-            .animation(reduceMotion ? nil : .snappy(duration: 0.16), value: isOn)
+            .animation(NMotion.fast, value: isOn)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(verbatim: label))
@@ -699,7 +775,7 @@ struct MiniStepper: View {
             finish()
             value = min(max(value + delta, range.lowerBound), range.upperBound)
         } label: {
-            Image(systemName: symbol).glyph(9, .bold)
+            Image(systemName: symbol).glyph(NGlyph.tiny, .bold)
                 .foregroundStyle(NT.text2)
                 .frame(width: 22, height: 22)
                 .contentShape(Rectangle())
@@ -714,6 +790,55 @@ struct MiniStepper: View {
 /// An icon-only button. The glyph can be small, but the hit area is at
 /// least 28 × 28 pt, and the label doubles as the tooltip unless `help`
 /// says more.
+/// A short state word in a capsule: an agent's status, "Beta" beside
+/// something not yet tried in the running app. Tones: neutral (idle, beta),
+/// strong (working), accent (waits for the user's decision), accentOutline
+/// (waits for the user's words), warning.
+struct StatusTag: View {
+    enum Tone { case neutral, strong, accent, accentOutline, warning }
+
+    let title: String
+    var tone: Tone = .neutral
+
+    var body: some View {
+        Text(verbatim: title).nfont(.captionStrong).foregroundStyle(foreground)
+            .padding(.horizontal, NSpace.s).frame(height: 17)
+            .background(background, in: Capsule())
+            .overlay { if tone == .accentOutline { Capsule().stroke(NT.accent, lineWidth: 1) } }
+    }
+
+    private var foreground: Color {
+        switch tone {
+        case .neutral: return NT.text3
+        case .strong: return NT.text1
+        case .accent: return NT.onAccent
+        case .accentOutline: return NT.accentText
+        case .warning: return NT.warning
+        }
+    }
+
+    private var background: Color {
+        switch tone {
+        case .neutral: return NT.fill
+        case .strong: return NT.fillHi
+        case .accent: return NT.accent
+        case .accentOutline: return .clear
+        case .warning: return NT.warning.opacity(0.16)
+        }
+    }
+}
+
+/// The one way back from a page inside a tab (an event, its form, a clip's
+/// preview): a chevron at the start of the header, before the page's title.
+struct BackButton: View {
+    var label = "Back to the list"
+    let action: () -> Void
+
+    var body: some View {
+        IconButton(symbol: "chevron.left", label: label, size: NGlyph.small, action: action)
+    }
+}
+
 struct IconButton: View {
     let symbol: String
     let label: String
@@ -743,7 +868,7 @@ struct TextPill: View {
     let title: String
     var tint: Color = NT.text1
     var background: Color = NT.fill
-    var height: CGFloat = 24
+    var height: CGFloat = NControl.regular
     var weight: Font.Weight = .medium
     let action: () -> Void
 
@@ -753,7 +878,7 @@ struct TextPill: View {
                 .font(.system(size: NType.body.size, weight: weight))
                 .foregroundStyle(tint)
                 .lineLimit(1).fixedSize()
-                .padding(.horizontal, 10)
+                .padding(.horizontal, NSpace.m)
                 .frame(height: height)
                 .background(background, in: Capsule())
                 .contentShape(Capsule())
@@ -805,7 +930,7 @@ struct ConfirmPill: View {
     let question: String
     var help: String = ""
     var enabled = true
-    var height: CGFloat = 24
+    var height: CGFloat = NControl.regular
     let action: () -> Void
 
     @State private var gate = ConfirmGate()
@@ -817,7 +942,7 @@ struct ConfirmPill: View {
                 .nfont(armed ? .emphasis : .bodyMedium)
                 .foregroundStyle(armed ? NT.deny : (enabled ? NT.text2 : NT.text3))
                 .lineLimit(1).fixedSize()
-                .padding(.horizontal, 10)
+                .padding(.horizontal, NSpace.m)
                 .frame(height: height)
                 .background(armed ? NT.deny.opacity(0.16) : Color.clear, in: Capsule())
                 .contentShape(Capsule())
@@ -918,7 +1043,7 @@ struct SegmentedPill<Value: Hashable>: View {
     let options: [(value: Value, title: String)]
     @Binding var selection: Value
     var label: String = ""
-    var height: CGFloat = 24
+    var height: CGFloat = NControl.regular
     /// Drawn before each option's title, if given.
     var optionIcon: ((Value) -> AnyView)? = nil
     /// An SF Symbol before each title, in the same order; none if empty.
@@ -926,7 +1051,7 @@ struct SegmentedPill<Value: Hashable>: View {
     var symbols: [String] = []
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: NSpace.xxs) {
             ForEach(Array(options.enumerated()), id: \.offset) { i, o in
                 let on = o.value == selection
                 Button {
@@ -936,7 +1061,7 @@ struct SegmentedPill<Value: Hashable>: View {
                         if let optionIcon {
                             optionIcon(o.value)
                         } else if i < symbols.count {
-                            Image(systemName: symbols[i]).glyph(10, on ? .semibold : .medium)
+                            Image(systemName: symbols[i]).glyph(NGlyph.small, on ? .semibold : .medium)
                                 .accessibilityHidden(true)
                         }
                         Text(verbatim: o.title)
@@ -944,7 +1069,7 @@ struct SegmentedPill<Value: Hashable>: View {
                     .nfont(on ? .emphasis : .bodyMedium)
                     .foregroundStyle(on ? NT.text1 : NT.text2)
                     .lineLimit(1).fixedSize()
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, NSpace.m)
                     .frame(height: height - 4)
                     .background(on ? NT.fillHi : Color.clear, in: Capsule())
                     .contentShape(Capsule())
@@ -954,7 +1079,7 @@ struct SegmentedPill<Value: Hashable>: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(2)
+        .padding(NSpace.xxs)
         .background(NT.fill, in: Capsule())
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: label))
@@ -964,7 +1089,7 @@ struct SegmentedPill<Value: Hashable>: View {
 extension SegmentedPill {
     init<Icon: View>(
         options: [(value: Value, title: String)], selection: Binding<Value>, label: String = "",
-        height: CGFloat = 24, @ViewBuilder icon: @escaping (Value) -> Icon
+        height: CGFloat = NControl.regular, @ViewBuilder icon: @escaping (Value) -> Icon
     ) {
         // `optionIcon:`, not `icon:`: with `icon:` this init called itself
         // forever and hung the app the moment Settings › Day opened.
@@ -975,6 +1100,21 @@ extension SegmentedPill {
 }
 
 /// Centred icon + what the feature does and how to start it.
+/// `EmptyState`'s words for a row that has nothing to show (Home's
+/// calendar and inbox rows): the same title and hint styles, one line each,
+/// no icon (the row has its own).
+struct EmptyRowText: View {
+    let title: String
+    var hint: String = ""
+
+    var body: some View {
+        Text(verbatim: title).nfont(.emphasis).foregroundStyle(NT.text2).lineLimit(1)
+        if !hint.isEmpty {
+            Text(verbatim: hint).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+        }
+    }
+}
+
 struct EmptyState<Action: View>: View {
     let symbol: String
     let title: String
@@ -982,9 +1122,9 @@ struct EmptyState<Action: View>: View {
     @ViewBuilder var action: Action
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: NSpace.s) {
             Image(systemName: symbol).glyph(NGlyph.large, .regular).foregroundStyle(NT.text3)
-                .padding(.bottom, 2)
+                .padding(.bottom, NSpace.xxs)
             Text(verbatim: title).nfont(.emphasis).foregroundStyle(NT.text2)
             if !hint.isEmpty {
                 Text(verbatim: hint).nfont(.caption).foregroundStyle(NT.text3)
@@ -992,7 +1132,7 @@ struct EmptyState<Action: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 340)
             }
-            action.padding(.top, 4)
+            action.padding(.top, NSpace.xs)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -1008,7 +1148,7 @@ extension EmptyState where Action == EmptyView {
 struct WarningText: View {
     let text: String
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
+        HStack(alignment: .firstTextBaseline, spacing: NSpace.xs) {
             Image(systemName: "exclamationmark.triangle.fill").glyph(NGlyph.small)
             Text(verbatim: text).fixedSize(horizontal: false, vertical: true)
         }

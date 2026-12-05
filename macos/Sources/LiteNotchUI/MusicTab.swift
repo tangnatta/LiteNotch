@@ -14,7 +14,7 @@ struct MusicTab: View {
     }
 
     private func playing(_ m: MediaView) -> some View {
-        HStack(alignment: .center, spacing: 18) {
+        HStack(alignment: .center, spacing: NSpace.xl) {
             ArtworkView(path: m.artworkPath, size: 150, radius: 14)
             VStack(alignment: .leading, spacing: 0) {
                 VText(m.title.isEmpty ? "Unknown title" : m.title)
@@ -22,29 +22,29 @@ struct MusicTab: View {
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 // Artist on the left, the player on the right; the album
                 // gets its own quieter line.
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
                     VText(m.artist.isEmpty ? m.album : m.artist).nfont(.body).foregroundStyle(NT.text2).lineLimit(1)
                     Spacer(minLength: 4)
                     if !m.app.isEmpty {
                         VText(m.app).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1).fixedSize()
                     }
                 }
-                .padding(.top, 3)
+                .padding(.top, NSpace.xxs)
                 if !m.artist.isEmpty && !m.album.isEmpty {
                     VText(m.album).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
-                        .padding(.top, 2)
+                        .padding(.top, NSpace.xxs)
                 }
                 if !m.controllable {
                     Text(verbatim: MediaText.notControllable).nfont(.caption).foregroundStyle(NT.text3)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 4)
+                        .padding(.top, NSpace.xs)
                 }
                 Spacer(minLength: 8)
                 MediaProgress(media: m)
                 if m.controllable {
-                    MediaControls(media: m, size: 42, spacing: 14, send: model.send)
+                    MediaControls(media: m, size: 42, spacing: NSpace.l, send: model.send)
                         .frame(maxWidth: .infinity)
-                        .padding(.top, 6)
+                        .padding(.top, NSpace.s)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -55,9 +55,9 @@ struct MusicTab: View {
 
     private var empty: some View {
         let off = !vm.settings.media.enabled
-        return HStack(alignment: .center, spacing: 18) {
+        return HStack(alignment: .center, spacing: NSpace.xl) {
             ArtworkView(path: nil, size: 150, radius: 14, dimmed: true)
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: NSpace.s) {
                 Text(verbatim: off ? "Now playing is off" : "Nothing playing")
                     .nfont(.heading).foregroundStyle(NT.text2)
                 Text(
@@ -68,8 +68,8 @@ struct MusicTab: View {
                 .nfont(.body).foregroundStyle(NT.text3)
                 .fixedSize(horizontal: false, vertical: true)
                 if off {
-                    TextPill(title: "Turn on in Settings", height: 24) { model.openSettings(.music) }
-                        .padding(.top, 4)
+                    TextPill(title: "Turn on in Settings", height: NControl.regular) { model.openSettings(.music) }
+                        .padding(.top, NSpace.xs)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

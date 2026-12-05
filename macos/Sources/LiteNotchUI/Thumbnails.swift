@@ -160,32 +160,19 @@ struct ClipPreview: View {
     @State private var pixels: CGSize?
 
     var body: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 6) {
-                Button(action: close) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left").glyph(NGlyph.small, .bold)
-                        Text(verbatim: "Back").nfont(.bodyMedium)
-                    }
-                    .foregroundStyle(NT.text1)
-                    .padding(.horizontal, 9).frame(height: 24)
-                    .background(NT.fill, in: Capsule())
-                    .contentShape(Capsule())
-                    .controlHover(Capsule())
-                }
-                .buttonStyle(.plain)
-                .help("Back to the list")
-                .accessibilityLabel(Text(verbatim: "Back to the list"))
+        VStack(spacing: NSpace.s) {
+            HStack(spacing: NSpace.s) {
+                BackButton(action: close)
                 VText(caption).nfont(.body).foregroundStyle(NT.text2).lineLimit(1).truncationMode(.middle)
                     .frame(maxWidth: .infinity)
                 TextPill(
-                    title: "Copy", tint: NT.onAccent, background: NT.accent, height: 24, weight: .semibold,
+                    title: "Copy", tint: NT.onAccent, background: NT.accent, height: NControl.regular, weight: .semibold,
                     action: copy)
             }
             ZStack {
                 RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous).fill(NT.fill)
                 ClipThumb(source: source, size: 120, radius: 8, px: Thumbnails.previewPixels, fit: true)
-                    .padding(8)
+                    .padding(NSpace.m)
             }
             .frame(maxWidth: .infinity, maxHeight: 220)
         }

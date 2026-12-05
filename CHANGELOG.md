@@ -4,6 +4,23 @@ What changed in each release. The release workflow copies the section whose
 heading is the version (`## 0.2.4`) into the GitHub release notes, so add
 the section in the pull request that bumps the version in `Cargo.toml`.
 
+## 0.2.10-beta
+
+### Improved
+- **One spacing scale across the panel**: tabs, cards and Settings rows
+  line up the same way everywhere. Home's big card is a little narrower,
+  the usage bars a little wider, Settings rows slightly tighter.
+- **A consistent look**: text, icon and button sizes, tags, the Back
+  button, disabled controls and empty rows follow one set of rules
+  (`DESIGN.md`). Animations are shorter and turn off with Reduce Motion.
+- **Without a notch, the closed notch is as tall as the menu bar** in the
+  Attached style, instead of a fixed height.
+
+### Fixed
+- **Banners sit in the right place**: flush with the top edge on a display
+  without a notch (no more empty black band above), and below the menu
+  bar in the Island style instead of covering the camera.
+
 ## 0.2.9-beta
 
 ### New

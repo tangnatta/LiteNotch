@@ -4,6 +4,37 @@ What changed in each release. The release workflow copies the section whose
 heading is the version (`## 0.2.4`) into the GitHub release notes, so add
 the section in the pull request that bumps the version in `Cargo.toml`.
 
+## 0.2.10
+
+The first stable release since 0.2.5. It brings everything from
+0.2.6-beta to 0.2.10-beta; each of those sections below has the details.
+
+### New
+- **A Calendar tab**: scroll back and ahead with a date strip, open an
+  event, add or edit your own (with link and notes).
+- **Water and stretch gauges**, **day progress**, and a **two-finger
+  swipe** between tabs and Home's cards.
+- **Usage limits in the closed notch** (off by default) for Claude Code,
+  Claude Desktop and Codex, and **Settings › Agents as one list** with a
+  Connect button per agent.
+- **Codex, Gemini CLI and Antigravity** sessions in the notch.
+- **A welcome** on first launch.
+
+### Improved
+- One spacing scale and a consistent look across the panel; on a display
+  without a notch the closed notch matches the menu bar's height.
+- Peeks and pop-ups fit their text; smoother Calendar scrolling.
+- Updates know about both Homebrew channels (stable and beta).
+
+### Fixed
+- Banners no longer leave a black band without a notch or cover the
+  camera in the Island style.
+- Approving a plan from the notch lets Claude implement it; Answer in
+  Terminal brings the terminal forward.
+- Updating no longer ends with "The application cannot be opened".
+- Usage gauges drop to 0 % when their window resets; day progress no
+  longer costs CPU in the evening; long questions show as a form.
+
 ## 0.2.10-beta
 
 ### Improved

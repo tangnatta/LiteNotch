@@ -56,6 +56,87 @@ pub struct AgentLimits {
     pub updated_ms: u64,
 }
 
+/// One of Antigravity's model groups (models in it share two limits), as
+/// its local `language_server` reports them (`RetrieveUserQuotaSummary`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct QuotaGroup {
+    /// "Gemini", "Claude and GPT": the group's name without " models".
+    pub name: String,
+    /// The five-hour window.
+    pub primary: Option<LimitWindow>,
+    /// The weekly window.
+    pub secondary: Option<LimitWindow>,
+}
+
+/// Antigravity's limits: every model group, as last read.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GroupedLimits {
+    pub groups: Vec<QuotaGroup>,
+    /// When LiteNotch read them, Unix ms.
+    pub updated_ms: u64,
+}
+
+/// At most this many groups are kept (two today).
+const MAX_GROUPS: usize = 6;
+
+/// Antigravity's quota summary, or `None` for anything else. The format is
+/// internal to Antigravity; an answer that does not match gives nothing.
+pub fn parse_antigravity_quota(body: &str) -> Option<Vec<QuotaGroup>> {
+    if body.len() > MAX_WEB_BODY {
+        return None;
+    }
+    let v: Value = serde_json::from_str(body).ok()?;
+    let groups = v.pointer("/response/groups")?.as_array()?;
+    let out: Vec<QuotaGroup> = groups
+        .iter()
+        .take(MAX_GROUPS)
+        .filter_map(|g| {
+            let raw = g.get("displayName")?.as_str()?;
+            let trimmed = raw
+                .strip_suffix(" Models")
+                .or_else(|| raw.strip_suffix(" models"))
+                .unwrap_or(raw);
+            let name: String = crate::agent::sanitize(trimmed)
+                .chars()
+                .take(NAME_CHARS)
+                .collect();
+            let mut group = QuotaGroup {
+                name,
+                ..Default::default()
+            };
+            for b in g.get("buckets")?.as_array()? {
+                let mins = match b.get("window").and_then(Value::as_str) {
+                    Some("5h") => 300,
+                    Some("weekly") => 10_080,
+                    _ => continue,
+                };
+                let left = b
+                    .get("remainingFraction")
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0);
+                let w = LimitWindow {
+                    used_pct: finite_f32((1.0 - left.clamp(0.0, 1.0)) * 100.0)?,
+                    window_mins: mins,
+                    resets_at_ms: b
+                        .get("resetTime")
+                        .and_then(Value::as_str)
+                        .and_then(parse_rfc3339_ms),
+                };
+                if mins == 300 {
+                    group.primary = Some(w);
+                } else {
+                    group.secondary = Some(w);
+                }
+            }
+            (!group.name.is_empty() && (group.primary.is_some() || group.secondary.is_some()))
+                .then_some(group)
+        })
+        .collect();
+    (!out.is_empty()).then_some(out)
+}
+
 /// Longest window believed: a year.
 const MAX_WINDOW_MINS: u64 = 366 * 24 * 60;
 
@@ -153,10 +234,16 @@ pub struct UsageSnapshot {
     pub models: Vec<NamedTokens>,
     /// Today's tokens by project, largest first.
     pub projects: Vec<NamedTokens>,
+    /// The last [`HISTORY_DAYS`] days' tokens by model, largest first.
+    pub week_models: Vec<NamedTokens>,
+    /// The last [`HISTORY_DAYS`] days' tokens by project, largest first.
+    pub week_projects: Vec<NamedTokens>,
     /// One sentence about today; empty when there is nothing to say.
     pub summary: String,
     /// Codex's usage limits, once a reading was found.
     pub codex: Option<AgentLimits>,
+    /// Antigravity's limits per model group, once read.
+    pub antigravity: Option<GroupedLimits>,
     /// Each Claude.ai account's limits, in the order of the settings.
     pub web: Vec<WebUsage>,
     /// Claude Code's login read from Anthropic's usage endpoint, when on.
@@ -260,6 +347,34 @@ pub fn parse_claude_web(body: &str) -> Option<(Option<RateWindow>, Option<RateWi
     (five.is_some() || seven.is_some()).then_some((five, seven))
 }
 
+/// Which coding agent a usage record came from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UsageAgent {
+    #[default]
+    Claude,
+    Codex,
+    Antigravity,
+}
+
+impl UsageAgent {
+    pub const ALL: [UsageAgent; 3] = [
+        UsageAgent::Claude,
+        UsageAgent::Codex,
+        UsageAgent::Antigravity,
+    ];
+}
+
+/// One agent's share of a day.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AgentDay {
+    pub agent: UsageAgent,
+    pub tokens: u64,
+    /// Estimated cost at API list prices, in millionths of a dollar.
+    pub cost_micros: u64,
+}
+
 /// Input plus output tokens for one local day.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -267,6 +382,10 @@ pub struct DayUsage {
     pub day_start_ms: u64,
     pub tokens: u64,
     pub messages: u64,
+    /// Estimated cost at API list prices, in millionths of a dollar.
+    pub cost_micros: u64,
+    /// Each agent with any use that day, in [`UsageAgent::ALL`] order.
+    pub agents: Vec<AgentDay>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -274,12 +393,103 @@ pub struct DayUsage {
 pub struct NamedTokens {
     pub name: String,
     pub tokens: u64,
+    pub cost_micros: u64,
+}
+
+/// One day's running totals, per agent: (tokens, messages, cost micros).
+type DayAcc = [(u64, u64, u64); 3];
+
+fn day_usage(day_start_ms: u64, acc: &DayAcc) -> DayUsage {
+    let sum = |f: fn(&(u64, u64, u64)) -> u64| acc.iter().map(f).fold(0u64, u64::saturating_add);
+    DayUsage {
+        day_start_ms,
+        tokens: sum(|a| a.0),
+        messages: sum(|a| a.1),
+        cost_micros: sum(|a| a.2),
+        agents: UsageAgent::ALL
+            .iter()
+            .zip(acc)
+            .filter(|(_, a)| a.1 > 0)
+            .map(|(agent, a)| AgentDay {
+                agent: *agent,
+                tokens: a.0,
+                cost_micros: a.2,
+            })
+            .collect(),
+    }
+}
+
+/// API list prices in dollars per million tokens: input, output, cache
+/// read, cache write. First match wins, so longer names come first.
+/// Sources: platform.claude.com/docs/en/about-claude/pricing and
+/// developers.openai.com/api/docs/pricing (Nov 2026). Gemini is left out:
+/// its tokens count, its cost shows as unknown.
+/// shortcut: no fast-mode or long-context surcharge; add them when a
+/// transcript says which was used.
+const PRICES: &[(&str, [f64; 4])] = &[
+    ("fable-5-2", [8.0, 40.0, 0.2, 10.0]),
+    ("mythos-5-2", [8.0, 40.0, 0.2, 10.0]),
+    ("fable-5-1", [10.0, 50.0, 0.25, 12.5]),
+    ("mythos-5-1", [10.0, 50.0, 0.25, 12.5]),
+    ("fable-5", [10.0, 50.0, 1.0, 12.5]),
+    ("mythos-5", [10.0, 50.0, 1.0, 12.5]),
+    ("opus-5-5", [4.0, 20.0, 0.2, 5.0]),
+    ("opus-5", [5.0, 25.0, 0.5, 6.25]),
+    ("opus-4-5", [5.0, 25.0, 0.5, 6.25]),
+    ("opus-4-6", [5.0, 25.0, 0.5, 6.25]),
+    ("opus-4-7", [5.0, 25.0, 0.5, 6.25]),
+    ("opus-4-8", [5.0, 25.0, 0.5, 6.25]),
+    ("opus-4", [15.0, 75.0, 1.5, 18.75]),
+    ("sonnet-5-5", [2.0, 10.0, 0.1, 2.5]),
+    ("sonnet-5", [2.0, 10.0, 0.2, 2.5]),
+    ("sonnet-4", [3.0, 15.0, 0.3, 3.75]),
+    ("haiku-5-5", [0.1, 0.5, 0.01, 0.125]),
+    ("haiku-4-5", [1.0, 5.0, 0.1, 1.25]),
+    ("gpt-6.2-astra", [8.0, 40.0, 0.4, 10.0]),
+    ("gpt-6.2-sol", [2.0, 10.0, 0.1, 2.5]),
+    ("gpt-6.1-sol", [2.0, 10.0, 0.1, 2.5]),
+    ("gpt-6.1-terra", [1.0, 5.0, 0.05, 1.25]),
+    ("gpt-6-astra", [10.0, 50.0, 1.0, 12.5]),
+    ("gpt-6-sol", [2.0, 10.0, 0.2, 2.5]),
+    ("gpt-6-luna", [0.1, 0.5, 0.01, 0.125]),
+    ("gpt-5.6-terra", [2.0, 12.0, 0.2, 2.5]),
+    ("gpt-5.6-luna", [0.2, 1.2, 0.02, 0.25]),
+    ("gpt-5.6", [4.0, 20.0, 0.4, 5.0]),
+    ("gpt-5.5", [5.0, 30.0, 0.5, 5.0]),
+    ("gpt-5.4-mini", [0.75, 4.5, 0.075, 0.75]),
+    ("gpt-5.4", [2.5, 15.0, 0.25, 2.5]),
+    ("gpt-5.3", [1.75, 14.0, 0.175, 1.75]),
+    ("gpt-5.2", [1.75, 14.0, 0.175, 1.75]),
+    ("gpt-5.1-codex-mini", [0.25, 2.0, 0.025, 0.25]),
+    ("gpt-5-mini", [0.25, 2.0, 0.025, 0.25]),
+    ("gpt-5", [1.25, 10.0, 0.125, 1.25]),
+    // Gemini (Antigravity), from Google's pricing page and others, Dec 2026;
+    // cache writes are not reported, so input price stands in.
+    ("gemini-4-carbon", [4.0, 20.0, 0.4, 4.0]),
+    ("gemini-4-argon", [4.0, 20.0, 0.4, 4.0]),
+    ("gemini-4-neon", [3.0, 15.0, 0.3, 3.0]),
+    ("gemini-4-hydrogen", [1.5, 7.5, 0.15, 1.5]),
+    ("gemini-3.8-flash", [0.75, 3.75, 0.075, 0.75]),
+    ("gemini-2.5-flash-lite", [0.1, 0.4, 0.01, 0.1]),
+];
+
+/// Estimated cost of `r` in millionths of a dollar (tokens times dollars
+/// per million is exactly that); `None` for a model with no known price.
+pub fn cost_micros(r: &UsageRecord) -> Option<u64> {
+    let model = r.model.strip_prefix("claude-").unwrap_or(&r.model);
+    let (_, p) = PRICES.iter().find(|(name, _)| model.starts_with(name))?;
+    let c = r.input as f64 * p[0]
+        + r.output as f64 * p[1]
+        + r.cache_read as f64 * p[2]
+        + r.cache_write as f64 * p[3];
+    Some(c.round() as u64)
 }
 
 /// The few fields of a transcript line that usage needs. Transcript lines
 /// can be hundreds of kilobytes; the scanner keeps only this.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UsageRecord {
+    pub agent: UsageAgent,
     pub ts_ms: u64,
     /// Hash of the message and request ids; `None` when there is no id.
     pub key: Option<u64>,
@@ -388,6 +598,7 @@ pub fn parse_record_in(line: &str, transcript_dir: Option<&str>) -> Option<Usage
         .map(|cwd| project_name(cwd, transcript_dir))
         .unwrap_or_default();
     Some(UsageRecord {
+        agent: UsageAgent::Claude,
         ts_ms,
         key,
         model,
@@ -396,6 +607,109 @@ pub fn parse_record_in(line: &str, transcript_dir: Option<&str>) -> Option<Usage
         output: n("output_tokens"),
         cache_read: n("cache_read_input_tokens"),
         cache_write: n("cache_creation_input_tokens"),
+    })
+}
+
+fn short_model(m: &str) -> String {
+    let m = m.strip_prefix("claude-").unwrap_or(m);
+    truncate_chars(sanitize(m).trim(), NAME_CHARS)
+}
+
+fn hashed(parts: (&str, u64)) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    parts.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// What a Codex session log said before the current line: the model and
+/// folder come in their own lines ahead of the token counts.
+#[derive(Debug, Clone, Default)]
+pub struct CodexContext {
+    session: String,
+    model: String,
+    project: String,
+    last_total: u64,
+}
+
+/// One reply's tokens from a Codex session log line
+/// (`<CODEX_HOME>/sessions/…/rollout-*.jsonl`, `event_msg` / `token_count`);
+/// other lines only update `ctx`. Codex repeats a count when nothing new
+/// was used, so a running total that did not grow is skipped. OpenAI counts
+/// cached input inside `input_tokens`; here it is moved to `cache_read`.
+/// Internal to Codex, like Claude Code's transcripts.
+pub fn parse_codex_record(line: &str, ctx: &mut CodexContext) -> Option<UsageRecord> {
+    let v: Value = serde_json::from_str(line).ok()?;
+    let p = v.get("payload")?;
+    let text = |o: &Value, k: &str| o.get(k).and_then(Value::as_str).map(str::to_owned);
+    match v.get("type").and_then(Value::as_str)? {
+        "session_meta" | "turn_context" => {
+            if let Some(id) = text(p, "id") {
+                ctx.session = id;
+            }
+            if let Some(m) = text(p, "model") {
+                ctx.model = short_model(&m);
+            }
+            if let Some(cwd) = text(p, "cwd") {
+                ctx.project = project_name(&cwd, None);
+            }
+            None
+        }
+        "event_msg" if p.get("type").and_then(Value::as_str) == Some("token_count") => {
+            let info = p.get("info")?;
+            let total = info.pointer("/total_token_usage/total_tokens")?.as_u64()?;
+            if total <= ctx.last_total {
+                return None;
+            }
+            ctx.last_total = total;
+            let last = info.get("last_token_usage")?;
+            let n = |k: &str| last.get(k).and_then(Value::as_u64).unwrap_or(0);
+            let cached = n("cached_input_tokens");
+            Some(UsageRecord {
+                agent: UsageAgent::Codex,
+                ts_ms: v
+                    .get("timestamp")
+                    .and_then(Value::as_str)
+                    .and_then(parse_rfc3339_ms)?,
+                key: Some(hashed((&ctx.session, total))),
+                model: ctx.model.clone(),
+                project: ctx.project.clone(),
+                input: n("input_tokens").saturating_sub(cached),
+                output: n("output_tokens"),
+                cache_read: cached,
+                cache_write: n("cache_write_input_tokens"),
+            })
+        }
+        _ => None,
+    }
+}
+
+/// One model step's tokens from an Antigravity transcript line
+/// (`brain/<conversation>/.system_generated/logs/transcript_full.jsonl`).
+/// Undocumented; found in Antigravity 2.37.
+pub fn parse_antigravity_record(line: &str, conversation: &str) -> Option<UsageRecord> {
+    let v: Value = serde_json::from_str(line).ok()?;
+    if v.get("source").and_then(Value::as_str) != Some("MODEL") {
+        return None;
+    }
+    let n = |k: &str| v.get(k).and_then(Value::as_u64);
+    let input = n("input_tokens")?;
+    Some(UsageRecord {
+        agent: UsageAgent::Antigravity,
+        ts_ms: v
+            .get("created_at")
+            .and_then(Value::as_str)
+            .and_then(parse_rfc3339_ms)?,
+        key: Some(hashed((conversation, n("step_index")?))),
+        model: v
+            .get("model")
+            .and_then(Value::as_str)
+            .map(short_model)
+            .unwrap_or_default(),
+        project: String::new(),
+        input,
+        output: n("output_tokens").unwrap_or(0),
+        cache_read: n("cache_read_tokens").unwrap_or(0),
+        cache_write: 0,
     })
 }
 
@@ -428,10 +742,11 @@ pub struct Usage {
     seen: HashSet<u64>,
     /// Start of the day `snap.today` belongs to; 0 until first told.
     day_start_ms: u64,
-    /// Earlier days: index 0 is yesterday.
-    history: [(u64, u64); HISTORY_DAYS - 1],
-    models: BTreeMap<String, u64>,
-    projects: BTreeMap<String, u64>,
+    /// Today first, then the days before it.
+    days: [DayAcc; HISTORY_DAYS],
+    /// (tokens, cost micros) by name, today first like `days`.
+    models: [BTreeMap<String, (u64, u64)>; HISTORY_DAYS],
+    projects: [BTreeMap<String, (u64, u64)>; HISTORY_DAYS],
 }
 
 impl Usage {
@@ -475,6 +790,14 @@ impl Usage {
         Ok(())
     }
 
+    /// Keeps Antigravity's latest reading.
+    pub fn set_antigravity_limits(&mut self, groups: Vec<QuotaGroup>, now: u64) {
+        self.snap.antigravity = Some(GroupedLimits {
+            groups,
+            updated_ms: now,
+        });
+    }
+
     /// Keeps Codex's newest limit reading; an older one is ignored.
     pub fn set_codex_limits(&mut self, limits: AgentLimits) -> bool {
         if self
@@ -515,12 +838,26 @@ impl Usage {
             }
         }
         let tokens = record.input.saturating_add(record.output);
-        if ts < day_start_ms {
-            let days_ago = (day_start_ms - ts).div_ceil(DAY_MS) as usize;
-            if let Some(day) = self.history.get_mut(days_ago.saturating_sub(1)) {
-                day.0 = day.0.saturating_add(tokens);
-                day.1 = day.1.saturating_add(1);
-            }
+        let cost = cost_micros(record).unwrap_or(0);
+        let days_ago = if ts < day_start_ms {
+            (day_start_ms - ts).div_ceil(DAY_MS) as usize
+        } else {
+            0
+        };
+        let agent = record.agent as usize;
+        if let Some(day) = self.days.get_mut(days_ago).and_then(|d| d.get_mut(agent)) {
+            day.0 = day.0.saturating_add(tokens);
+            day.1 = day.1.saturating_add(1);
+            day.2 = day.2.saturating_add(cost);
+        }
+        if let (Some(m), Some(p)) = (
+            self.models.get_mut(days_ago),
+            self.projects.get_mut(days_ago),
+        ) {
+            add_named(m, &record.model, tokens, cost);
+            add_named(p, &record.project, tokens, cost);
+        }
+        if days_ago > 0 {
             return false;
         }
         let t = &mut self.snap.today;
@@ -529,8 +866,6 @@ impl Usage {
         t.cache_read = t.cache_read.saturating_add(record.cache_read);
         t.cache_write = t.cache_write.saturating_add(record.cache_write);
         t.messages = t.messages.saturating_add(1);
-        add_named(&mut self.models, &record.model, tokens);
-        add_named(&mut self.projects, &record.project, tokens);
         true
     }
 
@@ -550,31 +885,19 @@ impl Usage {
         } else {
             usize::MAX
         };
-        let today = &self.snap.today;
-        let mut days = vec![(today.input.saturating_add(today.output), today.messages)];
-        days.extend(self.history);
-        self.history = [(0, 0); HISTORY_DAYS - 1];
-        for (i, day) in days.into_iter().enumerate() {
-            // `elapsed - 1` days had no record at all.
-            if let Some(slot) = elapsed
-                .checked_add(i)
-                .and_then(|n| self.history.get_mut(n - 1))
-            {
-                *slot = day;
-            }
-        }
+        shift(&mut self.days, elapsed);
+        shift(&mut self.models, elapsed);
+        shift(&mut self.projects, elapsed);
         self.snap.today = TokenTotals::default();
-        self.models.clear();
-        self.projects.clear();
     }
 
     /// Clears today's totals and the dedupe set (call on day change).
     pub fn reset_today(&mut self) {
         self.snap.today = TokenTotals::default();
         self.seen.clear();
-        self.history = [(0, 0); HISTORY_DAYS - 1];
-        self.models.clear();
-        self.projects.clear();
+        self.days = Default::default();
+        self.models = Default::default();
+        self.projects = Default::default();
     }
 
     /// Current view of usage; `now` is unused but kept for a uniform API.
@@ -584,32 +907,31 @@ impl Usage {
         snap.week = (0..HISTORY_DAYS)
             .rev()
             .map(|days_ago| {
-                let (tokens, messages) = match days_ago {
-                    0 => (today_tokens, snap.today.messages),
-                    n => self.history[n - 1],
-                };
-                DayUsage {
-                    day_start_ms: self.day_start_ms.saturating_sub(DAY_MS * days_ago as u64),
-                    tokens,
-                    messages,
-                }
+                let start = self.day_start_ms.saturating_sub(DAY_MS * days_ago as u64);
+                day_usage(start, &self.days[days_ago])
             })
             .collect();
-        snap.models = top(&self.models);
-        snap.projects = top(&self.projects);
+        snap.models = top(&self.models[0]);
+        snap.projects = top(&self.projects[0]);
+        snap.week_models = top(&merged(&self.models));
+        snap.week_projects = top(&merged(&self.projects));
         snap.summary = self.summary(today_tokens, &snap);
         snap
     }
 
     fn summary(&self, today: u64, snap: &UsageSnapshot) -> String {
-        let earlier: u64 = self.history.iter().map(|d| d.0).sum();
+        let earlier: u64 = self.days[1..]
+            .iter()
+            .flatten()
+            .map(|a| a.0)
+            .fold(0, u64::saturating_add);
         let average = earlier / (HISTORY_DAYS as u64 - 1);
         if today == 0 {
             if average == 0 {
                 return String::new();
             }
             return format!(
-                "No Claude usage yet today. You averaged {} tokens a day this week.",
+                "No agent usage yet today. You averaged {} tokens a day this week.",
                 format_tokens(average)
             );
         }
@@ -652,26 +974,48 @@ impl Usage {
     }
 }
 
-fn add_named(map: &mut BTreeMap<String, u64>, name: &str, tokens: u64) {
+fn add_named(map: &mut BTreeMap<String, (u64, u64)>, name: &str, tokens: u64, cost: u64) {
     if name.is_empty() {
         return;
     }
     if let Some(total) = map.get_mut(name) {
-        *total = total.saturating_add(tokens);
+        total.0 = total.0.saturating_add(tokens);
+        total.1 = total.1.saturating_add(cost);
     } else if map.len() < MAX_NAMES {
-        map.insert(name.to_string(), tokens);
+        map.insert(name.to_string(), (tokens, cost));
     }
 }
 
+/// Moves each day `elapsed` places older; `elapsed - 1` days had no record at all.
+fn shift<T: Default>(days: &mut [T; HISTORY_DAYS], elapsed: usize) {
+    let old = std::mem::take(days);
+    for (i, day) in old.into_iter().enumerate() {
+        if let Some(slot) = elapsed.checked_add(i).and_then(|n| days.get_mut(n)) {
+            *slot = day;
+        }
+    }
+}
+
+/// Every day's totals by name added together.
+fn merged(days: &[BTreeMap<String, (u64, u64)>]) -> BTreeMap<String, (u64, u64)> {
+    let mut all = BTreeMap::new();
+    for (name, (tokens, cost)) in days.iter().flatten() {
+        let t: &mut (u64, u64) = all.entry(name.clone()).or_default();
+        *t = (t.0.saturating_add(*tokens), t.1.saturating_add(*cost));
+    }
+    all
+}
+
 /// Largest first; equal totals in name order.
-fn top(map: &BTreeMap<String, u64>) -> Vec<NamedTokens> {
+fn top(map: &BTreeMap<String, (u64, u64)>) -> Vec<NamedTokens> {
     let mut all: Vec<_> = map.iter().collect();
     all.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
     all.into_iter()
         .take(TOP_NAMES)
-        .map(|(name, tokens)| NamedTokens {
+        .map(|(name, (tokens, cost))| NamedTokens {
             name: name.clone(),
             tokens: *tokens,
+            cost_micros: *cost,
         })
         .collect()
 }
@@ -1211,6 +1555,44 @@ mod tests {
         assert_eq!(parse_claude_web(&huge), None);
     }
 
+    const ANTIGRAVITY: &str = include_str!("../tests/fixtures/connectors/antigravity/quota.json");
+
+    #[test]
+    fn antigravity_quota_reads_every_group_and_both_windows() {
+        let g = parse_antigravity_quota(ANTIGRAVITY).unwrap();
+        let names: Vec<_> = g.iter().map(|g| g.name.as_str()).collect();
+        assert_eq!(names, ["Gemini", "Claude and GPT"]);
+        let gem = g[0].primary.as_ref().unwrap();
+        assert_eq!(gem.window_mins, 300);
+        assert!((gem.used_pct - 14.87).abs() < 0.01, "{}", gem.used_pct);
+        assert_eq!(gem.resets_at_ms, parse_rfc3339_ms("2026-12-06T08:48:04Z"));
+        assert_eq!(g[0].secondary.as_ref().unwrap().window_mins, 10_080);
+        assert_eq!(g[1].primary.as_ref().unwrap().used_pct, 100.0, "limit hit");
+        assert_eq!(g[1].secondary.as_ref().unwrap().used_pct, 50.0);
+    }
+
+    #[test]
+    fn antigravity_quota_refuses_anything_else() {
+        for bad in [
+            "",
+            "{}",
+            "not json",
+            r#"{"response":{"groups":[]}}"#,
+            r#"{"response":{"groups":[{"displayName":"X","buckets":[{"window":"daily"}]}]}}"#,
+        ] {
+            assert_eq!(parse_antigravity_quota(bad), None, "{bad}");
+        }
+        let odd = ANTIGRAVITY.replace("Gemini Models", "Gem\\u202eini Models");
+        assert!(
+            parse_antigravity_quota(&odd).unwrap()[0]
+                .name
+                .contains('\u{FFFD}'),
+            "sanitized"
+        );
+        let huge = format!("{}{}", ANTIGRAVITY, " ".repeat(MAX_WEB_BODY));
+        assert_eq!(parse_antigravity_quota(&huge), None);
+    }
+
     #[test]
     fn rfc3339_utc_and_epoch() {
         assert_eq!(parse_rfc3339_ms("1970-01-01T00:00:00Z"), Some(0));
@@ -1390,6 +1772,136 @@ mod tests {
     }
 
     #[test]
+    fn cost_uses_the_list_price_of_the_longest_matching_model() {
+        let r = UsageRecord {
+            model: "opus-5-5".into(),
+            input: 1_000_000,
+            output: 100_000,
+            cache_read: 2_000_000,
+            cache_write: 0,
+            ..UsageRecord::default()
+        };
+        // $4 + $2 + $0.40, not opus-5's prices.
+        assert_eq!(cost_micros(&r), Some(6_400_000));
+        let ag = UsageRecord {
+            model: "claude-opus-5-5-medium".into(),
+            ..r.clone()
+        };
+        assert_eq!(cost_micros(&ag), Some(6_400_000));
+        // Antigravity's Gemini names carry an effort suffix: $1.50 + $0.75 + $0.30.
+        let gem = UsageRecord {
+            model: "gemini-4-hydrogen-xhigh".into(),
+            ..r.clone()
+        };
+        assert_eq!(cost_micros(&gem), Some(2_550_000));
+        let unknown = UsageRecord {
+            model: "gemini-3-pro".into(),
+            ..r
+        };
+        assert_eq!(cost_micros(&unknown), None);
+    }
+
+    #[test]
+    fn week_lists_keep_earlier_days_and_drop_them_after_a_week() {
+        let names = |v: &[NamedTokens]| v.iter().map(|n| n.name.clone()).collect::<Vec<_>>();
+        let mut u = Usage::new();
+        u.set_day(10 * DAY_MS);
+        let rec = |model: &str, ts: u64| UsageRecord {
+            model: model.into(),
+            project: "web".into(),
+            ts_ms: ts,
+            input: 100,
+            ..UsageRecord::default()
+        };
+        u.ingest(&rec("old", 8 * DAY_MS), 10 * DAY_MS, 11 * DAY_MS);
+        u.ingest(&rec("new", 10 * DAY_MS), 10 * DAY_MS, 11 * DAY_MS);
+        let s = u.snapshot(0);
+        assert_eq!(names(&s.models), ["new"]);
+        assert_eq!(names(&s.week_models), ["new", "old"]);
+        assert_eq!(s.week_projects[0].tokens, 200);
+        u.set_day(11 * DAY_MS);
+        let s = u.snapshot(0);
+        assert!(s.models.is_empty());
+        assert_eq!(names(&s.week_models), ["new", "old"]);
+        u.set_day(16 * DAY_MS);
+        assert_eq!(
+            names(&u.snapshot(0).week_models),
+            ["new"],
+            "day 8 left the week"
+        );
+    }
+
+    #[test]
+    fn codex_log_gives_one_record_per_new_count_with_cached_input_apart() {
+        let lines = [
+            r#"{"timestamp":"2026-09-30T14:48:38Z","type":"session_meta","payload":{"id":"s1","cwd":"/Users/me/Github/farm"}}"#,
+            r#"{"timestamp":"2026-09-30T14:48:39Z","type":"turn_context","payload":{"model":"gpt-6-sol","cwd":"/Users/me/Github/farm"}}"#,
+            r#"{"timestamp":"2026-09-30T14:51:40Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":1300},"last_token_usage":{"input_tokens":1000,"cached_input_tokens":600,"output_tokens":300}}}}"#,
+            r#"{"timestamp":"2026-09-30T14:51:41Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":1300},"last_token_usage":{"input_tokens":1000,"cached_input_tokens":600,"output_tokens":300}}}}"#,
+            r#"{"timestamp":"2026-09-30T14:51:42Z","type":"event_msg","payload":{"type":"token_count","info":null}}"#,
+        ];
+        let mut ctx = CodexContext::default();
+        let recs: Vec<_> = lines
+            .iter()
+            .filter_map(|l| parse_codex_record(l, &mut ctx))
+            .collect();
+        assert_eq!(recs.len(), 1, "the repeated count is skipped");
+        let r = &recs[0];
+        assert_eq!(r.agent, UsageAgent::Codex);
+        assert_eq!((r.input, r.cache_read, r.output), (400, 600, 300));
+        assert_eq!(
+            (r.model.as_str(), r.project.as_str()),
+            ("gpt-6-sol", "farm")
+        );
+        // A rescan of the same file dedupes on the same key.
+        let mut again = CodexContext::default();
+        let rec2: Vec<_> = lines
+            .iter()
+            .filter_map(|l| parse_codex_record(l, &mut again))
+            .collect();
+        assert_eq!(rec2[0].key, r.key);
+    }
+
+    #[test]
+    fn antigravity_transcript_gives_model_steps_only() {
+        let step = r#"{"step_index": 1, "source": "MODEL", "created_at": "2026-12-06T03:44:25Z", "model": "claude-opus-5-5-medium", "input_tokens": 23928, "cache_read_tokens": 10, "output_tokens": 185}"#;
+        let r = parse_antigravity_record(step, "conv").unwrap();
+        assert_eq!(r.agent, UsageAgent::Antigravity);
+        assert_eq!(r.model, "opus-5-5-medium");
+        assert_eq!((r.input, r.output, r.cache_read), (23928, 185, 10));
+        assert_ne!(parse_antigravity_record(step, "other").unwrap().key, r.key);
+        let user = r#"{"step_index": 0, "source": "USER", "created_at": "2026-12-06T03:44:25Z", "input_tokens": 5}"#;
+        assert_eq!(parse_antigravity_record(user, "conv"), None);
+    }
+
+    #[test]
+    fn days_split_tokens_and_cost_by_agent() {
+        let mut u = Usage::new();
+        let day = 10 * DAY_MS;
+        u.set_day(day);
+        let mut claude = record(1, day + 5, "opus-5-5", "a", 1_000_000);
+        claude.agent = UsageAgent::Claude;
+        let mut codex = record(2, day - DAY_MS + 5, "gpt-6-sol", "b", 1_000_000);
+        codex.agent = UsageAgent::Codex;
+        u.ingest(&claude, day, day + DAY_MS);
+        u.ingest(&codex, day, day + DAY_MS);
+        let s = u.snapshot(0);
+        let today = s.week.last().unwrap();
+        assert_eq!(today.cost_micros, 4_000_000);
+        assert_eq!(today.agents.len(), 1);
+        assert_eq!(today.agents[0].agent, UsageAgent::Claude);
+        let yday = &s.week[HISTORY_DAYS - 2];
+        assert_eq!(yday.agents[0].agent, UsageAgent::Codex);
+        assert_eq!(yday.cost_micros, 2_000_000);
+        assert_eq!(s.models[0].cost_micros, 4_000_000);
+        // A new day moves today, agents and cost included, into the history.
+        u.set_day(day + DAY_MS);
+        let s = u.snapshot(0);
+        assert_eq!(s.week[HISTORY_DAYS - 2].cost_micros, 4_000_000);
+        assert_eq!(s.week[HISTORY_DAYS - 3].agents[0].agent, UsageAgent::Codex);
+    }
+
+    #[test]
     fn parse_record_reads_model_project_and_tokens() {
         let l = r#"{"type":"assistant","timestamp":"2023-11-14T22:14:00Z","cwd":"/Users/me/Github/LiteNotch/",
             "requestId":"r","message":{"id":"m","role":"assistant","model":"claude-fable-5-2",
@@ -1539,7 +2051,8 @@ mod tests {
             s.projects[0],
             NamedTokens {
                 name: "web".into(),
-                tokens: 300
+                tokens: 300,
+                cost_micros: 0
             }
         );
         assert_eq!(s.projects.len(), 4);
@@ -1551,8 +2064,8 @@ mod tests {
         for i in 0..(MAX_NAMES as u64 + 20) {
             u.ingest(&record(i, 5, &format!("m{i}"), "p", 1), 0, u64::MAX);
         }
-        assert_eq!(u.models.len(), MAX_NAMES);
-        assert_eq!(u.projects.len(), 1);
+        assert_eq!(u.models[0].len(), MAX_NAMES);
+        assert_eq!(u.projects[0].len(), 1);
     }
 
     #[test]
@@ -1632,7 +2145,7 @@ mod tests {
         );
         assert_eq!(
             u.snapshot(0).summary,
-            "No Claude usage yet today. You averaged 1k tokens a day this week."
+            "No agent usage yet today. You averaged 1k tokens a day this week."
         );
         u.ingest(
             &record(2, DAY_START + 1, "fable-5-2", "api", 1_000),

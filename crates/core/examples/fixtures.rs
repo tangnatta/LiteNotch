@@ -6,7 +6,7 @@ use litenotch_core::clipboard::{ClipCapture, ClipKind};
 use litenotch_core::media::NowPlaying;
 use litenotch_core::notify::{NotificationInput, Priority};
 use litenotch_core::state::{Command, Core, Input, ViewModel, PEEK_MS};
-use litenotch_core::usage::{local_day_start_ms, UsageRecord};
+use litenotch_core::usage::{local_day_start_ms, UsageAgent, UsageRecord};
 use serde_json::json;
 
 const T0: u64 = 1_794_400_000_000;
@@ -30,7 +30,7 @@ fn clip(core: &mut Core, text: &str, app: &str, kind: ClipKind, at: u64) {
 /// A week of token usage ending today, across a few models and projects.
 fn usage_week(c: &mut Core) {
     let day_start = local_day_start_ms(T0, 0);
-    let rows: [(u64, &str, &str, u64); 9] = [
+    let rows: [(u64, &str, &str, u64); 13] = [
         (6, "fable-5-2", "litenotch", 410_000),
         (5, "fable-5-2", "litenotch", 690_000),
         (4, "sonnet-5-5", "api-gateway", 240_000),
@@ -40,11 +40,22 @@ fn usage_week(c: &mut Core) {
         (0, "fable-5-2", "litenotch", 610_000),
         (0, "sonnet-5-5", "api-gateway", 180_000),
         (0, "haiku-5-5", "docs", 42_000),
+        (4, "gpt-6-sol", "api-gateway", 300_000),
+        (1, "gpt-6-sol", "api-gateway", 260_000),
+        (0, "gpt-6-sol", "api-gateway", 220_000),
+        (0, "gemini-3-pro", "", 140_000),
     ];
     for (i, (days_ago, model, project, tokens)) in rows.into_iter().enumerate() {
         c.apply(
             Input::UsageRecord {
                 record: UsageRecord {
+                    agent: if model.starts_with("gpt") {
+                        UsageAgent::Codex
+                    } else if model.starts_with("gemini") {
+                        UsageAgent::Antigravity
+                    } else {
+                        UsageAgent::Claude
+                    },
                     ts_ms: day_start - days_ago * 86_400_000 + 3_600_000,
                     key: Some(i as u64),
                     model: model.into(),
@@ -115,23 +126,19 @@ fn populated() -> Core {
     );
     c.hook(&json!({"hook_event_name":"UserPromptSubmit","session_id":"s1","cwd":"/Users/me/Github/LiteNotch","prompt":"add tests"}).to_string(), T0);
     c.hook(&json!({"hook_event_name":"Stop","session_id":"s2","cwd":"/Users/me/Github/api-server","last_assistant_message":"All 42 tests pass."}).to_string(), T0 + 1);
-    // One of each: connected, installed but not connected, not installed.
+    // Both connected.
     c.apply(
         Input::Connectors(
-            [
-                ("codex", true, true),
-                ("gemini", true, false),
-                ("antigravity", false, false),
-            ]
-            .into_iter()
-            .map(
-                |(agent, present, installed)| litenotch_core::agent::connector::ConnectorState {
-                    agent: agent.into(),
-                    present,
-                    installed: Some(installed),
-                },
-            )
-            .collect(),
+            [("codex", true, true), ("antigravity", true, true)]
+                .into_iter()
+                .map(|(agent, present, installed)| {
+                    litenotch_core::agent::connector::ConnectorState {
+                        agent: agent.into(),
+                        present,
+                        installed: Some(installed),
+                    }
+                })
+                .collect(),
         ),
         T0,
     );
@@ -147,6 +154,26 @@ fn populated() -> Core {
             )
             .unwrap_or_default(),
         ),
+        T0,
+    );
+    // Antigravity's limits, two model groups.
+    let mut settings = c.settings().clone();
+    settings.agent.antigravity_usage = true;
+    c.apply(
+        Input::Command(Command::SetSettings {
+            settings: Box::new(settings),
+        }),
+        T0,
+    );
+    // T0 plus 2.5 h, 2 h, 5.8 and 5.6 days.
+    let bucket = |w: &str, left: f64, at: &str| json!({"window": w, "remainingFraction": left, "resetTime": at});
+    c.apply(
+        Input::Command(Command::AntigravityQuota {
+            body: json!({"response":{"groups":[
+                {"displayName":"Gemini Models","buckets":[bucket("5h",0.85,"2026-11-11T14:56:40Z"),bucket("weekly",0.95,"2026-11-17T07:20:00Z")]},
+                {"displayName":"Claude and GPT models","buckets":[bucket("5h",0.1,"2026-11-11T14:23:20Z"),bucket("weekly",0.5,"2026-11-17T01:46:40Z")]}]}})
+            .to_string(),
+        }),
         T0,
     );
     c.apply(Input::Command(Command::NotifyDismissBanner), T0 + 2);
@@ -435,6 +462,24 @@ fn main() {
         "usage-gauges-colors",
         gauges(litenotch_core::agent::GaugeColors::Usage),
     ));
+
+    // Antigravity in front: one gauge per model group (`populated` read them).
+    let mut c = populated();
+    let mut settings = c.settings().clone();
+    settings.agent.usage_gauges = true;
+    c.apply(
+        Input::Command(Command::SetSettings {
+            settings: Box::new(settings),
+        }),
+        T0,
+    );
+    c.apply(
+        Input::Command(Command::FrontApp {
+            bundle_id: Some("com.google.antigravity".into()),
+        }),
+        T0,
+    );
+    out.push(("usage-gauges-groups", c));
 
     let mut views: Vec<(&str, ViewModel)> = out
         .into_iter()

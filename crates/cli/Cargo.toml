@@ -4,6 +4,7 @@ description = "Command-line companion for LiteNotch: agent hooks, status line, n
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
 
 [dependencies]
 litenotch-core.workspace = true

@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var calendar = CalendarObserver(model: model)
     private lazy var attention = AgentAttentionObserver(model: model)
     private lazy var screenPresence = ScreenPresenceObserver(model: model)
+    private lazy var clipboardPopup = ClipboardPopupController(model: model)
     private var started = false
     private var dstWork: DispatchWorkItem?
     private var signalSources: [DispatchSourceSignal] = []
@@ -50,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // calendar permission question.
         if !Bench.scripted { calendar.start() }
         screenPresence.start()
+        clipboardPopup.start()
         Bench.run(model: model)
         // A benchmark measures the closed notch; it must not open by itself.
         if !Bench.enabled { model.welcomeIfFirstRun() }
@@ -73,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         attention.stop()
         calendar.stop()
         screenPresence.stop()
+        clipboardPopup.stop()
         ln_stop()
     }
 

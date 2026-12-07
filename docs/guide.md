@@ -106,13 +106,12 @@ Connecting adds LiteNotch's hooks to the agent's own settings file:
 |---|---|
 | Claude Code | `~/.claude/settings.json` (backup: `settings.json.litenotch-backup`) |
 | Codex | `~/.codex/hooks.json` |
-| Gemini CLI | `~/.gemini/settings.json` |
 | Antigravity | `~/.gemini/config/hooks.json` |
 
 From the command line:
 
 ```sh
-litenotch hooks install --agent codex     # or claude, gemini, antigravity, all
+litenotch hooks install --agent codex     # or claude, antigravity, all
 litenotch hooks status
 litenotch hooks uninstall --agent codex
 ```
@@ -139,9 +138,10 @@ litenotch hooks uninstall --agent codex
   offers **Remove them**.
 - Claude Code sessions from the Claude desktop app's Code tab should appear
   too (not yet tried). Ordinary Claude Desktop chats have no hooks.
-- Gemini CLI may need hooks turned on in its settings in some versions.
-- Antigravity's connector is built from its documentation and has not been
-  tried with the real app yet.
+- Antigravity: only terminal commands wait for Allow / Deny, and every one
+  does, even those it would run on its own. **Answer in Antigravity**, or no
+  answer, leaves the choice to Antigravity's own prompt.
+- Gemini CLI is no longer supported (replaced by Antigravity).
 
 ---
 

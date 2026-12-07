@@ -38,7 +38,8 @@ public enum ClaudeWeb {
             && id.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "-") }
     }
 
-    static let session: URLSession = {
+    /// `var` only so tests can answer for claude.ai (`ClaudeWebFetchTests`).
+    nonisolated(unsafe) static var session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.httpCookieStorage = nil
         c.httpShouldSetCookies = false

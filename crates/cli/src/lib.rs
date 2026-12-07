@@ -27,7 +27,7 @@ USAGE:
   litenotch hooks install [--agent A]    Register LiteNotch with a coding agent
   litenotch hooks uninstall [--agent A]  Remove it again
   litenotch hooks status [--agent A]     Say whether it is registered
-                                   A: claude (default), codex, gemini,
+                                   A: claude (default), codex,
                                    antigravity, or all (those installed)
   litenotch statusline [-- CMD…]   Claude Code status line; feeds usage to the
                                    notch and prints it (after CMD's output)
@@ -151,6 +151,33 @@ fn peer_is_current_user(_stream: &UnixStream) -> bool {
     true
 }
 
+/// The conversation an Antigravity subagent belongs to: Antigravity keeps
+/// `brain/<parent>/.system_generated/subagents/<id>.json` for each one,
+/// next to the `brain/<id>` folder the payload names. A directory listing
+/// and a few file checks; no file is read.
+fn antigravity_parent(payload: &Value) -> Option<String> {
+    let id = payload.get("conversationId")?.as_str()?;
+    let uuid_like = |s: &str| {
+        !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+    };
+    if !uuid_like(id) {
+        return None;
+    }
+    let own = std::path::Path::new(payload.get("artifactDirectoryPath")?.as_str()?);
+    let brain = own.parent()?;
+    let marker = format!("{id}.json");
+    std::fs::read_dir(brain).ok()?.flatten().find_map(|e| {
+        let name = e.file_name().into_string().ok()?;
+        (uuid_like(&name)
+            && name != id
+            && e.path()
+                .join(".system_generated/subagents")
+                .join(&marker)
+                .is_file())
+        .then_some(name)
+    })
+}
+
 fn read_input(stdin: &mut dyn Read) -> Option<Value> {
     let mut text = String::new();
     stdin
@@ -271,10 +298,19 @@ fn hook(env: &Env, rest: &[&str], stdin: &mut dyn Read, stdout: &mut dyn Write) 
             let _ = writeln!(stdout, "{output}");
         }
     };
-    let Some(payload) = read_input(stdin) else {
+    let Some(mut payload) = read_input(stdin) else {
         say_default(stdout);
         return 0;
     };
+    if agent == Agent::Antigravity {
+        // Only this process says whose subagent a conversation is.
+        if let Some(obj) = payload.as_object_mut() {
+            obj.remove(connector::PARENT_KEY);
+        }
+        if let Some(parent) = antigravity_parent(&payload) {
+            payload[connector::PARENT_KEY] = Value::String(parent);
+        }
+    }
     let Some(mut payload) = connector::normalize(agent, event, &payload) else {
         say_default(stdout);
         return 0;
@@ -499,7 +535,7 @@ fn hook_agents(env: &Env, rest: &[&str]) -> Result<Vec<Agent>, String> {
             }
         }
         Some(flag) => Agent::from_flag(flag).map(|a| vec![a]).ok_or_else(|| {
-            format!("unknown agent '{flag}' (use claude, codex, gemini, antigravity or all)")
+            format!("unknown agent '{flag}' (use claude, codex, antigravity or all)")
         }),
     }
 }
@@ -536,11 +572,6 @@ fn hooks(env: &Env, rest: &[&str], stdout: &mut dyn Write, stderr: &mut dyn Writ
         match action {
             "install" => match hooks_file::install_agent(&dirs, agent, &env.exe) {
                 Ok(()) => {
-                    let note = if agent.can_approve() {
-                        ""
-                    } else {
-                        " (status only: it has no approval hook for the notch)"
-                    };
                     let _ = if plain {
                         writeln!(
                             stdout,
@@ -549,7 +580,7 @@ fn hooks(env: &Env, rest: &[&str], stdout: &mut dyn Write, stderr: &mut dyn Writ
                     } else {
                         writeln!(
                             stdout,
-                            "Hooks registered for {name} in {path}. New sessions will use them{note}."
+                            "Hooks registered for {name} in {path}. New sessions will use them."
                         )
                     };
                 }

@@ -3,6 +3,10 @@ import SwiftUI
 struct ClipboardTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
+    /// Set by the ⇧⌘V window (`ClipboardPopupController`): called after a
+    /// copy so it can close and paste. It also turns on the search field's
+    /// focus at once and ↑ ↓ Return over the rows.
+    var afterCopy: (() -> Void)? = nil
 
     @Environment(\.isSnapshot) private var snapshot
     @Environment(\.clockOffsetMs) private var offset
@@ -11,6 +15,8 @@ struct ClipboardTab: View {
     @State private var copiedId: Int?
     /// The row whose copy area the pointer is on.
     @State private var hoverCopyId: Int?
+    /// The row ↑ ↓ point at; only with `afterCopy`.
+    @State private var selection = 0
     @FocusState private var focused: Bool
 
     private var items: [ClipView] { vm.clipboard.items }
@@ -58,7 +64,13 @@ struct ClipboardTab: View {
                 .padding(.horizontal, -6)
             }
         }
-        .onAppear { query = vm.clipboard.query }
+        .onAppear {
+            query = vm.clipboard.query
+            if afterCopy != nil { focused = true }
+        }
+        .onChange(of: vm.clipboard.query) { _, _ in selection = 0 }
+        .onKeyPress(.downArrow) { step(1) }
+        .onKeyPress(.upArrow) { step(-1) }
         .onChange(of: focused) { _, f in model.requestKeyboard(f) }
         .onDisappear { model.requestKeyboard(false) }
     }
@@ -81,7 +93,13 @@ struct ClipboardTab: View {
                 .foregroundStyle(NT.text1)
                 .focused($focused)
                 .onChange(of: query) { _, q in debounce(q) }
-                .onSubmit { focused = false }
+                .onSubmit {
+                    if afterCopy != nil, let item = ClipPick.picked(items, selection) {
+                        copy(item)
+                    } else {
+                        focused = false
+                    }
+                }
                 .simultaneousGesture(TapGesture().onEnded { model.requestKeyboard(true) })
                 .accessibilityLabel(Text(verbatim: "Search clipboard"))
             }
@@ -128,11 +146,19 @@ struct ClipboardTab: View {
     private func copyPlain(_ item: ClipView) {
         model.send(.clipCopyPlain(id: item.id))
         flashCopied(item)
+        afterCopy?()
     }
 
     private func copy(_ item: ClipView) {
         model.send(.clipCopy(id: item.id))
         flashCopied(item)
+        afterCopy?()
+    }
+
+    private func step(_ by: Int) -> KeyPress.Result {
+        guard afterCopy != nil else { return .ignored }
+        selection = ClipPick.move(selection, by: by, count: items.count)
+        return .handled
     }
 
     private func flashCopied(_ item: ClipView) {
@@ -267,6 +293,10 @@ struct ClipboardTab: View {
             }
         }
         .padding(.vertical, NSpace.xs)
+        .background(
+            afterCopy != nil && items.firstIndex(where: { $0.id == item.id }) == selection ? NT.fillHi : .clear,
+            in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous)
+        )
         .rowHover()
     }
 }

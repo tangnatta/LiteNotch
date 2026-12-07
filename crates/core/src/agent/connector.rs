@@ -11,12 +11,16 @@
 //! |---|---|---|---|
 //! | Claude Code | `~/.claude/settings.json` | yes | yes (`PermissionRequest`) |
 //! | Codex | `~/.codex/hooks.json` | yes | yes (`PermissionRequest`, same answer) |
-//! | Gemini CLI | `~/.gemini/settings.json` | yes (`Notification` is observe-only) | no |
-//! | Antigravity | `~/.gemini/config/hooks.json` | start, working, finished | no |
+//! | Antigravity | `~/.gemini/config/hooks.json` | start, working, finished | terminal commands (`PreToolUse` on `run_command`) |
 //!
-//! Gemini's `Notification` hook "cannot block alerts or grant permissions",
-//! and Antigravity has no approval event (only `PreToolUse`, whose answers
-//! would replace the agent's own prompt), so neither gets buttons.
+//! Antigravity has no "a prompt is showing" event, only `PreToolUse`, which
+//! fires before every tool call. LiteNotch holds only `run_command` there
+//! (the user's choice, Dec 2026): Allow answers `auto_approve`, Deny `deny`,
+//! and anything else `allow`, which hands the call back to Antigravity's own
+//! policy, so its prompt shows as it would without LiteNotch.
+//!
+//! Gemini CLI was dropped (deprecated in favour of Antigravity); an old
+//! `--agent gemini` hook left in its settings is refused silently by the CLI.
 
 use super::install::{
     command_with, events_installed, install_events, litenotch_hook_cli, parse_root, remove_hooks,
@@ -31,24 +35,17 @@ use serde_json::{json, Map, Value};
 pub enum Agent {
     Claude,
     Codex,
-    Gemini,
     Antigravity,
 }
 
 impl Agent {
-    pub const ALL: [Agent; 4] = [
-        Agent::Claude,
-        Agent::Codex,
-        Agent::Gemini,
-        Agent::Antigravity,
-    ];
+    pub const ALL: [Agent; 3] = [Agent::Claude, Agent::Codex, Agent::Antigravity];
 
     /// The value of `--agent`.
     pub fn flag(self) -> &'static str {
         match self {
             Agent::Claude => "claude",
             Agent::Codex => "codex",
-            Agent::Gemini => "gemini",
             Agent::Antigravity => "antigravity",
         }
     }
@@ -62,19 +59,18 @@ impl Agent {
         match self {
             Agent::Claude => "Claude Code",
             Agent::Codex => "Codex",
-            Agent::Gemini => "Gemini CLI",
             Agent::Antigravity => "Antigravity",
         }
     }
 
     /// Whether the agent can hold a permission request open for the notch.
     pub fn can_approve(self) -> bool {
-        matches!(self, Agent::Claude | Agent::Codex)
+        matches!(self, Agent::Claude | Agent::Codex | Agent::Antigravity)
     }
 }
 
 /// The agents Settings can connect besides Claude Code, in the order shown.
-pub const OTHER_AGENTS: [Agent; 3] = [Agent::Codex, Agent::Gemini, Agent::Antigravity];
+pub const OTHER_AGENTS: [Agent; 2] = [Agent::Codex, Agent::Antigravity];
 
 /// What the runtime found out about one connector on disk.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,8 +125,8 @@ pub fn normalize(agent: Agent, event: Option<&str>, payload: &Value) -> Option<V
     match agent {
         Agent::Claude => Some(payload.clone()),
         Agent::Codex => codex(payload),
-        Agent::Gemini => gemini(payload),
-        Agent::Antigravity => antigravity(event?, payload),
+        // Real payloads name the event (`hookEventName`), the docs' examples did not.
+        Agent::Antigravity => antigravity(event.or(str_of(payload, "hookEventName"))?, payload),
     }
 }
 
@@ -144,56 +140,24 @@ fn codex(payload: &Value) -> Option<Value> {
     Some(out)
 }
 
-fn gemini(payload: &Value) -> Option<Value> {
-    let id = str_of(payload, "session_id")?;
-    let kind = match str_of(payload, "hook_event_name")? {
-        "SessionStart" => "SessionStart",
-        "SessionEnd" => "SessionEnd",
-        "BeforeAgent" => "UserPromptSubmit",
-        "BeforeTool" => "PreToolUse",
-        "AfterTool" => "PostToolUse",
-        "AfterAgent" => "Stop",
-        "Notification" => "Notification",
-        _ => return None,
-    };
-    let mut out = json!({
-        "hook_event_name": kind,
-        "session_id": scoped(Agent::Gemini, id),
-        "cwd": str_of(payload, "cwd").unwrap_or_default(),
-    });
-    match kind {
-        "UserPromptSubmit" => out["prompt"] = payload.get("prompt").cloned().unwrap_or_default(),
-        "PreToolUse" | "PostToolUse" => {
-            out["tool_name"] = payload.get("tool_name").cloned().unwrap_or_default();
-            out["tool_input"] = payload.get("tool_input").cloned().unwrap_or_default();
-        }
-        "Stop" => {
-            out["last_assistant_message"] =
-                payload.get("prompt_response").cloned().unwrap_or_default()
-        }
-        "SessionEnd" => out["reason"] = payload.get("reason").cloned().unwrap_or_default(),
-        "Notification" => {
-            // The one alert Gemini documents is a tool waiting for permission.
-            let tool_permission = str_of(payload, "notification_type") == Some("ToolPermission");
-            out["notification_type"] = json!(if tool_permission {
-                "agent_needs_input"
-            } else {
-                str_of(payload, "notification_type").unwrap_or("notification")
-            });
-            out["message"] = payload.get("message").cloned().unwrap_or_default();
-        }
-        _ => {}
-    }
-    Some(out)
-}
+/// Set by the CLI on a subagent's payload: the conversation that started it.
+pub const PARENT_KEY: &str = "litenotch_parent";
 
 fn antigravity(event: &str, payload: &Value) -> Option<Value> {
-    let id = str_of(payload, "conversationId")?;
-    let cwd = payload
-        .get("workspacePaths")
-        .and_then(Value::as_array)
-        .and_then(|paths| paths.first())
-        .and_then(Value::as_str)
+    // A subagent is part of its parent's work: its tool calls count there,
+    // and its own start and finish are not the task starting or ending
+    // (they showed as "finished" while the parent still worked).
+    let parent = str_of(payload, PARENT_KEY);
+    if parent.is_some() && matches!(event, "SessionStart" | "Stop" | "PreInvocation") {
+        return None;
+    }
+    let id = parent.or(str_of(payload, "conversationId"))?;
+    let cwd = str_of(payload, "cwd")
+        .or(payload
+            .get("workspacePaths")
+            .and_then(Value::as_array)
+            .and_then(|paths| paths.first())
+            .and_then(Value::as_str))
         .unwrap_or_default();
     let mut out = json!({
         "session_id": scoped(Agent::Antigravity, id),
@@ -218,7 +182,13 @@ fn antigravity(event: &str, payload: &Value) -> Option<Value> {
                 .and_then(|c| c.get("args"))
                 .cloned()
                 .unwrap_or_default();
-            event
+            let run =
+                call.and_then(|c| c.get("name")).and_then(Value::as_str) == Some("run_command");
+            if event == "PreToolUse" && run {
+                "PermissionRequest"
+            } else {
+                event
+            }
         }
         // Not finished while background commands still run.
         "Stop" if payload.get("fullyIdle").and_then(Value::as_bool) == Some(true) => "Stop",
@@ -231,7 +201,15 @@ fn antigravity(event: &str, payload: &Value) -> Option<Value> {
 /// What the agent is told when the user decided an approval in the notch.
 /// Only agents that can hold a request open get one.
 pub fn decision_output(agent: Agent, decision: Decision) -> Option<String> {
-    if agent.can_approve() {
+    if agent == Agent::Antigravity {
+        match decision {
+            Decision::Allow => Some(r#"{"decision":"auto_approve"}"#.to_owned()),
+            Decision::Deny => {
+                Some(r#"{"decision":"deny","reason":"Denied from LiteNotch"}"#.to_owned())
+            }
+            Decision::Pass => None,
+        }
+    } else if agent.can_approve() {
         super::decision_output(decision)
     } else {
         None
@@ -276,21 +254,14 @@ const CODEX_EVENTS: [(&str, u64); 5] = [
     ("Stop", 5),
 ];
 
-/// Events registered in `~/.gemini/settings.json`, timeout in seconds
-/// (Gemini counts milliseconds). Tool events are left out on purpose: they
-/// would start a process on every tool call.
-const GEMINI_EVENTS: [(&str, u64); 5] = [
-    ("SessionStart", 5),
-    ("SessionEnd", 1),
-    ("BeforeAgent", 5),
-    ("AfterAgent", 5),
-    ("Notification", 5),
-];
-
 /// Events registered in Antigravity's `hooks.json`; the name is passed on as
-/// `--event` because the payload does not carry it.
+/// `--event` (the docs' examples carried no event name).
 const ANTIGRAVITY_EVENTS: [(&str, u64); 3] =
     [("SessionStart", 5), ("PreInvocation", 5), ("Stop", 5)];
+
+/// Antigravity's `PreToolUse`, only for terminal commands, held while the
+/// notch waits (the core gives up at 120 s).
+const ANTIGRAVITY_TOOL: (&str, &str, u64) = ("PreToolUse", "run_command", 130);
 
 /// The key Antigravity's `hooks.json` keeps LiteNotch's hooks under.
 const ANTIGRAVITY_KEY: &str = "litenotch";
@@ -315,9 +286,6 @@ pub fn install(agent: Agent, config: &str, cli_path: &str) -> Result<String, Ins
         Agent::Codex => install_events(config, cli_path, &CODEX_EVENTS, None, 1, |_| {
             command_with(cli_path, &tail)
         }),
-        Agent::Gemini => install_events(config, cli_path, &GEMINI_EVENTS, None, 1000, |_| {
-            command_with(cli_path, &tail)
-        }),
         Agent::Antigravity => install_antigravity(config, cli_path),
     }
 }
@@ -326,7 +294,7 @@ pub fn install(agent: Agent, config: &str, cli_path: &str) -> Result<String, Ins
 pub fn uninstall(agent: Agent, config: &str, cli_path: &str) -> Result<String, InstallError> {
     match agent {
         Agent::Claude => super::uninstall(config, cli_path),
-        Agent::Codex | Agent::Gemini => {
+        Agent::Codex => {
             let mut root = parse_root(config)?;
             remove_hooks(&mut root, |c| {
                 litenotch_hook_cli(c).is_some_and(|cli| cli == cli_path)
@@ -347,9 +315,6 @@ pub fn is_installed(agent: Agent, config: &str, cli_path: &str) -> bool {
     match agent {
         Agent::Claude => super::is_installed(config, cli_path),
         Agent::Codex => events_installed(config, &CODEX_EVENTS, |_| command_with(cli_path, &tail)),
-        Agent::Gemini => {
-            events_installed(config, &GEMINI_EVENTS, |_| command_with(cli_path, &tail))
-        }
         Agent::Antigravity => {
             let Ok(root) = parse_root(config) else {
                 return false;
@@ -357,16 +322,32 @@ pub fn is_installed(agent: Agent, config: &str, cli_path: &str) -> bool {
             let Some(entry) = root.get(ANTIGRAVITY_KEY) else {
                 return false;
             };
-            ANTIGRAVITY_EVENTS.iter().all(|(event, _)| {
-                let cmd = antigravity_command(cli_path, event);
-                entry
-                    .get(*event)
-                    .and_then(Value::as_array)
-                    .is_some_and(|hs| {
-                        hs.iter()
-                            .any(|h| h.get("command").and_then(Value::as_str) == Some(cmd.as_str()))
+            let (tool_event, _, _) = ANTIGRAVITY_TOOL;
+            let tool_cmd = antigravity_command(cli_path, tool_event);
+            let tool_ok = entry
+                .get(tool_event)
+                .and_then(Value::as_array)
+                .is_some_and(|gs| {
+                    gs.iter().any(|g| {
+                        g.get("hooks").and_then(Value::as_array).is_some_and(|hs| {
+                            hs.iter().any(|h| {
+                                h.get("command").and_then(Value::as_str) == Some(tool_cmd.as_str())
+                            })
+                        })
                     })
-            })
+                });
+            tool_ok
+                && ANTIGRAVITY_EVENTS.iter().all(|(event, _)| {
+                    let cmd = antigravity_command(cli_path, event);
+                    entry
+                        .get(*event)
+                        .and_then(Value::as_array)
+                        .is_some_and(|hs| {
+                            hs.iter().any(|h| {
+                                h.get("command").and_then(Value::as_str) == Some(cmd.as_str())
+                            })
+                        })
+                })
         }
     }
 }
@@ -386,6 +367,11 @@ fn install_antigravity(config: &str, cli_path: &str) -> Result<String, InstallEr
             json!([{"type": "command", "command": antigravity_command(cli_path, event), "timeout": timeout}]),
         );
     }
+    let (event, matcher, timeout) = ANTIGRAVITY_TOOL;
+    entry.insert(
+        event.into(),
+        json!([{"matcher": matcher, "hooks": [{"type": "command", "command": antigravity_command(cli_path, event), "timeout": timeout}]}]),
+    );
     root.insert(ANTIGRAVITY_KEY.into(), Value::Object(entry));
     Ok(render(root))
 }

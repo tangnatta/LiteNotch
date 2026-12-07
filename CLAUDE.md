@@ -49,15 +49,15 @@ peeks, `origin/main` vs the working tree; `--refs`, `--only`, `--layouts`,
 `--dot`, `--crop`). It runs `LiteNotchSnapshot --samples`
 (`SampleRenderer`) in a worktree per ref. The project skill `.claude/skills/sample-sheet` says
 which flags fit which request; extend the script rather than rewriting it.
+`crates/cli/tests/e2e.rs` runs the real CLI binary over the real socket
+against the real runtime (a do-nothing `Ports`; the shell's clicks sent as
+`Runtime::send` commands); `cli.rs` tests the CLI against a scripted server.
 `macos/Tests/LiteNotchFFITests` starts the real core through
 `ln_start`/`ln_send`/`ln_stop`, linked to the static library like the app,
 with a temp `home` and `data_dir` from the start config (no bench switch),
 and decodes what the callback delivers with the shell's `ViewModel`. Keep
 that directory short (`/tmp/...`): a socket path over 104 bytes makes
 `ln_start` return false with no reason given.
-`crates/cli/tests/e2e.rs` runs the real CLI binary over the real socket
-against the real runtime (a do-nothing `Ports`; the shell's clicks sent as
-`Runtime::send` commands); `cli.rs` tests the CLI against a scripted server.
 Drive the real runtime without the UI (end-to-end checks of hooks/CLI):
 `cargo run -p litenotch-app --example headless -- /tmp/ln-e2e allow`, then
 `LITENOTCH_SOCKET=/tmp/ln-e2e/litenotch.sock target/debug/litenotch status`.
@@ -452,22 +452,31 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   its own tab where known, and closes the panel (`PanelState.send`), as a
   click on the session row does.
 - **Other agents** (`core::agent::connector`): `litenotch hook --agent
-  codex|gemini|antigravity [--event NAME]` turns that agent's payload into
+  codex|antigravity [--event NAME]` turns that agent's payload into
   the Claude Code shape (`normalize`; session ids become `codex:<id>` so two
   agents never merge) and writes what the agent expects back, so the core,
   the dot and the session rows need no change. Only what each agent's
   documentation promises is claimed: **Codex** has the same
   `PermissionRequest` answer as Claude Code (Allow/Deny from the notch; an
-  `updatedInput` is never sent, Codex fails closed on it); **Gemini CLI**'s
-  `Notification` hook is observe-only and **Antigravity** has no approval
-  event, so those two show sessions and "needs input"/"finished" but no
-  buttons (`Agent::can_approve`). Antigravity's payloads do not name their
-  event, so its commands carry `--event`, and it must always get JSON back
-  (`default_output`: `{"decision":"allow"}` only delegates to its own
-  policy). Files: `~/.codex/hooks.json` (`CODEX_HOME`),
-  `~/.gemini/settings.json` (milliseconds), `~/.gemini/config/hooks.json`
+  `updatedInput` is never sent, Codex fails closed on it). **Antigravity**
+  has no "a prompt is showing" event, only `PreToolUse` before every tool
+  call; LiteNotch registers it for `run_command` only (matcher, 130 s) and
+  holds that as a `PermissionRequest` (the user's choice, Dec 2026: every
+  tool would be too noisy). Allow prints `{"decision":"auto_approve"}`,
+  Deny `deny`, anything else (Pass, timeout, app not running) `allow`,
+  which only delegates to its own policy, so its prompt shows as before.
+  So a command it would have run unasked also waits for the notch. It
+  must always get JSON back (`default_output`). A live Antigravity (2.37)
+  sends `hookEventName` and `cwd`, which the docs' examples lacked; the
+  commands still carry `--event`. Payloads were captured from a live
+  Antigravity with a logging hook (tool names `run_command`, `edit_file`,
+  `write_file`, …; `CommandLine` in the args); Allow/Deny themselves have
+  not yet been clicked against it. **Gemini CLI** was dropped (Dec 2026,
+  deprecated in favour of Antigravity); an old `--agent gemini` hook left
+  in `~/.gemini/settings.json` exits silently. Files: `~/.codex/hooks.json`
+  (`CODEX_HOME`), `~/.gemini/config/hooks.json`
   (entry named `litenotch`). `litenotch hooks install|uninstall|status
-  [--agent claude|codex|gemini|antigravity|all]` (`all` = the ones whose
+  [--agent claude|codex|antigravity|all]` (`all` = the ones whose
   directory exists; plain `hooks install` is still Claude Code and prints
   what it always did). Tests run the documented payloads
   (`crates/core/tests/fixtures/connectors`, README there says which are
@@ -479,8 +488,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   the agent's folder exists, `installed`, `approvals`), and a note naming the
   agents with no approval hook (`AgentsText`). The runtime refuses Claude
   Code and unknown names there, so nothing else reaches a file. Not yet
-  done: a live run of each agent (Gemini's `settings.json` may need hooks
-  enabled in some versions; Antigravity was never run). Cursor, Copilot CLI
+  done: a live run of Codex. Cursor, Copilot CLI
   and Qwen Code have Claude-style command hooks and would be the next
   connectors.
 - **One copy's hooks only.** Each copy of the app registers its own CLI
@@ -677,6 +685,23 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   hash of their content. The runtime deletes any such file the history no
   longer refers to (`Core::clip_file_paths`). Copying a rich item back
   writes the text plus its formatting; `clip_copy_plain` writes text only.
+- **Clipboard shortcut** (`clipboard.shortcut`, off by default since it
+  takes the keys from every app; `clipboard.shortcut_key`, default
+  `shift+cmd+v`, Settings › Clipboard › Shortcut with a key recorder): like
+  Windows' Win+V. `ClipboardPopupController` (`ClipboardHotKey.swift`)
+  registers a Carbon hot key (no permission) and shows `ClipboardPopupView`
+  in a non-activating borderless panel at the pointer, so the app in front
+  stays in front. The window is the Clipboard tab itself (`ClipboardTab` with
+  `afterCopy`, its own `PanelState`), so search, colours, pin, plain text,
+  preview and delete all work there; its search is the tab's (`clip_query`),
+  shared with the notch's tab. Type to filter, ↑ ↓, Return or a click picks:
+  `clip_copy`, then, only with the Accessibility permission, a posted ⌘V
+  after 0.2 s (the core writes the pasteboard on its own thread). Without
+  it the item is only copied. The core accepts a key only as modifiers out
+  of ctrl/opt/shift/cmd (one besides shift) plus a letter or digit
+  (`clipboard::normalize_shortcut`), else the default. Unit tests and an
+  off-screen render only; the hot key, the panel and the paste have not been
+  tried in the running app.
 - **Click targets**: each notification in the view carries `open`
   (`notify::OpenTarget`): another app by bundle id or name, or a tab and
   pane. The core picks it from the source (`Core::open_target`). Agent
@@ -713,15 +738,79 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   keeps per-day totals, today's totals by model and project, and writes the
   one-sentence summary (`usage::Usage::snapshot`). "Tokens" there means
   input + output; cache tokens are tracked separately in `today`.
+  The scanner also reads Codex's session logs (`token_count` events,
+  `parse_codex_record`: a running total that did not grow is a repeat and
+  skipped; OpenAI counts cached input inside `input_tokens`, so it is moved
+  to `cache_read`) and Antigravity's transcripts
+  (`brain/<id>/.system_generated/logs/transcript_full.jsonl`, `source: MODEL`
+  lines, `parse_antigravity_record`; undocumented, found in 2.37). Each
+  `UsageRecord` carries its `agent`; each day of `week` splits tokens and an
+  estimated cost by agent (`DayUsage.agents`, `cost_micros`), and models and
+  projects carry cost too. Cost is tokens times the API list price
+  (`usage::PRICES`, first prefix match, dollars per million tokens, so the
+  product is micro-dollars; no fast-mode or long-context surcharge).
+  Antigravity's Gemini names carry an effort suffix (`gemini-4-hydrogen-xhigh`)
+  and match by prefix; their prices (Dec 2026) are from Google's pricing
+  page and secondary sources that partly disagree. Before they were added,
+  most Antigravity spend showed as $0.
+  The idea and the prices come from vorssaint-utils (GPL, nothing copied;
+  prices are from Anthropic's and OpenAI's pricing pages, Nov 2026).
+  Agents › Usage's right side (`UsagePane.breakdown`): today's and the
+  week's estimated spend, the week as bars stacked by agent (`WeekChart`,
+  colours `NT.agent`), a legend with each agent's week (`AgentLegend`), a Tokens | Cost switch for the whole side (spend row, bars, legend, lists; not saved; no price shows a dash), hovering a bar puts that day's split in place of the legend (`DayDetail`),
+  then models and projects, each its own full-width section, all of the
+  top four, with a Today | 7 days switch (`sharesWeek`, not saved; the core
+  keeps names per day, `week_models` / `week_projects`). Per-session lists were not built: the
+  project and model lists already say where the use went. Checked with
+  snapshots only, not yet in the running app with real Codex/Antigravity logs.
   Codex's limits (`usage.codex`, `AgentLimits`) come from its own session
   logs (`<CODEX_HOME>/sessions/YYYY/MM/DD/rollout-*.jsonl`, the last
   `token_count` event with `rate_limits`), read on the same thread at the
   same moments as the transcripts (`CodexLimitsReader`: the tail of the
   newest log, older ones when it has none, never again while the newest is
   unchanged). That format is internal to Codex, like Claude Code's
-  transcripts. Gemini CLI and Antigravity keep no limits on disk (their
-  quotas are on Google's servers), and asking for them would be a second
-  outgoing request, so they have none. The Agents tab names each session's
+  transcripts. Antigravity's limits (`usage.antigravity`, `agent.antigravity_usage`,
+  set by its Connect) come from its own `language_server` on this Mac:
+  `AntigravityQuota.swift` takes the `~/.gemini/antigravity/daemon/hub_*.json`
+  whose pid is alive (stale files stay behind; reading one was the first
+  failure), POSTs `RetrieveUserQuotaSummary` to `127.0.0.1:<httpPort>` with
+  its `csrfToken` and sends only the body (`antigravity_quota`); the token
+  is never stored or sent on, and `GetUserStatus` (name, email, plan) is never
+  called. Read when Antigravity comes to the front, on Connect and when
+  Agents › Usage opens, at most once a minute. The answer has model groups
+  ("Gemini", "Claude and GPT"), each with a 5-hour and a weekly window
+  (`usage::parse_antigravity_quota`); Agents › Usage and Settings › Agents
+  show every group. The closed notch shows both: one gauge per group,
+  first left and second right (`LimitGauge.mark` "G" / "C" in the ring
+  instead of "5" / "W"; `UsageGauge.sides`), each its window nearest the
+  limit (a window past its reset counts as unused). Showing only the
+  closest group was the first version; the user wanted both in sight.
+  Antigravity reports what is left (`remainingFraction`); the core turns it
+  into use (`used_pct` = 100 − left) and every view shows use, as for
+  Claude and Codex, so the meaning never changes between agents. Showing
+  what is left, as Antigravity's own app does, was tried and dropped: the
+  user preferred one meaning everywhere.
+  **Subagents**: each Antigravity subagent is a conversation of its own
+  (`brain/<parent>/.system_generated/subagents/<id>.json`); the CLI finds
+  the parent next to the folder the payload names (`antigravity_parent`, a
+  directory listing, no file read) and sets `litenotch_parent` (dropped
+  from incoming payloads first). The connector then counts the subagent's
+  tool calls under the parent and ignores its start, model calls and stop,
+  which had shown as "finished" while the parent still worked.
+  Approvals name the agent from the session id (`ApprovalPresentation
+  .agentName`; they all said "Claude Code") and say "Antigravity" where
+  others say "terminal"; `run_command`'s `CommandLine` is shown first like
+  Bash's `command`.
+  **Turbo**: Antigravity's permission preset (`GetPermissionSettings`,
+  `globalPreset`, read with the quota and once 2 s after start) is sent as
+  `antigravity_permissions`; on `AGENT_PERMISSION_PRESET_TURBO` it runs every
+  command unasked, so the core turns its `PermissionRequest` back into
+  activity (`Core::hook`): answered at once, no dot. Request review, Auto,
+  the others and an unread preset are held as before (under Auto Antigravity
+  decides per command, which cannot be seen from outside). Reported: on
+  Turbo every command waited in the notch. Undocumented; found by
+  asking the running app (Dec 2026, Antigravity 2.37). Gemini CLI keeps no
+  limits on disk and asking would be a second outgoing request. The Agents tab names each session's
   agent from its id prefix (`Format.agentName`).
 - **Usage gauges** (`agent.usage_gauges`, off by default, Settings ›
   Agents › Limits in the notch: Off / Ring / Bar; proof of concept): the
@@ -745,7 +834,12 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   far the window is toward its reset, moved once a minute. It ranks after
   a meeting or an event about to start, before everything else (a running
   timer included: that is why it is off by default), is never the second
-  place, and keeps the notch open under Shrink Always. It is not in
+  place, and keeps the notch open under Shrink Always.
+  Gemini.app (`com.google.GeminiMacOS`) shows none: it once showed
+  Antigravity's Gemini group as a stand-in, but the Gemini app has its own
+  quota pool, so those bars were not its usage (removed Dec 2026). Its own
+  quota is only behind gemini.google.com's undocumented web calls with a
+  Google sign-in; not built. It is not in
   `notch.order`. No limits known, no gauges.
   The core wakes once at each shown window's reset (`usage_wake` in
   `next_deadline`), so the gauge drops to 0 % then with no new reading;
@@ -773,7 +867,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (`oauth_usage`, so Connect also means a Keychain read and requests to
   api.anthropic.com); Claude Desktop = web account `claude-app` (limits
   only; its sessions come through Claude Code's hooks); Codex = connector
-  + `codex_usage` (tagged Beta); Gemini CLI and Antigravity = activity only
+  + `codex_usage` (tagged Beta); Antigravity = activity, terminal-command approvals and limits per model group
   ("keeps no limits"). An agent connected before limits existed shows
   "Show limits" instead. Claude Code and Claude Desktop carry an info
   button that says, before the click, what macOS will ask and what
@@ -840,6 +934,16 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   again). The pipe is in the user's private temp
   dir with a fresh name per helper, and the value to restore is read once
   per process; both matter (see the comments in `crates/platform/src/lid.rs`).
+
+## Project site
+
+`docs/index.html` (+ `styles.css`) is the project site, served from `docs/`.
+Its previews are the README's GIFs; `scripts/previews.sh` also writes a
+`<name>-island.gif` of each (Island, no notch), and the page picks one from
+the screen's shape (a notched MacBook is about 0.648 as tall as wide) with a
+Notch / No notch switch that is remembered. An interactive demo
+(`demo.html`) was built and not published (Dec 2026): it did not work well
+enough. Checked in Chrome at 1512 px and in a 390 px frame; previews sit two to a row (three made the panel text unreadable), and on phones say they enlarge on tap.
 
 ## Releasing
 

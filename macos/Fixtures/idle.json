@@ -61,43 +61,60 @@
       {
         "day_start_ms": 0,
         "tokens": 0,
-        "messages": 0
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
       },
       {
         "day_start_ms": 0,
         "tokens": 0,
-        "messages": 0
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
       },
       {
         "day_start_ms": 0,
         "tokens": 0,
-        "messages": 0
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
       },
       {
         "day_start_ms": 0,
         "tokens": 0,
-        "messages": 0
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
       },
       {
         "day_start_ms": 0,
         "tokens": 0,
-        "messages": 0
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
       },
       {
         "day_start_ms": 0,
         "tokens": 0,
-        "messages": 0
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
       },
       {
         "day_start_ms": 0,
         "tokens": 0,
-        "messages": 0
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
       }
     ],
     "models": [],
     "projects": [],
+    "week_models": [],
+    "week_projects": [],
     "summary": "",
     "codex": null,
+    "antigravity": null,
     "web": [],
     "oauth": null
   },
@@ -189,7 +206,7 @@
   "colors": [],
   "analytics": [],
   "update": {
-    "current": "0.2.8-beta",
+    "current": "0.2.11-beta",
     "status": "idle",
     "latest": null,
     "url": null,
@@ -232,7 +249,9 @@
       "max_item_bytes": 262144,
       "max_total_bytes": 4194304,
       "ignore_concealed": true,
-      "excluded_apps": []
+      "excluded_apps": [],
+      "shortcut": false,
+      "shortcut_key": "shift+cmd+v"
     },
     "notify": {
       "enabled": true,
@@ -259,7 +278,8 @@
       "web_accounts": [],
       "web_active": null,
       "oauth_usage": false,
-      "codex_usage": false
+      "codex_usage": false,
+      "antigravity_usage": false
     },
     "analytics": {
       "enabled": true,

@@ -4,6 +4,7 @@ description = "File access shared by the LiteNotch app and CLI: saved state and 
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
 
 [dependencies]
 litenotch-core.workspace = true

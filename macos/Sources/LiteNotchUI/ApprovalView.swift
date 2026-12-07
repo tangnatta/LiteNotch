@@ -66,12 +66,12 @@ struct ApprovalView: View {
                 EverySecond { now in
                     let left = Format.secondsLeft(until: request.expiresMs, nowMs: now)
                     // Not "Expires": nothing is refused, the terminal asks instead.
-                    Text(verbatim: "Back to terminal in \(Format.countdown(seconds: left))")
+                    Text(verbatim: "Back to \(place) in \(Format.countdown(seconds: left))")
                         .nfont(.bodyMedium).monospacedDigit()
                         .foregroundStyle(left <= 15 ? NT.warning : NT.text2)
                         .fixedSize()
-                        .help("If you don\u{2019}t answer here, Claude Code asks in its terminal instead")
-                        .accessibilityLabel(Text(verbatim: "Back to the terminal in \(left) seconds"))
+                        .help("If you don\u{2019}t answer here, \(agent) asks in \(place == "terminal" ? "its terminal" : place) instead")
+                        .accessibilityLabel(Text(verbatim: "Back to \(place) in \(left) seconds"))
                 }
             }
 
@@ -138,18 +138,21 @@ struct ApprovalView: View {
         .accessibilityLabel(Text(verbatim: title(d)))
     }
 
+    private var agent: String { ApprovalPresentation.agentName(request) }
+    private var place: String { ApprovalPresentation.fallbackPlace(request) }
+
     private func title(_ d: Decision) -> String {
         switch d {
         case .allow: return "Allow"
         case .deny: return "Deny"
-        case .pass: return "Answer in Terminal"
+        case .pass: return place == "terminal" ? "Answer in Terminal" : "Answer in \(place)"
         }
     }
     private func help(_ d: Decision) -> String {
         switch d {
-        case .allow: return "Let Claude Code run this once"
-        case .deny: return "Don\u{2019}t run it; Claude Code is told no"
-        case .pass: return "Show Claude Code\u{2019}s own prompt in the terminal instead"
+        case .allow: return "Let \(agent) run this once"
+        case .deny: return "Don\u{2019}t run it; \(agent) is told no"
+        case .pass: return "Show \(agent)\u{2019}s own prompt in \(place == "terminal" ? "the terminal" : place) instead"
         }
     }
     private func foreground(_ d: Decision) -> Color {

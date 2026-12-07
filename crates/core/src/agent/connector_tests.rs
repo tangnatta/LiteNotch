@@ -128,82 +128,6 @@ fn codex_approval_is_the_same_text_claude_code_gets() {
     }
 }
 
-// --- Gemini CLI -----------------------------------------------------------
-
-#[test]
-fn gemini_prompt_to_finish_and_tool_permission_alert() {
-    let mut agents = Agents::new(AgentConfig::default());
-    let go = |agents: &mut Agents, name: &str, now| {
-        feed(agents, Agent::Gemini, None, &fixture("gemini", name), now)
-    };
-    go(&mut agents, "SessionStart", 1_000);
-    assert_eq!(only_session(&agents).status, AgentStatus::Idle);
-    assert!(only_session(&agents).id.starts_with("gemini:"));
-
-    go(&mut agents, "BeforeAgent", 2_000);
-    let s = only_session(&agents);
-    assert_eq!(s.status, AgentStatus::Working);
-    assert_eq!(
-        s.last_message.as_deref(),
-        Some("Add a retry to the fetch helper")
-    );
-
-    go(&mut agents, "BeforeTool", 2_500);
-    assert_eq!(only_session(&agents).status, AgentStatus::Working);
-
-    // The ToolPermission alert is what turns the waiting dot on.
-    go(&mut agents, "Notification", 3_000);
-    let s = only_session(&agents);
-    assert_eq!(s.status, AgentStatus::WaitingInput);
-    assert_eq!(
-        s.last_message.as_deref(),
-        Some("Gemini needs your permission to run a shell command")
-    );
-
-    go(&mut agents, "AfterAgent", 4_000);
-    let s = only_session(&agents);
-    assert_eq!(s.status, AgentStatus::Idle);
-    assert_eq!(
-        s.last_message.as_deref(),
-        Some("Added a 3-try retry with backoff.")
-    );
-
-    go(&mut agents, "SessionEnd", 5_000);
-    assert!(agents.sessions().is_empty());
-}
-
-#[test]
-fn gemini_events_without_a_use_are_ignored_and_nothing_can_be_approved() {
-    assert_eq!(
-        connector::normalize(Agent::Gemini, None, &fixture("gemini", "BeforeModel")),
-        None
-    );
-    // Gemini's Notification hook "cannot grant permissions": no approval
-    // path exists, so an answer is never printed for it.
-    for d in [Decision::Allow, Decision::Deny, Decision::Pass] {
-        assert_eq!(connector::decision_output(Agent::Gemini, d), None);
-    }
-    assert_eq!(connector::answer_output(Agent::Gemini, &json!({})), None);
-    // "Silence is Mandatory": plain text on stdout would break its JSON parse.
-    assert_eq!(connector::default_output(Agent::Gemini, None), None);
-    let mut agents = Agents::new(AgentConfig::default());
-    for name in ["BeforeTool", "Notification"] {
-        let out = feed(
-            &mut agents,
-            Agent::Gemini,
-            None,
-            &fixture("gemini", name),
-            1,
-        );
-        assert_eq!(
-            out,
-            Some(HookOutcome::Ack),
-            "{name} never holds a hook open"
-        );
-    }
-    assert!(agents.pending().is_empty());
-}
-
 // --- Antigravity ----------------------------------------------------------
 
 #[test]
@@ -252,7 +176,8 @@ fn antigravity_tool_events_carry_the_tool_call() {
         &fixture("antigravity", "PreToolUse"),
     )
     .unwrap();
-    assert_eq!(pre["hook_event_name"], "PreToolUse");
+    // A terminal command waits for Allow / Deny in the notch.
+    assert_eq!(pre["hook_event_name"], "PermissionRequest");
     assert_eq!(pre["tool_name"], "run_command");
     assert_eq!(pre["tool_input"]["CommandLine"], "npm test");
     let post = connector::normalize(
@@ -263,12 +188,17 @@ fn antigravity_tool_events_carry_the_tool_call() {
     .unwrap();
     assert_eq!(post["hook_event_name"], "PostToolUse");
     let parsed = HookEvent::parse(&pre.to_string()).unwrap();
-    assert_eq!(parsed.kind, HookKind::PreToolUse);
+    assert_eq!(parsed.kind, HookKind::PermissionRequest);
+    // Any other tool only shows activity.
+    let mut edit = fixture("antigravity", "PreToolUse");
+    edit["toolCall"]["name"] = json!("edit_file");
+    let edit = connector::normalize(Agent::Antigravity, Some("PreToolUse"), &edit).unwrap();
+    assert_eq!(edit["hook_event_name"], "PreToolUse");
 }
 
 #[test]
 fn antigravity_payloads_that_name_no_event_or_no_conversation_are_ignored() {
-    let payload = fixture("antigravity", "SessionStart");
+    let mut payload = fixture("antigravity", "SessionStart");
     assert_eq!(
         connector::normalize(Agent::Antigravity, None, &payload),
         None
@@ -281,12 +211,18 @@ fn antigravity_payloads_that_name_no_event_or_no_conversation_are_ignored() {
         connector::normalize(Agent::Antigravity, Some("SessionStart"), &json!({})),
         None
     );
+    // A live Antigravity (2.37, Dec 2026) names the event and the cwd itself.
+    payload["hookEventName"] = json!("SessionStart");
+    payload["cwd"] = json!("/Users/me/proj");
+    let out = connector::normalize(Agent::Antigravity, None, &payload).unwrap();
+    assert_eq!(out["hook_event_name"], "SessionStart");
+    assert_eq!(out["cwd"], "/Users/me/proj");
 }
 
 /// Antigravity requires `decision` from PreToolUse and Stop. `allow` there
 /// "delegates to the next hook or default policy", so its own prompt stays.
 #[test]
-fn antigravity_replies_with_what_its_docs_require_and_never_decides() {
+fn antigravity_replies_with_what_its_docs_require() {
     let reply = |event| connector::default_output(Agent::Antigravity, Some(event));
     let pre: Value = serde_json::from_str(&reply("PreToolUse").unwrap()).unwrap();
     assert_eq!(pre, json!({"decision": "allow"}));
@@ -298,9 +234,54 @@ fn antigravity_replies_with_what_its_docs_require_and_never_decides() {
     for event in ["SessionStart", "PreInvocation", "PostToolUse"] {
         assert_eq!(reply(event).as_deref(), Some("{}"), "{event}");
     }
-    for d in [Decision::Allow, Decision::Deny] {
-        assert_eq!(connector::decision_output(Agent::Antigravity, d), None);
+    // Allow overrides its own prompt; Pass hands the call back to it.
+    let said = |d| connector::decision_output(Agent::Antigravity, d);
+    let allow: Value = serde_json::from_str(&said(Decision::Allow).unwrap()).unwrap();
+    assert_eq!(allow["decision"], "auto_approve");
+    let deny: Value = serde_json::from_str(&said(Decision::Deny).unwrap()).unwrap();
+    assert_eq!(deny["decision"], "deny");
+    assert_eq!(said(Decision::Pass), None, "default_output's allow follows");
+    assert_eq!(
+        connector::answer_output(Agent::Antigravity, &json!({})),
+        None
+    );
+}
+
+/// Reported: a subagent ending showed the task as finished.
+#[test]
+fn antigravity_subagents_count_as_their_parents_work() {
+    let mut agents = Agents::new(AgentConfig::default());
+    feed(
+        &mut agents,
+        Agent::Antigravity,
+        Some("PreInvocation"),
+        &fixture("antigravity", "PreInvocation-first"),
+        1,
+    );
+    let parent = only_session(&agents).id;
+    let sub = |name: &str| {
+        let mut p = fixture("antigravity", name);
+        p["conversationId"] = json!("bc359c12-sub");
+        p[connector::PARENT_KEY] = json!("ec33ebf9-0cba-4100-8142-c61503f6c587");
+        p
+    };
+    for (event, name) in [
+        ("SessionStart", "SessionStart"),
+        ("PreInvocation", "PreInvocation-first"),
+        ("Stop", "Stop"),
+    ] {
+        assert_eq!(
+            connector::normalize(Agent::Antigravity, Some(event), &sub(name)),
+            None,
+            "{event}"
+        );
     }
+    // Its commands still ask, under the parent's session.
+    let tool =
+        connector::normalize(Agent::Antigravity, Some("PreToolUse"), &sub("PreToolUse")).unwrap();
+    assert_eq!(tool["session_id"], parent.as_str());
+    assert_eq!(tool["hook_event_name"], "PermissionRequest");
+    assert_eq!(only_session(&agents).status, AgentStatus::Working);
 }
 
 // --- the same id from two agents never merges ------------------------------
@@ -308,11 +289,11 @@ fn antigravity_replies_with_what_its_docs_require_and_never_decides() {
 #[test]
 fn sessions_of_different_agents_do_not_collide() {
     let mut agents = Agents::new(AgentConfig::default());
-    let mut a = fixture("gemini", "SessionStart");
+    let mut a = fixture("antigravity", "SessionStart");
     let mut b = fixture("codex", "SessionStart");
-    a["session_id"] = json!("same");
+    a["conversationId"] = json!("same");
     b["session_id"] = json!("same");
-    feed(&mut agents, Agent::Gemini, None, &a, 1);
+    feed(&mut agents, Agent::Antigravity, Some("SessionStart"), &a, 1);
     feed(&mut agents, Agent::Codex, None, &b, 2);
     assert_eq!(agents.sessions().len(), 2);
 }
@@ -339,36 +320,9 @@ const CODEX_DOC_EVENTS: [&str; 14] = [
     "Interrupt",
 ];
 
-/// Gemini CLI's hook events (docs/hooks/reference.md).
-const GEMINI_DOC_EVENTS: [&str; 11] = [
-    "BeforeTool",
-    "AfterTool",
-    "BeforeAgent",
-    "AfterAgent",
-    "BeforeModel",
-    "BeforeToolSelection",
-    "AfterModel",
-    "SessionStart",
-    "SessionEnd",
-    "Notification",
-    "PreCompress",
-];
-
 fn installed(agent: Agent, before: &str) -> Value {
     let text = connector::install(agent, before, CLI).unwrap();
     serde_json::from_str(&text).unwrap()
-}
-
-fn commands_of(group_or_handlers: &Value) -> Vec<String> {
-    let mut out = Vec::new();
-    let handlers = match group_or_handlers.get("hooks") {
-        Some(h) => h,
-        None => group_or_handlers,
-    };
-    for h in handlers.as_array().into_iter().flatten() {
-        out.push(h["command"].as_str().unwrap().to_owned());
-    }
-    out
 }
 
 #[test]
@@ -406,31 +360,6 @@ fn codex_hooks_json_matches_the_documented_layout() {
 }
 
 #[test]
-fn gemini_settings_match_the_documented_layout_and_use_milliseconds() {
-    let root = installed(
-        Agent::Gemini,
-        r#"{"theme":"Default","hooks":{"BeforeTool":[{"matcher":"run_shell_command","hooks":[{"type":"command","command":"./mine.sh"}]}]}}"#,
-    );
-    assert_eq!(root["theme"], "Default");
-    let hooks = root["hooks"].as_object().unwrap();
-    for (event, groups) in hooks {
-        assert!(GEMINI_DOC_EVENTS.contains(&event.as_str()), "{event}");
-        for group in groups.as_array().unwrap() {
-            for h in group["hooks"].as_array().unwrap() {
-                assert_eq!(h["type"], "command", "the only documented type");
-            }
-        }
-    }
-    let ours = &hooks["Notification"][0]["hooks"][0];
-    assert_eq!(ours["command"], format!("'{CLI}' hook --agent gemini"));
-    assert_eq!(ours["timeout"], 5000, "milliseconds (default 60000)");
-    // The user's own hook is untouched, and no per-tool hooks are added.
-    assert_eq!(commands_of(&hooks["BeforeTool"][0]), ["./mine.sh"]);
-    assert_eq!(hooks["BeforeTool"].as_array().unwrap().len(), 1);
-    assert!(hooks.get("AfterTool").is_none());
-}
-
-#[test]
 fn antigravity_hooks_json_matches_the_documented_layout() {
     // The layout example from the docs: hook name -> event -> handlers.
     let docs_example = r#"{
@@ -454,6 +383,19 @@ fn antigravity_hooks_json_matches_the_documented_layout() {
         );
         assert!(h.get("matcher").is_none() && h.get("hooks").is_none());
     }
+    // Terminal commands only, held past the core's 120 s.
+    let tool = &ours["PreToolUse"][0];
+    assert_eq!(tool["matcher"], "run_command");
+    assert_eq!(
+        tool["hooks"][0]["command"],
+        format!("'{CLI}' hook --agent antigravity --event PreToolUse")
+    );
+    assert!(tool["hooks"][0]["timeout"].as_u64().unwrap() > 120);
+    assert!(connector::is_installed(
+        Agent::Antigravity,
+        &serde_json::to_string(&root).unwrap(),
+        CLI
+    ));
     assert!(ours.get("enabled").is_none(), "defaults to true");
     // The user's hooks are untouched.
     assert_eq!(
@@ -499,12 +441,11 @@ fn every_connector_installs_idempotently_and_uninstalls_cleanly() {
 #[test]
 fn installing_replaces_another_copys_hooks() {
     let old = "/Users/me/Downloads/LiteNotch.app/Contents/Helpers/litenotch";
-    for agent in [Agent::Codex, Agent::Gemini] {
-        let first = connector::install(agent, "", old).unwrap();
-        let second = connector::install(agent, &first, CLI).unwrap();
-        assert!(!second.contains(old), "{agent:?}: {second}");
-        assert!(connector::is_installed(agent, &second, CLI));
-    }
+    let agent = Agent::Codex;
+    let first = connector::install(agent, "", old).unwrap();
+    let second = connector::install(agent, &first, CLI).unwrap();
+    assert!(!second.contains(old), "{agent:?}: {second}");
+    assert!(connector::is_installed(agent, &second, CLI));
 }
 
 #[test]
@@ -523,6 +464,6 @@ fn agent_flags_round_trip() {
         assert!(!agent.name().is_empty());
     }
     assert_eq!(Agent::from_flag("cursor"), None);
-    assert!(Agent::Claude.can_approve() && Agent::Codex.can_approve());
-    assert!(!Agent::Gemini.can_approve() && !Agent::Antigravity.can_approve());
+    assert!(Agent::ALL.iter().all(|a| a.can_approve()));
+    assert_eq!(Agent::from_flag("gemini"), None, "Gemini CLI was dropped");
 }

@@ -40,7 +40,7 @@ pub struct Config {
     pub claude_dir: PathBuf,
     /// Codex's home (normally `~/.codex`).
     pub codex_dir: PathBuf,
-    /// The directory Gemini CLI and Antigravity share (normally `~/.gemini`).
+    /// Antigravity's directory (normally `~/.gemini`).
     pub gemini_dir: PathBuf,
     /// Absolute path of the `litenotch` CLI, as registered in hooks.
     pub cli_path: String,
@@ -88,7 +88,7 @@ enum ShellCommand {
     /// Route Claude Code's status line through LiteNotch (usage limits).
     StatuslineInstall,
     StatuslineUninstall,
-    /// Register with, or remove from, Codex, Gemini CLI or Antigravity
+    /// Register with, or remove from, Codex or Antigravity
     /// (`agent` is `Agent::flag`).
     ConnectorInstall {
         agent: String,
@@ -140,11 +140,11 @@ impl Runtime {
             None
         };
         let core = Core::new(store::load(&config.dir));
-        let scan_tx = spawn_transcript_scanner(
-            config.claude_dir.join("projects"),
-            Some(config.codex_dir.join("sessions")),
-            tx.clone(),
-        );
+        let scanner = TranscriptScanner::new(config.claude_dir.join("projects"))
+            .with_codex(config.codex_dir.join("sessions"))
+            .with_antigravity(config.gemini_dir.join("antigravity/brain"));
+        let scan_tx =
+            spawn_transcript_scanner(scanner, Some(config.codex_dir.join("sessions")), tx.clone());
         let mut state = Loop {
             core,
             ports,
@@ -195,7 +195,7 @@ impl Drop for Runtime {
 
 /// Transcript files can be large, so they are read off the core thread.
 fn spawn_transcript_scanner(
-    projects_dir: PathBuf,
+    mut scanner: TranscriptScanner,
     codex_sessions: Option<PathBuf>,
     tx: Sender<Msg>,
 ) -> Sender<u64> {
@@ -203,7 +203,6 @@ fn spawn_transcript_scanner(
     let _ = std::thread::Builder::new()
         .name("litenotch-usage".into())
         .spawn(move || {
-            let mut scanner = TranscriptScanner::new(projects_dir);
             let mut codex = codex_sessions.map(CodexLimitsReader::new);
             while let Ok(day_start) = scan_rx.recv() {
                 // Same moments as the transcripts: after an agent's hook.
@@ -631,7 +630,7 @@ impl Loop {
         self.report_agent_change("Claude Code", result, done, now);
     }
 
-    /// Connects or disconnects Codex, Gemini CLI or Antigravity. Claude Code
+    /// Connects or disconnects Codex or Antigravity. Claude Code
     /// and names we do not know are refused: they must not reach a file.
     fn change_connector(&mut self, flag: &str, install: bool, now: u64) {
         use litenotch_core::agent::connector::{Agent, OTHER_AGENTS};
@@ -1788,9 +1787,9 @@ mod tests {
     }
 
     #[test]
-    fn codex_gemini_and_antigravity_are_connected_from_settings() {
+    fn codex_and_antigravity_are_connected_from_settings() {
         let dir = crate::store::temp_dir("rt-connectors");
-        // Codex has a home; Gemini and Antigravity (one directory) do not.
+        // Codex has a home; Antigravity does not.
         std::fs::create_dir_all(dir.join("codex")).unwrap();
         std::fs::write(dir.join("codex/hooks.json"), r#"{"hooks":{}}"#).unwrap();
         let h = Harness::start_in(dir, FakeOs::default());
@@ -1798,8 +1797,8 @@ mod tests {
         assert_eq!(connector(&view, "codex")["present"], true);
         assert_eq!(connector(&view, "codex")["installed"], false);
         assert_eq!(connector(&view, "codex")["approvals"], true);
-        assert_eq!(connector(&view, "gemini")["present"], false);
-        assert_eq!(connector(&view, "antigravity")["approvals"], false);
+        assert_eq!(connector(&view, "antigravity")["present"], false);
+        assert_eq!(connector(&view, "antigravity")["approvals"], true);
 
         h.send(r#"{"cmd":"connector_install","agent":"codex"}"#);
         let view = h.views.wait("codex connected", |v| {
@@ -1812,9 +1811,9 @@ mod tests {
             "{text}"
         );
         assert_eq!(
-            connector(&view, "gemini")["installed"],
+            connector(&view, "antigravity")["installed"],
             false,
-            "Gemini untouched"
+            "Antigravity untouched"
         );
 
         h.send(r#"{"cmd":"connector_install","agent":"antigravity"}"#);
@@ -1822,10 +1821,9 @@ mod tests {
             connector(v, "antigravity")["installed"] == true
         });
         assert!(h.dir.join("gemini/config/hooks.json").exists());
-        assert_eq!(
-            connector(&h.views.last(), "gemini")["installed"],
-            false,
-            "the same directory, but Gemini's own file is not touched"
+        assert!(
+            !h.dir.join("gemini/settings.json").exists(),
+            "Gemini CLI's own file is not touched"
         );
 
         h.send(r#"{"cmd":"connector_uninstall","agent":"codex"}"#);
@@ -2004,10 +2002,13 @@ mod tests {
             .map(|d| d["tokens"].as_u64().unwrap())
             .collect();
         assert_eq!(week, [0, 0, 0, 0, 150, 0, 150]);
-        assert_eq!(view["usage"]["models"], json!([{"name":"m","tokens":150}]));
+        assert_eq!(
+            view["usage"]["models"],
+            json!([{"name":"m","tokens":150,"cost_micros":0}])
+        );
         assert_eq!(
             view["usage"]["projects"],
-            json!([{"name":"api","tokens":150}])
+            json!([{"name":"api","tokens":150,"cost_micros":0}])
         );
         assert!(view["usage"]["summary"]
             .as_str()

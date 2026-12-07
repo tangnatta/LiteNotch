@@ -58,7 +58,22 @@ public enum PreviewRenderer {
             try ViewModel.decode(Data(contentsOf: fixturesDir.appendingPathComponent("\(name).json")))
         }
         var written: [URL] = []
-        for scene in try scenes(load) {
+        // Each scene twice: beside a notch, and as the Island on a display
+        // without one (`<name>-island`), so the site can show the visitor's
+        // own Mac. Appearance already shows both.
+        let base = try scenes(load)
+        let islands = base.filter { $0.name != "appearance" }.map { scene in
+            var s = scene
+            s.name += "-island"
+            s.shots = s.shots.map { shot in
+                var t = shot
+                t.vm.settings.appearance.notchStyle = .island
+                t.notchless = true
+                return t
+            }
+            return s
+        }
+        for scene in base + islands {
             let dir = outDir.appendingPathComponent(scene.name)
             try? FileManager.default.removeItem(at: dir)
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -101,6 +116,7 @@ public enum PreviewRenderer {
         let eye = try load("peek-eye-break")
         let move = try load("peek-move")
         let quote = try load("peek-quote")
+        let limits = try load("usage-gauges")
         let now = SnapshotRenderer.snapshotNowMs
         // The warning fixture is taken 20 minutes into a 25-minute focus.
         let fiveLeft = now - 90_000 + 20 * 60_000 + 1000
@@ -262,6 +278,7 @@ public enum PreviewRenderer {
                     Shot(vm: media, secs: 2, tab: .agents),
                     Shot(vm: dot, secs: 2, expanded: false),
                     Shot(vm: media, secs: 3, tab: .agents, pane: .usage),
+                    Shot(vm: limits, secs: 2, expanded: false),
                 ]),
             Scene(
                 name: "music",

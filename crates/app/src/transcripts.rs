@@ -1,5 +1,7 @@
 //! Reads this week's token usage out of Claude Code's session transcripts
-//! (`~/.claude/projects/<project>/<session>.jsonl`).
+//! (`~/.claude/projects/<project>/<session>.jsonl`), Codex's session logs
+//! (`~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`) and Antigravity's
+//! transcripts (`~/.gemini/antigravity/brain/<id>/.system_generated/logs/`).
 //!
 //! The transcript format is internal to Claude Code and may change; lines
 //! that do not look like an assistant message with usage are skipped, so a
@@ -14,7 +16,8 @@ use std::time::UNIX_EPOCH;
 
 pub use litenotch_core::usage::local_day_start_ms as day_start_ms;
 use litenotch_core::usage::{
-    parse_codex_limits, parse_record_in, AgentLimits, UsageRecord, HISTORY_DAYS,
+    parse_antigravity_record, parse_codex_limits, parse_codex_record, parse_record_in, AgentLimits,
+    CodexContext, UsageRecord, HISTORY_DAYS,
 };
 
 /// Most bytes read from one file in one scan.
@@ -24,8 +27,35 @@ const MAX_LINE_BYTES: usize = 256 * 1024;
 
 pub struct TranscriptScanner {
     projects_dir: PathBuf,
+    codex_dir: Option<PathBuf>,
+    antigravity_dir: Option<PathBuf>,
     offsets: HashMap<PathBuf, u64>,
+    /// What each Codex log said before the point read up to.
+    codex_ctx: HashMap<PathBuf, CodexContext>,
     day_start_ms: Option<u64>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Claude,
+    Codex,
+    Antigravity,
+}
+
+/// Codex logs looked at per scan, newest first.
+/// shortcut: a week of very many short Codex sessions loses its oldest; raise if seen.
+const MAX_CODEX_LOGS: usize = 200;
+
+fn modified_ms(meta: &fs::Metadata) -> u64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
+/// A regular file (not a link, pipe or device) changed since `since_ms`.
+fn fresh_file(path: &Path, since_ms: u64) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && modified_ms(&m) >= since_ms)
 }
 
 pub struct Scan {
@@ -70,30 +100,80 @@ fn read_line_bounded(reader: &mut BufReader<File>, line: &mut Vec<u8>) -> Option
     }
 }
 
-fn is_candidate(line: &str) -> bool {
-    line.contains("\"usage\"") && line.contains("\"assistant\"")
+fn is_candidate(kind: Kind, line: &str) -> bool {
+    match kind {
+        Kind::Claude => line.contains("\"usage\"") && line.contains("\"assistant\""),
+        Kind::Codex => {
+            line.contains("\"token_count\"")
+                || line.contains("\"turn_context\"")
+                || line.contains("\"session_meta\"")
+        }
+        Kind::Antigravity => line.contains("\"input_tokens\""),
+    }
 }
 
 impl TranscriptScanner {
     pub fn new(projects_dir: PathBuf) -> Self {
         Self {
             projects_dir,
+            codex_dir: None,
+            antigravity_dir: None,
             offsets: HashMap::new(),
+            codex_ctx: HashMap::new(),
             day_start_ms: None,
         }
+    }
+
+    /// Also reads Codex's `sessions` folder.
+    pub fn with_codex(mut self, sessions_dir: PathBuf) -> Self {
+        self.codex_dir = Some(sessions_dir);
+        self
+    }
+
+    /// Also reads Antigravity's `brain` folder.
+    pub fn with_antigravity(mut self, brain_dir: PathBuf) -> Self {
+        self.antigravity_dir = Some(brain_dir);
+        self
     }
 
     pub fn scan(&mut self, day_start_ms: u64) -> Scan {
         let reset = self.day_start_ms != Some(day_start_ms);
         if reset {
             self.offsets.clear();
+            self.codex_ctx.clear();
             self.day_start_ms = Some(day_start_ms);
         }
         let mut records = Vec::new();
         // The usage chart covers the days before today as well.
         let since = day_start_ms.saturating_sub(86_400_000 * (HISTORY_DAYS as u64 - 1));
         for file in self.files_touched_since(since) {
-            self.read_new_lines(&file, &mut records);
+            self.read_new_lines(Kind::Claude, &file, &mut records);
+        }
+        if let Some(dir) = &self.codex_dir {
+            let logs: Vec<_> = recent_logs(dir, MAX_CODEX_LOGS)
+                .into_iter()
+                .filter(|p| fresh_file(p, since))
+                .collect();
+            for log in logs {
+                self.read_new_lines(Kind::Codex, &log, &mut records);
+            }
+        }
+        if let Some(dir) = &self.antigravity_dir {
+            let mut logs: Vec<PathBuf> = fs::read_dir(dir)
+                .map(|r| {
+                    r.flatten()
+                        .map(|e| {
+                            e.path()
+                                .join(".system_generated/logs/transcript_full.jsonl")
+                        })
+                        .filter(|p| fresh_file(p, since))
+                        .collect()
+                })
+                .unwrap_or_default();
+            logs.sort();
+            for log in logs {
+                self.read_new_lines(Kind::Antigravity, &log, &mut records);
+            }
         }
         Scan { reset, records }
     }
@@ -127,13 +207,16 @@ impl TranscriptScanner {
         out
     }
 
-    fn read_new_lines(&mut self, path: &Path, records: &mut Vec<UsageRecord>) {
+    fn read_new_lines(&mut self, kind: Kind, path: &Path, records: &mut Vec<UsageRecord>) {
         let Ok(file) = File::open(path) else { return };
         let len = file.metadata().map_or(0, |m| m.len());
         let mut offset = self.offsets.get(path).copied().unwrap_or(0);
         if len < offset {
             // The file was replaced or truncated.
             offset = 0;
+        }
+        if offset == 0 {
+            self.codex_ctx.remove(path);
         }
         let mut reader = BufReader::new(file);
         if reader.seek(SeekFrom::Start(offset)).is_err() {
@@ -144,6 +227,14 @@ impl TranscriptScanner {
             .parent()
             .and_then(Path::file_name)
             .map(|name| name.to_string_lossy().into_owned());
+        // brain/<conversation>/.system_generated/logs/transcript_full.jsonl
+        let conversation = path
+            .ancestors()
+            .nth(3)
+            .and_then(Path::file_name)
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let mut ctx = self.codex_ctx.remove(path).unwrap_or_default();
         let mut line = Vec::new();
         while offset < limit {
             // `None`: end of file, or a last line that is still being written.
@@ -155,10 +246,17 @@ impl TranscriptScanner {
                 continue;
             }
             if let Ok(text) = std::str::from_utf8(&line) {
-                if is_candidate(text) {
-                    records.extend(parse_record_in(text, project_dir.as_deref()));
+                if is_candidate(kind, text) {
+                    records.extend(match kind {
+                        Kind::Claude => parse_record_in(text, project_dir.as_deref()),
+                        Kind::Codex => parse_codex_record(text, &mut ctx),
+                        Kind::Antigravity => parse_antigravity_record(text, &conversation),
+                    });
                 }
             }
+        }
+        if kind == Kind::Codex {
+            self.codex_ctx.insert(path.to_path_buf(), ctx);
         }
         self.offsets.insert(path.to_path_buf(), offset);
     }
@@ -335,6 +433,47 @@ mod tests {
         );
         // West of UTC early on day 0 would be before the epoch: clamped.
         assert_eq!(day_start_ms(1000, -3600), 0);
+    }
+
+    #[test]
+    fn codex_and_antigravity_logs_are_read_too_and_codex_keeps_its_model_between_scans() {
+        use litenotch_core::usage::UsageAgent;
+        let dir = temp_dir("tr-agents");
+        let codex = project(&dir, "codex/2026/09/30").join("rollout-a.jsonl");
+        append(
+            &codex,
+            concat!(
+                r#"{"timestamp":"2026-09-30T14:48:39Z","type":"turn_context","payload":{"model":"gpt-6-sol","cwd":"/x/farm"}}"#,
+                "\n"
+            ),
+        );
+        let ag = project(&dir, "brain/conv1/.system_generated/logs").join("transcript_full.jsonl");
+        append(
+            &ag,
+            concat!(
+                r#"{"step_index": 1, "source": "MODEL", "created_at": "2026-12-06T03:44:25Z", "model": "gemini-3-pro", "input_tokens": 9, "output_tokens": 1}"#,
+                "\n"
+            ),
+        );
+        let mut scanner = TranscriptScanner::new(dir.join("claude"))
+            .with_codex(dir.join("codex"))
+            .with_antigravity(dir.join("brain"));
+        let first = scanner.scan(0);
+        assert_eq!(first.records.len(), 1);
+        assert_eq!(first.records[0].agent, UsageAgent::Antigravity);
+        // The count arrives in a later scan; the model came in the first.
+        append(
+            &codex,
+            concat!(
+                r#"{"timestamp":"2026-09-30T14:51:40Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":5},"last_token_usage":{"input_tokens":4,"output_tokens":1}}}}"#,
+                "\n"
+            ),
+        );
+        let second = scanner.scan(0);
+        assert_eq!(second.records.len(), 1);
+        assert_eq!(second.records[0].agent, UsageAgent::Codex);
+        assert_eq!(second.records[0].model, "gpt-6-sol");
+        assert_eq!(second.records[0].project, "farm");
     }
 
     #[test]

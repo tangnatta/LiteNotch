@@ -184,8 +184,8 @@ final class AgentAttentionTests: XCTestCase {
             ShellCommand.connectorInstall(agent: "codex").encode(),
             #"{"agent":"codex","cmd":"connector_install"}"#)
         XCTAssertEqual(
-            ShellCommand.connectorUninstall(agent: "gemini").encode(),
-            #"{"agent":"gemini","cmd":"connector_uninstall"}"#)
+            ShellCommand.connectorUninstall(agent: "antigravity").encode(),
+            #"{"agent":"antigravity","cmd":"connector_uninstall"}"#)
     }
 
     func testConnectorsDecodeFromTheCoreAndAnOlderCoreHasNone() throws {
@@ -213,24 +213,19 @@ final class AgentAttentionTests: XCTestCase {
         XCTAssertEqual(AgentsText.connectorCaption(connector("codex", "Codex", installed: true)), "Connected")
         XCTAssertEqual(AgentsText.connectorCaption(connector("codex", "Codex")), "Not connected")
         XCTAssertEqual(
-            AgentsText.connectorCaption(connector("gemini", "Gemini CLI", present: false, installed: nil)),
+            AgentsText.connectorCaption(connector("antigravity", "Antigravity", present: false, installed: nil)),
             "Not found on this Mac")
         XCTAssertEqual(
-            AgentsText.connectorCaption(connector("gemini", "Gemini CLI", present: false, installed: true)),
+            AgentsText.connectorCaption(connector("antigravity", "Antigravity", present: false, installed: true)),
             "Connected", "registered wins over the folder check")
 
         let codex = connector("codex", "Codex", approvals: true)
-        let gemini = connector("gemini", "Gemini CLI")
         let anti = connector("antigravity", "Antigravity")
         XCTAssertNil(AgentsText.activityOnlyNote([]))
         XCTAssertNil(AgentsText.activityOnlyNote([codex]), "nothing to warn about")
         XCTAssertEqual(
-            AgentsText.activityOnlyNote([codex, gemini]),
-            "Gemini CLI has no approval hook, so the notch shows its activity and when it needs you, not Allow and Deny.")
-        XCTAssertEqual(
-            AgentsText.activityOnlyNote([codex, gemini, anti]),
-            "Gemini CLI and Antigravity have no approval hook, so the notch shows their activity and when they need you, not Allow and Deny."
-        )
+            AgentsText.activityOnlyNote([codex, anti]),
+            "Antigravity has no approval hook, so the notch shows its activity and when it needs you, not Allow and Deny.")
     }
 
     func testAnyConnectedCountsEveryAgent() throws {

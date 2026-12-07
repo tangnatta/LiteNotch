@@ -318,6 +318,8 @@ fn hides_content(detail: &str) -> bool {
 fn primary_key(tool_name: &str) -> Option<&'static str> {
     match tool_name {
         "Bash" => Some("command"),
+        // Antigravity's terminal tool.
+        "run_command" => Some("CommandLine"),
         "Edit" | "Write" | "Read" | "MultiEdit" => Some("file_path"),
         "NotebookEdit" => Some("notebook_path"),
         "WebFetch" => Some("url"),
@@ -532,6 +534,16 @@ mod tests {
         );
         assert_eq!(status_of("Notification", Some("other")), None);
         assert_eq!(status_of("Notification", None), None);
+    }
+
+    #[test]
+    fn antigravity_commands_show_the_command_first() {
+        let (s, d) = summarize(
+            "run_command",
+            &json!({"CommandLine":"du -sh engine","WaitMsBeforeAsync":5000,"toolSummary":"Inspect"}),
+        );
+        assert_eq!(s, "du -sh engine");
+        assert!(d.starts_with("du -sh engine"), "{d}");
     }
 
     #[test]

@@ -95,6 +95,16 @@ enum NT {
     static let text1 = dynamic(.text1)
     /// Day progress's plant in the closed notch; the only place it is green.
     static let grow = Color(nsColor: .systemGreen)
+    /// Each agent's series in the usage chart and its legend: one hue per
+    /// agent, so stacked bars read without labels. System colours, so they
+    /// keep contrast in both schemes.
+    static func agent(_ a: UsageAgent) -> Color {
+        switch a {
+        case .claude: return Color(nsColor: .systemOrange)
+        case .codex: return Color(nsColor: .systemTeal)
+        case .antigravity: return Color(nsColor: .systemBlue)
+        }
+    }
     /// Secondary text: subtitles, body copy.
     static let text2 = dynamic(.text2)
     /// Captions, timestamps, inactive icons. Still 4.5:1 on every surface

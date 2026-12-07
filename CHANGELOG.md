@@ -4,6 +4,26 @@ What changed in each release. The release workflow copies the section whose
 heading is the version (`## 0.2.4`) into the GitHub release notes, so add
 the section in the pull request that bumps the version in `Cargo.toml`.
 
+## 0.2.11-beta
+
+### New
+- **Antigravity limits**: once connected, each model group's five-hour and
+  weekly use shows in Agents › Usage, Settings › Agents and, one gauge per
+  group, in the closed notch.
+- **Spend by agent** in Agents › Usage: today's and the week's estimated
+  cost, bars stacked by agent, and a Tokens | Cost switch.
+- **Clipboard shortcut** (off by default, Settings › Clipboard): a key
+  such as ⇧⌘V opens your clipboard history at the pointer.
+
+### Improved
+- **Antigravity on Turbo** no longer holds every command in the notch, and
+  its subagents count under the session that started them.
+- Approvals name the agent that asked.
+
+### Removed
+- **Gemini CLI**, now replaced by Antigravity. An old hook left behind does
+  nothing.
+
 ## 0.2.10
 
 The first stable release since 0.2.5. It brings everything from

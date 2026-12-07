@@ -597,7 +597,7 @@ section.band { padding: 72px 0; }
 .gif-tabs { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid var(--border); align-self: flex-start; }
 .gif-tab { height: 28px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; font-weight: 500; color: var(--text-2); transition: all 0.15s; }
 .gif-tab.active { background: rgba(255,255,255,0.14); color: var(--text-1); font-weight: 600; }
-.gif-frame { border-radius: 14px; overflow: hidden; background: #040508; border: 1px solid var(--border); aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; cursor: zoom-in; }
+.gif-frame { border-radius: 14px; overflow: hidden; background: #040508; border: 1px solid var(--border); aspect-ratio: 680 / 320; display: flex; align-items: center; justify-content: center; cursor: zoom-in; }
 .gif-frame img { width: 100%; height: 100%; object-fit: contain; }
 
 .compat-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
@@ -613,8 +613,9 @@ section.band { padding: 72px 0; }
 .bento-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 20px; display: flex; flex-direction: column; gap: 14px; transition: border-color 0.2s, background 0.2s, transform 0.2s; }
 .bento-card:hover { border-color: var(--border-strong); background: var(--bg-card-hover); transform: translateY(-2px); }
 .bento-card.span-2 { grid-column: span 2; }
-.bento-preview { border-radius: 12px; overflow: hidden; background: #040508; border: 1px solid var(--border); aspect-ratio: 16 / 9; cursor: zoom-in; }
-.bento-preview img { width: 100%; height: 100%; object-fit: cover; }
+.bento-preview { border-radius: 12px; overflow: hidden; background: #040508; border: 1px solid var(--border); cursor: zoom-in; }
+/* Show the whole GIF: the frames carry text that cropping cut off. */
+.bento-preview img { display: block; width: 100%; height: auto; }
 .bento-card h3 { margin: 0 0 4px; font-size: 16px; font-weight: 650; letter-spacing: -0.015em; }
 .bento-card p { margin: 0; font-size: 13.5px; color: var(--text-2); line-height: 1.5; }
 
@@ -674,12 +675,11 @@ footer { border-top: 1px solid var(--border); padding: 44px 0 52px; margin-top: 
   border-radius: 12px;
   overflow: hidden;
   background: linear-gradient(118deg, #3e5078 0%, #6d598a 48%, #c7867c 100%);
-  aspect-ratio: 16 / 7.6;
 }
 .hero-preview-media img {
+  display: block;
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  height: auto;
 }
 .hero-preview-badge {
   position: absolute;
@@ -719,9 +719,29 @@ footer { border-top: 1px solid var(--border); padding: 44px 0 52px; margin-top: 
   .menubar-muted { display: none; }
 }
 @media (max-width: 480px) {
+  .container { padding-left: 16px; padding-right: 16px; }
   .macbook-screen { height: 320px; }
   .notch-anchor { transform: translateX(-50%) scale(0.56); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* Notch / Island preview switch */
+.layout-switch { display: inline-flex; gap: 4px; padding: 3px; margin: 0 auto 14px; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid var(--border); }
+.layout-switch button { height: 28px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; font-weight: 500; color: var(--text-2); }
+.layout-switch button[aria-pressed="true"] { background: rgba(255,255,255,0.14); color: var(--text-1); font-weight: 600; }
+
+/* Phones: grid and flex children may shrink below their content, so a long
+   command scrolls inside its row instead of widening the whole page. */
+.two-col > *, .equal-col > *, .bento-grid > *, .panel-card, .bento-card { min-width: 0; }
+.code-row code { overflow-x: auto; min-width: 0; }
+@media (max-width: 480px) {
+  .hero h1 { font-size: 30px; }
+  .metrics-grid { grid-template-columns: 1fr 1fr; }
+  .gif-tabs { flex-wrap: wrap; border-radius: 14px; }
+  .compat-table { font-size: 12.5px; }
+  .compat-table th, .compat-table td { padding: 9px 4px; }
+  .panel-card { padding: 18px; }
+  .layout-switch button { padding: 0 9px; font-size: 12px; }
 }

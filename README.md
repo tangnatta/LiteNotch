@@ -155,12 +155,25 @@ Notifications from LiteNotch, your agents, other apps and scripts
 (`litenotch notify "Deploy finished"`). The **cup** keeps the Mac awake,
 even with the lid closed.
 
-## Your day
+## Your day: optional reminders
+
+Everything here is off until you turn it on, and none of it judges your
+time: no quotas, no overtime warnings.
+
+- **Day progress** (Settings › Day): how far through your working hours
+  you are, as a sun or a growing tree.
+- **Water and stretch gauges** (Settings › Day): two tanks that empty over
+  screen time; tap Drink or Stretch to fill them. The notch says so once
+  when one runs low and once when it is empty.
+- **Eye break** (Settings › Day): every few minutes of screen time a small
+  face blinks in the notch with "Blink", "Relax" or "Look away".
+- **A line after a break** and **Still working?** (Settings › Timer): a
+  short quote when a focus break ends, and a gentle nudge if you keep
+  typing through a break.
+
+Reminders stand still while the screen is locked or the Mac sleeps.
 
 <img src="docs/preview/day.gif" width="680" alt="The closed notch showing how far through the day it is, with a sun, then a tree growing from a seed; then Home's day card with the tree, and with the sun on a sky for the time of day">
-
-How far through your working day you are, and water and stretch gauges.
-All off until you turn them on in **Settings › Day**.
 
 <img src="docs/preview/body.gif" width="680" alt="The closed notch showing the stretch gauge, Home with the water and stretch tanks, then Settings › Day with Water and Stretch turned on">
 

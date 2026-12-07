@@ -18,7 +18,6 @@
         <span class="brand-badge" id="navBetaBadge" title="Latest beta release" style="color:var(--nt-accent);border-color:rgba(255,159,10,0.35)">Beta · v0.2.9-beta</span>
       </a>
       <nav class="nav-links" aria-label="Primary">
-        <a href="demo.html">Live Mac demo</a>
         <a href="#agents">Coding agents</a>
         <a href="#utilities">Utilities</a>
         <a href="#install">Install</a>
@@ -43,19 +42,19 @@
         </p>
         <div class="hero-ctas">
           <a class="btn btn-primary btn-lg" href="#install">Install on macOS</a>
-          <a class="btn btn-secondary btn-lg" href="demo.html">Try live Mac demo →</a>
+          <a class="btn btn-secondary btn-lg" href="https://github.com/tangnatta/LiteNotch" target="_blank" rel="noopener">View on GitHub →</a>
         </div>
 
+        <div class="layout-switch" role="group" aria-label="Preview for">
+          <button type="button" data-layout="notch">MacBook with notch</button>
+          <button type="button" data-layout="island">No notch (Island)</button>
+        </div>
         <div class="hero-preview-wrap">
-          <a class="hero-preview-frame" href="demo.html" aria-label="Open interactive LiteNotch Mac demo">
+          <div class="hero-preview-frame">
             <div class="hero-preview-media">
               <img src="preview/overview.gif" alt="LiteNotch running on a MacBook notch showing Home, coding agents, music, timer, and calendar">
-              <span class="hero-preview-badge">
-                <span class="waiting-dot"></span>
-                <span>Open interactive Mac demo →</span>
-              </span>
             </div>
-          </a>
+          </div>
         </div>
       </div>
     </section>
@@ -91,7 +90,7 @@
             <div class="gif-frame" data-lightbox>
               <img id="agentGifImg" src="preview/approvals.gif" alt="Claude Code approval decision sheet in LiteNotch" loading="lazy">
             </div>
-            <p class="install-note" style="margin:0">Recorded directly from LiteNotch on macOS. Click any recording to expand.</p>
+            <p class="install-note" style="margin:0">Drawn by LiteNotch’s own views. Click any preview to expand.</p>
           </div>
 
           <div class="panel-card">
@@ -105,10 +104,10 @@
                 <tbody>
                   <tr><td><strong>Claude Code</strong></td><td class="check-yes">✓</td><td class="check-yes">✓</td><td class="check-yes">✓</td><td class="check-yes">✓</td></tr>
                   <tr><td><strong>Codex</strong></td><td class="check-yes">✓</td><td class="check-yes">✓</td><td class="check-no">—</td><td class="check-yes">✓</td></tr>
-                  <tr><td><strong>Antigravity</strong></td><td class="check-yes">✓</td><td class="check-yes" title="Terminal commands only">✓*</td><td class="check-no">—</td><td class="check-no">—</td></tr>
+                  <tr><td><strong>Antigravity</strong></td><td class="check-yes">✓</td><td class="check-yes" title="Terminal commands only">✓*</td><td class="check-no">—</td><td class="check-yes" title="Per model group">✓</td></tr>
                 </tbody>
               </table>
-              <p class="install-note">* Antigravity supports Allow / Deny for terminal commands. Usage limits show <strong>5</strong> (5-hour) and <strong>W</strong> (weekly) gauges with reset-pace markers.</p>
+              <p class="install-note">* Antigravity supports Allow / Deny for terminal commands. Usage limits show <strong>5</strong> (5-hour) and <strong>W</strong> (weekly) gauges with reset-pace markers; Antigravity shows one per model group (<strong>G</strong>, <strong>C</strong>).</p>
             </div>
 
             <div>
@@ -198,14 +197,17 @@
             </div>
             <div>
               <h3>Closed-notch peeks</h3>
-              <p>Brief wings beside the camera show track changes, usage limits, brightness, or urgent approvals without stealing focus.</p>
+              <p>Brief wings beside the camera show track changes, a timer about to end, the eye break, water and stretch reminders, or a line after a break without stealing focus.</p>
             </div>
           </article>
 
           <article class="bento-card span-2">
+            <div class="bento-preview" data-lightbox>
+              <img src="preview/body.gif" alt="Water and stretch gauges in the closed notch and on Home" loading="lazy">
+            </div>
             <div>
               <h3>Water, stretch &amp; eye-break reminders (screen-time only)</h3>
-              <p>Optional liquid tanks on Home track hydration and stretching with one-click <strong>Drank</strong> and <strong>Stretch</strong> buttons (spacing cups 15+ min apart counts most), alongside gentle eye-break heads-ups and workday progress. Gauges count only active screen time—they pause automatically when you lock, sleep, or close the lid.</p>
+              <p>Optional liquid tanks on Home track hydration and stretching with one-click <strong>Drink</strong> and <strong>Stretch</strong> buttons (spacing cups 15+ min apart counts most), alongside gentle eye-break heads-ups and workday progress. Gauges count only active screen time—they pause automatically when you lock, sleep, or close the lid.</p>
             </div>
           </article>
         </div>
@@ -440,19 +442,42 @@
         });
       });
 
+      // Notch or Island previews. A notched MacBook's screen is taller than
+      // 16:10 (the menu bar band), about 0.648 of its width at every scaling;
+      // anything else (older Macs, external displays, phones) gets the Island.
+      // shortcut: a guess from screen size, the buttons override it and are remembered.
+      const guessLayout = () => {
+        const mac = /Macintosh/.test(navigator.userAgent) && !("ontouchend" in document);
+        const r = Math.min(screen.width, screen.height) / Math.max(screen.width, screen.height);
+        return mac && Math.abs(r - 0.648) < 0.006 ? "notch" : "island";
+      };
+      let layout = localStorage.getItem("ln-layout") || guessLayout();
+      const forLayout = (src) => {
+        const base = src.replace(/-island\.gif$/, ".gif");
+        return layout === "island" && !/appearance\.gif$/.test(base) ? base.replace(/\.gif$/, "-island.gif") : base;
+      };
+      const applyLayout = () => {
+        document.querySelectorAll('img[src^="preview/"]').forEach((img) => { img.src = forLayout(img.getAttribute("src")); });
+        document.querySelectorAll("[data-layout]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.layout === layout)));
+      };
+      document.querySelectorAll("[data-layout]").forEach((b) => b.addEventListener("click", () => {
+        layout = b.dataset.layout; localStorage.setItem("ln-layout", layout); applyLayout();
+      }));
+      applyLayout();
+
       // Recorded agent GIF tabs
       const gifMap = {
         approvals: { src: "preview/approvals.gif", alt: "Claude Code approval decision sheet in LiteNotch" },
         questions: { src: "preview/questions.gif", alt: "Claude Code interactive question stepper in LiteNotch" },
         agents: { src: "preview/agents.gif", alt: "Active coding agent sessions and usage limits in LiteNotch" },
-        priority: { src: "preview/priority.gif", alt: "Closed-notch priority peeks for agent approvals" },
+        priority: { src: "preview/notch-priority.gif", alt: "Closed-notch priority peeks for agent approvals" },
       };
       document.querySelectorAll("[data-gif-tab]").forEach((tab) => {
         tab.addEventListener("click", () => {
           const item = gifMap[tab.dataset.gifTab];
           const img = $("agentGifImg");
           document.querySelectorAll("[data-gif-tab]").forEach((t) => t.classList.toggle("active", t === tab));
-          if (img && item) { img.src = item.src; img.alt = item.alt; }
+          if (img && item) { img.src = forLayout(item.src); img.alt = item.alt; }
         });
       });
 

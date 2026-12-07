@@ -38,6 +38,15 @@ struct UsageGauge: View {
     /// Which window this is, in one character: "5" for the five-hour one,
     /// "W" for the weekly one, otherwise its hours or days. Two equal
     /// rings did not say which was which.
+    /// Which gauge each side of the notch shows. One account's windows:
+    /// the short one left, the long one right, and a window not reported is
+    /// left out, never drawn in the other's place. Marked gauges (one per
+    /// Antigravity model group): left and right in their order.
+    static func sides(_ gauges: [LimitGauge]) -> (left: LimitGauge?, right: LimitGauge?) {
+        if gauges.contains(where: { $0.mark != nil }) { return (gauges.first, gauges.dropFirst().first) }
+        return (gauges.first { $0.windowMins < 1440 }, gauges.first { $0.windowMins >= 1440 })
+    }
+
     static func mark(windowMins: Int) -> String {
         if windowMins == 7 * 1440 { return "W" }
         if windowMins < 1440 { return "\(max(1, windowMins / 60))" }
@@ -45,7 +54,7 @@ struct UsageGauge: View {
     }
 
     private var markText: some View {
-        Text(verbatim: Self.mark(windowMins: gauge.windowMins))
+        Text(verbatim: gauge.mark ?? Self.mark(windowMins: gauge.windowMins))
             .font(.system(size: 6.5, weight: .heavy, design: .rounded))
             .foregroundStyle(NT.text2)
             .fixedSize()
@@ -76,11 +85,11 @@ struct UsageGauge: View {
                     .rotationEffect(.degrees(-90))
                 // The reset line sits on the ring only, leaving the middle
                 // to the window's mark.
-                if let elapsed {
+                if let at = elapsed {
                     Capsule().fill(NT.text1)
                         .frame(width: 1.5, height: 3.5)
                         .offset(y: -6)
-                        .rotationEffect(.degrees(elapsed * 360))
+                        .rotationEffect(.degrees(at * 360))
                 }
                 markText
             }
@@ -107,10 +116,10 @@ struct UsageGauge: View {
         ZStack(alignment: .leading) {
             Capsule().fill(NT.text3.opacity(0.35))
             Capsule().fill(tint(elapsed)).frame(width: max(fraction > 0 ? 7 : 0, w * fraction))
-            if let elapsed {
+            if let at = elapsed {
                 Capsule().fill(NT.text1)
                     .frame(width: 2, height: 11)
-                    .offset(x: min(max(w * elapsed - 1, 0), w - 2))
+                    .offset(x: min(max(w * at - 1, 0), w - 2))
             }
         }
         .frame(width: w, height: 7)

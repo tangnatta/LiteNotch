@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import SwiftUI
 
 extension SettingsSection {
@@ -44,6 +45,9 @@ struct SettingsTab: View {
     @State private var pending: DispatchWorkItem?
     /// The hue strip was asked for (it also shows for a custom accent).
     @State private var customAccent = false
+    /// The clipboard shortcut's keys are being recorded.
+    @State private var recording = false
+    @State private var recorder: Any?
 
     init(vm: ViewModel, model: PanelState) {
         self.vm = vm
@@ -601,6 +605,40 @@ struct SettingsTab: View {
         toggle(
             "Skip passwords", $draft.clipboard.ignoreConcealed,
             caption: "Ignores what password managers copy.")
+        SectionLabel(text: "Shortcut")
+        toggle(
+            "Open history with a shortcut", $draft.clipboard.shortcut,
+            caption: "A small list at the pointer; Return pastes into the app you were in.")
+        if draft.clipboard.shortcut {
+            row("Keys", caption: recording ? "Press the new keys, or Escape." : "Needs \u{2303}, \u{2325} or \u{2318}.") {
+                TextPill(
+                    title: recording ? "Press keys\u{2026}" : ShortcutKey(draft.clipboard.shortcutKey)?.display ?? "\u{2014}",
+                    height: NControl.small
+                ) { recording ? stopRecording() : startRecording() }
+                .help("Click, then press the keys to use")
+            }
+        }
+    }
+
+    private func startRecording() {
+        recording = true
+        model.requestKeyboard(true)
+        recorder = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+            if e.keyCode == UInt16(kVK_Escape) {
+                stopRecording()
+            } else if let text = ShortcutKey.text(modifiers: e.modifierFlags, characters: e.charactersIgnoringModifiers) {
+                draft.clipboard.shortcutKey = text
+                stopRecording()
+            }
+            return nil
+        }
+    }
+
+    private func stopRecording() {
+        if let recorder { NSEvent.removeMonitor(recorder) }
+        recorder = nil
+        recording = false
+        model.requestKeyboard(false)
     }
 
     /// Every agent first, each with its own Connect, then how they behave.

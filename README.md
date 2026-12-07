@@ -106,8 +106,7 @@ you.
 |---|:---:|:---:|:---:|:---:|
 | **Claude Code** | ✓ | ✓ | ✓ | ✓ |
 | **Codex** | ✓ | ✓ | | ✓ |
-| **Gemini CLI** | ✓ | | | |
-| **Antigravity** | ✓ | | | |
+| **Antigravity** | ✓ | ✓ (terminal commands) | | |
 
 <img src="docs/preview/questions.gif" width="680" alt="Three questions answered one at a time: a single choice, a multiple choice with an answer typed in, and an open question">
 

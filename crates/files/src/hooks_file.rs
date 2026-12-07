@@ -167,7 +167,7 @@ pub struct AgentDirs {
     pub claude: PathBuf,
     /// Codex's home (`~/.codex`, or `CODEX_HOME`).
     pub codex: PathBuf,
-    /// The directory Gemini CLI and Antigravity share (`~/.gemini`).
+    /// Antigravity's directory (`~/.gemini`).
     pub gemini: PathBuf,
 }
 
@@ -186,7 +186,7 @@ impl AgentDirs {
         match agent {
             Agent::Claude => settings_path(&self.claude),
             Agent::Codex => self.codex.join("hooks.json"),
-            Agent::Gemini => self.gemini.join("settings.json"),
+
             Agent::Antigravity => self.gemini.join("config").join("hooks.json"),
         }
     }
@@ -196,7 +196,7 @@ impl AgentDirs {
         match agent {
             Agent::Claude => self.claude.is_dir(),
             Agent::Codex => self.codex.is_dir(),
-            Agent::Gemini | Agent::Antigravity => self.gemini.is_dir(),
+            Agent::Antigravity => self.gemini.is_dir(),
         }
     }
 }

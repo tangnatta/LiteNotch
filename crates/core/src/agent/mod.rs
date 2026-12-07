@@ -232,6 +232,9 @@ pub struct AgentConfig {
     /// Codex is one of the user's accounts (Settings › Usage): its limits
     /// show in the notch while it is in front. Off by default.
     pub codex_usage: bool,
+    /// Antigravity's limits are read from its own local process (Connect in
+    /// Settings › Agents). Off by default.
+    pub antigravity_usage: bool,
 }
 
 /// A Claude.ai account the user added (Settings › Agents).
@@ -293,6 +296,7 @@ impl Default for AgentConfig {
             web_active: None,
             oauth_usage: false,
             codex_usage: false,
+            antigravity_usage: false,
         }
     }
 }

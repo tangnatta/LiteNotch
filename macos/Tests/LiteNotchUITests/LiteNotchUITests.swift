@@ -63,10 +63,13 @@ final class DecodingTests: XCTestCase {
         XCTAssertNil(m.artworkPath)
         XCTAssertEqual(v.usage.week.count, 7)
         XCTAssertEqual(v.usage.week.first?.dayStartMs, 1_793_836_800_000)
-        XCTAssertEqual(v.usage.week.last, UsageDay(dayStartMs: 1_794_355_200_000, tokens: 832_000, messages: 3))
-        XCTAssertEqual(v.usage.models.first, UsageShare(name: "fable-5-2", tokens: 610_000))
+        let today = v.usage.week.last
+        XCTAssertEqual(today?.tokens, 1_192_000)
+        XCTAssertEqual(today?.costMicros, 30_806_465)
+        XCTAssertEqual(today?.agents.map(\.agent), [.claude, .codex, .antigravity])
+        XCTAssertEqual(v.usage.models.first, UsageShare(name: "fable-5-2", tokens: 610_000, costMicros: 26_230_000))
         XCTAssertEqual(v.usage.projects.map(\.name), ["litenotch", "api-gateway", "docs"])
-        XCTAssertTrue(v.usage.summary.hasPrefix("832k tokens today across 3 projects"))
+        XCTAssertTrue(v.usage.summary.hasPrefix("1.2M tokens today across 3 projects"))
     }
 
     func testArtworkPathDecodes() throws {
@@ -840,7 +843,7 @@ final class FormatTests: XCTestCase {
     func testEverySessionNamesItsAgent() throws {
         XCTAssertEqual(Format.agentName(sessionId: "8f0c-41"), "Claude Code")
         XCTAssertEqual(Format.agentName(sessionId: "codex:019a"), "Codex")
-        XCTAssertEqual(Format.agentName(sessionId: "gemini:a1"), "Gemini CLI")
+        XCTAssertEqual(Format.agentName(sessionId: "antigravity:a1"), "Antigravity")
         XCTAssertEqual(Format.agentName(sessionId: "antigravity:x"), "Antigravity")
         // A Claude Code id that merely contains a name is still Claude Code's.
         XCTAssertEqual(Format.agentName(sessionId: "my-codex:1"), "Claude Code")
@@ -875,7 +878,7 @@ final class FormatTests: XCTestCase {
         XCTAssertEqual(Format.agentsHeadline([s("a", .waitingInput), s("b", .waitingApproval)]), "b needs approval")
 
         let media = try loadFixture("media").usage
-        XCTAssertEqual(Format.agentsDetail(media).tokens, "832k tokens today")
+        XCTAssertEqual(Format.agentsDetail(media).tokens, "1.2M tokens today")
         XCTAssertEqual(Format.agentsDetail(media).limit, "42% of 5-hour limit")
         XCTAssertTrue(Format.hasTokenData(media))
         var none = try loadFixture("idle").usage
@@ -2585,6 +2588,18 @@ final class RoundTwoTests: XCTestCase {
         PermissionRequest(
             id: "r", sessionId: "s", project: "LiteNotch", toolName: tool, summary: summary,
             detail: summary, createdMs: 0, expiresMs: 0)
+    }
+
+    /// Reported: an Antigravity approval was titled "Claude Code wants to
+    /// use run_command" and said "Back to terminal".
+    func testApprovalNamesTheAgentThatAsks() {
+        var r = request("run_command", "du -sh engine")
+        r.sessionId = "antigravity:9f46"
+        XCTAssertEqual(ApprovalPresentation.headline(r), "Antigravity wants to run a command in LiteNotch")
+        XCTAssertEqual(ApprovalPresentation.fallbackPlace(r), "Antigravity")
+        r.sessionId = "codex:c1"
+        XCTAssertEqual(ApprovalPresentation.headline(r), "Codex wants to run a command in LiteNotch")
+        XCTAssertEqual(ApprovalPresentation.fallbackPlace(r), "terminal")
     }
 
     func testApprovalHeadlineSaysWhatIsAsked() {

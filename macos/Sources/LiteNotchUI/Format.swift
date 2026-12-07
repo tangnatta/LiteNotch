@@ -258,6 +258,19 @@ public enum Format {
         return spaced.prefix(1).uppercased() + spaced.dropFirst()
     }
 
+    /// The hover detail of a session row: everything the row cuts short.
+    public static func sessionDetail(_ s: AgentSession) -> String {
+        var lines = ["\(agentName(sessionId: s.id)) \u{00B7} \(statusLabel(s.status))", s.cwd]
+        if let t = s.tty { lines.append(t) }
+        if let m = s.lastMessage, !m.isEmpty { lines.append(m) }
+        return lines.joined(separator: "\n")
+    }
+
+    /// The hover detail of a model or project line: tokens and cost both.
+    public static func shareDetail(_ s: UsageShare) -> String {
+        "\(s.name)\n\(tokens(s.tokens)) tokens \u{00B7} \(cost(micros: s.costMicros))"
+    }
+
     public static func statusLabel(_ s: AgentStatus) -> String {
         switch s {
         case .working: return "Working"
@@ -361,7 +374,7 @@ public enum Format {
     /// The agent a session belongs to. The CLI's connectors scope the other
     /// agents' ids (`codex:<id>`); Claude Code's are left as they are.
     public static func agentName(sessionId: String) -> String {
-        let prefixes = [("codex:", "Codex"), ("gemini:", "Gemini CLI"), ("antigravity:", "Antigravity")]
+        let prefixes = [("codex:", "Codex"), ("antigravity:", "Antigravity")]
         return prefixes.first { sessionId.hasPrefix($0.0) }?.1 ?? "Claude Code"
     }
 
@@ -370,6 +383,49 @@ public enum Format {
         if m >= 1440 && m % 1440 == 0 { return "\(m / 1440)-day" }
         if m >= 60 && m % 60 == 0 { return "\(m / 60)-hour" }
         return "\(m)-min"
+    }
+
+    /// An estimated cost in millionths of a dollar: `$12.40`, `$0.03`,
+    /// `<$0.01`, `$1.2k`.
+    public static func cost(micros: Int) -> String {
+        let usd = Double(max(0, micros)) / 1_000_000
+        switch usd {
+        case 0: return "$0"
+        case ..<0.01: return "<$0.01"
+        case ..<1000: return String(format: "$%.2f", usd)
+        default: return String(format: "$%.1fk", usd / 1000)
+        }
+    }
+
+    /// A share in the unit chosen in Agents › Usage. In cost, use with no
+    /// known price (Gemini) shows a dash, not $0.
+    public static func spend(tokens: Int, costMicros: Int, cost showCost: Bool) -> String {
+        guard showCost else { return Format.tokens(tokens) }
+        return costMicros == 0 && tokens > 0 ? "\u{2013}" : cost(micros: costMicros)
+    }
+
+    /// `Wed 3 Dec` for a usage day (its middle, like `weekdayInitial`).
+    public static func usageDay(dayStartMs: Int) -> String {
+        let f = DateFormatter()
+        f.setLocalizedDateFormatFromTemplate("EEE d MMM")
+        return f.string(from: Date(timeIntervalSince1970: Double(dayStartMs) / 1000 + 12 * 3600))
+    }
+
+    public static func usageAgentName(_ a: UsageAgent) -> String {
+        switch a {
+        case .claude: return "Claude"
+        case .codex: return "Codex"
+        case .antigravity: return "Antigravity"
+        }
+    }
+
+    /// Each agent's tokens and cost over `days`, in chart order, idle ones left out.
+    public static func agentTotals(_ days: [UsageDay]) -> [AgentDay] {
+        UsageAgent.allCases.compactMap { a in
+            let mine = days.flatMap(\.agents).filter { $0.agent == a }
+            let tokens = mine.reduce(0) { $0 + $1.tokens }
+            return tokens > 0 ? AgentDay(agent: a, tokens: tokens, costMicros: mine.reduce(0) { $0 + $1.costMicros }) : nil
+        }
     }
 
     public static func hasTokenData(_ u: UsageSnapshot) -> Bool {
@@ -419,22 +475,32 @@ public struct ApprovalPresentation: Equatable {
     /// in LiteNotch`, `… wants to edit main.rs in LiteNotch`, `… wants to
     /// use WebSearch in LiteNotch`. The detail below shows the whole input.
     public static func headline(_ r: PermissionRequest) -> String {
+        let agent = agentName(r)
         let project = visible(r.project)
         let place = project.isEmpty ? "" : " in \(project)"
         let tool = visible(r.toolName)
         let file = (visible(r.summary) as NSString).lastPathComponent
         switch tool {
         case _ where !r.questions.isEmpty:
-            return "Claude Code has a question\(place)"
-        case "Bash":
-            return "Claude Code wants to run a command\(place)"
+            return "\(agent) has a question\(place)"
+        case "Bash", "run_command":
+            return "\(agent) wants to run a command\(place)"
         case "Edit", "MultiEdit", "Write", "NotebookEdit":
-            return file.isEmpty ? "Claude Code wants to edit a file\(place)" : "Claude Code wants to edit \(file)\(place)"
+            return file.isEmpty ? "\(agent) wants to edit a file\(place)" : "\(agent) wants to edit \(file)\(place)"
         case "Read":
-            return file.isEmpty ? "Claude Code wants to read a file\(place)" : "Claude Code wants to read \(file)\(place)"
+            return file.isEmpty ? "\(agent) wants to read a file\(place)" : "\(agent) wants to read \(file)\(place)"
         default:
-            return "Claude Code wants to use \(tool.isEmpty ? "a tool" : tool)\(place)"
+            return "\(agent) wants to use \(tool.isEmpty ? "a tool" : tool)\(place)"
         }
+    }
+
+    /// The agent asking, from the session id's prefix (`antigravity:…`).
+    public static func agentName(_ r: PermissionRequest) -> String { Format.agentName(sessionId: r.sessionId) }
+
+    /// Where the agent asks if the notch is not answered: its terminal, or
+    /// Antigravity's own window (it is an app, not a terminal program).
+    public static func fallbackPlace(_ r: PermissionRequest) -> String {
+        agentName(r) == "Antigravity" ? "Antigravity" : "terminal"
     }
 
     /// Decisions the UI may offer. Allow is never offered for a truncated

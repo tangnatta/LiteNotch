@@ -70,6 +70,7 @@ public final class AgentAttentionObserver {
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             self?.model?.send(.frontApp(bundleId: app?.bundleIdentifier))
             self?.model?.claudeWeb.appCameForward(app?.bundleIdentifier)
+            self?.model?.antigravity.appCameForward(app?.bundleIdentifier)
             self?.cameForward(app?.bundleIdentifier)
         }
         model.send(.frontApp(bundleId: frontmost()))
@@ -78,6 +79,8 @@ public final class AgentAttentionObserver {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self else { return }
             self.model?.claudeWeb.appCameForward(self.frontmost())
+            // Whether Antigravity's commands wait in the notch depends on its preset.
+            self.model?.antigravity.refresh()
         }
         // A session that starts waiting while the user is already in its
         // terminal: no app comes forward, so look now.

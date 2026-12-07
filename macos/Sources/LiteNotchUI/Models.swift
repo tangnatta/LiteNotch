@@ -299,6 +299,10 @@ public struct ClipboardConfig: Codable, Equatable {
     public var maxTotalBytes: Int
     public var ignoreConcealed: Bool
     public var excludedApps: [String]
+    /// ⇧⌘V opens `ClipboardPopup`.
+    public var shortcut: Bool
+    /// Its keys, `shift+cmd+v` (`ShortcutKey`).
+    public var shortcutKey: String
 }
 
 public struct MediaConfig: Codable, Equatable {
@@ -396,11 +400,13 @@ public struct AgentConfig: Codable, Equatable {
     public var oauthUsage: Bool = false
     /// Codex is one of the user's accounts: its limits show in the notch.
     public var codexUsage: Bool = false
+    /// Antigravity's limits are read from its local process.
+    public var antigravityUsage: Bool = false
 
     enum CodingKeys: String, CodingKey {
         case enabled, approvalTimeoutSecs, sessionTtlSecs, sessionKeepSecs, autoAllowTools, usageGauges, gaugeStyle,
             gaugeColors
-        case webAccounts, webActive, oauthUsage, codexUsage
+        case webAccounts, webActive, oauthUsage, codexUsage, antigravityUsage
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -417,6 +423,7 @@ public struct AgentConfig: Codable, Equatable {
         try c.encode(webActive, forKey: .webActive)
         try c.encode(oauthUsage, forKey: .oauthUsage)
         try c.encode(codexUsage, forKey: .codexUsage)
+        try c.encode(antigravityUsage, forKey: .antigravityUsage)
     }
 
     public init(from decoder: Decoder) throws {
@@ -433,6 +440,7 @@ public struct AgentConfig: Codable, Equatable {
         webActive = try? c.decodeIfPresent(String.self, forKey: .webActive)
         oauthUsage = (try? c.decodeIfPresent(Bool.self, forKey: .oauthUsage)) ?? false
         codexUsage = (try? c.decodeIfPresent(Bool.self, forKey: .codexUsage)) ?? false
+        antigravityUsage = (try? c.decodeIfPresent(Bool.self, forKey: .antigravityUsage)) ?? false
     }
 }
 
@@ -774,9 +782,13 @@ public struct LimitGauge: Codable, Equatable {
     public var resetsAtMs: Int?
     /// The window's length, for the line that marks how far through it is.
     public var windowMins: Int
+    /// The ring's character when it is not a window ("G", "C": Antigravity's
+    /// model groups); then the gauges go left and right in their order.
+    public var mark: String? = nil
 
-    public init(label: String, usedPct: Double, resetsAtMs: Int? = nil, windowMins: Int = 300) {
+    public init(label: String, usedPct: Double, resetsAtMs: Int? = nil, windowMins: Int = 300, mark: String? = nil) {
         self.label = label; self.usedPct = usedPct; self.resetsAtMs = resetsAtMs; self.windowMins = windowMins
+        self.mark = mark
     }
 }
 
@@ -1073,13 +1085,13 @@ public struct AgentsView: Codable, Equatable {
     public var otherCopies: Int? = nil
     /// How many of those no longer exist on disk.
     public var otherCopiesMissing: Int? = nil
-    /// Codex, Gemini CLI and Antigravity; nil from a core that predates them.
+    /// Codex and Antigravity; nil from a core that predates them.
     public var connectors: [ConnectorView]? = nil
 }
 
 /// One of the other agents Settings can connect.
 public struct ConnectorView: Codable, Equatable, Identifiable {
-    /// `codex`, `gemini` or `antigravity`: what the connector commands take.
+    /// `codex` or `antigravity`: what the connector commands take.
     public var agent: String
     public var name: String
     /// Its configuration folder exists, so it is probably installed.
@@ -1117,10 +1129,15 @@ public struct UsageSnapshot: Codable, Equatable {
     /// Today, largest first, at most four of each.
     public var models: [UsageShare]
     public var projects: [UsageShare]
+    /// The same over the seven days.
+    public var weekModels: [UsageShare] = []
+    public var weekProjects: [UsageShare] = []
     /// One plain sentence; may be empty.
     public var summary: String
     /// Codex's own limits, read from its session logs; nil until found.
     public var codex: AgentLimits? = nil
+    /// Antigravity's limits per model group; nil until read.
+    public var antigravity: GroupedLimits? = nil
     /// Each Claude.ai account's limits, in the order of the settings.
     public var web: [WebUsage] = []
     /// Claude Code's login read from Anthropic's usage endpoint, when on.
@@ -1144,6 +1161,22 @@ public struct AgentLimits: Codable, Equatable {
     public var updatedMs: Int
 }
 
+/// Antigravity's limits: models in a group share a 5-hour and a weekly one.
+public struct GroupedLimits: Codable, Equatable {
+    public var groups: [QuotaGroup]
+    public var updatedMs: Int
+}
+
+public struct QuotaGroup: Codable, Equatable {
+    /// "Gemini", "Claude and GPT".
+    public var name: String
+    public var primary: LimitWindow?
+    public var secondary: LimitWindow?
+
+    /// Its windows, shortest first.
+    var windows: [LimitWindow] { [primary, secondary].compactMap { $0 } }
+}
+
 /// One limit window with its length, since Codex names none.
 public struct LimitWindow: Codable, Equatable {
     public var usedPct: Double
@@ -1156,11 +1189,52 @@ public struct UsageDay: Codable, Equatable {
     public var dayStartMs: Int
     public var tokens: Int
     public var messages: Int
+    /// Estimated at API list prices, in millionths of a dollar.
+    public var costMicros: Int = 0
+    /// Agents with any use that day, Claude, Codex, Antigravity in that order.
+    public var agents: [AgentDay] = []
+
+    public init(dayStartMs: Int, tokens: Int, messages: Int, costMicros: Int = 0, agents: [AgentDay] = []) {
+        (self.dayStartMs, self.tokens, self.messages, self.costMicros, self.agents) =
+            (dayStartMs, tokens, messages, costMicros, agents)
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        dayStartMs = try c.decode(Int.self, forKey: .dayStartMs)
+        tokens = try c.decode(Int.self, forKey: .tokens)
+        messages = try c.decode(Int.self, forKey: .messages)
+        costMicros = (try? c.decodeIfPresent(Int.self, forKey: .costMicros)) ?? 0
+        agents = (try? c.decodeIfPresent([AgentDay].self, forKey: .agents)) ?? []
+    }
+}
+
+/// Which agent a share of usage came from (`usage::UsageAgent`).
+public enum UsageAgent: String, Codable, CaseIterable {
+    case claude, codex, antigravity
+}
+
+public struct AgentDay: Codable, Equatable {
+    public var agent: UsageAgent
+    public var tokens: Int
+    public var costMicros: Int
 }
 
 public struct UsageShare: Codable, Equatable {
     public var name: String
     public var tokens: Int
+    public var costMicros: Int = 0
+
+    public init(name: String, tokens: Int, costMicros: Int = 0) {
+        (self.name, self.tokens, self.costMicros) = (name, tokens, costMicros)
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        tokens = try c.decode(Int.self, forKey: .tokens)
+        costMicros = (try? c.decodeIfPresent(Int.self, forKey: .costMicros)) ?? 0
+    }
 }
 
 extension UsageSnapshot {
@@ -1178,8 +1252,11 @@ extension UsageSnapshot {
         week = (try? c.decodeIfPresent([UsageDay].self, forKey: .week)) ?? []
         models = (try? c.decodeIfPresent([UsageShare].self, forKey: .models)) ?? []
         projects = (try? c.decodeIfPresent([UsageShare].self, forKey: .projects)) ?? []
+        weekModels = (try? c.decodeIfPresent([UsageShare].self, forKey: .weekModels)) ?? []
+        weekProjects = (try? c.decodeIfPresent([UsageShare].self, forKey: .weekProjects)) ?? []
         summary = (try? c.decodeIfPresent(String.self, forKey: .summary)) ?? ""
         codex = try? c.decodeIfPresent(AgentLimits.self, forKey: .codex)
+        antigravity = try? c.decodeIfPresent(GroupedLimits.self, forKey: .antigravity)
         web = (try? c.decodeIfPresent([WebUsage].self, forKey: .web)) ?? []
         oauth = try? c.decodeIfPresent(WebUsage.self, forKey: .oauth)
     }

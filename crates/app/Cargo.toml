@@ -4,6 +4,7 @@ description = "LiteNotch runtime: event loop, socket server, persistence, C FFI"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
 
 [lib]
 crate-type = ["staticlib", "rlib"]

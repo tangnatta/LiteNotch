@@ -647,28 +647,13 @@ fn an_answered_question_is_never_printed_for_codex() {
 }
 
 #[test]
-fn gemini_notification_reaches_the_app_and_prints_nothing() {
-    let fx = serve("cli-gemini", |_| Some(Response::Ok));
-    let input = connector_fixture("gemini", "Notification");
-    let output = run(&fx, &["hook", "--agent", "gemini"], &input);
+fn a_gemini_hook_left_behind_is_silent_and_ignored() {
+    // Gemini CLI support was dropped; its old hooks may still call us.
+    let fx = serve("cli-gemini-gone", |_| Some(Response::Ok));
+    let input = r#"{"hook_event_name":"Notification","session_id":"s"}"#;
+    let output = run(&fx, &["hook", "--agent", "gemini"], input);
     assert_eq!((output.status.code(), out(&output).as_str()), (Some(0), ""));
-    let sent = hook_of(&fx, 0);
-    assert_eq!(sent["hook_event_name"], "Notification");
-    assert_eq!(sent["notification_type"], "agent_needs_input");
-    assert_eq!(
-        sent["session_id"],
-        "gemini:5f2c1e9a-7d3b-4c1e-9f55-0a1b2c3d4e5f"
-    );
-    assert_eq!(sent["cwd"], "/Users/me/proj");
-
-    // Events nobody shows are not even sent.
-    let output = run(
-        &fx,
-        &["hook", "--agent", "gemini"],
-        &connector_fixture("gemini", "BeforeModel"),
-    );
-    assert_eq!((output.status.code(), out(&output).as_str()), (Some(0), ""));
-    assert_eq!(fx.seen.lock().unwrap().len(), 1);
+    assert!(fx.seen.lock().unwrap().is_empty());
 }
 
 #[test]
@@ -718,8 +703,64 @@ fn antigravity_gets_the_json_it_requires_with_or_without_the_app() {
         first["session_id"],
         "antigravity:ec33ebf9-0cba-4100-8142-c61503f6c587"
     );
-    assert_eq!(first["hook_event_name"], "PreToolUse");
+    assert_eq!(first["hook_event_name"], "PermissionRequest");
     assert_eq!(first["tool_input"]["CommandLine"], "npm test");
+}
+
+/// Reported: an Antigravity subagent finishing showed as the task finished.
+#[test]
+fn antigravity_subagents_report_to_their_parent() {
+    let fx = serve("cli-ag-sub", |_| Some(Response::Ok));
+    let brain = fx.dir.join("brain");
+    let (parent, sub) = ("9f46fb1e-61c3", "bc359c12-4a67");
+    std::fs::create_dir_all(brain.join(parent).join(".system_generated/subagents")).unwrap();
+    std::fs::create_dir_all(brain.join(sub)).unwrap();
+    std::fs::write(
+        brain
+            .join(parent)
+            .join(format!(".system_generated/subagents/{sub}.json")),
+        "{}",
+    )
+    .unwrap();
+    let payload = |name: &str, id: &str, forged: Option<&str>| {
+        let mut p: serde_json::Value =
+            serde_json::from_str(&connector_fixture("antigravity", name)).unwrap();
+        p["conversationId"] = json!(id);
+        p["artifactDirectoryPath"] = json!(brain.join(id).display().to_string());
+        if let Some(f) = forged {
+            p["litenotch_parent"] = json!(f);
+        }
+        p.to_string()
+    };
+    let go = |event: &str, name: &str, id: &str, forged: Option<&str>| {
+        run(
+            &fx,
+            &["hook", "--agent", "antigravity", "--event", event],
+            &payload(name, id, forged),
+        )
+    };
+    let stop = go("Stop", "Stop", sub, None);
+    assert_eq!(
+        out(&stop).trim(),
+        r#"{"decision":"stop"}"#,
+        "it still gets its answer"
+    );
+    assert!(
+        fx.seen.lock().unwrap().is_empty(),
+        "a subagent finishing is not reported"
+    );
+    go("PreToolUse", "PreToolUse", sub, None);
+    assert_eq!(
+        hook_of(&fx, 0)["session_id"],
+        format!("antigravity:{parent}")
+    );
+    // A payload cannot name a parent itself.
+    go("Stop", "Stop", parent, Some("someone-else"));
+    assert_eq!(
+        hook_of(&fx, 1)["session_id"],
+        format!("antigravity:{parent}")
+    );
+    assert_eq!(hook_of(&fx, 1)["hook_event_name"], "Stop");
 }
 
 #[test]
@@ -735,7 +776,6 @@ fn hooks_install_status_and_uninstall_for_each_agent() {
     let fx = offline("cli-hooks-agents");
     let paths = [
         ("codex", fx.dir.join(".codex/hooks.json")),
-        ("gemini", fx.dir.join(".gemini/settings.json")),
         ("antigravity", fx.dir.join(".gemini/config/hooks.json")),
     ];
     for (agent, path) in &paths {
@@ -756,11 +796,6 @@ fn hooks_install_status_and_uninstall_for_each_agent() {
         assert_eq!(output.status.code(), Some(0), "{agent}");
         assert!(out(&output).contains("installed") && !out(&output).contains("not"));
     }
-    // Gemini and Antigravity say plainly that they cannot approve.
-    let output = run(&fx, &["hooks", "install", "--agent", "gemini"], "");
-    assert!(out(&output).contains("status only"));
-    let output = run(&fx, &["hooks", "install", "--agent", "codex"], "");
-    assert!(!out(&output).contains("status only"));
 
     for (agent, path) in &paths {
         let output = run(&fx, &["hooks", "uninstall", "--agent", agent], "");
@@ -784,7 +819,7 @@ fn hooks_all_acts_on_the_agents_that_are_installed() {
     assert_eq!(output.status.code(), Some(0), "{}", err(&output));
     assert!(fx.dir.join(".codex/hooks.json").exists());
     assert!(fx.dir.join("claude/settings.json").exists());
-    assert!(!fx.dir.join(".gemini").exists(), "Gemini is not there");
+    assert!(!fx.dir.join(".gemini").exists(), "Antigravity is not there");
 
     let output = run(&fx, &["hooks", "install", "--agent", "cursor"], "");
     assert_eq!(output.status.code(), Some(2));

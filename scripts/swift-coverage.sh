@@ -18,6 +18,7 @@ EXCLUDED = {
     "NotchPanel.swift": "the real NSPanel above the menu bar: screens, event monitors",
     "SystemNotificationObserver.swift": "AXObserver on Notification Center, needs Accessibility",
     "EventKitSource.swift": "the real EventKit store, needs calendar permission",
+    "ClipboardHotKey.swift": "a Carbon hot key, a real NSPanel and a posted ⌘V (needs Accessibility)",
     "TerminalWindow.swift": "osascript driving Terminal/iTerm2, needs Automation permission",
 }
 

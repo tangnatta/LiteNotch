@@ -171,18 +171,11 @@
         "approvals": true
       },
       {
-        "agent": "gemini",
-        "name": "Gemini CLI",
-        "present": true,
-        "installed": false,
-        "approvals": false
-      },
-      {
         "agent": "antigravity",
         "name": "Antigravity",
-        "present": false,
-        "installed": false,
-        "approvals": false
+        "present": true,
+        "installed": true,
+        "approvals": true
       }
     ]
   },
@@ -200,78 +193,204 @@
     "model": "Fable 5.2",
     "updated_ms": 1794399960000,
     "today": {
-      "input": 83200,
-      "output": 748800,
-      "cache_read": 4992000,
-      "cache_write": 416000,
-      "messages": 3
+      "input": 119200,
+      "output": 1072800,
+      "cache_read": 7152000,
+      "cache_write": 596000,
+      "messages": 5
     },
     "week": [
       {
         "day_start_ms": 1793836800000,
         "tokens": 410000,
-        "messages": 1
+        "messages": 1,
+        "cost_micros": 17630000,
+        "agents": [
+          {
+            "agent": "claude",
+            "tokens": 410000,
+            "cost_micros": 17630000
+          }
+        ]
       },
       {
         "day_start_ms": 1793923200000,
         "tokens": 690000,
-        "messages": 1
+        "messages": 1,
+        "cost_micros": 29670000,
+        "agents": [
+          {
+            "agent": "claude",
+            "tokens": 690000,
+            "cost_micros": 29670000
+          }
+        ]
       },
       {
         "day_start_ms": 1794009600000,
-        "tokens": 240000,
-        "messages": 1
+        "tokens": 540000,
+        "messages": 2,
+        "cost_micros": 6147000,
+        "agents": [
+          {
+            "agent": "claude",
+            "tokens": 240000,
+            "cost_micros": 2652000
+          },
+          {
+            "agent": "codex",
+            "tokens": 300000,
+            "cost_micros": 3495000
+          }
+        ]
       },
       {
         "day_start_ms": 1794096000000,
         "tokens": 880000,
-        "messages": 1
+        "messages": 1,
+        "cost_micros": 37840000,
+        "agents": [
+          {
+            "agent": "claude",
+            "tokens": 880000,
+            "cost_micros": 37840000
+          }
+        ]
       },
       {
         "day_start_ms": 1794182400000,
         "tokens": 150000,
-        "messages": 1
+        "messages": 1,
+        "cost_micros": 6450000,
+        "agents": [
+          {
+            "agent": "claude",
+            "tokens": 150000,
+            "cost_micros": 6450000
+          }
+        ]
       },
       {
         "day_start_ms": 1794268800000,
-        "tokens": 520000,
-        "messages": 1
+        "tokens": 780000,
+        "messages": 2,
+        "cost_micros": 25389000,
+        "agents": [
+          {
+            "agent": "claude",
+            "tokens": 520000,
+            "cost_micros": 22360000
+          },
+          {
+            "agent": "codex",
+            "tokens": 260000,
+            "cost_micros": 3029000
+          }
+        ]
       },
       {
         "day_start_ms": 1794355200000,
-        "tokens": 832000,
-        "messages": 3
+        "tokens": 1192000,
+        "messages": 5,
+        "cost_micros": 30806465,
+        "agents": [
+          {
+            "agent": "claude",
+            "tokens": 832000,
+            "cost_micros": 28243465
+          },
+          {
+            "agent": "codex",
+            "tokens": 220000,
+            "cost_micros": 2563000
+          },
+          {
+            "agent": "antigravity",
+            "tokens": 140000,
+            "cost_micros": 0
+          }
+        ]
       }
     ],
     "models": [
       {
         "name": "fable-5-2",
-        "tokens": 610000
+        "tokens": 610000,
+        "cost_micros": 26230000
+      },
+      {
+        "name": "gpt-6-sol",
+        "tokens": 220000,
+        "cost_micros": 2563000
       },
       {
         "name": "sonnet-5-5",
-        "tokens": 180000
+        "tokens": 180000,
+        "cost_micros": 1989000
       },
       {
-        "name": "haiku-5-5",
-        "tokens": 42000
+        "name": "gemini-3-pro",
+        "tokens": 140000,
+        "cost_micros": 0
       }
     ],
     "projects": [
       {
         "name": "litenotch",
-        "tokens": 610000
+        "tokens": 610000,
+        "cost_micros": 26230000
       },
       {
         "name": "api-gateway",
-        "tokens": 180000
+        "tokens": 400000,
+        "cost_micros": 4552000
       },
       {
         "name": "docs",
-        "tokens": 42000
+        "tokens": 42000,
+        "cost_micros": 24465
       }
     ],
-    "summary": "832k tokens today across 3 projects, 73% above your daily average. Mostly fable-5-2 on litenotch.",
+    "week_models": [
+      {
+        "name": "fable-5-2",
+        "tokens": 3260000,
+        "cost_micros": 140180000
+      },
+      {
+        "name": "gpt-6-sol",
+        "tokens": 780000,
+        "cost_micros": 9087000
+      },
+      {
+        "name": "sonnet-5-5",
+        "tokens": 420000,
+        "cost_micros": 4641000
+      },
+      {
+        "name": "gemini-3-pro",
+        "tokens": 140000,
+        "cost_micros": 0
+      }
+    ],
+    "week_projects": [
+      {
+        "name": "litenotch",
+        "tokens": 3110000,
+        "cost_micros": 133730000
+      },
+      {
+        "name": "api-gateway",
+        "tokens": 1200000,
+        "cost_micros": 13728000
+      },
+      {
+        "name": "docs",
+        "tokens": 192000,
+        "cost_micros": 6474465
+      }
+    ],
+    "summary": "1.2M tokens today across 3 projects, 107% above your daily average. Mostly fable-5-2 on litenotch.",
     "codex": {
       "primary": {
         "used_pct": 64.0,
@@ -284,6 +403,37 @@
         "resets_at_ms": 1794700000000
       },
       "updated_ms": 1794400060000
+    },
+    "antigravity": {
+      "groups": [
+        {
+          "name": "Gemini",
+          "primary": {
+            "used_pct": 15.0,
+            "window_mins": 300,
+            "resets_at_ms": 1794409000000
+          },
+          "secondary": {
+            "used_pct": 5.0,
+            "window_mins": 10080,
+            "resets_at_ms": 1794900000000
+          }
+        },
+        {
+          "name": "Claude and GPT",
+          "primary": {
+            "used_pct": 90.0,
+            "window_mins": 300,
+            "resets_at_ms": 1794407000000
+          },
+          "secondary": {
+            "used_pct": 50.0,
+            "window_mins": 10080,
+            "resets_at_ms": 1794880000000
+          }
+        }
+      ],
+      "updated_ms": 1794400000000
     },
     "web": [],
     "oauth": null
@@ -380,6 +530,10 @@
       "count": 2
     },
     {
+      "feature": "settings_change",
+      "count": 2
+    },
+    {
       "feature": "clipboard_pin",
       "count": 1
     },
@@ -390,14 +544,10 @@
     {
       "feature": "panel_open",
       "count": 1
-    },
-    {
-      "feature": "settings_change",
-      "count": 1
     }
   ],
   "update": {
-    "current": "0.2.8-beta",
+    "current": "0.2.9-beta",
     "status": "idle",
     "latest": null,
     "url": null,
@@ -440,7 +590,9 @@
       "max_item_bytes": 262144,
       "max_total_bytes": 4194304,
       "ignore_concealed": true,
-      "excluded_apps": []
+      "excluded_apps": [],
+      "shortcut": false,
+      "shortcut_key": "shift+cmd+v"
     },
     "notify": {
       "enabled": true,
@@ -467,7 +619,8 @@
       "web_accounts": [],
       "web_active": null,
       "oauth_usage": false,
-      "codex_usage": false
+      "codex_usage": false,
+      "antigravity_usage": true
     },
     "analytics": {
       "enabled": true,

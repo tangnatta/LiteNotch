@@ -115,43 +115,60 @@
       {
         "day_start_ms": 1793836800000,
         "tokens": 0,
-        "messages": 0
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
       },
       {
         "day_start_ms": 1793923200000,
         "tokens": 0,
-        "messages": 0
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
       },
       {
         "day_start_ms": 1794009600000,
         "tokens": 0,
-        "messages": 0
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
       },
       {
         "day_start_ms": 1794096000000,
         "tokens": 0,
-        "messages": 0
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
       },
       {
         "day_start_ms": 1794182400000,
         "tokens": 0,
-        "messages": 0
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
       },
       {
         "day_start_ms": 1794268800000,
         "tokens": 0,
-        "messages": 0
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
       },
       {
         "day_start_ms": 1794355200000,
         "tokens": 0,
-        "messages": 0
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
       }
     ],
     "models": [],
     "projects": [],
+    "week_models": [],
+    "week_projects": [],
     "summary": "",
     "codex": null,
+    "antigravity": null,
     "web": [],
     "oauth": null
   },
@@ -262,6 +279,10 @@
       "count": 2
     },
     {
+      "feature": "settings_change",
+      "count": 2
+    },
+    {
       "feature": "clipboard_pin",
       "count": 1
     },
@@ -276,14 +297,10 @@
     {
       "feature": "pomodoro_start",
       "count": 1
-    },
-    {
-      "feature": "settings_change",
-      "count": 1
     }
   ],
   "update": {
-    "current": "0.2.8-beta",
+    "current": "0.2.9-beta",
     "status": "idle",
     "latest": null,
     "url": null,
@@ -326,7 +343,9 @@
       "max_item_bytes": 262144,
       "max_total_bytes": 4194304,
       "ignore_concealed": true,
-      "excluded_apps": []
+      "excluded_apps": [],
+      "shortcut": false,
+      "shortcut_key": "shift+cmd+v"
     },
     "notify": {
       "enabled": true,
@@ -353,7 +372,8 @@
       "web_accounts": [],
       "web_active": null,
       "oauth_usage": false,
-      "codex_usage": false
+      "codex_usage": false,
+      "antigravity_usage": true
     },
     "analytics": {
       "enabled": true,

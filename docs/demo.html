@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LiteNotch — Interactive macOS Live Demo</title>
+  <meta name="description" content="Try LiteNotch live in a simulated macOS desktop: approve Claude Code commands, answer agent questions, toggle Attached vs Island, Liquid Glass, timers, calendar, and clipboard history.">
+  <link rel="icon" type="image/png" href="icon-256.png">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="playground.css">
+</head>
+<body class="playground-body">
+  <div class="playground-desktop" id="macbookScreen" data-wp="twilight">
+    <!-- Full-width macOS Menu Bar -->
+    <header class="pg-menubar">
+      <div class="menubar-left">
+        <span></span>
+        <span style="font-weight:700">LiteNotch</span>
+        <span class="menubar-muted">File</span>
+        <span class="menubar-muted">Edit</span>
+        <span class="menubar-muted">View</span>
+        <span class="menubar-muted">Window</span>
+      </div>
+      <div class="menubar-right">
+        <a class="pg-menubar-pill" href="index.html">← Overview</a>
+        <a class="pg-menubar-pill" href="index.html#install">Install</a>
+        <span class="menubar-muted">Wi-Fi</span>
+        <span class="menubar-muted tabular">94%</span>
+        <span class="tabular" id="menubarClock">Sun Dec 6  13:47</span>
+      </div>
+    </header>
+
+    <!-- Live Authentic LiteNotch Pinned at Top Center -->
+    <div class="notch-anchor is-open" id="notchAnchor" data-style="attached" data-theme="dark">
+      <div class="notch-shell" id="notchClosedHit">
+        <svg class="notch-ear left" viewBox="0 0 12 12" aria-hidden="true"><path d="M12 0H0C6.6 0 12 5.4 12 12V0Z"/></svg>
+        <svg class="notch-ear right" viewBox="0 0 12 12" aria-hidden="true"><path d="M12 0H0C6.6 0 12 5.4 12 12V0Z"/></svg>
+
+        <div class="closed-view">
+          <div class="closed-wing" id="closedLeft"></div>
+          <div class="notch-hw-gap" aria-hidden="true"></div>
+          <div class="closed-wing right" id="closedRight"></div>
+        </div>
+
+        <div class="banner-view" id="bannerView">
+          <div style="display:flex;align-items:center;gap:12px;min-width:0">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="var(--nt-accent)" style="flex-shrink:0"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0" fill="var(--nt-accent)"/></svg>
+            <div style="min-width:0">
+              <div style="font-size:13.5px;font-weight:650;color:#fff">Build failed on main</div>
+              <div style="font-size:12px;color:rgba(255,255,255,0.65)">2 tests failed in crates/core</div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;color:rgba(255,255,255,0.55);font-size:12px;flex-shrink:0">
+            <span>CI</span>
+            <button type="button" data-action="dismiss-banner" aria-label="Dismiss banner" style="color:rgba(255,255,255,0.75);font-size:15px;line-height:1">×</button>
+          </div>
+        </div>
+
+        <div class="open-view">
+          <div class="nt-topbar" id="ntTopbar">
+            <div class="nt-tabs-left" id="ntTabsLeft"></div>
+            <div class="nt-topbar-spacer" id="ntTopbarSpacer" title="Click to close notch"></div>
+            <div class="nt-tabs-right" id="ntTabsRight"></div>
+          </div>
+          <div class="nt-decision-top" id="ntDecisionTop" style="display:none">
+            <div class="nt-decision-kicker"><span class="waiting-dot"></span><span>Approval needed</span></div>
+          </div>
+          <div class="nt-body" id="ntBody"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Draggable Window 1: LiteNotch Live Demo Controls -->
+    <section class="mac-win win-welcome is-focused" id="winWelcome" aria-label="LiteNotch playground guide">
+      <div class="mac-win-bar" data-drag-handle="winWelcome">
+        <div class="mac-traffic">
+          <button class="t-red" data-win-close="winWelcome" aria-label="Close" type="button"></button>
+          <button class="t-yellow" data-win-close="winWelcome" aria-label="Minimize" type="button"></button>
+          <button class="t-green" aria-label="Zoom" type="button"></button>
+        </div>
+        <span class="mac-win-title">LiteNotch is running</span>
+        <span style="width:42px"></span>
+      </div>
+      <div class="mac-win-body">
+        <div class="win-welcome-head">
+          <img src="icon-256.png" alt="LiteNotch icon">
+          <div>
+            <h1>This Mac is a live demo</h1>
+            <p>Click the notch at the top of the screen, switch tabs, or trigger real coding-agent events below.</p>
+          </div>
+        </div>
+
+        <div class="pg-action-grid">
+          <button class="pg-action-btn primary" id="btnTriggerApproval" type="button">Trigger approval</button>
+          <button class="pg-action-btn" id="btnTriggerQuestion" type="button">Ask question</button>
+          <button class="pg-action-btn" id="btnTriggerPeek" type="button">Cycle closed peek</button>
+          <button class="pg-action-btn" id="btnTriggerBanner" type="button">CI failure banner</button>
+        </div>
+
+        <div class="pg-control-row">
+          <span>Notch</span>
+          <div class="pg-mini-pills">
+            <button class="pg-mini-pill active" data-set-style="attached" type="button">Attached</button>
+            <button class="pg-mini-pill" data-set-style="island" type="button">Island</button>
+            <button class="pg-mini-pill" id="btnToggleNotch" type="button">Close notch</button>
+          </div>
+        </div>
+
+        <div class="pg-control-row">
+          <span>Surface</span>
+          <div class="pg-mini-pills">
+            <button class="pg-mini-pill active" data-set-theme="dark" type="button">Dark</button>
+            <button class="pg-mini-pill" data-set-theme="light" type="button">Light</button>
+            <button class="pg-mini-pill" data-set-theme="glass" type="button">Liquid Glass</button>
+          </div>
+        </div>
+
+        <div class="pg-control-row">
+          <span>Accent</span>
+          <div class="ctrl-group">
+            <button class="swatch active" data-set-accent="orange" style="background:#ff9f0a" title="Warm Orange" type="button"></button>
+            <button class="swatch" data-set-accent="blue" style="background:#0a84ff" title="Blue" type="button"></button>
+            <button class="swatch" data-set-accent="green" style="background:#30d158" title="Green" type="button"></button>
+            <button class="swatch" data-set-accent="purple" style="background:#bf5af2" title="Purple" type="button"></button>
+            <button class="swatch" data-set-accent="mono" style="background:#ffffff" title="Mono" type="button"></button>
+          </div>
+        </div>
+
+        <div class="pg-control-row">
+          <span>Wallpaper</span>
+          <div class="pg-mini-pills">
+            <button class="pg-mini-pill active" data-set-wp="twilight" type="button">Twilight</button>
+            <button class="pg-mini-pill" data-set-wp="midnight" type="button">Midnight</button>
+            <button class="pg-mini-pill" data-set-wp="sunset" type="button">Sunset</button>
+            <button class="pg-mini-pill" data-set-wp="daylight" type="button">Daylight</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Draggable Window 2: Simulated Terminal (Claude Code) -->
+    <section class="mac-win win-terminal" id="winTerminal" aria-label="Simulated Terminal running Claude Code">
+      <div class="mac-win-bar" data-drag-handle="winTerminal">
+        <div class="mac-traffic">
+          <button class="t-red" data-win-close="winTerminal" aria-label="Close" type="button"></button>
+          <button class="t-yellow" data-win-close="winTerminal" aria-label="Minimize" type="button"></button>
+          <button class="t-green" aria-label="Zoom" type="button"></button>
+        </div>
+        <span class="mac-win-title">Terminal — claude · LiteNotch</span>
+        <span style="width:42px"></span>
+      </div>
+      <div class="mac-win-body">
+        <div class="pg-term-log" id="pgTermLog">
+          <div class="dim">~/Github/LiteNotch (main)</div>
+          <div>$ claude "add closed-notch usage gauges &amp; tests"</div>
+          <div class="ok">✓ Updated macos/Sources/LiteNotchUI/UsageGauge.swift</div>
+          <div class="warn">⏳ Hook connected: ~/.claude/settings.json → LiteNotch</div>
+          <div class="dim">Click a command below to fire a live event to the notch:</div>
+        </div>
+        <div class="pg-term-cmds">
+          <button class="pg-action-btn primary" data-sim="approval" type="button">$ cargo test --workspace</button>
+          <button class="pg-action-btn" data-sim="question" type="button">Claude asks a question</button>
+          <button class="pg-action-btn" data-sim="banner" type="button">Simulate CI alert</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Toast -->
+    <div class="demo-toast" id="demoToast" role="status" aria-live="polite"></div>
+
+    <!-- Bottom macOS Dock -->
+    <nav class="pg-dock-wrap" aria-label="macOS Dock">
+      <div class="pg-dock">
+        <button class="dock-item" data-dock-toggle="winWelcome" data-label="LiteNotch Guide" type="button">
+          <img src="icon-256.png" alt="LiteNotch">
+          <span class="dock-dot"></span>
+        </button>
+        <button class="dock-item" data-dock-toggle="winTerminal" data-label="Terminal (Claude Code)" type="button">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3"/><path d="M13 15h4"/></svg>
+          <span class="dock-dot"></span>
+        </button>
+        <button class="dock-item" data-dock-tab="settings" data-label="Notch Settings" type="button">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+        <span class="dock-sep" aria-hidden="true"></span>
+        <a class="dock-item" href="index.html#install" data-label="Download / Homebrew">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </a>
+        <a class="dock-item" href="https://github.com/tangnatta/LiteNotch" target="_blank" rel="noopener" data-label="GitHub Repository">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a12 12 0 0 0-3.79 23.39c.6.11.82-.26.82-.58v-2.02c-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.84 2.81 1.31 3.49 1 .11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.25 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.62-5.48 5.92.43.37.81 1.1.81 2.22v3.29c0 .32.22.7.82.58A12 12 0 0 0 12 .5Z"/></svg>
+        </a>
+        <a class="dock-item" href="index.html" data-label="Back to Landing Page">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+        </a>
+      </div>
+    </nav>
+  </div>
+
+  <script src="demo.js"></script>
+  <script>
+    (() => {
+      const desktop = document.getElementById('macbookScreen');
+      const wins = Array.from(document.querySelectorAll('.mac-win'));
+
+      function focusWin(el) {
+        wins.forEach(w => w.classList.toggle('is-focused', w === el));
+      }
+
+      // Draggable windows
+      document.querySelectorAll('[data-drag-handle]').forEach(handle => {
+        const win = document.getElementById(handle.dataset.dragHandle);
+        if (!win) return;
+        let startX, startY, initLeft, initTop;
+        handle.addEventListener('pointerdown', (e) => {
+          if (e.target.closest('button')) return;
+          focusWin(win);
+          const rect = win.getBoundingClientRect();
+          win.style.left = rect.left + 'px';
+          win.style.top = rect.top + 'px';
+          win.style.right = 'auto';
+          win.style.bottom = 'auto';
+          startX = e.clientX; startY = e.clientY;
+          initLeft = rect.left; initTop = rect.top;
+          handle.setPointerCapture(e.pointerId);
+          const onMove = (ev) => {
+            win.style.left = Math.max(8, Math.min(window.innerWidth - 120, initLeft + (ev.clientX - startX))) + 'px';
+            win.style.top = Math.max(40, Math.min(window.innerHeight - 100, initTop + (ev.clientY - startY))) + 'px';
+          };
+          const onUp = () => {
+            handle.removeEventListener('pointermove', onMove);
+            handle.removeEventListener('pointerup', onUp);
+          };
+          handle.addEventListener('pointermove', onMove);
+          handle.addEventListener('pointerup', onUp);
+        });
+      });
+
+      wins.forEach(w => w.addEventListener('mousedown', () => focusWin(w)));
+
+      // Close / toggle windows from traffic lights or Dock
+      document.querySelectorAll('[data-win-close]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const w = document.getElementById(btn.dataset.winClose);
+          if (w) w.classList.add('is-hidden');
+        });
+      });
+      document.querySelectorAll('[data-dock-toggle]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const w = document.getElementById(btn.dataset.dockToggle);
+          if (!w) return;
+          w.classList.toggle('is-hidden');
+          if (!w.classList.contains('is-hidden')) focusWin(w);
+        });
+      });
+      document.querySelectorAll('[data-dock-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const anchor = document.getElementById('notchAnchor');
+          if (anchor && !anchor.classList.contains('is-open')) {
+            document.getElementById('btnToggleNotch')?.click();
+          }
+          document.querySelector(`[data-tab="${btn.dataset.dockTab}"]`)?.click();
+        });
+      });
+
+      // Terminal simulation buttons -> trigger real notch events
+      document.querySelectorAll('[data-sim]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const kind = btn.dataset.sim;
+          if (kind === 'approval') document.getElementById('btnTriggerApproval')?.click();
+          if (kind === 'question') document.getElementById('btnTriggerQuestion')?.click();
+          if (kind === 'banner') document.getElementById('btnTriggerBanner')?.click();
+        });
+      });
+
+      // Wallpaper switcher
+      document.querySelectorAll('[data-set-wp]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          desktop.setAttribute('data-wp', btn.dataset.setWp);
+          document.querySelectorAll('[data-set-wp]').forEach(b => b.classList.toggle('active', b === btn));
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

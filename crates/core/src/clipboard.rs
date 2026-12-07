@@ -81,6 +81,35 @@ pub struct ClipboardConfig {
     pub ignore_concealed: bool,
     /// Source apps whose copies are skipped (case-insensitive).
     pub excluded_apps: Vec<String>,
+    /// ⇧⌘V opens the history in a window at the pointer (the shell owns the
+    /// key and the window; off by default, since it takes the key from apps).
+    pub shortcut: bool,
+    /// The keys for it, as `shift+cmd+v`: modifiers out of ctrl, opt, shift,
+    /// cmd (at least one of ctrl, opt, cmd), then one letter or digit.
+    /// Anything else falls back to the default.
+    pub shortcut_key: String,
+}
+
+/// The shortcut the history window starts with.
+pub const DEFAULT_SHORTCUT: &str = "shift+cmd+v";
+
+/// `key` in its one written form (modifiers in a fixed order), or `None`.
+pub fn normalize_shortcut(key: &str) -> Option<String> {
+    let parts: Vec<&str> = key.split('+').collect();
+    let (last, mods) = parts.split_last()?;
+    let ch = last.to_ascii_lowercase();
+    if ch.len() != 1 || !ch.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return None;
+    }
+    const ORDER: [&str; 4] = ["ctrl", "opt", "shift", "cmd"];
+    if mods.iter().any(|m| !ORDER.contains(m)) {
+        return None;
+    }
+    let kept: Vec<&str> = ORDER.into_iter().filter(|o| mods.contains(o)).collect();
+    if kept.len() != mods.len() || !kept.iter().any(|m| *m != "shift") {
+        return None;
+    }
+    Some(format!("{}+{ch}", kept.join("+")))
 }
 
 impl Default for ClipboardConfig {
@@ -92,6 +121,8 @@ impl Default for ClipboardConfig {
             max_total_bytes: 4 * 1024 * 1024,
             ignore_concealed: true,
             excluded_apps: Vec::new(),
+            shortcut: false,
+            shortcut_key: DEFAULT_SHORTCUT.to_owned(),
         }
     }
 }
@@ -99,6 +130,8 @@ impl Default for ClipboardConfig {
 impl ClipboardConfig {
     fn clamped(mut self) -> Self {
         self.max_items = self.max_items.clamp(1, MAX_ITEMS_CEILING);
+        self.shortcut_key =
+            normalize_shortcut(&self.shortcut_key).unwrap_or_else(|| DEFAULT_SHORTCUT.to_owned());
         self
     }
 }
@@ -367,6 +400,31 @@ impl ClipboardHistory {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn shortcut_keys_are_written_one_way_and_need_a_real_modifier() {
+        use super::normalize_shortcut as n;
+        assert_eq!(n("cmd+shift+V").as_deref(), Some("shift+cmd+v"));
+        assert_eq!(n("ctrl+opt+1").as_deref(), Some("ctrl+opt+1"));
+        for bad in [
+            "v",
+            "shift+v",
+            "cmd+",
+            "cmd+vv",
+            "cmd+;",
+            "cmd+cmd+v",
+            "hyper+v",
+            "",
+        ] {
+            assert_eq!(n(bad), None, "{bad}");
+        }
+        let c = super::ClipboardConfig {
+            shortcut_key: "rm -rf".into(),
+            ..Default::default()
+        }
+        .clamped();
+        assert_eq!(c.shortcut_key, super::DEFAULT_SHORTCUT);
+    }
+
     use super::*;
 
     fn text(s: &str) -> ClipCapture {

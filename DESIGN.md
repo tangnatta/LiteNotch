@@ -15,7 +15,7 @@ first, with a one-line reason, then use it.
 | Kind | Use | Values |
 |---|---|---|
 | Type | `.nfont(NType.x)` | caption 10.5 · captionStrong 10.5 semibold · body 12 · bodyMedium 12 medium · emphasis 12 semibold · title 13.5 semibold · heading 17 semibold · display 26 semibold · badge 9 bold · wing 12 semibold (closed notch, peeks) · hero 52 light + heroUnit 26 · heroSmall 36 + heroSmallUnit 18 (half-width card) |
-| Colour | `NT.x` | text1 · text2 · text3 · fill · fillHi · hairline · panel · accent (user's) · allow (green) · deny (red) · warning · grow |
+| Colour | `NT.x` | text1 · text2 · text3 · fill · fillHi · hairline · panel · accent (user's) · allow (green) · deny (red) · warning · grow · agent(claude/codex/antigravity) (the usage chart's series: orange, teal, blue) |
 | Glyph | `.glyph(NGlyph.x)` | tiny 9 · small 11 · regular 12 · large 20 · wing 11.5 semibold (closed notch, peeks) |
 | Radius | `NT.radiusX` | container 14 · control 8 |
 | Disabled | `.opacity(NT.disabledOpacity)` | 0.4 for anything that cannot be used right now |

@@ -18,7 +18,7 @@ enum UsageNotchChoice: Hashable {
 /// up everything it can give (activity, approvals, limits) and Disconnect
 /// takes it all away, so nothing is set up in two places.
 enum AgentRowKind: String, Identifiable {
-    case claudeCode, claudeApp, codex, gemini, antigravity
+    case claudeCode, claudeApp, codex, antigravity
     var id: String { rawValue }
 
     var symbol: String {
@@ -26,7 +26,7 @@ enum AgentRowKind: String, Identifiable {
         case .claudeCode: return "terminal"
         case .claudeApp: return "macwindow"
         case .codex: return "chevron.left.forwardslash.chevron.right"
-        case .gemini, .antigravity: return "sparkle"
+        case .antigravity: return "sparkle"
         }
     }
 
@@ -41,7 +41,7 @@ enum AgentRowKind: String, Identifiable {
         case .claudeCode: return .claudeCode
         case .claudeApp: return .claudeApp
         case .codex: return .codex
-        case .gemini, .antigravity: return nil
+        case .antigravity: return nil
         }
     }
 }
@@ -121,7 +121,7 @@ struct AgentList: View {
 
     @ViewBuilder private func connectorRow(_ c: ConnectorView) -> some View {
         let installed = c.installed ?? false
-        let kind: AgentRowKind = c.agent == "codex" ? .codex : c.agent == "gemini" ? .gemini : .antigravity
+        let kind: AgentRowKind = c.agent == "codex" ? .codex : .antigravity
         if kind == .codex {
             row(
                 kind, name: c.name,
@@ -145,19 +145,63 @@ struct AgentList: View {
                 }
             }
         } else {
-            row(
-                kind, name: c.name,
-                caption: !c.present && !installed
-                    ? "Not found on this Mac"
-                    : (installed ? "Connected \u{00B7} activity" : "Activity") + " \u{00B7} keeps no limits",
-                dim: !c.present, showLimits: false
-            ) {
-                if installed {
-                    disconnectButton { model.send(.connectorUninstall(agent: c.agent)) }
-                } else {
-                    connectButton { model.send(.connectorInstall(agent: c.agent)) }
+            let limits = installed && agent.antigravityUsage
+            VStack(alignment: .leading, spacing: NSpace.xs) {
+                row(
+                    kind, name: c.name,
+                    caption: !installed
+                        ? (c.present ? "Sessions, approvals and limits" : "Not found on this Mac")
+                        : limits ? "Connected \u{00B7} sessions, approvals, limits" : "Connected \u{00B7} sessions, approvals",
+                    dim: !c.present, showLimits: false
+                ) {
+                    if !installed {
+                        connectButton {
+                            model.send(.connectorInstall(agent: c.agent))
+                            startAntigravityLimits()
+                        }
+                    } else if !agent.antigravityUsage {
+                        TextPill(title: "Show limits", tint: NT.text1, height: NControl.small) { startAntigravityLimits() }
+                    } else {
+                        disconnectButton {
+                            model.send(.connectorUninstall(agent: c.agent))
+                            agent.antigravityUsage = false
+                        }
+                    }
+                }
+                if limits { antigravityGroups }
+            }
+        }
+    }
+
+    private func startAntigravityLimits() {
+        agent.antigravityUsage = true
+        // The setting reaches the core first; then read.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { model.app?.antigravity.refresh(force: true) }
+    }
+
+    /// One line per model group (they have separate limits): its name,
+    /// then its 5-hour and weekly bars, in the row's right-hand column.
+    @ViewBuilder private var antigravityGroups: some View {
+        let groups = vm.usage.antigravity?.groups.filter { !$0.windows.isEmpty } ?? []
+        if groups.isEmpty {
+            Text(verbatim: AccountsText.antigravityWaiting).nfont(.caption).foregroundStyle(NT.text3)
+                .padding(.leading, 26)
+        } else {
+            VStack(alignment: .leading, spacing: NSpace.xs) {
+                ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
+                    HStack(spacing: NSpace.m) {
+                        Text(verbatim: g.name).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+                        Spacer(minLength: NSpace.xs)
+                        ForEach(Array(g.windows.enumerated()), id: \.offset) { _, w in
+                            limitBar(
+                                LimitGauge(
+                                    label: Format.windowName(minutes: w.windowMins), usedPct: w.usedPct,
+                                    resetsAtMs: w.resetsAtMs, windowMins: w.windowMins, mark: String(g.name.prefix(1))))
+                        }
+                    }
                 }
             }
+            .padding(.leading, 26)
         }
     }
 
@@ -191,17 +235,7 @@ struct AgentList: View {
                 if let reading, !reading.gauges.isEmpty {
                     // The panel's own bars, as in Agents › Usage.
                     VStack(alignment: .trailing, spacing: NSpace.xs) {
-                        ForEach(Array(reading.gauges.enumerated()), id: \.offset) { _, g in
-                            HStack(spacing: NSpace.xs) {
-                                Text(verbatim: g.windowMins >= 1440 ? "wk" : g.label).nfont(.caption).foregroundStyle(NT.text3)
-                                ProgressBar(
-                                    value: g.usedPct / 100, tint: UsageText.limitTint(g.usedPct),
-                                    marker: UsageGauge.elapsed(g, nowMs: Int(Date().timeIntervalSince1970 * 1000))
-                                ).frame(width: 40)
-                                Text(verbatim: Format.percent(g.usedPct)).nfont(.caption).monospacedDigit()
-                                    .foregroundStyle(NT.text2).frame(width: 30, alignment: .trailing)
-                            }
-                        }
+                        ForEach(Array(reading.gauges.enumerated()), id: \.offset) { _, g in limitBar(g) }
                     }
                 }
                 button()
@@ -213,6 +247,20 @@ struct AgentList: View {
                     .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
                     .padding(.leading, 26)
             }
+        }
+    }
+
+    /// One limit as the panel draws it everywhere: window, bar, percent.
+    private func limitBar(_ g: LimitGauge) -> some View {
+        HStack(spacing: NSpace.xs) {
+            Text(verbatim: g.windowMins >= 1440 ? "wk" : g.windowMins == 300 ? "5h" : g.label)
+                .nfont(.caption).foregroundStyle(NT.text3)
+            let elapsed = UsageGauge.elapsed(g, nowMs: Int(Date().timeIntervalSince1970 * 1000))
+            ProgressBar(
+                value: g.usedPct / 100, tint: UsageText.limitTint(g.usedPct), marker: elapsed
+            ).frame(width: 40)
+            Text(verbatim: Format.percent(g.usedPct)).nfont(.caption).monospacedDigit()
+                .foregroundStyle(NT.text2).frame(width: 30, alignment: .trailing)
         }
     }
 
@@ -238,6 +286,8 @@ struct AgentList: View {
 }
 
 enum AccountsText {
+    static let antigravityWaiting = "Limits show while Antigravity is open."
+
     /// What macOS will ask when the agent is connected, and what that
     /// allows; nil when it asks nothing.
     static func permission(_ kind: AgentRowKind) -> String? {
@@ -248,7 +298,10 @@ enum AccountsText {
         case .claudeCode:
             return
                 "macOS may ask whether \u{201C}security\u{201D} may use \u{201C}Claude Code-credentials\u{201D}, Claude Code\u{2019}s own login. LiteNotch only reads it to ask Anthropic for your limits; it never changes or renews it, and nothing is saved. Choose Always Allow so it doesn\u{2019}t ask each time. Other apps that use the \u{201C}security\u{201D} tool could then read it too; you can take it back in Keychain Access."
-        case .codex, .gemini, .antigravity:
+        case .antigravity:
+            return
+                "LiteNotch reads the local key Antigravity leaves in ~/.gemini/antigravity to ask Antigravity\u{2019}s own process, on this Mac, for your limits. Nothing leaves your Mac and nothing is saved. Antigravity does not document this, so an update may stop it working."
+        case .codex:
             return nil
         }
     }

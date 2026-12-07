@@ -519,6 +519,16 @@ pub enum Command {
         body: Option<String>,
         error: Option<String>,
     },
+    /// What Antigravity's local process answered for its quota summary.
+    /// Its access token stays in the shell.
+    AntigravityQuota {
+        body: String,
+    },
+    /// Antigravity's permission preset (`AGENT_PERMISSION_PRESET_TURBO`, …),
+    /// read from its local process with the quota.
+    AntigravityPermissions {
+        preset: String,
+    },
     /// What claude.ai answered for one of `agent.web_accounts`: the body of
     /// its usage answer, or why there is none. The session key stays in
     /// the shell.
@@ -616,7 +626,7 @@ pub enum Input {
         missing: u32,
     },
     StatuslineInstalled(Option<bool>),
-    /// What was found for Codex, Gemini CLI and Antigravity.
+    /// What was found for Codex and Antigravity.
     Connectors(Vec<crate::agent::connector::ConnectorState>),
     /// A notification from the runtime itself (not from the socket).
     OwnNotify(NotificationInput),
@@ -719,6 +729,11 @@ pub struct LimitGauge {
     pub resets_at_ms: Option<u64>,
     /// The window's length, so the shell can mark how far through it is.
     pub window_mins: u32,
+    /// One character in the ring when the gauges are not a short and a long
+    /// window of one account: Antigravity's model groups ("G", "C"). Then
+    /// the first gauge goes left and the second right.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<String>,
 }
 
 /// One Claude.ai account's last reading (`Command::ClaudeWebUsage`).
@@ -753,6 +768,11 @@ pub const TERMINAL_APPS: [&str; 12] = [
 /// Bundle ids of OpenAI's apps that run Codex (ChatGPT.app ships as
 /// `com.openai.codex`).
 pub const CODEX_APPS: [&str; 2] = ["com.openai.codex", "com.openai.chat"];
+/// Antigravity's permission preset that runs every command unasked.
+pub const ANTIGRAVITY_TURBO: &str = "AGENT_PERMISSION_PRESET_TURBO";
+
+/// Antigravity's own app.
+pub const ANTIGRAVITY_APPS: [&str; 1] = ["com.google.antigravity"];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PomodoroView {
@@ -832,7 +852,7 @@ pub struct AgentsView {
     pub other_copies: u32,
     /// How many of those no longer exist on disk.
     pub other_copies_missing: u32,
-    /// Codex, Gemini CLI and Antigravity: whether each is there and connected.
+    /// Codex and Antigravity: whether each is there and connected.
     #[serde(default)]
     pub connectors: Vec<crate::agent::connector::ConnectorView>,
 }
@@ -916,6 +936,8 @@ pub struct Core {
     desktop_status: Option<WebReading>,
     /// The usage endpoint's answer for Claude Code's login. Not saved.
     oauth_usage: Option<WebReading>,
+    /// Antigravity's permission preset, as last read; memory only.
+    antigravity_preset: Option<String>,
     statusline_installed: Option<bool>,
     connectors: Vec<crate::agent::connector::ConnectorView>,
     dirty: bool,
@@ -1050,6 +1072,7 @@ impl Core {
             web_usage: BTreeMap::new(),
             desktop_status: None,
             oauth_usage: None,
+            antigravity_preset: None,
             statusline_installed: None,
             connectors: Vec::new(),
             dirty: false,
@@ -1251,9 +1274,19 @@ impl Core {
     /// hold the hook open until an `Effect::Resolve` for that request appears.
     pub fn hook(&mut self, json: &str, now: u64) -> (HookOutcome, Vec<Effect>) {
         let mut fx = Vec::new();
-        let Ok(event) = HookEvent::parse(json) else {
+        let Ok(mut event) = HookEvent::parse(json) else {
             return (HookOutcome::Ack, fx);
         };
+        // Antigravity's Turbo preset runs every command without asking, so
+        // holding one for the notch only got in the way: it is shown as
+        // activity and answered at once (the CLI then lets Antigravity's
+        // own policy run it). Any other preset, or none read yet: held.
+        if event.kind == HookKind::PermissionRequest
+            && event.session_id.starts_with("antigravity:")
+            && self.antigravity_preset.as_deref() == Some(ANTIGRAVITY_TURBO)
+        {
+            event.kind = HookKind::PreToolUse;
+        }
         self.settle(now, &mut fx);
         let outcome = self.agents.on_hook(&event, now);
         // Whatever the session does next, the user's last visit is over; and
@@ -1548,6 +1581,18 @@ impl Core {
                             let why = error.unwrap_or_else(|| "Unexpected answer".into());
                             entry.error = Some(truncate_chars(&sanitize(&why), 80));
                         }
+                    }
+                }
+            }
+            Command::AntigravityPermissions { preset } => {
+                let ok = preset.len() <= 64
+                    && preset.chars().all(|c| c.is_ascii_uppercase() || c == '_');
+                self.antigravity_preset = ok.then_some(preset);
+            }
+            Command::AntigravityQuota { body } => {
+                if self.settings.agent.antigravity_usage {
+                    if let Some(groups) = crate::usage::parse_antigravity_quota(&body) {
+                        self.usage.set_antigravity_limits(groups, now);
                     }
                 }
             }
@@ -2482,6 +2527,10 @@ impl Core {
         if CODEX_APPS.contains(&front) {
             return codex.then_some(Agent::Codex);
         }
+        let antigravity = self.settings.agent.antigravity_usage;
+        if ANTIGRAVITY_APPS.contains(&front) {
+            return antigravity.then_some(Agent::Antigravity);
+        }
         let session = self
             .agents
             .sessions()
@@ -2494,6 +2543,7 @@ impl Core {
         };
         match session.id.split_once(':').map(|(p, _)| p) {
             Some("codex") => codex.then_some(Agent::Codex),
+            Some("antigravity") => antigravity.then_some(Agent::Antigravity),
             Some(_) => None,
             None => Some(Agent::Claude),
         }
@@ -2556,7 +2606,9 @@ impl Core {
             },
             resets_at_ms: resets.filter(|r| *r > now),
             window_mins: mins,
+            mark: None,
         };
+        let mut group_title: Option<String> = None;
         let gauges: Vec<LimitGauge> = match agent {
             Agent::Claude => {
                 // The desktop app: the account it is signed in to (the
@@ -2608,18 +2660,47 @@ impl Core {
                     .map(|w| gauge(w.window_mins, w.used_pct, w.resets_at_ms))
                     .collect()
             }
-            _ => return None,
+            Agent::Antigravity => {
+                // Both model groups, one each side: each its window closest
+                // to the limit (a window past its reset counts as unused),
+                // marked with the group's initial.
+                let current = |w: &&crate::usage::LimitWindow| {
+                    if w.resets_at_ms.is_some_and(|r| r <= now) {
+                        0.0
+                    } else {
+                        w.used_pct
+                    }
+                };
+                let groups = &snap.antigravity.as_ref()?.groups;
+                group_title = Some("Antigravity".into());
+                groups
+                    .iter()
+                    .take(2)
+                    .filter_map(|g| {
+                        let w = [&g.primary, &g.secondary]
+                            .into_iter()
+                            .flatten()
+                            .max_by(|a, b| current(a).total_cmp(&current(b)))?;
+                        let mut gauge = gauge(w.window_mins, w.used_pct, w.resets_at_ms);
+                        gauge.label = format!("{} {}", g.name, gauge.label);
+                        gauge.mark = g.name.chars().next().map(|c| c.to_uppercase().collect());
+                        Some(gauge)
+                    })
+                    .collect()
+            }
         };
         if gauges.is_empty() {
             return None;
         }
         Some(CompactView {
             kind: ActivityKind::Usage,
-            title: match agent {
-                Agent::Codex => "Codex",
-                _ => "Claude",
-            }
-            .to_string(),
+            title: group_title.unwrap_or_else(|| {
+                match agent {
+                    Agent::Codex => "Codex",
+                    _ => "Claude",
+                }
+                .to_string()
+            }),
             value: String::new(),
             ends_at_ms: None,
             total_secs: None,
@@ -3891,7 +3972,7 @@ mod tests {
         c.apply(text(&"word ".repeat(10_000)), T0);
         let json = serde_json::to_string(&c.view(T0)).unwrap();
         // The text is 50 000 bytes; the rest is settings, which grow a little.
-        assert!(json.len() < 4_500, "view model was {} bytes", json.len());
+        assert!(json.len() < 5_000, "view model was {} bytes", json.len());
     }
 
     #[test]
@@ -5547,14 +5628,114 @@ mod tests {
             seen,
             [
                 ("codex", "Codex", true, Some(true), true),
-                ("gemini", "Gemini CLI", true, Some(false), false),
-                ("antigravity", "Antigravity", false, None, false),
+                ("antigravity", "Antigravity", false, None, true),
             ],
-            "only the three connectors, Allow/Deny only where the agent can answer"
+            "only the two connectors (Gemini CLI was dropped), Allow/Deny only where the agent can answer"
         );
         // The next reading replaces the last.
         c.apply(Input::Connectors(vec![]), T0);
         assert!(c.view(T0).agents.connectors.is_empty());
+    }
+
+    /// Reported: with Antigravity on Turbo (runs every command unasked)
+    /// each command still waited in the notch and needed attention.
+    #[test]
+    fn antigravity_on_turbo_is_never_held_and_other_presets_are() {
+        let ask = r#"{"hook_event_name":"PermissionRequest","session_id":"antigravity:a1","cwd":"/p","tool_name":"run_command","tool_input":{"CommandLine":"ls"}}"#;
+        let mut c = core();
+        assert!(
+            matches!(c.hook(ask, T0).0, HookOutcome::Pending(_)),
+            "preset not read yet: held"
+        );
+        let preset = |c: &mut Core, p: &str| {
+            cmd(c, Command::AntigravityPermissions { preset: p.into() }, T0)
+        };
+        preset(&mut c, "AGENT_PERMISSION_PRESET_TURBO");
+        let mut c2 = core();
+        preset(&mut c2, "AGENT_PERMISSION_PRESET_TURBO");
+        assert_eq!(
+            c2.hook(ask, T0).0,
+            HookOutcome::Ack,
+            "Turbo: answered at once"
+        );
+        assert!(c2.view(T0).agents.pending.is_empty());
+        assert!(!c2.view(T0).waiting, "no dot");
+        preset(&mut c2, "AGENT_PERMISSION_PRESET_REQUEST_REVIEW");
+        assert!(matches!(c2.hook(ask, T0 + 1).0, HookOutcome::Pending(_)));
+        // Claude Code is never affected.
+        let mut c3 = core();
+        preset(&mut c3, "AGENT_PERMISSION_PRESET_TURBO");
+        let claude = ask.replace("antigravity:a1", "s1");
+        assert!(matches!(c3.hook(&claude, T0).0, HookOutcome::Pending(_)));
+        // Junk is not kept.
+        preset(&mut c3, "turbo; rm -rf");
+        assert!(matches!(c3.hook(ask, T0 + 2).0, HookOutcome::Pending(_)));
+    }
+
+    #[test]
+    fn antigravity_limits_need_connect_and_the_notch_shows_both_groups() {
+        let body = include_str!("../tests/fixtures/connectors/antigravity/quota.json");
+        let mut c = core();
+        let now = crate::usage::parse_rfc3339_ms("2026-12-06T05:00:00Z").unwrap();
+        cmd(&mut c, Command::AntigravityQuota { body: body.into() }, now);
+        assert!(
+            c.view(now).usage.antigravity.is_none(),
+            "not connected: not read"
+        );
+        set(&mut c, |s| {
+            s.agent.antigravity_usage = true;
+            s.agent.usage_gauges = true;
+        });
+        cmd(&mut c, Command::AntigravityQuota { body: body.into() }, now);
+        assert_eq!(c.view(now).usage.antigravity.unwrap().groups.len(), 2);
+        cmd(
+            &mut c,
+            Command::FrontApp {
+                bundle_id: Some("com.google.antigravity".into()),
+            },
+            now,
+        );
+        assert_eq!(c.gauge_agent(), Some(Agent::Antigravity));
+        // Both groups, one gauge each, each its window nearest the limit.
+        let g = c.usage_gauge(now).unwrap();
+        assert_eq!(g.title, "Antigravity");
+        let seen: Vec<_> = g
+            .gauges
+            .iter()
+            .map(|g| (g.mark.as_deref(), g.window_mins, g.used_pct.round()))
+            .collect();
+        assert_eq!(seen, [(Some("G"), 300, 15.0), (Some("C"), 300, 100.0)]);
+        assert_eq!(g.gauges[1].label, "Claude and GPT 5h");
+        // Past Claude's 5-hour reset its week (50 %) is the nearer limit.
+        let later = crate::usage::parse_rfc3339_ms("2026-12-06T08:45:00Z").unwrap();
+        let g = c.usage_gauge(later).unwrap();
+        assert_eq!(
+            (g.gauges[1].window_mins, g.gauges[1].used_pct),
+            (10_080, 50.0)
+        );
+    }
+
+    #[test]
+    fn gemini_app_in_front_shows_no_antigravity_gauges() {
+        // Gemini.app has its own quota, apart from Antigravity's; showing
+        // Antigravity's Gemini group there was the wrong pool.
+        let body = include_str!("../tests/fixtures/connectors/antigravity/quota.json");
+        let mut c = core();
+        let now = crate::usage::parse_rfc3339_ms("2026-12-06T05:00:00Z").unwrap();
+        set(&mut c, |s| {
+            s.agent.antigravity_usage = true;
+            s.agent.usage_gauges = true;
+        });
+        cmd(&mut c, Command::AntigravityQuota { body: body.into() }, now);
+        cmd(
+            &mut c,
+            Command::FrontApp {
+                bundle_id: Some("com.google.GeminiMacOS".into()),
+            },
+            now,
+        );
+        assert_eq!(c.gauge_agent(), None);
+        assert!(c.usage_gauge(now).is_none());
     }
 
     fn newer() -> Release {

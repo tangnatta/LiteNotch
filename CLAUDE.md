@@ -943,7 +943,7 @@ Its previews are the README's GIFs; `scripts/previews.sh` also writes a
 the screen's shape (a notched MacBook is about 0.648 as tall as wide) with a
 Notch / No notch switch that is remembered. An interactive demo
 (`demo.html`) was built and not published (Dec 2026): it did not work well
-enough. Checked in headless Chrome at 360, 375 and 1280 px wide.
+enough. Checked in Chrome at 1512 px and in a 390 px frame; previews sit two to a row (three made the panel text unreadable), and on phones say they enlarge on tap.
 
 ## Releasing
 

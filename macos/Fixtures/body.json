@@ -686,6 +686,9 @@
       "water_mins": 60,
       "stretch_mins": 45,
       "show": "both"
+    },
+    "notes": {
+      "enabled": false
     }
   }
 }

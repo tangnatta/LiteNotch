@@ -50,6 +50,7 @@ final class OverflowTests: XCTestCase {
     /// and nothing noticed, because Day progress was off.
     static func everythingOn(_ vm: inout ViewModel, icons: DayIcons) {
         vm.settings.calendar.enabled = true
+        vm.settings.notes.enabled = true
         vm.settings.notify.system = true
         vm.settings.day.enabled = true
         vm.settings.day.motion = true
@@ -70,6 +71,23 @@ final class OverflowTests: XCTestCase {
                 }
             }
         }
+    }
+
+    func testTheNotesTabFitsThePanel() async throws {
+        let (_, p) = try panel("idle") { $0.settings.notes.enabled = true }
+        let fake = FakeNotes()
+        for i in 0..<40 { fake.set("n\(i)", "Note \(i)\n" + String(repeating: "line\n", count: 60)) }
+        let store = NotesStore(source: fake)
+        p.app?.notes = store
+        await store.refresh()
+        XCTAssertLessThanOrEqual(height(NotesTab(model: p)), room.height, "Notes list")
+        await store.openNote("n0")
+        XCTAssertLessThanOrEqual(height(NotesTab(model: p)), room.height, "Notes editor")
+        store.edit("Mine")
+        fake.set("n0", "Theirs")
+        await store.flush()
+        XCTAssertNotNil(store.conflict)
+        XCTAssertLessThanOrEqual(height(NotesTab(model: p)), room.height, "Notes conflict")
     }
 
     func testEveryOtherTabFitsThePanel() throws {

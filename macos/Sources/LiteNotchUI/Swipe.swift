@@ -98,7 +98,7 @@ public struct SwipeTracker {
 extension PanelState {
     /// Every tab in the bar's order, left to right.
     var swipeTabs: [Tab] {
-        TabBar.left + TabBar.right(calendar: view?.settings.calendar.enabled ?? false)
+        TabBar.left + TabBar.right(view?.settings)
     }
 
     /// A finished step from `SwipeTracker`: left/right anywhere in the open

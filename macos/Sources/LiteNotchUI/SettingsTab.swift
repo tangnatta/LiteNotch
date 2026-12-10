@@ -169,6 +169,9 @@ struct SettingsTab: View {
         Hairline().padding(.vertical, NSpace.xxs)
         if let app = model.app { LaunchAtLoginRow(app: app) }
         toggle(
+            "Notes tab", $draft.notes.enabled,
+            caption: "Read and edit your Apple Notes from the notch. Asks to control Notes.")
+        toggle(
             "Open on hover", $draft.general.hoverToExpand,
             caption: "Clicking the notch always opens it.")
         toggle(

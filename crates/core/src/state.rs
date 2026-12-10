@@ -254,6 +254,16 @@ pub struct Settings {
     pub peek: PeekConfig,
     pub day: DayConfig,
     pub body: BodyConfig,
+    pub notes: NotesConfig,
+}
+
+/// The Notes tab, which reads and writes Apple Notes. The shell does all of
+/// it through Notes' scripting; the core only keeps the choice.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NotesConfig {
+    /// Off by default: macOS asks whether LiteNotch may control Notes.
+    pub enabled: bool,
 }
 
 /// The system alert sounds a timer can end with.
@@ -397,6 +407,7 @@ pub enum Tab {
     Inbox,
     Settings,
     Calendar,
+    Notes,
 }
 
 /// Everything the shell can ask for. Serialized as `{"cmd": "...", ...}`.
@@ -1682,6 +1693,7 @@ impl Core {
                     Tab::Inbox => Feature::TabInbox,
                     Tab::Settings => Feature::TabSettings,
                     Tab::Calendar => Feature::TabCalendar,
+                    Tab::Notes => Feature::TabNotes,
                 },
                 now,
             ),
@@ -4646,11 +4658,12 @@ mod tests {
             Tab::Inbox,
             Tab::Settings,
             Tab::Calendar,
+            Tab::Notes,
         ] {
             cmd(&mut c, Command::TabOpened { tab }, T0);
         }
         cmd(&mut c, Command::Refresh, T0);
-        assert_eq!(c.view(T0).analytics.len(), 9);
+        assert_eq!(c.view(T0).analytics.len(), 10);
         cmd(&mut c, Command::AnalyticsClear, T0);
         assert!(c.view(T0).analytics.is_empty());
         assert!(c.take_dirty());

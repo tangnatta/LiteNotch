@@ -680,6 +680,27 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   deleting one's own meeting makes the server mail every guest, and
   Calendar asks about that properly. An occurrence that two events match
   is not touched. An event's link is shown with Copy, never opened.
+- **Notes** (`settings.notes.enabled`, off by default, Settings › General ›
+  Notes tab; the tab sits right, after Calendar): every Apple Note, one open
+  in a plain-text editor. The shell does it all (`AppleNotes.swift`,
+  `NotesStore`); the core keeps only the choice. Notes has no public API and
+  no change notification, so `OsaNotesSource` runs fixed JavaScript for
+  Automation scripts through `osascript` (ids and bodies as arguments) and
+  syncs on events only, never a timer (the user's choice, Dec 2026, over
+  polling while the tab is open): the tab opening, 1 s after typing stops,
+  leaving a note or the tab, and Notes.app leaving the front. A sync compares
+  three texts (`NotesSync.decide`: at the last sync, the editor's, Notes'
+  `plaintext`): one side changed, it wins; both, a conflict, and nothing is
+  written until the user picks Keep mine, Keep Notes' or Keep both (the
+  editor's text becomes a new note). A note deleted in Notes keeps the text
+  and offers Save as new note. Writing replaces the note's HTML, so only
+  notes of plain lines (`div`, `br`, a first-line `h1`, no attributes, no
+  attachments, not locked) are editable (`NotesText.editable`); the rest are
+  shown read-only with Open in Notes, or formatting would be lost. Known gap:
+  an edit made in Notes between the read and the write of one sync is
+  overwritten (Notes has no compare-and-set). Unit-tested against a fake
+  Notes; the scripts have not yet run against the real Notes app, and macOS'
+  Automation question for Notes has not been seen.
 - **Clipboard files**: copied images (`img-*`) and the formatting of rich
   text (`rich-*`, RTF or HTML) are saved in `<data dir>/clips`, named by a
   hash of their content. The runtime deletes any such file the history no

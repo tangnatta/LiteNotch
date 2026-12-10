@@ -118,7 +118,8 @@
       "agents",
       "inbox",
       "settings",
-      "calendar"
+      "calendar",
+      "notes"
     ],
     "theme": [
       "system",

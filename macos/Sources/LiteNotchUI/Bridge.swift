@@ -301,6 +301,8 @@ public final class AppModel: ObservableObject {
     /// Reads one event in full and writes events for the Calendar tab;
     /// set by `CalendarObserver.start`, nil in tests and snapshots.
     public weak var calendarEditor: CalendarEditing?
+    /// The Notes tab's notes; set by the app, nil in tests and snapshots.
+    public var notes: NotesStore?
     /// One per notch; the first always exists (tests and snapshots use it).
     @Published public private(set) var panels: [PanelState] = []
     /// Fires whenever any panel goes from closed to open.

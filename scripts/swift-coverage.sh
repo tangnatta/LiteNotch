@@ -20,6 +20,7 @@ EXCLUDED = {
     "EventKitSource.swift": "the real EventKit store, needs calendar permission",
     "ClipboardHotKey.swift": "a Carbon hot key, a real NSPanel and a posted ⌘V (needs Accessibility)",
     "TerminalWindow.swift": "osascript driving Terminal/iTerm2, needs Automation permission",
+    "AppleNotesScript.swift": "osascript driving Notes, needs Automation permission",
 }
 
 path, root = sys.argv[1], sys.argv[2]

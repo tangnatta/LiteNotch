@@ -708,6 +708,9 @@
       "water_mins": 0,
       "stretch_mins": 0,
       "show": "both"
+    },
+    "notes": {
+      "enabled": false
     }
   }
 }

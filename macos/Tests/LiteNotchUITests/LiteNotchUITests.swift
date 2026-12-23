@@ -965,7 +965,7 @@ final class ApprovalSecurityTests: XCTestCase {
         XCTAssertEqual(p.offeredDecisions, [.deny, .pass])
         XCTAssertEqual(
             ApprovalPresentation.truncatedNotice(request(truncated: true)),
-            "Too long to review here (over 4000 characters or 60 lines). Answer in Terminal.")
+            "Too long to review here (over 4000 characters, 60 lines, or padded with blank lines). Answer in Terminal.")
     }
 
     func testAllowOfferedWhenComplete() {

@@ -561,7 +561,7 @@ public struct ApprovalPresentation: Equatable {
     /// The limits are the core's `MAX_DETAIL_CHARS` and `MAX_DETAIL_LINES`.
     public static func truncatedNotice(_ r: PermissionRequest) -> String {
         let place = fallbackPlace(r)
-        return "Too long to review here (over 4000 characters or 60 lines). "
+        return "Too long to review here (over 4000 characters, 60 lines, or padded with blank lines). "
             + "Answer in \(place == "terminal" ? "Terminal" : place)."
     }
 

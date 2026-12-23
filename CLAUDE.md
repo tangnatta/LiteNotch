@@ -717,6 +717,93 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   deleting one's own meeting makes the server mail every guest, and
   Calendar asks about that properly. An occurrence that two events match
   is not touched. An event's link is shown with Copy, never opened.
+- **Notes** (`settings.notes.enabled`, off by default, Settings › Notes,
+  which also lists the editor's shortcuts and what stays read-only; the tab sits right, after Calendar): every Apple Note, one open
+  in a rich editor. The shell does it all (`AppleNotes.swift`, `NoteRich.swift`,
+  `RichNoteEditor.swift`, `NotesStore`); the core keeps only the choice.
+  Notes has no public API and no change notification, so `OsaNotesSource`
+  runs fixed JavaScript for Automation scripts through `osascript` (ids and
+  bodies as arguments) and syncs on events only, never a timer (the user's
+  choice, Dec 2026, over polling while the tab is open): the tab opening,
+  1 s after typing stops, leaving a note or the tab, and Notes.app leaving
+  the front. A sync compares three versions (`NotesSync.decide`: at the last
+  sync, the editor's, Notes'), as content with formatting (`NoteLine`s:
+  runs of styled text, list kind and depth, table cells; `NoteSnapshot`),
+  so a style-only change is saved too: one side changed, it wins; both, a
+  conflict, and nothing is written until the user picks Keep mine, Keep
+  Notes' or Keep both (the editor's version becomes a new note). A note
+  deleted in Notes keeps the text and offers Save as new note. Delete (two
+  steps) moves the open note to Recently Deleted. After each write the note
+  is read back and Notes' own rewrite becomes the base (`settle`): Notes
+  adds a `/` to links, turns a subheading plain bold, so without it the next
+  sync saw a change in Notes, and typing meanwhile a conflict.
+  **What scripting gives** (every Aa-menu style written to scratch notes and
+  read back, Dec 2026): bold, italic, underline, strikethrough, text colour,
+  Title (24 px), Heading (18 px), Monostyled (Courier + `tt`), links, the
+  three lists and tables survive a write. Subheading reads but is written
+  back as plain bold; highlight and block quote are dropped; a checklist
+  reads as a plain `<ul>` with no tick (so it shows as `• `); pictures, files
+  and drawings are not in the HTML at all and any write deletes them (the
+  attachment has no data or path; `save` fails). So notes with a picture
+  (`NoteBody.pictures`: attachments minus tables, since Notes counts each
+  table as an attachment) and locked notes stay read-only, each saying why
+  (`NotesText.readOnlyReason`). The editor offers only what survives.
+  **Model** (`NoteDoc`): each top-level `div`/`h1`–`h6` is a line, each list
+  item a line, each `<div><object><table>` one line; a write keeps the HTML
+  of every line whose content did not change (matched by common ends, then
+  longest common subsequence) and writes the rest in Notes' markup
+  (`NoteRich.html`). Two lists of different kinds side by side stay two
+  lists (they were merged into one before). `edit(_ text:)` (plain lines
+  with `• `/`– `/`1. ` markers) is kept for tests and keeps a changed
+  one-run line's styling.
+  **Editor** (`RichNoteEditor`): an AppKit text view on TextKit 1 (only it
+  lays out `NSTextTable`); each character carries its `NoteStyle`
+  (`.noteStyle`) and fonts and colours are only drawn from it, so pasted
+  fonts are not saved. List markers carry `.noteMarker`: only they make an
+  item, since a real note had a plain line starting `1. https://…` that the
+  text rule turned into a list. Return continues a list (on an empty item
+  ends it), Tab / Shift-Tab nest, Return after a title goes back to body.
+  Links are drawn, never opened. Toolbar (`RichNoteController`): Aa menu
+  (Title, Heading, Body, Monostyled), B I U S, bulleted / dashed / numbered
+  list (again: plain), table menu (insert 2 × 2, add or remove a row or
+  column, remove the table). Notes' keys work while typing there
+  (`NoteTextView.performKeyEquivalent` → `RichNoteController.shortcut`):
+  ⌘B ⌘I ⌘U, ⇧⌘X strike, ⇧⌘T/H/B/M title/heading/body/mono, ⇧⌘7/8/9 lists.
+  Buttons light in the accent while the selection (all of it) or the
+  typing has that style (`current`, `currentList`, from selection
+  changes). A title or heading may be unbolded (`<span 24px>` with no `<b>`
+  stays so in Notes; checked). Checklists cannot be made: Notes turned
+  every candidate (`Apple-checklist` class, a ticked item, an `<input>`)
+  into a plain `<ul>` (Dec 2026). Restyling waits while text is being composed
+  (Thai, Japanese input). Numbers are redrawn only when lines are reloaded.
+  **Copy as Markdown** (the editor's clipboard button, `NoteMarkdown`): the
+  open note with unsaved changes, GitHub-flavoured for Notion and Obsidian:
+  the first line a `#` title, Notes' Title/Heading/Subheading styles as
+  `#`/`##`/`###`, bold, italic, strikethrough, Monostyled (Courier) as code,
+  links, nested and numbered lists, tables; pictures and other attachments
+  are left out, underline has no Markdown. Works on read-only notes too.
+  **End-to-end** (`NotesE2ETests`, skipped unless `LITENOTCH_NOTES_E2E=1`,
+  needs the Automation permission): against the real Notes, (1) a scratch
+  note edited through `NotesStore`, a change made in Notes taken, a
+  conflict kept both ways, Markdown, deleted in Notes and saved again;
+  (2) every supported feature, driven like a user in the real editor
+  (`testEverySupportedFeatureThroughTheRealNotes`): text typed and
+  deleted, ⌘-key events into the text view (bold, italic, underline,
+  strike, title unbolded, heading, monostyled, body, three lists), Return
+  continuing and ending lists, Tab nesting, a red word and a link kept
+  through edits, a table from the menu (cells typed and bolded, rows and
+  columns added and removed, a second table inserted and removed), saved,
+  read back from Notes line for line, stable on the next sync, as Markdown,
+  then deleted. It found two editor bugs, both fixed with unit tests: Tab
+  moved the caret to the line's start (the next Return split the item),
+  and text typed below a table that ends the note joined its last cell;
+  (3) every note on the Mac read only: each
+  editable one writes back unchanged, through the editor too. Test notes
+  are deleted (Recently Deleted keeps them 30 days). Run Dec 2026 on the
+  user's Mac: all pass, 26 editable, 3 read-only with pictures. Known gap:
+  an edit made in Notes between the read and the write of one sync is
+  overwritten (Notes has no compare-and-set). Not yet tried in the running
+  app: typing, the toolbar, Delete.
 - **Clipboard files**: copied images (`img-*`) and the formatting of rich
   text (`rich-*`, RTF or HTML) are saved in `<data dir>/clips`, named by a
   hash of their content. The runtime deletes any such file the history no
@@ -1233,6 +1320,8 @@ alone and only that result counts. `--serial` runs them one at a time:
 | body | the panel open on Home showing the water and stretch gauges (wave animating) | ≤ 1.5 % | ≤ 40 MB |
 | bodyclosed | the closed notch showing the water gauge (redrawn once per percent) | ≤ 1.0 % | ≤ 30 MB |
 | dayover | the closed notch on day progress after the day ended (every icon change past; `ChangeSchedule` hands SwiftUI only times to come, `.explicit` with past ones redrew nonstop) | ≤ 1.0 % | ≤ 30 MB |
+| notes | the panel open on the Notes tab, a 200-line note (styles, three lists, a table; `BenchNotesSource`, never the real Notes) in the editor, keyboard held as after a click. Dec 2026: 0.05 %, 28 MB | ≤ 1.5 % | ≤ 40 MB |
+| notestyping | the same, typing a key every 0.15 s (a Return every 40, `LITENOTCH_BENCH_NOTES_TYPE`). Dec 2026: 4.9–5.6 %, 28 MB; restyling the whole note on each key measured 16.8 %, so only the edited paragraphs are restyled (`RichNoteText.restyle(_:in:)`). Without the keyboard held the panel closed whenever the pointer was elsewhere and the run measured nothing | ≤ 8.0 % | ≤ 40 MB |
 | tabs (by name only, not in CI) | the panel open, changing to the next tab every second (the page slide and the tab bar's pill running all the time; `LITENOTCH_BENCH_TABS`). Dec 2026, alone: main's fade 6.1–6.6 %; the slide via `.push` on `NMotion.base` 21 %, on `NMotion.fast` 8.3 %; `TabPush` (offset in `visualEffect`, `fast`) 5.8 %. The pill alone costs nothing measurable. Often measures a panel that is not open (~0.3 %, 21–26 MB), so it is left out of the default list and `--check`; read only the runs with ~30 MB | ≤ 10.0 % | ≤ 40 MB |
 | closedglass | the closed notch drawn with glass (Island, Match theme, light) and a countdown; needs a display without a notch | ≤ 1.0 % | ≤ 30 MB |
 

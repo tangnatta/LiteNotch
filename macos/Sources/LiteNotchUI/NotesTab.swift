@@ -1,0 +1,230 @@
+import SwiftUI
+
+// The Notes tab: every Apple Note (template 2), and one open in a plain-text
+// editor (template 4's back header). Shown only while Settings › General ›
+// Notes tab is on. The sync rules live in `NotesStore` (AppleNotes.swift).
+
+struct NotesTab: View {
+    @ObservedObject var model: PanelState
+
+    var body: some View {
+        if model.view?.settings.notes.enabled != true {
+            EmptyState(symbol: "note.text", title: "Notes is off", hint: "Turn it on to read and edit your Apple Notes here.") {
+                TextPill(title: "Turn on", tint: NT.onAccent, background: NT.accent, weight: .semibold) {
+                    guard var s = model.view?.settings else { return }
+                    s.notes.enabled = true
+                    model.send(.setSettings(s))
+                }
+            }
+        } else if let store = model.app?.notes {
+            NotesPane(store: store, model: model)
+        } else {
+            EmptyState(symbol: "note.text", title: "Notes is not available", hint: "")
+        }
+    }
+}
+
+struct NotesPane: View {
+    @ObservedObject var store: NotesStore
+    @ObservedObject var model: PanelState
+    @StateObject private var rich = RichNoteController()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NSpace.m) {
+            if let open = store.open { editor(open) } else { list }
+        }
+        .onAppear { store.active = true }
+        .onDisappear {
+            store.active = false
+            model.requestKeyboard(false)
+            Task { await store.flush() }
+        }
+    }
+
+    // MARK: List
+
+    @ViewBuilder private var list: some View {
+        HStack(spacing: NSpace.m) {
+            Text(verbatim: store.loading && store.notes.isEmpty ? "Reading Notes\u{2026}" : "\(store.notes.count) notes")
+                .nfont(.body).foregroundStyle(NT.text3)
+            Spacer(minLength: NSpace.xs)
+            TextPill(title: "New note", height: NControl.regular) { Task { await store.newNote() } }
+        }
+        .frame(height: NControl.regular)
+        if let error = store.error { WarningText(text: error) }
+        if store.notes.isEmpty && !store.loading {
+            EmptyState(symbol: "note.text", title: "No notes", hint: "Notes you write in the Notes app appear here.")
+        } else {
+            NotchScroll {
+                LazyVStack(spacing: 0) {
+                    ForEach(store.notes) { n in
+                        Button {
+                            Task { await store.openNote(n.id) }
+                        } label: {
+                            row(n)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, NSpace.s)
+            }
+            .padding(.horizontal, -6)
+        }
+    }
+
+    private func row(_ n: NoteSummary) -> some View {
+        HStack(spacing: NSpace.m) {
+            Image(systemName: n.locked ? "lock.fill" : "note.text").glyph(NGlyph.small).foregroundStyle(NT.text3)
+                .frame(width: 20)
+            VText(n.name.isEmpty ? "New note" : n.name).nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
+            Spacer(minLength: NSpace.xs)
+            Text(Date(timeIntervalSince1970: n.modified), style: .date).nfont(.caption).foregroundStyle(NT.text3)
+        }
+        .padding(.vertical, NSpace.s)
+        .contentShape(Rectangle())
+        .rowHover()
+    }
+
+    // MARK: Editor
+
+    @ViewBuilder private func editor(_ open: NotesStore.Open) -> some View {
+        HStack(spacing: NSpace.m) {
+            BackButton { Task { await store.close() } }
+            VText(open.text.components(separatedBy: "\n").first ?? "").nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
+            Spacer(minLength: NSpace.xs)
+            IconButton(
+                symbol: "doc.on.clipboard", label: "Copy as Markdown", size: NGlyph.small,
+                help: "Copy as Markdown, for Notion or Obsidian"
+            ) {
+                if let md = store.markdown { model.app?.copyText(md) }
+            }
+            ConfirmPill(
+                title: "Delete", question: "Delete note?", help: "Moves it to Recently Deleted in Notes",
+                enabled: true, height: NControl.small, action: { Task { await store.deleteOpen() } })
+            TextPill(title: "Open in Notes", height: NControl.regular) { store.source.show(id: open.id) }
+        }
+        .frame(height: NControl.regular)
+        notice(open)
+        if store.conflict == nil, open.editable || open.doc != nil {
+            if open.editable && !store.missing { toolbar }
+            RichNoteEditor(
+                lines: open.lines, revision: open.revision, editable: open.editable && !store.missing, controller: rich,
+                onChange: { store.edit(lines: $0) }, onClick: { if open.editable { model.requestKeyboard(true) } })
+        } else {
+            NotchScroll {
+                VText(store.conflict ?? open.text).nfont(.body).foregroundStyle(NT.text2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+        }
+    }
+
+    /// Notes' Aa menu, as far as a write to Notes keeps it (no highlight,
+    /// block quote, checklist or subheading: Notes drops them).
+    private var toolbar: some View {
+        HStack(spacing: NSpace.xxs) {
+            Menu {
+                Button("Title") { rich.paragraph(.title) }
+                Button("Heading") { rich.paragraph(.heading) }
+                Button("Body") { rich.paragraph(.body) }
+                Button("Monostyled") { rich.paragraph(.mono) }
+            } label: {
+                Image(systemName: "textformat").glyph(NGlyph.small)
+                    .foregroundStyle(rich.current.size > 0 || rich.current.mono ? NT.accent : NT.text2)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Title (⇧⌘T), heading (⇧⌘H), body (⇧⌘B) or monostyled (⇧⌘M)")
+            .accessibilityLabel(Text(verbatim: "Text style"))
+            IconButton(
+                symbol: "bold", label: "Bold", size: NGlyph.small, tint: rich.current.bold ? NT.accent : NT.text2,
+                frame: NControl.regular, help: "Bold (⌘B)"
+            ) { rich.toggle(\.bold) }
+            IconButton(
+                symbol: "italic", label: "Italic", size: NGlyph.small, tint: rich.current.italic ? NT.accent : NT.text2,
+                frame: NControl.regular, help: "Italic (⌘I)"
+            ) { rich.toggle(\.italic) }
+            IconButton(
+                symbol: "underline", label: "Underline", size: NGlyph.small, tint: rich.current.underline ? NT.accent : NT.text2,
+                frame: NControl.regular, help: "Underline (⌘U)"
+            ) {
+                rich.toggle(\.underline)
+            }
+            IconButton(
+                symbol: "strikethrough", label: "Strikethrough", size: NGlyph.small, tint: rich.current.strike ? NT.accent : NT.text2,
+                frame: NControl.regular, help: "Strikethrough (⇧⌘X)"
+            ) {
+                rich.toggle(\.strike)
+            }
+            IconButton(
+                symbol: "list.bullet", label: "Bulleted list", size: NGlyph.small, tint: rich.currentList == .bullet ? NT.accent : NT.text2,
+                frame: NControl.regular, help: "Bulleted list (⇧⌘7)"
+            ) {
+                rich.list(.bullet)
+            }
+            IconButton(
+                symbol: "list.dash", label: "Dashed list", size: NGlyph.small, tint: rich.currentList == .dash ? NT.accent : NT.text2,
+                frame: NControl.regular, help: "Dashed list (⇧⌘8)"
+            ) {
+                rich.list(.dash)
+            }
+            IconButton(
+                symbol: "list.number", label: "Numbered list", size: NGlyph.small, tint: rich.currentList == .number ? NT.accent : NT.text2,
+                frame: NControl.regular, help: "Numbered list (⇧⌘9)"
+            ) {
+                rich.list(.number)
+            }
+            Menu {
+                Button("Insert table") { rich.insertTable() }
+                Button("Add row") { rich.table(.addRow) }
+                Button("Add column") { rich.table(.addColumn) }
+                Button("Remove row") { rich.table(.removeRow) }
+                Button("Remove column") { rich.table(.removeColumn) }
+                Button("Remove table") { rich.table(.remove) }
+            } label: {
+                Image(systemName: "tablecells").glyph(NGlyph.small).foregroundStyle(NT.text2)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Insert a table, or change the one with the caret")
+            .accessibilityLabel(Text(verbatim: "Table"))
+            Spacer(minLength: 0)
+        }
+        .frame(height: NControl.regular)
+    }
+
+    /// The one line above the text that says why it cannot simply be typed in.
+    @ViewBuilder private func notice(_ open: NotesStore.Open) -> some View {
+        if store.missing {
+            banner("Deleted in Notes. Your text is still here.") {
+                TextPill(title: "Save as new note", height: NControl.small) { Task { await store.resolve(.mine) } }
+            }
+        } else if store.conflict != nil {
+            banner("Changed in Notes too. Below is Notes\u{2019} version.") {
+                TextPill(title: "Keep mine", height: NControl.small) { Task { await store.resolve(.mine) } }
+                TextPill(title: "Keep Notes\u{2019}", height: NControl.small) { Task { await store.resolve(.theirs) } }
+                TextPill(title: "Keep both", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
+                    Task { await store.resolve(.both) }
+                }
+                .help("Saves your text as a new note and shows Notes\u{2019} version here")
+            }
+        } else if !open.editable {
+            banner(NotesText.readOnlyReason(open)) { EmptyView() }
+        } else if let error = store.error {
+            WarningText(text: error)
+        }
+    }
+
+    private func banner<B: View>(_ text: String, @ViewBuilder buttons: () -> B) -> some View {
+        HStack(spacing: NSpace.s) {
+            Text(verbatim: text).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.85)
+            Spacer(minLength: NSpace.xs)
+            buttons()
+        }
+        .padding(.horizontal, NSpace.m)
+        .frame(height: 30)
+        .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+    }
+}

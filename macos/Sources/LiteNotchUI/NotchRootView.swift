@@ -885,6 +885,7 @@ struct ExpandedView: View {
                         case .inbox: InboxTab(vm: vm, model: model)
                         case .settings: SettingsTab(vm: vm, model: model)
                         case .calendar: CalendarTab(vm: vm, model: model)
+                        case .notes: NotesTab(model: model)
                         }
                     }
                     .id(model.tab)
@@ -937,6 +938,7 @@ extension Tab {
         case .inbox: return "bell"
         case .settings: return "gearshape"
         case .calendar: return "calendar"
+        case .notes: return "note.text"
         }
     }
 
@@ -951,6 +953,7 @@ extension Tab {
         case .inbox: return "Inbox: notifications"
         case .settings: return "Settings"
         case .calendar: return "Calendar: your next events"
+        case .notes: return "Notes: your Apple Notes"
         }
     }
 
@@ -964,6 +967,7 @@ extension Tab {
         case .inbox: return "Inbox"
         case .settings: return "Settings"
         case .calendar: return "Calendar"
+        case .notes: return "Notes"
         }
     }
 }
@@ -979,8 +983,10 @@ struct TabBar: View {
     @Namespace private var pill
 
     static let left: [Tab] = [.home, .music, .timer, .clipboard, .agents]
-    static func right(calendar: Bool) -> [Tab] { calendar ? [.calendar, .inbox, .settings] : [.inbox, .settings] }
-    private var right: [Tab] { Self.right(calendar: model.view?.settings.calendar.enabled ?? false) }
+    static func right(_ s: Settings?) -> [Tab] {
+        (s?.calendar.enabled == true ? [.calendar] : []) + (s?.notes.enabled == true ? [.notes] : []) + [.inbox, .settings]
+    }
+    private var right: [Tab] { Self.right(model.view?.settings) }
 
     var body: some View {
         HStack(spacing: NSpace.xxs) {

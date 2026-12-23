@@ -231,7 +231,7 @@ public enum ShellCommand: Equatable {
 public enum SettingsSection: String, CaseIterable, Equatable {
     // Most used first: with more sections than the panel's height, the
     // last ones sit below the fold. Home's one choice lives under Day.
-    case general, notch, timer, music, calendar, clipboard, agents, notifications, keepAwake, day, privacy
+    case general, notch, timer, music, calendar, notes, clipboard, agents, notifications, keepAwake, day, privacy
 }
 
 /// What the Calendar tab shows.
@@ -301,6 +301,8 @@ public final class AppModel: ObservableObject {
     /// Reads one event in full and writes events for the Calendar tab;
     /// set by `CalendarObserver.start`, nil in tests and snapshots.
     public weak var calendarEditor: CalendarEditing?
+    /// The Notes tab's notes; set by the app, nil in tests and snapshots.
+    public var notes: NotesStore?
     /// One per notch; the first always exists (tests and snapshots use it).
     @Published public private(set) var panels: [PanelState] = []
     /// Fires whenever any panel goes from closed to open.

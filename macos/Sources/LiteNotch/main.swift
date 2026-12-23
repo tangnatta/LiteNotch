@@ -50,6 +50,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A benchmark run supplies its own events and must not put up the
         // calendar permission question.
         if !Bench.scripted { calendar.start() }
+        // Never in a benchmark run: it would ask to control Notes.
+        if !Bench.scripted { model.notes = MainActor.assumeIsolated { NotesStore(source: OsaNotesSource()) } }
         screenPresence.start()
         clipboardPopup.start()
         Bench.run(model: model)
@@ -160,6 +162,31 @@ enum Bench {
             }
             if env["LITENOTCH_BENCH_OPEN"] == "1" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { model.primary.open() }
+            }
+            // The Notes tab on a stand-in note, open in the editor; with
+            // `_NOTES_TYPE` a key every this many seconds, a Return every 40.
+            if env["LITENOTCH_BENCH_NOTES"] == "1" {
+                MainActor.assumeIsolated { model.notes = NotesStore(source: BenchNotesSource()) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                    MainActor.assumeIsolated {
+                        model.primary.open()
+                        model.primary.selectTab(.notes)
+                        // As a click in the editor does: the panel stays open while typing.
+                        model.primary.requestKeyboard(true)
+                        Task { await model.notes?.openNote("bench") }
+                    }
+                }
+                if let secs = env["LITENOTCH_BENCH_NOTES_TYPE"].flatMap(Double.init), secs > 0 {
+                    var n = 0
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                        Timer.scheduledTimer(withTimeInterval: secs, repeats: true) { _ in
+                            n += 1
+                            MainActor.assumeIsolated {
+                                NotesBench.type(n % 40 == 0 ? "\n" : n % 6 == 0 ? " " : "a")
+                            }
+                        }
+                    }
+                }
             }
             // Change to the next tab every this many seconds, round the bar:
             // the tab change animation, running the whole time.

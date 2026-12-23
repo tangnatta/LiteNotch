@@ -111,7 +111,7 @@ public enum MediaAction: String, Codable, Equatable {
 }
 
 public enum Tab: String, Codable, CaseIterable, Equatable {
-    case home, music, timer, clipboard, agents, inbox, settings, calendar
+    case home, music, timer, clipboard, agents, inbox, settings, calendar, notes
 }
 
 // MARK: - Settings (sent back whole, so every field is mirrored)
@@ -701,6 +701,12 @@ public struct Settings: Codable, Equatable {
     public var sound: SoundConfig = .default
     public var day: DayConfig = .default
     public var body: BodyConfig = .default
+    public var notes: NotesConfig = .default
+}
+
+public struct NotesConfig: Codable, Equatable {
+    public var enabled: Bool
+    public static let `default` = NotesConfig(enabled: false)
 }
 
 extension Settings {
@@ -721,6 +727,7 @@ extension Settings {
         sound = (try? c.decodeIfPresent(SoundConfig.self, forKey: .sound)) ?? .default
         day = (try? c.decodeIfPresent(DayConfig.self, forKey: .day)) ?? .default
         body = (try? c.decodeIfPresent(BodyConfig.self, forKey: .body)) ?? .default
+        notes = (try? c.decodeIfPresent(NotesConfig.self, forKey: .notes)) ?? .default
     }
 }
 

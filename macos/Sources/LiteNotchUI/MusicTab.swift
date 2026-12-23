@@ -36,9 +36,12 @@ struct MusicTab: View {
                         .padding(.top, NSpace.xxs)
                 }
                 if !m.controllable {
-                    Text(verbatim: MediaText.notControllable).nfont(.caption).foregroundStyle(NT.text3)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, NSpace.xs)
+                    VStack(alignment: .leading, spacing: NSpace.xxs) {
+                        MediaStateLine(media: m)
+                        Text(verbatim: MediaText.notControllable).nfont(.caption).foregroundStyle(NT.text3)
+                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.top, NSpace.xs)
                 }
                 Spacer(minLength: 8)
                 MediaProgress(media: m, seek: m.controllable ? { model.send(.mediaSeek(secs: $0)) } : nil)

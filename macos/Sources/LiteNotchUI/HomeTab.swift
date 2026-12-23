@@ -153,12 +153,7 @@ struct HomeTab: View {
                         // No controls for this player: say what is playing
                         // where, instead of leaving a hole.
                         VStack(alignment: .leading, spacing: NSpace.xxs) {
-                            HStack(spacing: NSpace.s) {
-                                Image(systemName: m.playing ? "play.fill" : "pause.fill")
-                                    .glyph(NGlyph.tiny, .bold).foregroundStyle(NT.text3)
-                                VText(m.playing ? "Playing in \(m.app)" : "Paused in \(m.app)")
-                                    .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
-                            }
+                            MediaStateLine(media: m)
                             Text(verbatim: MediaText.notControllable)
                                 .nfont(.caption).foregroundStyle(NT.text3)
                                 .fixedSize(horizontal: false, vertical: true)

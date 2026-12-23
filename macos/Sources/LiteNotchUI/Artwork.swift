@@ -149,6 +149,20 @@ private struct SeekArea: View {
     }
 }
 
+/// Playing or paused, and where, for a player that takes no controls.
+struct MediaStateLine: View {
+    let media: MediaView
+
+    var body: some View {
+        HStack(spacing: NSpace.s) {
+            Image(systemName: media.playing ? "play.fill" : "pause.fill")
+                .glyph(NGlyph.tiny, .bold).foregroundStyle(NT.text3)
+            VText(media.playing ? "Playing in \(media.app)" : "Paused in \(media.app)")
+                .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+        }
+    }
+}
+
 /// Previous / play-pause / next.
 struct MediaControls: View {
     let media: MediaView

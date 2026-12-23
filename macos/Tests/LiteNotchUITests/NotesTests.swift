@@ -46,6 +46,24 @@ final class FakeNotes: NotesSource {
 
 @MainActor
 final class NotesTests: XCTestCase {
+    func testCountAndRowDate() {
+        XCTAssertEqual(NotesText.count(0), "0 notes")
+        XCTAssertEqual(NotesText.count(1), "1 note")
+        XCTAssertEqual(NotesText.count(2), "2 notes")
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        func date(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+            cal.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+        }
+        let now = date(24, 0, 1)
+        let time = NotesText.rowDate(date(24, 0), now: now, calendar: cal)
+        XCTAssertTrue(time.contains("00") && !time.contains("2026"), time)
+        XCTAssertEqual(NotesText.rowDate(date(23, 23, 59), now: now, calendar: cal), "Yesterday", "two minutes ago, another day")
+        XCTAssertEqual(NotesText.rowDate(date(23, 0), now: now, calendar: cal), "Yesterday")
+        let older = NotesText.rowDate(date(22, 23), now: now, calendar: cal)
+        XCTAssertTrue(older.contains("22") && older.contains("2026"), older)
+    }
+
     func testDecide() {
         XCTAssertEqual(NotesSync.decide(base: "a", local: "a", remote: "a"), .nothing)
         XCTAssertEqual(NotesSync.decide(base: "a", local: "b", remote: "a"), .write)

@@ -45,7 +45,7 @@ struct NotesPane: View {
 
     @ViewBuilder private var list: some View {
         HStack(spacing: NSpace.m) {
-            Text(verbatim: store.loading && store.notes.isEmpty ? "Reading Notes\u{2026}" : "\(store.notes.count) notes")
+            Text(verbatim: store.loading && store.notes.isEmpty ? "Reading Notes\u{2026}" : NotesText.count(store.notes.count))
                 .nfont(.body).foregroundStyle(NT.text3)
             Spacer(minLength: NSpace.xs)
             TextPill(title: "New note", height: NControl.regular) { Task { await store.newNote() } }
@@ -78,7 +78,8 @@ struct NotesPane: View {
                 .frame(width: 20)
             VText(n.name.isEmpty ? "New note" : n.name).nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
             Spacer(minLength: NSpace.xs)
-            Text(Date(timeIntervalSince1970: n.modified), style: .date).nfont(.caption).foregroundStyle(NT.text3)
+            Text(verbatim: NotesText.rowDate(Date(timeIntervalSince1970: n.modified), now: Date()))
+                .nfont(.caption).foregroundStyle(NT.text3)
         }
         .padding(.vertical, NSpace.s)
         .contentShape(Rectangle())

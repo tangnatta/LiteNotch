@@ -136,6 +136,23 @@ public enum NotesText {
         !note.locked && note.pictures == 0 && NoteDoc(html: note.html) != nil
     }
 
+    public static func count(_ n: Int) -> String { n == 1 ? "1 note" : "\(n) notes" }
+
+    /// A list row's date: the time today, "Yesterday", else the short date.
+    public static func rowDate(_ modified: Date, now: Date, calendar: Calendar = .current) -> String {
+        var style = Date.FormatStyle(date: .omitted, time: .shortened)
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        if calendar.isDate(modified, inSameDayAs: now) { return modified.formatted(style) }
+        if let y = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(modified, inSameDayAs: y) {
+            return "Yesterday"
+        }
+        style = Date.FormatStyle(date: .abbreviated, time: .omitted)
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        return modified.formatted(style)
+    }
+
     /// Why an open note cannot be edited here, in one line.
     public static func readOnlyReason(_ o: NotesStore.Open) -> String {
         if o.locked { return "Locked: open it in Notes." }

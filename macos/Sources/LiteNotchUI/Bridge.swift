@@ -250,6 +250,11 @@ public enum AgentsPane: String, CaseIterable, Equatable {
     case sessions, usage
 }
 
+/// Agents › Usage shows one at a time: the limits and today, or a history.
+public enum UsagePeriod: Int, CaseIterable, Equatable {
+    case now = 0, week = 7, month = 30
+}
+
 /// The two halves of the Timer tab.
 public enum TimerPane: String, CaseIterable, Equatable {
     case focus, meeting, countdown
@@ -565,6 +570,8 @@ public final class PanelState: ObservableObject {
     /// `openSettings(_:)`.
     @Published public var settingsSection: SettingsSection = .general
     @Published public var agentsPane: AgentsPane = .sessions
+    @Published public var usagePeriod: UsagePeriod = .now
+    @Published var usageGroup: UsageGroup = .projects
     @Published public var timerPane: TimerPane = .focus
     /// The clipboard item shown large instead of the list, if any.
     @Published public var clipPreview: Int?

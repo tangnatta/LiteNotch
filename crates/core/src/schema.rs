@@ -10,7 +10,7 @@
 
 use serde_json::{json, Value};
 
-use crate::agent::{AgentStatus, GaugeColors, GaugeStyle};
+use crate::agent::{AgentStatus, Currency, GaugeColors, GaugeStyle};
 use crate::body::BodyShow;
 use crate::caffeine::{AwakeMode, LidState};
 use crate::calendar::AttendeeStatus;
@@ -77,7 +77,7 @@ fn kept(path: &str, value: u64) -> u64 {
 fn limits() -> Value {
     // (setting, a value below any limit, a value above any limit that still
     // fits the setting's type)
-    let paths: [(&str, u64, u64); 17] = [
+    let paths: [(&str, u64, u64); 18] = [
         ("pomodoro.focus_secs", 0, HUGE),
         ("pomodoro.short_break_secs", 0, HUGE),
         ("pomodoro.long_break_secs", 0, HUGE),
@@ -86,6 +86,7 @@ fn limits() -> Value {
         ("notify.max_history", 0, HUGE),
         ("clipboard.max_items", 0, HUGE),
         ("agent.approval_timeout_secs", 0, HUGE),
+        ("agent.thb_per_usd", 0, HUGE),
         ("calendar.alert_minutes", 0, HUGE),
         ("caffeine.battery_floor_pct", 0, 255),
         ("caffeine.lid_limit_hours", 0, 255),
@@ -119,6 +120,7 @@ pub fn schema() -> Value {
             "material": variants!(Material: Solid, Glass),
             "gauge_style": variants!(GaugeStyle: Ring, Bar),
             "gauge_colors": variants!(GaugeColors: Accent, Usage),
+            "currency": variants!(Currency: Usd, Thb),
             "home_card": variants!(HomeCard: Media, Day, Auto, Body),
             "body_show": variants!(BodyShow: Both, Water),
             "day_icons": variants!(DayIcons: Sun, Tree),

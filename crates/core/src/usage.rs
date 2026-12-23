@@ -13,10 +13,13 @@ use crate::agent::hooks::truncate_chars;
 use crate::agent::sanitize;
 
 const DAY_MS: u64 = 86_400_000;
-/// Days shown in the usage chart, today included.
-pub const HISTORY_DAYS: usize = 7;
-/// Models and projects listed for today.
-const TOP_NAMES: usize = 4;
+/// Days of usage kept and read from the transcripts, today included
+/// (Agents › Usage › 30 days).
+pub const HISTORY_DAYS: usize = 30;
+/// Days in `week`, today included.
+pub const WEEK_DAYS: usize = 7;
+/// Models and projects listed for each range.
+const TOP_NAMES: usize = 8;
 const NAME_CHARS: usize = 40;
 /// Distinct names remembered per day; more than this is not a real workload.
 const MAX_NAMES: usize = 64;
@@ -228,16 +231,23 @@ pub struct UsageSnapshot {
     pub updated_ms: u64,
     /// Token totals for today.
     pub today: TokenTotals,
-    /// The last [`HISTORY_DAYS`] days, oldest first; the last entry is today.
+    /// The last [`WEEK_DAYS`] days, oldest first; the last entry is today.
     pub week: Vec<DayUsage>,
+    /// The last [`HISTORY_DAYS`] days, oldest first; the last entry is
+    /// today. Empty when none of them has any use.
+    pub month: Vec<DayUsage>,
     /// Today's tokens by model, largest first.
     pub models: Vec<NamedTokens>,
     /// Today's tokens by project, largest first.
     pub projects: Vec<NamedTokens>,
-    /// The last [`HISTORY_DAYS`] days' tokens by model, largest first.
+    /// The last [`WEEK_DAYS`] days' tokens by model, largest first.
     pub week_models: Vec<NamedTokens>,
-    /// The last [`HISTORY_DAYS`] days' tokens by project, largest first.
+    /// The last [`WEEK_DAYS`] days' tokens by project, largest first.
     pub week_projects: Vec<NamedTokens>,
+    /// The last [`HISTORY_DAYS`] days' tokens by model, largest first.
+    pub month_models: Vec<NamedTokens>,
+    /// The last [`HISTORY_DAYS`] days' tokens by project, largest first.
+    pub month_projects: Vec<NamedTokens>,
     /// One sentence about today; empty when there is nothing to say.
     pub summary: String,
     /// Codex's usage limits, once a reading was found.
@@ -824,7 +834,7 @@ impl Usage {
     }
 
     /// Adds `record` to today when it falls inside `[day_start_ms, day_end_ms)`
-    /// and returns true; a record from the six days before is added to the
+    /// and returns true; a record from the 29 days before is added to the
     /// history instead. Anything else, and a record seen before, is ignored.
     pub fn ingest(&mut self, record: &UsageRecord, day_start_ms: u64, day_end_ms: u64) -> bool {
         let ts = record.ts_ms;
@@ -904,28 +914,35 @@ impl Usage {
     pub fn snapshot(&self, _now: u64) -> UsageSnapshot {
         let mut snap = self.snap.clone();
         let today_tokens = snap.today.input.saturating_add(snap.today.output);
-        snap.week = (0..HISTORY_DAYS)
+        snap.month = (0..HISTORY_DAYS)
             .rev()
             .map(|days_ago| {
                 let start = self.day_start_ms.saturating_sub(DAY_MS * days_ago as u64);
                 day_usage(start, &self.days[days_ago])
             })
             .collect();
+        snap.week = snap.month[HISTORY_DAYS - WEEK_DAYS..].to_vec();
+        // Sent with every view model: nothing in 30 days sends nothing.
+        if snap.month.iter().all(|d| d.tokens == 0) {
+            snap.month.clear();
+        }
         snap.models = top(&self.models[0]);
         snap.projects = top(&self.projects[0]);
-        snap.week_models = top(&merged(&self.models));
-        snap.week_projects = top(&merged(&self.projects));
+        snap.week_models = top(&merged(&self.models[..WEEK_DAYS]));
+        snap.week_projects = top(&merged(&self.projects[..WEEK_DAYS]));
+        snap.month_models = top(&merged(&self.models));
+        snap.month_projects = top(&merged(&self.projects));
         snap.summary = self.summary(today_tokens, &snap);
         snap
     }
 
     fn summary(&self, today: u64, snap: &UsageSnapshot) -> String {
-        let earlier: u64 = self.days[1..]
+        let earlier: u64 = self.days[1..WEEK_DAYS]
             .iter()
             .flatten()
             .map(|a| a.0)
             .fold(0, u64::saturating_add);
-        let average = earlier / (HISTORY_DAYS as u64 - 1);
+        let average = earlier / (WEEK_DAYS as u64 - 1);
         if today == 0 {
             if average == 0 {
                 return String::new();
@@ -1510,7 +1527,7 @@ mod tests {
         let mut u = Usage::new();
         u.on_statusline(FULL, 7).unwrap();
         assert_eq!(u.snapshot(0), u.snapshot(u64::MAX));
-        assert_eq!(u.snapshot(0).week.len(), HISTORY_DAYS);
+        assert_eq!(u.snapshot(0).week.len(), WEEK_DAYS);
         assert_eq!(u.snapshot(1), u.snapshot(1));
     }
 
@@ -1890,15 +1907,15 @@ mod tests {
         assert_eq!(today.cost_micros, 4_000_000);
         assert_eq!(today.agents.len(), 1);
         assert_eq!(today.agents[0].agent, UsageAgent::Claude);
-        let yday = &s.week[HISTORY_DAYS - 2];
+        let yday = &s.week[WEEK_DAYS - 2];
         assert_eq!(yday.agents[0].agent, UsageAgent::Codex);
         assert_eq!(yday.cost_micros, 2_000_000);
         assert_eq!(s.models[0].cost_micros, 4_000_000);
         // A new day moves today, agents and cost included, into the history.
         u.set_day(day + DAY_MS);
         let s = u.snapshot(0);
-        assert_eq!(s.week[HISTORY_DAYS - 2].cost_micros, 4_000_000);
-        assert_eq!(s.week[HISTORY_DAYS - 3].agents[0].agent, UsageAgent::Codex);
+        assert_eq!(s.week[WEEK_DAYS - 2].cost_micros, 4_000_000);
+        assert_eq!(s.week[WEEK_DAYS - 3].agents[0].agent, UsageAgent::Codex);
     }
 
     #[test]
@@ -2023,6 +2040,10 @@ mod tests {
             ("haiku", "docs", 5),
             ("sonnet", "cli", 5),
             ("mini", "infra", 1),
+            ("m6", "p6", 1),
+            ("m7", "p7", 1),
+            ("m8", "p8", 1),
+            ("m9", "p9", 1),
             ("", "", 999),
         ];
         for (i, (model, project, tokens)) in rows.iter().enumerate() {
@@ -2039,14 +2060,15 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(
-            names(&s.models),
-            vec![
+            names(&s.models)[..4],
+            [
                 ("fable".to_string(), 320),
                 ("opus".to_string(), 50),
                 ("haiku".to_string(), 5),
                 ("sonnet".to_string(), 5)
             ]
         );
+        assert_eq!(s.models.len(), TOP_NAMES);
         assert_eq!(
             s.projects[0],
             NamedTokens {
@@ -2055,7 +2077,35 @@ mod tests {
                 cost_micros: 0
             }
         );
-        assert_eq!(s.projects.len(), 4);
+        assert_eq!(s.projects.len(), TOP_NAMES);
+    }
+
+    #[test]
+    fn thirty_days_are_kept_and_the_week_is_the_last_seven() {
+        let mut u = Usage::new();
+        u.set_day(DAY_START);
+        assert!(
+            u.snapshot(0).month.is_empty(),
+            "nothing used sends no month"
+        );
+        let old = DAY_START - 20 * DAY_MS + 5;
+        assert!(!u.ingest(&record(1, old, "fable", "old-proj", 70), DAY_START, DAY_END));
+        let too_old = DAY_START - HISTORY_DAYS as u64 * DAY_MS;
+        u.ingest(&record(2, too_old, "fable", "gone", 9), DAY_START, DAY_END);
+        u.ingest(
+            &record(3, DAY_START + 1, "fable", "new-proj", 30),
+            DAY_START,
+            DAY_END,
+        );
+        let s = u.snapshot(0);
+        assert_eq!(s.month.len(), HISTORY_DAYS);
+        assert_eq!(s.month[HISTORY_DAYS - 21].tokens, 70);
+        assert_eq!(s.month.iter().map(|d| d.tokens).sum::<u64>(), 100);
+        assert_eq!(s.week.len(), WEEK_DAYS);
+        assert_eq!(s.week.iter().map(|d| d.tokens).sum::<u64>(), 30);
+        let names = |v: &[NamedTokens]| v.iter().map(|n| n.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&s.month_projects), ["old-proj", "new-proj"]);
+        assert_eq!(names(&s.week_projects), ["new-proj"]);
     }
 
     #[test]

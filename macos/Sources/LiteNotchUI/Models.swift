@@ -408,11 +408,15 @@ public struct AgentConfig: Codable, Equatable {
     public var codexUsage: Bool = false
     /// Antigravity's limits are read from its local process.
     public var antigravityUsage: Bool = false
+    /// What estimated costs are shown in.
+    public var currency: Currency = .usd
+    /// Baht to one dollar, the user's own rate.
+    public var thbPerUsd: Int = 33
 
     enum CodingKeys: String, CodingKey {
         case enabled, approvalTimeoutSecs, sessionTtlSecs, sessionKeepSecs, autoAllowTools, usageGauges, gaugeStyle,
             gaugeColors
-        case webAccounts, webActive, oauthUsage, codexUsage, antigravityUsage
+        case webAccounts, webActive, oauthUsage, codexUsage, antigravityUsage, currency, thbPerUsd
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -430,6 +434,8 @@ public struct AgentConfig: Codable, Equatable {
         try c.encode(oauthUsage, forKey: .oauthUsage)
         try c.encode(codexUsage, forKey: .codexUsage)
         try c.encode(antigravityUsage, forKey: .antigravityUsage)
+        try c.encode(currency, forKey: .currency)
+        try c.encode(thbPerUsd, forKey: .thbPerUsd)
     }
 
     public init(from decoder: Decoder) throws {
@@ -447,6 +453,8 @@ public struct AgentConfig: Codable, Equatable {
         oauthUsage = (try? c.decodeIfPresent(Bool.self, forKey: .oauthUsage)) ?? false
         codexUsage = (try? c.decodeIfPresent(Bool.self, forKey: .codexUsage)) ?? false
         antigravityUsage = (try? c.decodeIfPresent(Bool.self, forKey: .antigravityUsage)) ?? false
+        currency = (try? c.decodeIfPresent(Currency.self, forKey: .currency)) ?? .usd
+        thbPerUsd = (try? c.decodeIfPresent(Int.self, forKey: .thbPerUsd)) ?? 33
     }
 }
 
@@ -456,6 +464,13 @@ public struct WebAccount: Codable, Equatable, Identifiable {
     public var label: String
 
     public init(id: String, label: String) { self.id = id; self.label = label }
+}
+
+/// What estimated costs are shown in (`agent::Currency`).
+public enum Currency: String, LenientEnum, CaseIterable {
+    case usd, thb, unknown
+    static var unknownCase: Currency { .unknown }
+    public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
 }
 
 /// How a usage gauge is coloured (`agent::GaugeColors`).
@@ -1139,12 +1154,17 @@ public struct UsageSnapshot: Codable, Equatable {
     public var today: TokenTotals
     /// Seven days, oldest first, the last one is today.
     public var week: [UsageDay]
-    /// Today, largest first, at most four of each.
+    /// Today, largest first, at most eight of each.
     public var models: [UsageShare]
     public var projects: [UsageShare]
     /// The same over the seven days.
     public var weekModels: [UsageShare] = []
     public var weekProjects: [UsageShare] = []
+    /// Thirty days, oldest first, the last one is today; empty when none has any use.
+    public var month: [UsageDay] = []
+    /// Models and projects over the thirty days.
+    public var monthModels: [UsageShare] = []
+    public var monthProjects: [UsageShare] = []
     /// One plain sentence; may be empty.
     public var summary: String
     /// Codex's own limits, read from its session logs; nil until found.
@@ -1267,6 +1287,9 @@ extension UsageSnapshot {
         projects = (try? c.decodeIfPresent([UsageShare].self, forKey: .projects)) ?? []
         weekModels = (try? c.decodeIfPresent([UsageShare].self, forKey: .weekModels)) ?? []
         weekProjects = (try? c.decodeIfPresent([UsageShare].self, forKey: .weekProjects)) ?? []
+        month = (try? c.decodeIfPresent([UsageDay].self, forKey: .month)) ?? []
+        monthModels = (try? c.decodeIfPresent([UsageShare].self, forKey: .monthModels)) ?? []
+        monthProjects = (try? c.decodeIfPresent([UsageShare].self, forKey: .monthProjects)) ?? []
         summary = (try? c.decodeIfPresent(String.self, forKey: .summary)) ?? ""
         codex = try? c.decodeIfPresent(AgentLimits.self, forKey: .codex)
         antigravity = try? c.decodeIfPresent(GroupedLimits.self, forKey: .antigravity)

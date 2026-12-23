@@ -28,13 +28,43 @@ final class UsageSpendTests: XCTestCase {
         XCTAssertEqual(Format.spend(tokens: 0, costMicros: 0, cost: true), "$0")
     }
 
-    @MainActor func testTheHoveredDayDrawsInEitherUnit() {
-        let d = UsageDay(
-            dayStartMs: 0, tokens: 5, messages: 1, costMicros: 9, agents: [AgentDay(agent: .claude, tokens: 5, costMicros: 9)])
-        for cost in [false, true] {
-            XCTAssertNotNil(ImageRenderer(content: DayDetail(day: d, cost: cost)).nsImage)
-        }
+    func testCostInBahtAtTheUsersRate() {
+        XCTAssertEqual(Format.cost(micros: 12_400_000, thbPerUsd: 33), "\u{0E3F}409")
+        XCTAssertEqual(Format.cost(micros: 1_000_000_000, thbPerUsd: 33), "\u{0E3F}33,000")
+        XCTAssertEqual(Format.cost(micros: 10_000, thbPerUsd: 33), "<\u{0E3F}1")
+        XCTAssertEqual(Format.cost(micros: 0, thbPerUsd: 33), "\u{0E3F}0")
+        XCTAssertEqual(Format.cost(micros: 4_000_000_000, thbPerUsd: 33), "\u{0E3F}132k")
+        XCTAssertEqual(Format.spend(tokens: 9, costMicros: 0, cost: true, thbPerUsd: 33), "\u{2013}", "no price known")
         XCTAssertFalse(Format.usageDay(dayStartMs: 0).isEmpty)
+    }
+
+    func testHistoryRowsAreMostExpensiveFirst() throws {
+        var u = try loadFixtureUsage()
+        u.monthProjects = [
+            UsageShare(name: "cheap", tokens: 900, costMicros: 1), UsageShare(name: "dear", tokens: 10, costMicros: 50),
+        ]
+        XCTAssertEqual(UsagePane.rows(.projects, usage: u, days: u.month, month: true).map(\.name), ["dear", "cheap"])
+        XCTAssertEqual(
+            Set(UsagePane.rows(.agents, usage: u, days: u.week, month: false).map(\.name)), ["Claude", "Codex", "Antigravity"])
+        XCTAssertTrue(UsagePane.rows(.days, usage: u, days: u.week, month: false).isEmpty)
+    }
+
+    func testThirtyDayBarsAreDatedEverySeventhDayFromToday() throws {
+        let u = try loadFixtureUsage()
+        XCTAssertEqual(u.month.count, 30)
+        let labels = u.month.indices.map { WeekChart.label($0, of: u.month) }
+        XCTAssertEqual(labels.compactMap { $0 }.count, 5, "today and four weeks back")
+        XCTAssertNotNil(labels[29])
+        XCTAssertNil(labels[28])
+        XCTAssertEqual(WeekChart.label(0, of: u.week)?.count, 1, "a week keeps the weekday initials")
+    }
+
+    private func loadFixtureUsage() throws -> UsageSnapshot {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Fixtures/media.json")
+        let data = try Data(contentsOf: url)
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        return try d.decode(ViewModel.self, from: data).usage
     }
 
     func testAgentTotalsAddUpTheWeekInChartOrder() {

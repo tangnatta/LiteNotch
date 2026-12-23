@@ -702,6 +702,19 @@ struct SettingsTab: View {
                     set: { draft.agent.gaugeColors = $0 }),
                 label: "Gauge colour", height: NControl.small)
         }
+        row("Show cost in", caption: "Estimated at API list prices, in Agents \u{203A} Usage.") {
+            SegmentedPill(
+                options: [(Currency.usd, "Dollars"), (.thb, "Baht")],
+                selection: Binding(
+                    get: { draft.agent.currency == .thb ? .thb : .usd },
+                    set: { draft.agent.currency = $0 }),
+                label: "Show cost in", height: NControl.small)
+        }
+        if draft.agent.currency == .thb {
+            stepper(
+                "Baht to a dollar", $draft.agent.thbPerUsd, SettingsLimits.thbPerUsd, step: 1, unit: "\u{0E3F}",
+                caption: "Your own rate; LiteNotch fetches none.")
+        }
         toggle(
             "Alert near the limit", $draft.general.usageAlerts,
             caption: "A notification when a limit is close.")

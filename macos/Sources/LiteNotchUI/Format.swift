@@ -393,9 +393,18 @@ public enum Format {
     }
 
     /// An estimated cost in millionths of a dollar: `$12.40`, `$0.03`,
-    /// `<$0.01`, `$1.2k`.
-    public static func cost(micros: Int) -> String {
+    /// `<$0.01`, `$1.2k`; with a baht rate `฿409`, `<฿1`, `฿12,345`, `฿123k`.
+    public static func cost(micros: Int, thbPerUsd: Int? = nil) -> String {
         let usd = Double(max(0, micros)) / 1_000_000
+        if let rate = thbPerUsd {
+            let thb = usd * Double(rate)
+            switch thb {
+            case 0: return "\u{0E3F}0"
+            case ..<1: return "<\u{0E3F}1"
+            case ..<100_000: return "\u{0E3F}" + thb.rounded().formatted(.number.grouping(.automatic).locale(Locale(identifier: "en_US")))
+            default: return String(format: "\u{0E3F}%.0fk", thb / 1000)
+            }
+        }
         switch usd {
         case 0: return "$0"
         case ..<0.01: return "<$0.01"
@@ -406,9 +415,9 @@ public enum Format {
 
     /// A share in the unit chosen in Agents › Usage. In cost, use with no
     /// known price (Gemini) shows a dash, not $0.
-    public static func spend(tokens: Int, costMicros: Int, cost showCost: Bool) -> String {
+    public static func spend(tokens: Int, costMicros: Int, cost showCost: Bool, thbPerUsd: Int? = nil) -> String {
         guard showCost else { return Format.tokens(tokens) }
-        return costMicros == 0 && tokens > 0 ? "\u{2013}" : cost(micros: costMicros)
+        return costMicros == 0 && tokens > 0 ? "\u{2013}" : cost(micros: costMicros, thbPerUsd: thbPerUsd)
     }
 
     /// `Wed 3 Dec` for a usage day (its middle, like `weekdayInitial`).

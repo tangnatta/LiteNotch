@@ -56,6 +56,7 @@ final class OverflowTests: XCTestCase {
         vm.settings.day.enabled = true
         vm.settings.day.motion = true
         vm.settings.day.icons = icons
+        vm.settings.agent.currency = .thb
     }
 
     func testEverySettingsSectionFitsThePanel() throws {
@@ -107,6 +108,18 @@ final class OverflowTests: XCTestCase {
             for pane in AgentsPane.allCases {
                 p.agentsPane = pane
                 XCTAssertLessThanOrEqual(height(AgentsTab(vm: vm, model: p)), room.height, "Agents › \(pane), \(name)")
+            }
+            p.agentsPane = .usage
+            for period in UsagePeriod.allCases {
+                p.usagePeriod = period
+                XCTAssertLessThanOrEqual(height(AgentsTab(vm: vm, model: p)), room.height, "Usage › \(period), \(name)")
+                for group in UsageGroup.allCases where period != .now {
+                    let pane = UsagePane(usage: vm.usage, period: period, thbPerUsd: 33, group: .constant(group))
+                    // Below the tab's 24 pt header row and its 8 pt gap.
+                    let below = CGSize(width: room.width, height: room.height - 32)
+                    let h = NSHostingController(rootView: pane.frame(width: room.width)).sizeThatFits(in: below).height
+                    XCTAssertLessThanOrEqual(h, below.height, "Usage › \(period) › \(group), \(name)")
+                }
             }
         }
     }

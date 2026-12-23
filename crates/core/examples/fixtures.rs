@@ -27,10 +27,13 @@ fn clip(core: &mut Core, text: &str, app: &str, kind: ClipKind, at: u64) {
     );
 }
 
-/// A week of token usage ending today, across a few models and projects.
+/// Thirty days of token usage ending today, across a few models and projects.
 fn usage_week(c: &mut Core) {
     let day_start = local_day_start_ms(T0, 0);
-    let rows: [(u64, &str, &str, u64); 13] = [
+    let rows: [(u64, &str, &str, u64); 16] = [
+        (25, "gpt-6-sol", "scripts", 300_000),
+        (18, "sonnet-5-5", "website", 400_000),
+        (12, "fable-5-2", "website", 700_000),
         (6, "fable-5-2", "litenotch", 410_000),
         (5, "fable-5-2", "litenotch", 690_000),
         (4, "sonnet-5-5", "api-gateway", 240_000),

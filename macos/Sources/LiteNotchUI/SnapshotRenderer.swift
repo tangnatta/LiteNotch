@@ -20,6 +20,7 @@ public enum SnapshotRenderer {
         func add(
             _ name: String, _ vm: ViewModel, expanded: Bool = true, tab: Tab = .home,
             section: SettingsSection = .general, pane: AgentsPane = .sessions,
+            period: UsagePeriod = .now, group: UsageGroup = .projects,
             timerPane: TimerPane = .focus, clipPreview: Int? = nil,
             calendarPage: CalendarPage = .list,
             accessibilityNeeded: Bool = false, notchless: Bool = false
@@ -29,7 +30,7 @@ public enum SnapshotRenderer {
             let open = NotchPresentation.mode(expanded: expanded, view: vm) == .expanded
             let size = open ? canvas : CGSize(width: canvas.width, height: 110)
             if let u = try write(
-                vm, expanded: expanded, tab: tab, section: section, pane: pane,
+                vm, expanded: expanded, tab: tab, section: section, pane: pane, period: period, group: group,
                 timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage,
                 accessibilityNeeded: accessibilityNeeded, notchless: notchless, size: size,
                 to: outDir.appendingPathComponent("\(name).png"))
@@ -232,6 +233,16 @@ public enum SnapshotRenderer {
                 try add("\(name)-expanded-\(tab.rawValue)", vm, tab: tab)
             }
             try add("\(name)-expanded-agents-usage", vm, tab: .agents, pane: .usage)
+            if name == "media" {
+                for (period, group) in [(UsagePeriod.week, UsageGroup.projects), (.month, .days), (.month, .models)] {
+                    try add(
+                        "media-expanded-agents-usage-\(period.rawValue)d-\(group.title.lowercased())", vm, tab: .agents,
+                        pane: .usage, period: period, group: group)
+                }
+                var baht = vm
+                baht.settings.agent.currency = .thb
+                try add("media-expanded-agents-usage-baht", baht, tab: .agents, pane: .usage, period: .week, group: .agents)
+            }
             if name == "pomodoro" {
                 try add("pomodoro-expanded-timer-meeting", vm, tab: .timer, timerPane: .meeting)
                 try add("timer-stopped-expanded-timer", vm, tab: .timer, timerPane: .countdown)
@@ -446,7 +457,8 @@ public enum SnapshotRenderer {
     @MainActor
     static func write(
         _ vm: ViewModel, expanded: Bool, tab: Tab, section: SettingsSection = .general,
-        pane: AgentsPane = .sessions, timerPane: TimerPane = .focus, clipPreview: Int? = nil,
+        pane: AgentsPane = .sessions, period: UsagePeriod = .now, group: UsageGroup = .projects,
+        timerPane: TimerPane = .focus, clipPreview: Int? = nil,
         calendarPage: CalendarPage = .list, accessibilityNeeded: Bool = false, notchless: Bool = false,
         nowMs: Int = snapshotNowMs, backdrop: Bool = false,
         zoom: CGFloat = 1, marqueeShift: Int = 0,
@@ -462,6 +474,8 @@ public enum SnapshotRenderer {
             vm, expanded: expanded, tab: tab, section: section, pane: pane,
             timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage,
             accessibilityNeeded: accessibilityNeeded)
+        model.primary.usagePeriod = period
+        model.primary.usageGroup = group
         let offset = nowMs - Int(Date().timeIntervalSince1970 * 1000)
         // "System" renders dark; light variants set the theme explicitly.
         let scheme: ColorScheme = vm.settings.appearance.theme == .light ? .light : .dark

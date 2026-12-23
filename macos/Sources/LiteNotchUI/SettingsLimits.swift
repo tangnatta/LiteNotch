@@ -9,6 +9,7 @@ enum SettingsLimits {
     static let bannerSecs = 2...30
     static let clipboardItems = 10...200
     static let approvalSecs = 15...120
+    static let thbPerUsd = 10...100
     static let alertMinutes = 0...60
     static let batteryFloor = 0...50
     /// Closed-lid mode ends after this long with the lid shut or nobody at the Mac.

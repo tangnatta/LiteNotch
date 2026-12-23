@@ -46,6 +46,7 @@ final class ParityTests: XCTestCase {
         try check("material", MaterialChoice.self)
         try check("gauge_style", GaugeStyle.self)
         try check("gauge_colors", GaugeColors.self)
+        try check("currency", Currency.self)
         try check("home_card", HomeCard.self)
         try check("day_icons", DayIcons.self)
         try check("body_show", BodyShow.self)
@@ -115,6 +116,7 @@ final class ParityTests: XCTestCase {
         try within(SettingsLimits.bannerSecs, "notify.banner_secs")
         try within(SettingsLimits.clipboardItems, "clipboard.max_items")
         try within(SettingsLimits.approvalSecs, "agent.approval_timeout_secs")
+        try within(SettingsLimits.thbPerUsd, "agent.thb_per_usd")
         try within(SettingsLimits.alertMinutes, "calendar.alert_minutes")
         try within(SettingsLimits.batteryFloor, "caffeine.battery_floor_pct")
         for h in SettingsLimits.lidLimitHours {

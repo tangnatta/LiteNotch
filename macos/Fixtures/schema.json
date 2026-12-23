@@ -49,6 +49,10 @@
       "dark",
       "theme"
     ],
+    "currency": [
+      "usd",
+      "thb"
+    ],
     "day_icons": [
       "sun",
       "tree"
@@ -142,6 +146,10 @@
     "agent.approval_timeout_secs": [
       5,
       120
+    ],
+    "agent.thb_per_usd": [
+      10,
+      100
     ],
     "body.stretch_mins": [
       5,

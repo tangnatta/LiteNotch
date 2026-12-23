@@ -163,10 +163,13 @@
         "agents": []
       }
     ],
+    "month": [],
     "models": [],
     "projects": [],
     "week_models": [],
     "week_projects": [],
+    "month_models": [],
+    "month_projects": [],
     "summary": "",
     "codex": null,
     "antigravity": null,
@@ -376,7 +379,9 @@
       "web_active": null,
       "oauth_usage": false,
       "codex_usage": false,
-      "antigravity_usage": true
+      "antigravity_usage": true,
+      "currency": "usd",
+      "thb_per_usd": 33
     },
     "analytics": {
       "enabled": true,

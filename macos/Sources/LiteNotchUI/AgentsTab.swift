@@ -15,6 +15,11 @@ struct AgentsTab: View {
                     options: [(AgentsPane.sessions, "Sessions"), (AgentsPane.usage, "Usage")],
                     selection: $model.agentsPane, label: "Agents view")
                 Spacer(minLength: 4)
+                if model.agentsPane == .usage && UsagePane.hasAnything(vm.usage) {
+                    SegmentedPill(
+                        options: [(UsagePeriod.now, "Now"), (.week, "7 days"), (.month, "30 days")],
+                        selection: $model.usagePeriod, label: "Period")
+                }
                 // Disconnecting lives in Settings › Agents; here only the way in.
                 if model.agentsPane == .sessions && !anyConnected && !vm.agents.sessions.isEmpty {
                     connectButton
@@ -29,13 +34,17 @@ struct AgentsTab: View {
                     sessions
                 }
             case .usage:
-                UsagePane(usage: vm.usage, statusline: vm.agents.statuslineInstalled, send: send)
-                    // Looking at the limits is a reason to read them (at most
-                    // every 3 minutes, and only with the reading turned on).
-                    .onAppear {
-                        if vm.settings.agent.oauthUsage { model.refreshClaudeCodeLogin(force: false) }
-                        model.app?.antigravity.refresh()
-                    }
+                UsagePane(
+                    usage: vm.usage, statusline: vm.agents.statuslineInstalled, period: model.usagePeriod,
+                    thbPerUsd: vm.settings.agent.currency == .thb ? vm.settings.agent.thbPerUsd : nil,
+                    send: send, group: $model.usageGroup
+                )
+                // Looking at the limits is a reason to read them (at most
+                // every 3 minutes, and only with the reading turned on).
+                .onAppear {
+                    if vm.settings.agent.oauthUsage { model.refreshClaudeCodeLogin(force: false) }
+                    model.app?.antigravity.refresh()
+                }
             }
         }
     }
@@ -145,21 +154,25 @@ enum UsageText {
     static let costHint =
         "What this use would cost at API list prices, from the agents\u{2019} own logs. A plan bills differently; Gemini has no price here."
     static let codexWaiting = "Limits reset. They update after Codex\u{2019}s next reply."
+    static let estimated = "estimated cost, not your bill"
+    static let costFoot = "Estimated at API list prices, not your bill. Gemini has no known price, so it shows a dash."
 }
 
-/// Limits on the left, one group per agent that reports them; Claude
-/// Code's tokens this week on the right.
+/// One section at a time (the user's choice, Dec 2026): Now is every
+/// limit with today's tokens and cost on top; 7 and 30 days are a history
+/// by project, model, agent or day, with tokens and estimated cost.
 struct UsagePane: View {
     let usage: UsageSnapshot
     /// Whether LiteNotch is Claude Code's status line; nil when unknown.
     var statusline: Bool?
+    var period: UsagePeriod = .now
+    /// Costs in baht at this rate; dollars when nil.
+    var thbPerUsd: Int? = nil
     var send: (ShellCommand) -> Void = { _ in }
-    /// The chart's unit: tokens or estimated cost. Not saved.
-    @State private var chartCost = false
-    /// The bar under the pointer; its day replaces the legend.
+    /// How the history is grouped. Not saved.
+    var group: Binding<UsageGroup> = .constant(.projects)
+    /// The bar under the pointer; its day replaces the total.
     @State private var hoveredDay: Int?
-    /// Models and projects over the seven days instead of today.
-    @State private var sharesWeek = false
     @Environment(\.clockOffsetMs) private var offset
 
     private var hasClaudeLimits: Bool {
@@ -168,8 +181,19 @@ struct UsagePane: View {
     private var hasCodexLimits: Bool { usage.codex?.primary != nil || usage.codex?.secondary != nil }
     private var antigravityGroups: [QuotaGroup] { usage.antigravity?.groups.filter { !$0.windows.isEmpty } ?? [] }
 
+    /// Any limit or any use to show; otherwise the pane is one empty state.
+    static func hasAnything(_ u: UsageSnapshot) -> Bool {
+        u.fiveHour != nil || u.sevenDay != nil || u.web.contains { $0.id == ClaudeAppSignIn.accountId }
+            || u.codex?.primary != nil || u.codex?.secondary != nil
+            || (u.antigravity?.groups.contains { !$0.windows.isEmpty } ?? false) || Format.hasTokenData(u)
+    }
+
+    private func money(_ micros: Int, tokens: Int = 1) -> String {
+        Format.spend(tokens: tokens, costMicros: micros, cost: true, thbPerUsd: thbPerUsd)
+    }
+
     var body: some View {
-        if !hasClaudeLimits && !hasCodexLimits && antigravityGroups.isEmpty && !Format.hasTokenData(usage) {
+        if !Self.hasAnything(usage) {
             if statusline == true {
                 EmptyState(
                     symbol: "chart.bar", title: "No usage yet",
@@ -182,79 +206,63 @@ struct UsagePane: View {
                 }
                 .padding(.horizontal, 40)
             }
+        } else if period == .now {
+            current
         } else {
-            HStack(alignment: .top, spacing: NPanel.leadCardGap) {
-                limits.frame(width: NPanel.leadCardWidth)
-                breakdown.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
+            history(days: period == .month && !usage.month.isEmpty ? usage.month : usage.week)
         }
     }
 
-    // MARK: Limits
+    // MARK: Now
 
-    private var limits: some View {
-        Card(padding: 12, expand: true) {
-            let now = nowMs(Date(), offset: offset)
+    private var current: some View {
+        let now = nowMs(Date(), offset: offset)
+        return VStack(alignment: .leading, spacing: NSpace.m) {
+            if Format.hasTokenData(usage), let today = usage.week.last {
+                HStack(alignment: .firstTextBaseline, spacing: NSpace.xs) {
+                    Text(verbatim: "Today").nfont(.captionStrong).foregroundStyle(NT.text2)
+                    Text(verbatim: Format.tokens(today.tokens)).nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1)
+                    Text(verbatim: "tokens").nfont(.caption).foregroundStyle(NT.text2)
+                    Text(verbatim: money(today.costMicros, tokens: today.tokens))
+                        .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1).padding(.leading, NSpace.s)
+                    Text(verbatim: UsageText.estimated).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+                }
+                .help(UsageText.costHint)
+            } else {
+                Text(verbatim: UsageText.tokensHint).nfont(.caption).foregroundStyle(NT.text3)
+            }
             NotchScroll {
-                VStack(alignment: .leading, spacing: NSpace.l) {
-                    VStack(alignment: .leading, spacing: NSpace.s) {
-                        SectionLabel(text: "Claude Code")
-                        if let w = usage.fiveHour {
-                            windowRow("5-hour", w.usedPct, w.resetsAtMs, 300, now)
-                        }
-                        if let w = usage.sevenDay {
-                            windowRow("7-day", w.usedPct, w.resetsAtMs, 10_080, now)
-                        }
-                        if !hasClaudeLimits {
-                            Text(verbatim: statusline == true ? UsageText.waiting : UsageText.offer)
-                                .nfont(.caption).foregroundStyle(NT.text3).fixedSize(horizontal: false, vertical: true)
-                            if statusline != true { showLimitsButton }
-                        }
+                VStack(alignment: .leading, spacing: NSpace.s) {
+                    HStack(spacing: NSpace.xl) {
+                        Color.clear.frame(width: Self.nameWidth, height: 1)
+                        Text(verbatim: "5-hour limit").frame(maxWidth: .infinity, alignment: .leading)
+                        Text(verbatim: "7-day limit").frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .nfont(.caption).foregroundStyle(NT.text2)
+                    limitRow(
+                        "Claude Code", nil, usage.fiveHour.map { ($0.usedPct, $0.resetsAtMs, 300) },
+                        usage.sevenDay.map { ($0.usedPct, $0.resetsAtMs, 10_080) }, now,
+                        note: hasClaudeLimits ? nil : (statusline == true ? UsageText.waiting : UsageText.offer),
+                        offer: !hasClaudeLimits && statusline != true)
                     if let app = usage.web.first(where: { $0.id == ClaudeAppSignIn.accountId }) {
-                        VStack(alignment: .leading, spacing: NSpace.s) {
-                            SectionLabel(text: "Claude Desktop")
-                            if let w = app.fiveHour { windowRow("5-hour", w.usedPct, w.resetsAtMs, 300, now) }
-                            if let w = app.sevenDay { windowRow("7-day", w.usedPct, w.resetsAtMs, 10_080, now) }
-                            if app.fiveHour == nil && app.sevenDay == nil {
-                                Text(verbatim: app.error ?? "Read when you come to Claude Desktop.")
-                                    .nfont(.caption).foregroundStyle(app.error != nil ? NT.deny : NT.text3)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
+                        limitRow(
+                            "Claude Desktop", nil, app.fiveHour.map { ($0.usedPct, $0.resetsAtMs, 300) },
+                            app.sevenDay.map { ($0.usedPct, $0.resetsAtMs, 10_080) }, now,
+                            note: app.fiveHour == nil && app.sevenDay == nil
+                                ? (app.error ?? "Read when you come to Claude Desktop.") : nil,
+                            error: app.error != nil)
                     }
                     if let codex = usage.codex, hasCodexLimits {
                         let windows = [codex.primary, codex.secondary].compactMap { $0 }
-                        VStack(alignment: .leading, spacing: NSpace.s) {
-                            SectionLabel(text: "Codex")
-                            // Readings come only with Codex's replies: after
-                            // a quiet spell every window has reset since.
-                            if windows.allSatisfy({ ($0.resetsAtMs ?? Int.max) <= now }) {
-                                Text(verbatim: UsageText.codexWaiting)
-                                    .nfont(.caption).foregroundStyle(NT.text3)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            } else {
-                                ForEach(Array(windows.enumerated()), id: \.offset) { _, w in
-                                    windowRow(Format.windowName(minutes: w.windowMins), w.usedPct, w.resetsAtMs, w.windowMins, now)
-                                }
-                            }
-                        }
+                        // Readings come only with Codex's replies: after a
+                        // quiet spell every window has reset since.
+                        let stale = windows.allSatisfy { ($0.resetsAtMs ?? Int.max) <= now }
+                        limitRow(
+                            "Codex", nil, Self.cell(codex.primary), Self.cell(codex.secondary), now,
+                            note: stale ? UsageText.codexWaiting : nil)
                     }
-                    if !antigravityGroups.isEmpty {
-                        // Models in a group share its two limits, so each
-                        // group is its own small block under one heading.
-                        VStack(alignment: .leading, spacing: NSpace.m) {
-                            SectionLabel(text: "Antigravity")
-                            ForEach(Array(antigravityGroups.enumerated()), id: \.offset) { _, g in
-                                VStack(alignment: .leading, spacing: NSpace.xs) {
-                                    Text(verbatim: g.name).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
-                                    ForEach(Array(g.windows.enumerated()), id: \.offset) { _, w in
-                                        windowRow(
-                                            Format.windowName(minutes: w.windowMins), w.usedPct, w.resetsAtMs, w.windowMins, now)
-                                    }
-                                }
-                            }
-                        }
+                    ForEach(Array(antigravityGroups.enumerated()), id: \.offset) { _, g in
+                        limitRow("Antigravity", g.name, Self.cell(g.primary), Self.cell(g.secondary), now)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -262,120 +270,178 @@ struct UsagePane: View {
         }
     }
 
+    static let nameWidth: CGFloat = 168
+    private typealias Cell = (pct: Double, resetsAt: Int?, windowMins: Int)
+
+    private static func cell(_ w: LimitWindow?) -> Cell? { w.map { ($0.usedPct, $0.resetsAtMs, $0.windowMins) } }
+
+    /// The agent's name, then its two windows; or a line saying why there
+    /// are none yet.
+    private func limitRow(
+        _ name: String, _ group: String?, _ five: Cell?, _ week: Cell?, _ now: Int,
+        note: String? = nil, error: Bool = false, offer: Bool = false
+    ) -> some View {
+        HStack(alignment: .top, spacing: NSpace.xl) {
+            HStack(alignment: .firstTextBaseline, spacing: NSpace.xs) {
+                Text(verbatim: name).nfont(.emphasis).foregroundStyle(NT.text1)
+                if let group { Text(verbatim: group).nfont(.caption).foregroundStyle(NT.text3) }
+            }
+            .lineLimit(1)
+            .frame(width: Self.nameWidth, alignment: .leading)
+            if let note {
+                VStack(alignment: .leading, spacing: NSpace.xs) {
+                    Text(verbatim: note).nfont(.caption).foregroundStyle(error ? NT.deny : NT.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if offer { showLimitsButton }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                limitCell(five, now)
+                limitCell(week, now)
+            }
+        }
+    }
+
+    /// `42% used   resets in 2h 1m` over a thin bar. A window whose reset
+    /// time has passed shows as reset: its share is from before.
+    @ViewBuilder private func limitCell(_ c: Cell?, _ now: Int) -> some View {
+        if let c {
+            let reset = c.resetsAt.map { $0 <= now } ?? false
+            VStack(alignment: .leading, spacing: NSpace.xxs) {
+                HStack(alignment: .firstTextBaseline, spacing: NSpace.xs) {
+                    Text(verbatim: reset ? "\u{2013}" : "\(Format.percent(c.pct)) used")
+                        .nfont(.emphasis).monospacedDigit().foregroundStyle(reset ? NT.text2 : UsageText.limitTint(c.pct))
+                    Spacer(minLength: NSpace.xs)
+                    if let r = c.resetsAt {
+                        Text(verbatim: reset ? "reset" : Format.resetsIn(resetsAtMs: r, nowMs: now))
+                            .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+                    }
+                }
+                ProgressBar(
+                    value: reset ? 0 : c.pct / 100, tint: UsageText.limitTint(c.pct),
+                    marker: UsageGauge.elapsed(resetsAtMs: c.resetsAt, windowMins: c.windowMins, nowMs: now))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .help(
+                c.resetsAt.map {
+                    "\(Format.percent(c.pct)) used, resets \(Date(timeIntervalSince1970: Double($0) / 1000).formatted(date: .abbreviated, time: .shortened))"
+                } ?? "\(Format.percent(c.pct)) used")
+        } else {
+            Text(verbatim: "\u{2013}").nfont(.caption).foregroundStyle(NT.text3).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     private var showLimitsButton: some View {
-        TextPill(title: "Show usage limits", tint: NT.onAccent, background: NT.accent, height: NControl.regular, weight: .semibold) {
+        TextPill(title: "Show usage limits", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
             send(.statuslineInstall)
         }
         .help("Makes LiteNotch Claude Code\u{2019}s status line, keeping the one you have")
     }
 
-    private func tint(_ pct: Double) -> Color { UsageText.limitTint(pct) }
+    // MARK: History
 
-    /// One line (name, reset, share) over a thin bar. A window whose reset
-    /// time has passed shows as reset: its share is from before.
-    private func windowRow(_ title: String, _ pct: Double, _ resetsAt: Int?, _ windowMins: Int, _ now: Int) -> some View {
-        let reset = resetsAt.map { $0 <= now } ?? false
-        let elapsed = UsageGauge.elapsed(resetsAtMs: resetsAt, windowMins: windowMins, nowMs: now)
-        return VStack(alignment: .leading, spacing: NSpace.xxs) {
-            HStack(spacing: NSpace.s) {
-                Text(verbatim: title).nfont(.bodyMedium).foregroundStyle(NT.text2)
-                if let r = resetsAt {
-                    Text(verbatim: reset ? "reset" : Format.resetsIn(resetsAtMs: r, nowMs: now))
-                        .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                Text(verbatim: reset ? "\u{2013}" : Format.percent(pct))
-                    .nfont(.emphasis).monospacedDigit()
-                    .foregroundStyle(NT.text1)
+    @ViewBuilder private func history(days: [UsageDay]) -> some View {
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            HStack(spacing: NSpace.m) {
+                SegmentedPill(
+                    options: UsageGroup.allCases.map { ($0, $0.title) }, selection: group, label: "Group by",
+                    height: NControl.small)
+                Spacer(minLength: NSpace.m)
+                Text(verbatim: group.wrappedValue == .days ? "Bars show cost per day" : "Most expensive first")
+                    .nfont(.caption).foregroundStyle(NT.text2)
             }
-            // The line: how far the window is toward its reset.
-            ProgressBar(value: reset ? 0 : pct / 100, tint: tint(pct), marker: elapsed)
+            if group.wrappedValue == .days {
+                dayChart(days)
+            } else {
+                table(days)
+            }
+            Text(verbatim: UsageText.costFoot).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
         }
-        .accessibilityElement(children: .combine)
-        .help(
-            resetsAt.map {
-                "\(Format.percent(pct)) used, resets \(Date(timeIntervalSince1970: Double($0) / 1000).formatted(date: .abbreviated, time: .shortened))"
-            } ?? "\(Format.percent(pct)) used")
     }
 
-    // MARK: Breakdown
-
-    /// Spend first (today and the week, estimated at list prices), then
-    /// the week stacked by agent, then today's models and projects.
-    @ViewBuilder private var breakdown: some View {
-        if Format.hasTokenData(usage) {
-            let today = usage.week.last
-            let weekTokens = usage.week.reduce(0) { $0 + $1.tokens }
-            let weekCost = usage.week.reduce(0) { $0 + $1.costMicros }
-            let unit = { (tokens: Int, micros: Int) in
-                chartCost ? Format.cost(micros: micros) : Format.tokens(tokens)
+    /// The rows of the chosen grouping, most expensive first.
+    static func rows(_ group: UsageGroup, usage: UsageSnapshot, days: [UsageDay], month: Bool) -> [UsageShare] {
+        let shares: [UsageShare]
+        switch group {
+        case .projects: shares = month ? usage.monthProjects : usage.weekProjects
+        case .models: shares = month ? usage.monthModels : usage.weekModels
+        case .agents:
+            shares = Format.agentTotals(days).map {
+                UsageShare(name: Format.usageAgentName($0.agent), tokens: $0.tokens, costMicros: $0.costMicros)
             }
+        case .days: shares = []
+        }
+        return shares.sorted { ($0.costMicros, $0.tokens) > ($1.costMicros, $1.tokens) }
+    }
+
+    private func table(_ days: [UsageDay]) -> some View {
+        let rows = Self.rows(group.wrappedValue, usage: usage, days: days, month: period == .month)
+        let tokens = days.reduce(0) { $0 + $1.tokens }
+        let cost = days.reduce(0) { $0 + $1.costMicros }
+        return VStack(spacing: NSpace.xxs) {
+            tableRow(group.wrappedValue.title, "Tokens", "Est. cost", style: .caption, tint: NT.text2)
+            tableRow("All \(group.wrappedValue.title.lowercased())", Format.tokens(tokens), money(cost, tokens: tokens), style: .emphasis)
+            Divider().overlay(NT.hairline)
             NotchScroll {
-                VStack(alignment: .leading, spacing: NSpace.m) {
-                    HStack(alignment: .firstTextBaseline, spacing: NSpace.xs) {
-                        Text(verbatim: unit(today?.tokens ?? 0, today?.costMicros ?? 0))
-                            .nfont(.title).monospacedDigit().foregroundStyle(NT.text1).fixedSize()
-                        Text(verbatim: "today").nfont(.caption).foregroundStyle(NT.text3).fixedSize()
-                        Text(verbatim: unit(weekTokens, weekCost))
-                            .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1)
-                            .fixedSize().padding(.leading, NSpace.s)
-                        Text(verbatim: "7 days").nfont(.caption).foregroundStyle(NT.text3).fixedSize()
-                        Spacer(minLength: NSpace.m)
-                        SegmentedPill(
-                            options: [(false, "Tokens"), (true, "Cost")], selection: $chartCost,
-                            label: "Chart unit", height: NControl.small
-                        )
-                        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                VStack(spacing: NSpace.xxs) {
+                    if rows.isEmpty {
+                        Text(verbatim: "Nothing in \(period.rawValue) days").nfont(.caption).foregroundStyle(NT.text3)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .help(UsageText.costHint)
-                    if !usage.week.isEmpty {
-                        WeekChart(days: usage.week, cost: chartCost, hovered: $hoveredDay)
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
+                        tableRow(r.name, Format.tokens(r.tokens), money(r.costMicros, tokens: r.tokens), style: .body)
+                            .help(Format.shareDetail(r))
                     }
-                    if let i = hoveredDay, usage.week.indices.contains(i) {
-                        DayDetail(day: usage.week[i], cost: chartCost)
-                    } else {
-                        AgentLegend(totals: Format.agentTotals(usage.week), cost: chartCost)
-                    }
-                    HStack(spacing: NSpace.m) {
-                        SectionLabel(text: "Where it went")
-                        Spacer(minLength: NSpace.m)
-                        SegmentedPill(
-                            options: [(false, "Today"), (true, "7 days")], selection: $sharesWeek,
-                            label: "Range", height: NControl.small
-                        )
-                    }
-                    shares("By model", sharesWeek ? usage.weekModels : usage.models)
-                    shares("By project", sharesWeek ? usage.weekProjects : usage.projects)
                 }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
-        } else {
-            Text(verbatim: UsageText.tokensHint)
-                .nfont(.body).foregroundStyle(NT.text3)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, NSpace.xxl)
         }
     }
 
-    private func shares(_ title: String, _ items: [UsageShare]) -> some View {
-        VStack(alignment: .leading, spacing: NSpace.xxs) {
-            SectionLabel(text: title)
-            if items.isEmpty {
-                Text(verbatim: sharesWeek ? "Nothing in 7 days" : "Nothing yet today").nfont(.caption).foregroundStyle(NT.text3)
-            }
-            ForEach(Array(items.enumerated()), id: \.offset) { _, s in
-                HStack(spacing: NSpace.s) {
-                    VText(s.name).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).truncationMode(.middle)
-                    Spacer(minLength: 4)
-                    Text(verbatim: Format.spend(tokens: s.tokens, costMicros: s.costMicros, cost: chartCost)).nfont(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(NT.text1).lineLimit(1).fixedSize()
-                }
-                .help(Format.shareDetail(s))
-            }
+    private func tableRow(_ name: String, _ tokens: String, _ cost: String, style: NType, tint: Color = NT.text1)
+        -> some View
+    {
+        HStack(spacing: NSpace.m) {
+            VText(name).foregroundStyle(style == .body ? NT.text2 : tint).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: NSpace.m)
+            Text(verbatim: tokens).frame(width: 90, alignment: .trailing)
+            Text(verbatim: cost).frame(width: 100, alignment: .trailing)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .nfont(style).monospacedDigit().foregroundStyle(tint)
+    }
+
+    private func dayChart(_ days: [UsageDay]) -> some View {
+        let shown = hoveredDay.flatMap { days.indices.contains($0) ? days[$0] : nil }
+        let tokens = shown?.tokens ?? days.reduce(0) { $0 + $1.tokens }
+        let cost = shown?.costMicros ?? days.reduce(0) { $0 + $1.costMicros }
+        return VStack(alignment: .leading, spacing: NSpace.s) {
+            HStack(alignment: .firstTextBaseline, spacing: NSpace.xs) {
+                Text(verbatim: shown.map { Format.usageDay(dayStartMs: $0.dayStartMs) } ?? "Total")
+                    .nfont(.emphasis).foregroundStyle(NT.text1)
+                Spacer(minLength: NSpace.m)
+                Text(verbatim: Format.tokens(tokens)).nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1)
+                Text(verbatim: "tokens").nfont(.caption).foregroundStyle(NT.text2)
+                Text(verbatim: money(cost, tokens: tokens)).nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1)
+                    .padding(.leading, NSpace.s)
+                Text(verbatim: "est. cost").nfont(.caption).foregroundStyle(NT.text2)
+            }
+            WeekChart(days: days, cost: true, hovered: $hoveredDay, barHeight: 84, thbPerUsd: thbPerUsd)
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// How Agents › Usage › history is grouped.
+enum UsageGroup: CaseIterable, Hashable {
+    case projects, models, agents, days
+
+    var title: String {
+        switch self {
+        case .projects: return "Projects"
+        case .models: return "Models"
+        case .agents: return "Agents"
+        case .days: return "Days"
+        }
     }
 }
 
@@ -388,13 +454,26 @@ struct WeekChart: View {
     var cost = false
     var hovered: Binding<Int?> = .constant(nil)
     var barHeight: CGFloat = 34
+    /// Costs in baht at this rate; dollars when nil.
+    var thbPerUsd: Int? = nil
+
+    /// Under a bar: the weekday's initial for a week; for longer, the date
+    /// of every seventh day counted back from today, and nothing between.
+    static func label(_ i: Int, of days: [UsageDay]) -> String? {
+        let d = days[i]
+        if days.count <= 7 { return Format.weekdayInitial(dayStartMs: d.dayStartMs) }
+        guard (days.count - 1 - i) % 7 == 0 else { return nil }
+        let f = DateFormatter()
+        f.setLocalizedDateFormatFromTemplate("d MMM")
+        return f.string(from: Date(timeIntervalSince1970: Double(d.dayStartMs) / 1000 + 12 * 3600))
+    }
 
     private func amount(_ d: UsageDay) -> Int { cost ? d.costMicros : d.tokens }
     private func amount(_ a: AgentDay) -> Int { cost ? a.costMicros : a.tokens }
 
     var body: some View {
         let peak = max(1, days.map(amount).max() ?? 1)
-        HStack(alignment: .bottom, spacing: NSpace.m) {
+        HStack(alignment: .bottom, spacing: days.count > 7 ? NSpace.xxs : NSpace.m) {
             ForEach(Array(days.enumerated()), id: \.offset) { i, d in
                 let today = i == days.count - 1
                 let height = max(2, barHeight * CGFloat(amount(d)) / CGFloat(peak))
@@ -402,7 +481,7 @@ struct WeekChart: View {
                     VStack(spacing: NSpace.xxs) {
                         Spacer(minLength: 0)
                         if today {
-                            Text(verbatim: cost ? Format.cost(micros: d.costMicros) : Format.tokens(d.tokens))
+                            Text(verbatim: cost ? Format.cost(micros: d.costMicros, thbPerUsd: thbPerUsd) : Format.tokens(d.tokens))
                                 .nfont(.captionStrong).monospacedDigit()
                                 .foregroundStyle(NT.text1).lineLimit(1).fixedSize()
                         }
@@ -410,9 +489,10 @@ struct WeekChart: View {
                             .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
                     }
                     .frame(height: barHeight + 13)
-                    Text(verbatim: Format.weekdayInitial(dayStartMs: d.dayStartMs))
+                    Text(verbatim: Self.label(i, of: days) ?? " ")
                         .nfont(today ? .captionStrong : .caption)
                         .foregroundStyle(today ? NT.text1 : NT.text3)
+                        .lineLimit(1).fixedSize()
                 }
                 .frame(maxWidth: .infinity)
                 .opacity(hovered.wrappedValue == nil || hovered.wrappedValue == i ? 1 : 0.45)
@@ -452,45 +532,5 @@ struct WeekChart: View {
         if d.costMicros > 0 { parts.append("about \(Format.cost(micros: d.costMicros))") }
         parts += d.agents.map { "\(Format.usageAgentName($0.agent)) \(Format.tokens($0.tokens))" }
         return parts.joined(separator: ", ")
-    }
-}
-
-/// One dot per agent in its chart colour, with its week in the chosen unit.
-struct AgentLegend: View {
-    let totals: [AgentDay]
-    var cost = false
-
-    var body: some View {
-        HStack(spacing: NSpace.l) {
-            ForEach(totals, id: \.agent) { t in
-                HStack(spacing: NSpace.xs) {
-                    Circle().fill(NT.agent(t.agent)).frame(width: 6, height: 6)
-                    Text(verbatim: Format.usageAgentName(t.agent)).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
-                    Text(verbatim: Format.spend(tokens: t.tokens, costMicros: t.costMicros, cost: cost))
-                        .nfont(.caption).monospacedDigit().foregroundStyle(NT.text1).lineLimit(1).fixedSize()
-                }
-                .accessibilityElement(children: .combine)
-            }
-        }
-    }
-}
-
-/// The hovered bar's day in place of the legend: the date, then each
-/// agent's part in the chosen unit.
-struct DayDetail: View {
-    let day: UsageDay
-    var cost = false
-
-    var body: some View {
-        HStack(spacing: NSpace.m) {
-            Text(verbatim: Format.usageDay(dayStartMs: day.dayStartMs)).nfont(.captionStrong).foregroundStyle(NT.text1)
-                .fixedSize()
-            if day.agents.isEmpty {
-                Text(verbatim: Format.spend(tokens: day.tokens, costMicros: day.costMicros, cost: cost))
-                    .nfont(.caption).monospacedDigit().foregroundStyle(NT.text2)
-            }
-            AgentLegend(totals: day.agents, cost: cost)
-        }
-        .lineLimit(1)
     }
 }

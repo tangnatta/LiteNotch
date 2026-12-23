@@ -857,7 +857,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   its cdhash, so every rebuild loses the Accessibility permission even
   though System Settings still shows it on. "Reset and ask again" runs
   `tccutil reset Accessibility dev.litenotch.app` and asks again.
-- **Usage history**: the transcript scanner reads the last 7 days of
+- **Usage history**: the transcript scanner reads the last 30 days of
   session transcripts off the core thread and passes only compact
   `UsageRecord`s (a transcript line can be hundreds of kilobytes). The core
   keeps per-day totals, today's totals by model and project, and writes the
@@ -880,14 +880,28 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   most Antigravity spend showed as $0.
   The idea and the prices come from vorssaint-utils (GPL, nothing copied;
   prices are from Anthropic's and OpenAI's pricing pages, Nov 2026).
-  Agents › Usage's right side (`UsagePane.breakdown`): today's and the
-  week's estimated spend, the week as bars stacked by agent (`WeekChart`,
-  colours `NT.agent`), a legend with each agent's week (`AgentLegend`), a Tokens | Cost switch for the whole side (spend row, bars, legend, lists; not saved; no price shows a dash), hovering a bar puts that day's split in place of the legend (`DayDetail`),
-  then models and projects, each its own full-width section, all of the
-  top four, with a Today | 7 days switch (`sharesWeek`, not saved; the core
-  keeps names per day, `week_models` / `week_projects`). Per-session lists were not built: the
-  project and model lists already say where the use went. Checked with
-  snapshots only, not yet in the running app with real Codex/Antigravity logs.
+  Agents › Usage shows one section at a time (the user's choice, Dec 2026,
+  from a demo they reviewed; both side by side felt too crowded to all five
+  persona reviewers): a Now | 7 days | 30 days switch in the tab's header
+  (`PanelState.usagePeriod`). Now is today's tokens and estimated cost,
+  then every limit in one grid, an agent (or Antigravity group) per row with
+  its 5-hour and 7-day window ("42% used", reset time, the bar with the
+  reset line). 7 and 30 days group by Projects | Models | Agents | Days
+  (`UsageGroup`, `PanelState.usageGroup`, not saved): a table of tokens and
+  estimated cost with an "All …" total, most expensive first
+  (`UsagePane.rows`), or the days as bars by cost (`WeekChart`, stacked by
+  agent, the hovered day in place of the total; 30 bars are dated every
+  seventh day back from today, `WeekChart.label`). A cost-per-1M-tokens
+  column was left out: two of five reviewers did not understand it. The
+  core keeps 30 days (`HISTORY_DAYS`; `week` is the last `WEEK_DAYS` = 7,
+  `month` all 30 and empty when none has any use, so an idle view model
+  stays small; `month_models` / `month_projects`; at most `TOP_NAMES` = 8
+  names each). Costs show in dollars or baht (`agent.currency`,
+  `agent.thb_per_usd`, the user's own rate, 10 to 100, default 33; no rate
+  is fetched, Settings › Agents › Show cost in). Per-session lists were not
+  built: the project and model lists already say where the use went.
+  Checked with snapshots only, not yet in the running app with real
+  Codex/Antigravity logs.
   Codex's limits (`usage.codex`, `AgentLimits`) come from its own session
   logs (`<CODEX_HOME>/sessions/YYYY/MM/DD/rollout-*.jsonl`, the last
   `token_count` event with `rate_limits`), read on the same thread at the

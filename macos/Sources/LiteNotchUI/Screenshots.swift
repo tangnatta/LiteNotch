@@ -168,7 +168,7 @@ struct ScreenshotShelf: View {
                 .help("Drag it into another app")
                 VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: "Latest screenshot").nfont(.bodyMedium).foregroundStyle(NT.text1)
-                    VText(url.lastPathComponent).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+                    VText(MacText.name(url)).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
                         .truncationMode(.middle)
                 }
                 Spacer(minLength: NSpace.m)

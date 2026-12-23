@@ -1004,10 +1004,15 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   api.anthropic.com); Claude Desktop = web account `claude-app` (limits
   only; its sessions come through Claude Code's hooks); Codex = connector
   + `codex_usage` (tagged Beta); Antigravity = activity, terminal-command approvals and limits per model group
-  ("keeps no limits"). An agent connected before limits existed shows
-  "Show limits" instead. Claude Code and Claude Desktop carry an info
-  button that says, before the click, what macOS will ask and what
-  allowing it means (`AccountsText.permission`). Below the list: Limits in
+  ("keeps no limits"). One button per agent (the user's choice, Dec 2026, confirmed by three
+  persona reviewers): an agent connected before limits existed says so
+  (`AgentsText.olderConnection`) and offers Connect again, which adds the
+  limits; a "Show limits" button beside Connect and Disconnect read as an
+  unclear second step, and the Keychain question still comes only from a
+  click. Claude Code and Claude Desktop say "macOS asks for the Keychain"
+  in their line before connecting and carry an info button that says what
+  allowing it means (`AccountsText.permission`). Antigravity's per-group
+  bars are on Agents › Usage only (they were shown twice). Below the list: Limits in
   the notch, the usage alert, agent activity, and the approval wait.
 - **Claude Desktop's sign-in** (`ClaudeAppSignIn.swift`; the only web
   account the shell can read, id `claude-app` in `agent.web_accounts`): at
@@ -1037,7 +1042,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
 - **Both requests** refuse redirects (`NoRedirects`), so a key never follows
   one to another host. When the Keychain cannot be read (a Deny, which macOS
   does not remember for `security`, or nothing signed in), automatic
-  readings stop until the user presses Connect, Show limits or Refresh, so
+  readings stop until the user presses Connect or Refresh, so
   macOS does not ask on every app switch.
 - **Lid choice and battery limit** (`caffeine::CaffeineConfig`): `lid_closed`
   is a saved setting, not an action. Turning keep awake on (`activate` from off)

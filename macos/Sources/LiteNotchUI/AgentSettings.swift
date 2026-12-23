@@ -76,8 +76,8 @@ struct AgentList: View {
         return row(
             .claudeCode, name: "Claude Code",
             caption: !hooks
-                ? "Sessions, approvals and limits"
-                : limitsOn ? "Connected \u{00B7} sessions, approvals, limits" : "Connected \u{00B7} sessions, approvals",
+                ? "Sessions, approvals, limits \u{00B7} macOS asks for the Keychain"
+                : limitsOn ? "Connected \u{00B7} sessions, approvals, limits" : AgentsText.olderConnection,
             showLimits: hooks && limitsOn
         ) {
             if !hooks {
@@ -86,7 +86,9 @@ struct AgentList: View {
                     startClaudeCodeLimits()
                 }
             } else if !limitsOn {
-                TextPill(title: "Show limits", tint: NT.text1, height: NControl.small) { startClaudeCodeLimits() }
+                // Connected before limits existed: one Connect adds them, and the
+                // Keychain question comes only from this click (persona review).
+                connectButton { startClaudeCodeLimits() }
             } else {
                 disconnectButton {
                     model.send(.hooksUninstall)
@@ -101,7 +103,9 @@ struct AgentList: View {
         let on = agent.webAccounts.contains { $0.id == ClaudeAppSignIn.accountId }
         return row(
             .claudeApp, name: "Claude Desktop",
-            caption: on ? "Connected \u{00B7} limits of its account" : "Limits of the account it\u{2019}s signed in to",
+            caption: on
+                ? "Connected \u{00B7} limits of its account"
+                : "Limits of its account \u{00B7} macOS asks for the Keychain",
             showLimits: on
         ) {
             if on {
@@ -127,7 +131,7 @@ struct AgentList: View {
                 kind, name: c.name,
                 caption: !installed
                     ? (c.present ? "Sessions, approvals and limits" : "Not found on this Mac")
-                    : agent.codexUsage ? "Connected \u{00B7} sessions, approvals, limits" : "Connected \u{00B7} sessions, approvals",
+                    : agent.codexUsage ? "Connected \u{00B7} sessions, approvals, limits" : AgentsText.olderConnection,
                 dim: !c.present, showLimits: installed && agent.codexUsage
             ) {
                 if !installed {
@@ -136,7 +140,7 @@ struct AgentList: View {
                         agent.codexUsage = true
                     }
                 } else if !agent.codexUsage {
-                    TextPill(title: "Show limits", tint: NT.text1, height: NControl.small) { agent.codexUsage = true }
+                    connectButton { agent.codexUsage = true }
                 } else {
                     disconnectButton {
                         model.send(.connectorUninstall(agent: c.agent))
@@ -146,29 +150,26 @@ struct AgentList: View {
             }
         } else {
             let limits = installed && agent.antigravityUsage
-            VStack(alignment: .leading, spacing: NSpace.xs) {
-                row(
-                    kind, name: c.name,
-                    caption: !installed
-                        ? (c.present ? "Sessions, approvals and limits" : "Not found on this Mac")
-                        : limits ? "Connected \u{00B7} sessions, approvals, limits" : "Connected \u{00B7} sessions, approvals",
-                    dim: !c.present, showLimits: false
-                ) {
-                    if !installed {
-                        connectButton {
-                            model.send(.connectorInstall(agent: c.agent))
-                            startAntigravityLimits()
-                        }
-                    } else if !agent.antigravityUsage {
-                        TextPill(title: "Show limits", tint: NT.text1, height: NControl.small) { startAntigravityLimits() }
-                    } else {
-                        disconnectButton {
-                            model.send(.connectorUninstall(agent: c.agent))
-                            agent.antigravityUsage = false
-                        }
+            row(
+                kind, name: c.name,
+                caption: !installed
+                    ? (c.present ? "Sessions, approvals and limits" : "Not found on this Mac")
+                    : limits ? "Connected \u{00B7} sessions, approvals, limits" : AgentsText.olderConnection,
+                dim: !c.present, showLimits: false
+            ) {
+                if !installed {
+                    connectButton {
+                        model.send(.connectorInstall(agent: c.agent))
+                        startAntigravityLimits()
+                    }
+                } else if !agent.antigravityUsage {
+                    connectButton { startAntigravityLimits() }
+                } else {
+                    disconnectButton {
+                        model.send(.connectorUninstall(agent: c.agent))
+                        agent.antigravityUsage = false
                     }
                 }
-                if limits { antigravityGroups }
             }
         }
     }
@@ -177,32 +178,6 @@ struct AgentList: View {
         agent.antigravityUsage = true
         // The setting reaches the core first; then read.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { model.app?.antigravity.refresh(force: true) }
-    }
-
-    /// One line per model group (they have separate limits): its name,
-    /// then its 5-hour and weekly bars, in the row's right-hand column.
-    @ViewBuilder private var antigravityGroups: some View {
-        let groups = vm.usage.antigravity?.groups.filter { !$0.windows.isEmpty } ?? []
-        if groups.isEmpty {
-            Text(verbatim: AccountsText.antigravityWaiting).nfont(.caption).foregroundStyle(NT.text3)
-                .padding(.leading, 26)
-        } else {
-            VStack(alignment: .leading, spacing: NSpace.xs) {
-                ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
-                    HStack(spacing: NSpace.m) {
-                        Text(verbatim: g.name).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
-                        Spacer(minLength: NSpace.xs)
-                        ForEach(Array(g.windows.enumerated()), id: \.offset) { _, w in
-                            limitBar(
-                                LimitGauge(
-                                    label: Format.windowName(minutes: w.windowMins), usedPct: w.usedPct,
-                                    resetsAtMs: w.resetsAtMs, windowMins: w.windowMins, mark: String(g.name.prefix(1))))
-                        }
-                    }
-                }
-            }
-            .padding(.leading, 26)
-        }
     }
 
     private func startClaudeCodeLimits() {
@@ -286,8 +261,6 @@ struct AgentList: View {
 }
 
 enum AccountsText {
-    static let antigravityWaiting = "Limits show while Antigravity is open."
-
     /// What macOS will ask when the agent is connected, and what that
     /// allows; nil when it asks nothing.
     static func permission(_ kind: AgentRowKind) -> String? {

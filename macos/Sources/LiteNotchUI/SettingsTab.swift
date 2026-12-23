@@ -1014,6 +1014,8 @@ struct SoundPicker: View {
 
 /// Text for the Agents settings; pure so it can be unit tested.
 public enum AgentsText {
+    /// An agent connected before limits existed: Connect adds them.
+    static let olderConnection = "Connected without limits \u{00B7} Connect adds them"
     /// The line under a connector's name.
     public static func connectorCaption(_ c: ConnectorView) -> String {
         if c.installed ?? false { return "Connected" }

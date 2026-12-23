@@ -440,7 +440,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   so other tabs can deep-link), most used first since the last ones sit
   below the fold. A search field above the sidebar (`SearchField`, shared with
   the Clipboard tab) lists only the sections whose name or row labels match
-  (`SettingsSearch`, a hand-kept table: a new row adds its label there) and
+  (`SettingsSearch`, a hand-kept table: a new row adds its label there;
+  `SettingsSearchTests` reads the row titles from the source and fails for a
+  missing one, since the table had drifted by about 15) and
   selects the first; Esc or the clear button empties it. Unit-tested, not
   yet tried in the running app. General lists every choice in one place (notch style, closed notch,
   Shrink and Panel included), with the update check and Quit (there is

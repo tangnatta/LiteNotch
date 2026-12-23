@@ -38,7 +38,7 @@ extension SettingsSection {
 }
 
 /// What the sidebar's search looks in: a section's name and its row labels.
-/// A new row in a pane gets its label here too.
+/// A new row in a pane gets its label here too (`SettingsSearchTests` checks).
 enum SettingsSearch {
     static func labels(_ s: SettingsSection) -> [String] {
         switch s {
@@ -47,7 +47,7 @@ enum SettingsSearch {
                 "Launch at login", "Open on hover", "Show on every display", "Show Mac tab",
                 "Open the panel with a shortcut", "Latest screenshot in Clipboard", "Battery in the notch",
                 "Warn when the Mac is hot", "Announce for VoiceOver", "Theme", "Accent", "Notch style", "Attached", "Island",
-                "Closed notch",
+                "Notch", "Closed notch", "Shrink", "Custom", "Keys", "Check automatically",
                 "Shrink in full screen", "Panel", "Liquid Glass", "Check for updates", "Show welcome again", "Quit LiteNotch",
             ]
         case .notch:
@@ -57,28 +57,29 @@ enum SettingsSearch {
         case .day:
             return [
                 "Day progress", "Starts", "Ends", "Days", "Icon", "Animate", "Eye break", "Water", "Stretch",
-                "Home\u{2019}s big card",
+                "Home's big card", "Show",
             ]
         case .timer:
             return [
                 "Focus", "Pomodoro", "Short break", "Long break", "Rounds before a long break", "Auto-start breaks",
-                "Auto-start focus", "Heads-up before it ends", "Sound when time is up", "A few words after a break",
+                "Auto-start focus", "Heads-up before it ends", "Sound when time is up", "Sound", "A few words after a break",
                 "Remind me if I keep working on a break", "Quiet during meetings",
             ]
         case .music:
             return [
                 "Show now playing", "Progress ring", "Show a new song for a moment", "Speaker", "Microphone", "Camera",
                 "Headphones",
+                "Show when the microphone is on", "Show when the camera is on", "Show a new speaker for a moment",
             ]
         case .notifications:
             return [
                 "Show notifications", "Notifications from other apps", "Accessibility", "Banner stays for",
-                "Hold during focus",
+                "Hold during focus", "Already allowed it?",
             ]
         case .calendar: return ["Show calendar events", "Remind before it starts", "Tell me when it starts"]
         case .notes: return ["Show Notes tab", "Shortcuts while typing in a note"]
         case .clipboard:
-            return ["Clipboard history", "Keep after restart", "History size", "Skip passwords", "Open history with a shortcut"]
+            return ["Clipboard history", "Keep after restart", "History size", "Skip passwords", "Open history with a shortcut", "Keys"]
         case .agents:
             return [
                 "Claude Code", "Claude Desktop", "Codex", "Antigravity", "Hooks", "Limits in the notch", "Usage gauges",
@@ -90,7 +91,7 @@ enum SettingsSearch {
                 "What stays awake", "With the lid closed", "Lid mode ends after", "Stop keeping awake below", "Battery",
                 "Keep awake now for",
             ]
-        case .privacy: return ["Usage statistics", "Stored counts"]
+        case .privacy: return ["Usage statistics (stays on this Mac)", "Stored counts"]
         }
     }
 

@@ -125,20 +125,35 @@ public enum MacText {
                 }))
     }
 
-    /// From `AppleSmartBattery`'s properties. The capacities are inside
-    /// `BatteryData` on macOS 27 and beside it on older ones. `MaxCapacity`
-    /// is a percentage on Apple silicon, so it is not read.
-    public static func batteryHealth(_ properties: [String: Any]) -> BatteryHealth? {
+    /// `system_profiler SPPowerDataType -json`'s "Maximum Capacity" (`93%`),
+    /// the figure System Settings shows.
+    public static func reportedCapacity(_ data: Data) -> Int? {
+        let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let info = (root?["SPPowerDataType"] as? [[String: Any]])?.lazy
+            .compactMap { $0["sppower_battery_health_info"] as? [String: Any] }.first
+        guard let text = info?["sppower_battery_health_maximum_capacity"] as? String, text.hasSuffix("%"),
+            let n = Int(text.dropLast()), (1...100).contains(n)
+        else { return nil }
+        return n
+    }
+
+    /// From `AppleSmartBattery`'s properties, with macOS's own percentage
+    /// when it gave one. The capacities are inside `BatteryData` on macOS 27
+    /// and beside it on older ones. `MaxCapacity` is not read: on Apple
+    /// silicon it is the scale of `CurrentCapacity`, always 100, not health.
+    public static func batteryHealth(_ properties: [String: Any], reported: Int? = nil) -> BatteryHealth? {
         let inner = properties["BatteryData"] as? [String: Any] ?? [:]
         func number(_ key: String) -> Int? { properties[key] as? Int ?? inner[key] as? Int }
-        guard let cycles = number("CycleCount"), let design = number("DesignCapacity"), design > 0,
+        guard let cycles = number("CycleCount") else { return nil }
+        if let reported { return BatteryHealth(percent: reported, cycles: cycles) }
+        guard let design = number("DesignCapacity"), design > 0,
             let full = number("NominalChargeCapacity") ?? number("AppleRawMaxCapacity"), full > 0
         else { return nil }
         return BatteryHealth(percent: Int((Double(full) * 100 / Double(design)).rounded()), cycles: cycles)
     }
 
     public static func battery(_ b: BatteryHealth) -> String {
-        "Battery: \(b.percent) % of design, \(b.cycles) cycle\(b.cycles == 1 ? "" : "s")"
+        "Battery: \(b.percent) % capacity, \(b.cycles) cycle\(b.cycles == 1 ? "" : "s")"
     }
 
     /// What Copy puts on the pasteboard: fixed text, never anything brew said.
@@ -222,8 +237,11 @@ public final class MacStore: ObservableObject {
     /// On opening the tab: measure again when older than `staleSecs`, ask
     /// for macOS updates (and Homebrew's, when on) when older than `updateSecs`.
     public func refresh(force: Bool = false, brew: Bool = false, battery: Bool = false, now: Date = Date()) async {
-        // One registry read, so no staleness rule.
-        if battery { self.battery = probe.battery() }
+        // Quick (a registry read and ~60 ms of system_profiler), so no staleness rule.
+        if battery {
+            let probe = probe
+            self.battery = await Task.detached(priority: .utility) { probe.battery() }.value
+        }
         if force || measuredAt.map({ now.timeIntervalSince($0) >= MacText.staleSecs }) ?? true {
             measuredAt = now
             await measure()
@@ -343,7 +361,14 @@ public struct SystemMacProbe: MacProbe {
         guard IORegistryEntryCreateCFProperties(service, &properties, kCFAllocatorDefault, 0) == KERN_SUCCESS,
             let dictionary = properties?.takeRetainedValue() as? [String: Any]
         else { return nil }
-        return MacText.batteryHealth(dictionary)
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
+        p.arguments = ["SPPowerDataType", "-json"]
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        let reported = Self.output(of: p, out, seconds: 5).flatMap(MacText.reportedCapacity)
+        return MacText.batteryHealth(dictionary, reported: reported)
     }
 
     public func size(of url: URL) -> Int64? {

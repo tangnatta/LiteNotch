@@ -108,10 +108,24 @@ final class MacTests: XCTestCase {
         ]
         XCTAssertEqual(MacText.batteryHealth(new), BatteryHealth(percent: 91, cycles: 203))
         let old: [String: Any] = ["CycleCount": 1, "DesignCapacity": 1000, "AppleRawMaxCapacity": 870]
-        XCTAssertEqual(MacText.batteryHealth(old).map(MacText.battery), "Battery: 87 % of design, 1 cycle")
+        XCTAssertEqual(MacText.batteryHealth(old).map(MacText.battery), "Battery: 87 % capacity, 1 cycle")
         XCTAssertNil(MacText.batteryHealth(["CycleCount": 3, "MaxCapacity": 100]))
         XCTAssertNil(MacText.batteryHealth(["CycleCount": 3, "DesignCapacity": 0, "AppleRawMaxCapacity": 1]))
-        XCTAssertEqual(MacText.battery(BatteryHealth(percent: 87, cycles: 312)), "Battery: 87 % of design, 312 cycles")
+        XCTAssertEqual(MacText.battery(BatteryHealth(percent: 87, cycles: 312)), "Battery: 87 % capacity, 312 cycles")
+    }
+
+    func testMacOSsOwnCapacityFigureWinsOverTheRawReadings() {
+        let properties: [String: Any] = [
+            "CycleCount": 203, "MaxCapacity": 100,
+            "BatteryData": ["DesignCapacity": 6249, "NominalChargeCapacity": 5680],
+        ]
+        let json =
+            #"{"SPPowerDataType":[{"_name":"spbattery_information","sppower_battery_health_info":{"sppower_battery_health_maximum_capacity":"93%"}}]}"#
+        let reported = MacText.reportedCapacity(Data(json.utf8))
+        XCTAssertEqual(MacText.batteryHealth(properties, reported: reported), BatteryHealth(percent: 93, cycles: 203))
+        XCTAssertNil(MacText.reportedCapacity(Data(json.replacingOccurrences(of: "93%", with: "930%").utf8)))
+        XCTAssertNil(MacText.reportedCapacity(Data("nope".utf8)))
+        XCTAssertEqual(MacText.batteryHealth(properties, reported: nil)?.percent, 91, "falls back")
     }
 
     func testADownloadsNameCannotDisguiseItself() {

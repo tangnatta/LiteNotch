@@ -1023,14 +1023,16 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   downloads its package list from formulae.brew.sh even with auto-update off
   (`Homebrew::API.fetch_api_files!`). The list is only as new as the last
   `brew update`.
-  **Battery health** (`mac.battery_health`, off by default): "Battery: 87 % of
-  design, 312 cycles" under the disk bar, no colour or advice; hidden without
-  a battery. Read from IOKit's `AppleSmartBattery` each time the tab opens
-  (`CycleCount`, `NominalChargeCapacity` else `AppleRawMaxCapacity`, over
-  `DesignCapacity`; inside `BatteryData` on macOS 27, beside it before;
-  `MaxCapacity` is a percentage on Apple silicon). Undocumented keys. It is
-  not System Settings' "Maximum Capacity": on this Mac it read 91 % where
-  macOS said 93 %. The real read is not unit-tested.
+  **Battery health** (`mac.battery_health`, off by default): "Battery: 93 %
+  capacity, 203 cycles" under the disk bar, no colour or advice; hidden
+  without a battery. Read each time the tab opens. The percentage is macOS's
+  own "Maximum Capacity" from `system_profiler SPPowerDataType -json` (about
+  60 ms, 5 s cap), which matches System Settings; without it, IOKit's
+  `NominalChargeCapacity` else `AppleRawMaxCapacity` over `DesignCapacity`
+  (that alone read 91 % where macOS said 93 %). `CycleCount` comes from
+  `AppleSmartBattery` (inside `BatteryData` on macOS 27, beside it before).
+  Its `MaxCapacity` is not health: on Apple silicon it is always 100, the
+  scale of `CurrentCapacity`. The real reads are not unit-tested.
 - **Screenshot shelf** (`clipboard.screenshots`, off by default, Settings ›
   General; 3 of 5 personas, Dec 2026): the newest screenshot or recording
   of the last 10 minutes sits at the top of the Clipboard tab (not the ⇧⌘V

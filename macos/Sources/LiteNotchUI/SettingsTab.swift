@@ -461,10 +461,34 @@ struct SettingsTab: View {
         _ choice: AccentChoice, help: String, label: String,
         @ViewBuilder fill: () -> Fill
     ) -> some View {
-        let on = accentChoice == choice
-        return Button {
+        swatchButton(on: accentChoice == choice, help: help, label: label, fill: fill) {
             draft.appearance.accent = choice.raw
-        } label: {
+        }
+    }
+
+    /// Opens the hue strip; selected while the accent is a custom colour.
+    private var customSwatch: some View {
+        swatchButton(on: accentChoice.isCustom, help: "Choose any colour", label: "Custom accent") {
+            Circle().fill(AngularGradient(colors: HueStrip.colors, center: .center))
+        } action: {
+            customAccent.toggle()
+        }
+    }
+
+    private func swatch(_ hex: String) -> some View {
+        swatchButton(on: accentChoice == .color(hex), help: "Use \(hex) as the accent", label: "Accent \(hex)") {
+            Circle().fill(NT.color(hex))
+        } action: {
+            draft.appearance.accent = hex
+        }
+    }
+
+    /// A round colour button, ringed while it is the one in use.
+    private func swatchButton<Fill: View>(
+        on: Bool, help: String, label: String,
+        @ViewBuilder fill: () -> Fill, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
             fill()
                 .frame(width: 15, height: 15)
                 .padding(2.5)
@@ -474,41 +498,6 @@ struct SettingsTab: View {
         .buttonStyle(.plain)
         .help(help)
         .accessibilityLabel(Text(verbatim: label))
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    /// Opens the hue strip; selected while the accent is a custom colour.
-    private var customSwatch: some View {
-        let on = accentChoice.isCustom
-        return Button {
-            customAccent.toggle()
-        } label: {
-            Circle().fill(AngularGradient(colors: HueStrip.colors, center: .center))
-                .frame(width: 15, height: 15)
-                .padding(2.5)
-                .overlay(Circle().strokeBorder(on ? NT.text1 : Color.clear, lineWidth: 1.5))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help("Choose any colour")
-        .accessibilityLabel(Text(verbatim: "Custom accent"))
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private func swatch(_ hex: String) -> some View {
-        let on = accentChoice == .color(hex)
-        return Button {
-            draft.appearance.accent = hex
-        } label: {
-            Circle().fill(NT.color(hex))
-                .frame(width: 15, height: 15)
-                .padding(2.5)
-                .overlay(Circle().strokeBorder(on ? NT.text1 : Color.clear, lineWidth: 1.5))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help("Use \(hex) as the accent")
-        .accessibilityLabel(Text(verbatim: "Accent \(hex)"))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 

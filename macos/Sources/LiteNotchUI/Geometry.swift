@@ -606,3 +606,36 @@ public struct NotchLayout: Equatable {
         return abs(p.x - (size.width / 2 - shift)) <= centerWidth / 2
     }
 }
+
+/// Which display holds the front app: the one under the centre of its
+/// frontmost normal window. Window bounds need no permission (titles would).
+public enum FrontDisplay {
+    /// `windows`: `CGWindowListCopyWindowInfo`'s list, front to back.
+    public static func frontWindow(_ windows: [[String: Any]], pid: pid_t) -> CGRect? {
+        for w in windows {
+            guard (w[kCGWindowOwnerPID as String] as? pid_t) == pid,
+                (w[kCGWindowLayer as String] as? Int) == 0,
+                let b = w[kCGWindowBounds as String] as? [String: Any],
+                let rect = CGRect(dictionaryRepresentation: b as CFDictionary),
+                rect.width > 1, rect.height > 1
+            else { continue }
+            return rect
+        }
+        return nil
+    }
+
+    /// The display under the front app's frontmost window, or nil (no
+    /// window: then only the primary display shows the gauges).
+    public static func current() -> CGDirectDisplayID? {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+            let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]],
+            let rect = frontWindow(list, pid: pid)
+        else { return nil }
+        var id: CGDirectDisplayID = 0
+        var count: UInt32 = 0
+        guard CGGetDisplaysWithPoint(CGPoint(x: rect.midX, y: rect.midY), 1, &id, &count) == .success, count > 0
+        else { return nil }
+        return id
+    }
+}

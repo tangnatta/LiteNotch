@@ -25,6 +25,18 @@
     ]
   },
   "compact_secondary": null,
+  "compact_elsewhere": {
+    "compact": {
+      "kind": "agent",
+      "title": "LiteNotch",
+      "value": "working",
+      "ends_at_ms": null,
+      "total_secs": null,
+      "count": 2,
+      "peek": null
+    },
+    "compact_secondary": null
+  },
   "waiting": false,
   "attention": false,
   "pomodoro": {

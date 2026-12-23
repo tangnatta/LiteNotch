@@ -9,6 +9,7 @@
     "peek": "move"
   },
   "compact_secondary": null,
+  "compact_elsewhere": null,
   "waiting": false,
   "attention": false,
   "pomodoro": {

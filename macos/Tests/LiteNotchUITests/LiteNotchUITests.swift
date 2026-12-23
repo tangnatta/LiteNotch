@@ -2963,3 +2963,41 @@ final class UsageGaugeMarkTests: XCTestCase {
         XCTAssertEqual(UsageGauge.mark(windowMins: 2 * 1440), "2")
     }
 }
+
+/// Reported: the usage gauges showed on every display while Claude was in
+/// front on one. Only the front app's display shows them.
+final class FrontDisplayTests: XCTestCase {
+    private func window(_ pid: pid_t, layer: Int = 0, _ r: CGRect) -> [String: Any] {
+        [
+            kCGWindowOwnerPID as String: pid, kCGWindowLayer as String: layer,
+            kCGWindowBounds as String: r.dictionaryRepresentation as NSDictionary as! [String: Any],
+        ]
+    }
+
+    func testTheFrontmostNormalWindowOfTheAppCounts() {
+        let list = [
+            window(7, layer: 25, CGRect(x: 0, y: 0, width: 300, height: 30)),  // its menu-bar extra
+            window(9, CGRect(x: 0, y: 0, width: 800, height: 600)),  // another app above it
+            window(7, CGRect(x: 2000, y: 100, width: 900, height: 700)),
+            window(7, CGRect(x: 10, y: 10, width: 500, height: 400)),
+        ]
+        XCTAssertEqual(FrontDisplay.frontWindow(list, pid: 7), CGRect(x: 2000, y: 100, width: 900, height: 700))
+        XCTAssertNil(FrontDisplay.frontWindow(list, pid: 3))
+    }
+
+    @MainActor func testOnlyThePanelOfTheFrontDisplayShowsTheGauges() throws {
+        let model = AppModel(bridge: MockBridge())
+        var vm = try loadFixture("usage-gauges")
+        let normal = vm.compact
+        let idle = try loadFixture("idle").compact
+        vm.compactElsewhere = CompactPair(compact: idle, compactSecondary: nil)
+        model.apply(vm)
+        let other = model.addPanel()
+        other.showsFrontApp = false
+        XCTAssertEqual(model.primary.view?.compact, normal)
+        XCTAssertEqual(other.view?.compact, idle)
+        vm.compactElsewhere = nil
+        model.apply(vm)
+        XCTAssertEqual(other.view?.compact, normal, "no gauges: every display alike")
+    }
+}

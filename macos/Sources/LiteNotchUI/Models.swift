@@ -1567,10 +1567,18 @@ public struct UpdateView: Codable, Equatable {
         checkedMs: nil, command: "")
 }
 
+/// What one closed notch shows (`state::CompactPair`).
+public struct CompactPair: Codable, Equatable {
+    public var compact: CompactView
+    public var compactSecondary: CompactView?
+}
+
 public struct ViewModel: Codable, Equatable {
     public var compact: CompactView
     /// A second running activity shown beside `compact`.
     public var compactSecondary: CompactView?
+    /// While `compact` is the usage gauges: what the other displays show.
+    public var compactElsewhere: CompactPair? = nil
     /// An agent is waiting for the user: the closed notch shows a dot.
     public var waiting: Bool
     public var attention: Bool
@@ -1602,6 +1610,7 @@ extension ViewModel {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         compact = try c.decode(CompactView.self, forKey: .compact)
         compactSecondary = try? c.decodeIfPresent(CompactView.self, forKey: .compactSecondary)
+        compactElsewhere = try? c.decodeIfPresent(CompactPair.self, forKey: .compactElsewhere)
         waiting = (try? c.decodeIfPresent(Bool.self, forKey: .waiting)) ?? false
         attention = try c.decode(Bool.self, forKey: .attention)
         pomodoro = try c.decode(PomodoroView.self, forKey: .pomodoro)

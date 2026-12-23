@@ -9,6 +9,7 @@
     "peek": "track_changed"
   },
   "compact_secondary": null,
+  "compact_elsewhere": null,
   "waiting": false,
   "attention": false,
   "pomodoro": {

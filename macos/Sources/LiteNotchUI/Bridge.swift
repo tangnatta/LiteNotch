@@ -680,7 +680,17 @@ public final class PanelState: ObservableObject {
 
     // MARK: Shared state, passed through
 
-    public var view: ViewModel? { app?.view }
+    /// This display holds the front app's window (set by the panel
+    /// controller). Only it shows that app's usage gauges; the others show
+    /// what they would without them (`compactElsewhere`).
+    @Published public var showsFrontApp = true
+
+    public var view: ViewModel? {
+        guard var vm = app?.view, !showsFrontApp, let other = vm.compactElsewhere else { return app?.view }
+        vm.compact = other.compact
+        vm.compactSecondary = other.compactSecondary
+        return vm
+    }
     public var accessibilityNeeded: Bool { app?.accessibilityNeeded ?? false }
     public var calendarAccess: CalendarAccess { app?.calendarAccess ?? .unknown }
 

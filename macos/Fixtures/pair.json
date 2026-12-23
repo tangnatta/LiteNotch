@@ -17,6 +17,7 @@
     "count": 0,
     "peek": null
   },
+  "compact_elsewhere": null,
   "waiting": true,
   "attention": false,
   "pomodoro": {

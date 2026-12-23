@@ -111,6 +111,7 @@ public final class NotchPanelController {
     private var entries: [CGDirectDisplayID: PanelEntry] = [:]
     private var observers: [NSObjectProtocol] = []
     private var spaceObserver: NSObjectProtocol?
+    private var frontObserver: NSObjectProtocol?
     private var cancellables: Set<AnyCancellable> = []
     private var outsideClicks: Any?
     private var insideClicks: Any?
@@ -124,6 +125,7 @@ public final class NotchPanelController {
     deinit {
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
+        if let frontObserver { NSWorkspace.shared.notificationCenter.removeObserver(frontObserver) }
         if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
         if let insideClicks { NSEvent.removeMonitor(insideClicks) }
         if let scrolls { NSEvent.removeMonitor(scrolls) }
@@ -189,6 +191,20 @@ public final class NotchPanelController {
         // Entering or leaving a full-screen app is a Space change. Only the
         // shrink is updated: re-placing the panels there could read a menu
         // bar of 0 in a full-screen Space.
+        frontObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            // The window list is reordered just after the activation.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self?.updateFrontDisplay() }
+        }
+        // And when the gauges appear, which can follow a reading, not a switch.
+        model.$view
+            .map { $0?.compactElsewhere != nil }
+            .removeDuplicates()
+            .filter { $0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateFrontDisplay() }
+            .store(in: &cancellables)
         spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.updateFullScreen() }
@@ -258,6 +274,18 @@ public final class NotchPanelController {
             entries[id] = nil
         }
         updateFullScreen()
+        updateFrontDisplay()
+    }
+
+    /// Marks the panel of the display holding the front app's window, so
+    /// only it shows that app's usage gauges. Read on app switches and
+    /// rebuilds; a window dragged to another display is noticed at the next.
+    private func updateFrontDisplay() {
+        let front = FrontDisplay.current()
+        for (id, e) in entries {
+            let shows = front.map { $0 == id } ?? (e.state === model.primary)
+            if e.state.showsFrontApp != shows { e.state.showsFrontApp = shows }
+        }
     }
 
     /// Shrinks the notch on each display without one whose current Space is

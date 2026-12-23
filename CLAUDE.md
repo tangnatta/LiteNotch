@@ -966,6 +966,17 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   quota is only behind gemini.google.com's undocumented web calls with a
   Google sign-in; not built. It is not in
   `notch.order`. No limits known, no gauges.
+  **One display only** (Dec 2026, reported: the gauges showed on every
+  display while Claude was in front on one): with gauges in `compact` the
+  core also sends `compact_elsewhere`, the ranking without them; the
+  panel controller marks the display under the centre of the front app's
+  frontmost normal window (`FrontDisplay`, `CGWindowListCopyWindowInfo`
+  bounds, no permission; read 0.15 s after each app switch, on rebuilds,
+  and when the gauges appear), and every other display's `PanelState.view`
+  swaps in `compact_elsewhere`. No window found: the primary display only.
+  A window dragged to another display without switching apps is not
+  noticed until the next switch. Unit-tested; not yet seen on two real
+  displays.
   The core wakes once at each shown window's reset (`usage_wake` in
   `next_deadline`), so the gauge drops to 0 % then with no new reading;
   without it a 97 % ring stayed until something else redrew (0.2.9 audit).

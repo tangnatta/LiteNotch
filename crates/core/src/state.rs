@@ -881,11 +881,23 @@ pub struct CaffeineView {
     pub guard: Option<String>,
 }
 
+/// What one closed notch shows: the first activity and, with two places,
+/// the second.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CompactPair {
+    pub compact: CompactView,
+    pub compact_secondary: Option<CompactView>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ViewModel {
     pub compact: CompactView,
     /// A second running activity to show beside `compact`.
     pub compact_secondary: Option<CompactView>,
+    /// While `compact` is the usage gauges: what the other displays show
+    /// (the ranking without them), so only the display of the app in front
+    /// carries the gauges. `None` otherwise.
+    pub compact_elsewhere: Option<CompactPair>,
     /// An agent is waiting for the user: the closed notch shows a dot.
     pub waiting: bool,
     /// Something needs the user now (approval or banner): open the notch.
@@ -2285,7 +2297,7 @@ impl Core {
             guard: caf.guard,
         };
         let today = day_index(now, self.utc_offset_secs);
-        let (compact, compact_secondary) =
+        let (compact, compact_secondary, compact_elsewhere) =
             self.compact(&pomodoro, &media, &inbox, &agents, &caffeine, now);
         let waiting =
             self.settings.notch.waiting_dot
@@ -2301,6 +2313,7 @@ impl Core {
             attention: matches!(compact.kind, ActivityKind::Approval | ActivityKind::Banner),
             compact,
             compact_secondary,
+            compact_elsewhere,
             waiting,
             pomodoro,
             media,
@@ -2390,7 +2403,7 @@ impl Core {
         agents: &AgentsView,
         caffeine: &CaffeineView,
         now: u64,
-    ) -> (CompactView, Option<CompactView>) {
+    ) -> (CompactView, Option<CompactView>, Option<CompactPair>) {
         let view = |kind, title: &str, value: &str| CompactView {
             kind,
             title: title.to_string(),
@@ -2407,18 +2420,19 @@ impl Core {
                 ends_at_ms: Some(request.expires_ms),
                 ..view(ActivityKind::Approval, &request.project, &request.tool_name)
             };
-            return (approval, None);
+            return (approval, None, None);
         }
         if let Some(banner) = &inbox.banner {
             return (
                 view(ActivityKind::Banner, &banner.title, &banner.source),
+                None,
                 None,
             );
         }
         // A peek (a new song, a countdown about to end, a wellbeing nudge)
         // has the notch to itself for its few seconds.
         if let Some(peek) = self.peek_view(pomodoro, media) {
-            return (peek, None);
+            return (peek, None, None);
         }
         let mut live: Vec<CompactView> = Vec::new();
         if let Some(name) = self.meeting.current_name() {
@@ -2517,27 +2531,45 @@ impl Core {
                 .position(|k| *k == c.kind)
                 .unwrap_or(usize::MAX)
         });
+        let pick = |live: Vec<CompactView>| {
+            let mut live = live.into_iter();
+            let first = live
+                .next()
+                .unwrap_or_else(|| view(ActivityKind::Idle, "", ""));
+            // The gauges fill both sides, so they never share the notch.
+            let second = if first.kind == ActivityKind::Usage {
+                None
+            } else {
+                live.find(|c| c.kind != ActivityKind::Usage)
+                    .filter(|_| notch.two_places)
+            };
+            (first, second)
+        };
         // The usage gauges of the AI app in front come right after what
         // other people wait on (a meeting, an event about to start).
-        if let Some(gauge) = self.usage_gauge(now) {
-            let at = live
-                .iter()
-                .take_while(|c| matches!(c.kind, ActivityKind::Meeting | ActivityKind::Calendar))
-                .count();
-            live.insert(at, gauge);
-        }
-        let mut live = live.into_iter();
-        let first = live
-            .next()
-            .unwrap_or_else(|| view(ActivityKind::Idle, "", ""));
-        // The gauges fill both sides, so they never share the notch.
-        let second = if first.kind == ActivityKind::Usage {
-            None
-        } else {
-            live.find(|c| c.kind != ActivityKind::Usage)
-                .filter(|_| notch.two_places)
+        let Some(gauge) = self.usage_gauge(now) else {
+            let (first, second) = pick(live);
+            return (first, second, None);
         };
-        (first, second)
+        let mut with = live.clone();
+        let at = with
+            .iter()
+            .take_while(|c| matches!(c.kind, ActivityKind::Meeting | ActivityKind::Calendar))
+            .count();
+        with.insert(at, gauge);
+        let (first, second) = pick(with);
+        if first.kind != ActivityKind::Usage {
+            return (first, second, None);
+        }
+        let (compact, compact_secondary) = pick(live);
+        (
+            first,
+            second,
+            Some(CompactPair {
+                compact,
+                compact_secondary,
+            }),
+        )
     }
 
     /// Whose usage the closed notch shows for the app in front: Claude for
@@ -6208,9 +6240,15 @@ mod tests {
             .collect();
         assert_eq!(g, [("5h", 42.4), ("7d", 18.0)]);
         assert_eq!(v.compact_secondary, None);
+        // The other displays keep what they would show without the gauges.
+        assert_eq!(
+            v.compact_elsewhere.map(|p| p.compact.kind),
+            Some(ActivityKind::Idle)
+        );
         // Another app in front: gone.
         front(&mut c, "com.apple.finder");
         assert_eq!(c.view(T0).compact.kind, ActivityKind::Idle);
+        assert_eq!(c.view(T0).compact_elsewhere, None);
         // Turned off in Settings: never.
         front(&mut c, "com.anthropic.claudefordesktop");
         set(&mut c, |s| s.agent.usage_gauges = false);

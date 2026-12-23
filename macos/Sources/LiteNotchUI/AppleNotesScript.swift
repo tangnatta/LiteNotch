@@ -27,7 +27,7 @@ public final class OsaNotesSource: NotesSource {
         function run() {
             const out = [];
             Application('Notes').folders().forEach(f => {
-                if (\(deletedNames).includes(f.name())) return;
+                if (\(deletedNames).includes(f.name().normalize("NFC"))) return;
                 const ns = f.notes, ids = ns.id();
                 if (!ids.length) return;
                 const names = ns.name(), mods = ns.modificationDate(), locked = ns.passwordProtected();
@@ -41,7 +41,7 @@ public final class OsaNotesSource: NotesSource {
     static let readScript = """
         function run(argv) {
             const n = Application('Notes').notes.byId(argv[0]);
-            if (!n.exists() || \(deletedNames).includes(n.container().name())) return 'missing';
+            if (!n.exists() || \(deletedNames).includes(n.container().name().normalize("NFC"))) return 'missing';
             const locked = n.passwordProtected();
             return JSON.stringify({ id: argv[0], locked,
                 text: locked ? '' : n.plaintext(), html: locked ? '' : n.body(),
@@ -52,7 +52,7 @@ public final class OsaNotesSource: NotesSource {
     static let writeScript = """
         function run(argv) {
             const n = Application('Notes').notes.byId(argv[0]);
-            if (!n.exists() || \(deletedNames).includes(n.container().name())) return 'missing';
+            if (!n.exists() || \(deletedNames).includes(n.container().name().normalize("NFC"))) return 'missing';
             n.body = argv[1];
             return 'ok';
         }
@@ -68,7 +68,7 @@ public final class OsaNotesSource: NotesSource {
         function run(argv) {
             const notes = Application('Notes');
             const n = notes.notes.byId(argv[0]);
-            if (!n.exists() || \(deletedNames).includes(n.container().name())) return 'missing';
+            if (!n.exists() || \(deletedNames).includes(n.container().name().normalize("NFC"))) return 'missing';
             notes.delete(n);
             return 'ok';
         }

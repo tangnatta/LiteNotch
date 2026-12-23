@@ -95,12 +95,9 @@ Every pull request runs:
 | Workflow | Jobs | Required to merge |
 |---|---|---|
 | `ci.yml` | `rust` (fmt, clippy, tests under coverage), `app` (build, Swift tests, footprint budget), `msrv`, `deny` | `rust`, `app` |
-| `codeql.yml` | code scanning: Actions, C, Rust always; Swift (about 19 min) only when the pull request changes `macos/` or the workflow | no |
+| `codeql.yml` | code scanning (Actions, C, Rust, Swift) of `main` only, weekly and on demand; pull requests are not scanned | no |
 
-A pull request that does not change Swift shows **"1 configuration not found"**
-on the *CodeQL* check: GitHub compares its scans with `main`'s, which include
-Swift. It is neutral and needs no action. Details and the reasons are under
-"Releasing" in [CLAUDE.md](CLAUDE.md).
+Details and the reasons are under "Releasing" in [CLAUDE.md](CLAUDE.md).
 
 ## Pull requests
 

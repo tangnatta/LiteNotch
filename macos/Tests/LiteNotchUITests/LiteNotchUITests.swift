@@ -218,6 +218,7 @@ final class CommandTests: XCTestCase {
             (.notifyDismissBanner, #"{"cmd":"notify_dismiss_banner"}"#),
             (.notifyDismiss(id: 9), #"{"cmd":"notify_dismiss","id":9}"#),
             (.notifyMarkRead, #"{"cmd":"notify_mark_read"}"#),
+            (.mediaSeek(secs: 12.5), #"{"cmd":"media_seek","secs":12.5}"#),
             (.notifyClear, #"{"cmd":"notify_clear"}"#),
             (.media(.playPause), #"{"cmd":"media","action":"play_pause"}"#),
             (.media(.next), #"{"cmd":"media","action":"next"}"#),

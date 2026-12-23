@@ -37,6 +37,8 @@ pub trait Ports: Send {
     fn now_playing(&mut self, sink: Option<Box<dyn Fn(String) + Send>>);
     /// Sends a transport command to whatever is playing.
     fn media_command(&mut self, code: u32);
+    /// Moves the playing track to `ms` from its start.
+    fn media_seek(&mut self, ms: u64);
     fn power(&mut self) -> Option<PowerStatus>;
     /// The new pasteboard content if it changed since the last call. Images
     /// and formatting are saved to disk only when `keep` accepts the copy.
@@ -266,6 +268,12 @@ impl Ports for MacPorts {
     fn media_command(&mut self, code: u32) {
         if let Some(lib) = &self.now_playing_lib {
             nowplaying::send_command(lib, code);
+        }
+    }
+
+    fn media_seek(&mut self, ms: u64) {
+        if let Some(lib) = &self.now_playing_lib {
+            nowplaying::seek(lib, ms);
         }
     }
 

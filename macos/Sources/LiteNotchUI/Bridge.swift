@@ -71,6 +71,7 @@ public enum ShellCommand: Equatable {
     case notifyOpened(id: Int)
     case notifyClear
     case media(MediaAction)
+    case mediaSeek(secs: Double)
     /// Another app's notification, captured by `SystemNotificationObserver`.
     case notifySystem(app: String, title: String, body: String)
     /// The upcoming events, read by `CalendarObserver`; replaces the last list.
@@ -172,6 +173,7 @@ public enum ShellCommand: Equatable {
         case .notifyOpened(let id): return c("notify_opened", ["id": id])
         case .notifyClear: return c("notify_clear")
         case .media(let a): return c("media", ["action": a.rawValue])
+        case .mediaSeek(let secs): return c("media_seek", ["secs": secs])
         case .notifySystem(let app, let title, let body):
             return c("notify_system", ["app": app, "title": title, "body": body])
         case .calendarEvents(let events): return c("calendar_events", ["events": events.map(\.object)])

@@ -36,6 +36,7 @@ impl Ports for NullPorts {
     fn write_clipboard(&mut self, _: &str) {}
     fn now_playing(&mut self, _: Option<Box<dyn Fn(String) + Send>>) {}
     fn media_command(&mut self, _: u32) {}
+    fn media_seek(&mut self, _: u64) {}
     fn power(&mut self) -> Option<PowerStatus> {
         None
     }

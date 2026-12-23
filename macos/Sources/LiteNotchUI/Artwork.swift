@@ -88,6 +88,8 @@ struct MediaProgress: View {
     let media: MediaView
     var showTimes = true
     var height: CGFloat = 4
+    /// Set where a click or the end of a drag on the bar may move the track.
+    var seek: ((Double) -> Void)? = nil
 
     var body: some View {
         if media.durationMs != nil, media.positionMs != nil {
@@ -104,6 +106,9 @@ struct MediaProgress: View {
         let dur = media.durationMs ?? 0
         return VStack(spacing: 4) {
             ProgressBar(value: dur > 0 ? Double(pos) / Double(dur) : 0, height: height)
+                .overlay {
+                    if let seek, dur > 0 { SeekArea(posMs: pos, durationMs: dur, seek: seek) }
+                }
             if showTimes {
                 HStack {
                     Text(verbatim: Format.clock(ms: pos))
@@ -112,6 +117,34 @@ struct MediaProgress: View {
                 }
                 .nfont(.caption).monospacedDigit().foregroundStyle(NT.text3)
             }
+        }
+    }
+}
+
+/// The invisible, taller hit area over the progress bar. One command per
+/// click or drag, sent when the button lifts.
+private struct SeekArea: View {
+    let posMs: Int
+    let durationMs: Int
+    let seek: (Double) -> Void
+
+    var body: some View {
+        GeometryReader { g in
+            Color.clear
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0).onEnded {
+                        seek(Format.seekSecs(x: $0.location.x, width: g.size.width, durationMs: durationMs))
+                    })
+        }
+        .frame(height: 14)
+        .help("Click or drag to move in the track")
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: "Position"))
+        .accessibilityValue(Text(verbatim: Format.clock(ms: posMs)))
+        .accessibilityAdjustableAction { direction in
+            let step = direction == .increment ? 10_000 : -10_000
+            seek(Double(min(max(posMs + step, 0), durationMs)) / 1000)
         }
     }
 }

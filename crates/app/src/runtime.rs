@@ -794,6 +794,7 @@ impl Loop {
                 Effect::SleepDisplay => self.ports.sleep_display(),
                 Effect::PlaySound(name) => self.ports.play_sound(name),
                 Effect::MediaCommand(command) => self.ports.media_command(command.code()),
+                Effect::MediaSeek(ms) => self.ports.media_seek(ms),
                 Effect::Resolve(resolved) => {
                     if let Some((_, reply)) = self.waiters.remove(&resolved.request_id) {
                         let _ = reply.send(match resolved.updated_input {
@@ -910,6 +911,9 @@ pub(crate) mod testing {
         }
         fn media_command(&mut self, code: u32) {
             self.0.lock().unwrap().calls.push(format!("media:{code}"));
+        }
+        fn media_seek(&mut self, ms: u64) {
+            self.0.lock().unwrap().calls.push(format!("seek:{ms}"));
         }
         fn write_clipboard_image(&mut self, path: &str) {
             self.0.lock().unwrap().calls.push(format!("image:{path}"));

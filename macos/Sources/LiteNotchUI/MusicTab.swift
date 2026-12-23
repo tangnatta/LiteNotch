@@ -40,7 +40,7 @@ struct MusicTab: View {
                         .padding(.top, NSpace.xs)
                 }
                 Spacer(minLength: 8)
-                MediaProgress(media: m)
+                MediaProgress(media: m, seek: m.controllable ? { model.send(.mediaSeek(secs: $0)) } : nil)
                 if m.controllable {
                     MediaControls(media: m, size: 42, spacing: NSpace.l, send: model.send)
                         .frame(maxWidth: .infinity)

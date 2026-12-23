@@ -498,6 +498,10 @@ pub enum Command {
     Media {
         action: MediaCommand,
     },
+    /// Jumps to a position in the track that is playing.
+    MediaSeek {
+        secs: f64,
+    },
     /// Sets the countdown timer's length (stops it).
     TimerSet {
         secs: u32,
@@ -741,6 +745,8 @@ pub enum Effect {
     },
     /// Send a transport command to whatever is playing.
     MediaCommand(MediaCommand),
+    /// Move the playing track to this many milliseconds.
+    MediaSeek(u64),
     /// Answer the hook CLI waiting on this request.
     Resolve(Resolved),
 }
@@ -1586,6 +1592,14 @@ impl Core {
             Command::Media { action } => {
                 if self.media.active().is_some() {
                     fx.push(Effect::MediaCommand(action));
+                    self.count(Feature::MediaControl, now);
+                }
+            }
+            Command::MediaSeek { secs } => {
+                // Only inside a track of known length; NaN is in no range.
+                let length = self.media.active().and_then(|n| n.duration_ms);
+                if length.is_some_and(|d| (0.0..=d as f64 / 1000.0).contains(&secs)) {
+                    fx.push(Effect::MediaSeek((secs * 1000.0) as u64));
                     self.count(Feature::MediaControl, now);
                 }
             }
@@ -4348,6 +4362,33 @@ mod tests {
         let mut off = saved;
         off.settings.general.persist_clipboard = false;
         assert_eq!(Core::new(off).view(T0).clipboard.total, 0);
+    }
+
+    #[test]
+    fn seeking_stays_inside_a_track_of_known_length() {
+        let mut c = core();
+        let seek = |c: &mut Core, secs| cmd(c, Command::MediaSeek { secs }, T0 + 1);
+        assert!(seek(&mut c, 1.0).is_empty(), "nothing playing");
+        let mut np = NowPlaying {
+            title: "Song".into(),
+            duration_ms: Some(200_000),
+            updated_ms: T0,
+            ..NowPlaying::default()
+        };
+        c.apply(Input::NowPlaying(Some(np.clone())), T0);
+        assert_eq!(seek(&mut c, 0.0), vec![Effect::MediaSeek(0)]);
+        assert_eq!(seek(&mut c, 12.5), vec![Effect::MediaSeek(12_500)]);
+        assert_eq!(seek(&mut c, 200.0), vec![Effect::MediaSeek(200_000)]);
+        for bad in [-1.0, 200.1, f64::NAN, f64::INFINITY] {
+            assert!(seek(&mut c, bad).is_empty(), "{bad}");
+        }
+        np.duration_ms = None;
+        c.apply(Input::NowPlaying(Some(np)), T0);
+        assert!(seek(&mut c, 1.0).is_empty(), "length unknown");
+        assert_eq!(
+            serde_json::from_str::<Command>(r#"{"cmd":"media_seek","secs":3}"#).unwrap(),
+            Command::MediaSeek { secs: 3.0 }
+        );
     }
 
     #[test]

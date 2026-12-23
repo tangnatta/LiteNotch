@@ -11,7 +11,7 @@
 //   stream   one JSON object per line on stdout whenever playback changes;
 //            exits when the parent process goes away
 //   send N   send transport command N (0 play, 1 pause, 2 toggle, 4 next,
-//            5 previous)
+//            5 previous); with LN_NP_SEEK set, jump to that many seconds
 //
 // Artwork is written to $LN_NP_ARTWORK_DIR (one file, replaced on change) and
 // only its path is reported, so the JSON stays small.
@@ -26,6 +26,7 @@ typedef void (*GetInfoFn)(dispatch_queue_t, void (^)(CFDictionaryRef));
 typedef void (*GetPlayingFn)(dispatch_queue_t, void (^)(Boolean));
 typedef void (*GetPidFn)(dispatch_queue_t, void (^)(int));
 typedef Boolean (*SendFn)(unsigned int, id);
+typedef void (*SetElapsedFn)(double);
 
 static void *mr(void) {
     static void *handle;
@@ -166,12 +167,21 @@ __attribute__((visibility("default"))) void ln_np_stream(void) {
 
 __attribute__((visibility("default"))) void ln_np_send(void) {
     @autoreleasepool {
-        const char *raw = getenv("LN_NP_COMMAND");
-        SendFn send = sym("MRMediaRemoteSendCommand");
-        if (!raw || !send) exit(2);
-        int command = atoi(raw);
-        if (command < 0 || command > 5) exit(2);
-        send((unsigned int)command, nil);
+        const char *seek = getenv("LN_NP_SEEK");
+        if (seek) {
+            SetElapsedFn set = sym("MRMediaRemoteSetElapsedTime");
+            char *end = NULL;
+            double secs = strtod(seek, &end);
+            if (!set || end == seek || *end || !isfinite(secs) || secs < 0) exit(2);
+            set(secs);
+        } else {
+            const char *raw = getenv("LN_NP_COMMAND");
+            SendFn send = sym("MRMediaRemoteSendCommand");
+            if (!raw || !send) exit(2);
+            int command = atoi(raw);
+            if (command < 0 || command > 5) exit(2);
+            send((unsigned int)command, nil);
+        }
         // The command is delivered asynchronously.
         CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, false);
         exit(0);

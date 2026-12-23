@@ -657,6 +657,13 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   the same approach Notchy uses (via mediaremote-adapter); it depends on
   private API and may break in a macOS update, in which case nothing shows
   as playing and nothing else is affected.
+  **Seek**: a click, or the end of a drag, on the Music tab's progress bar
+  (only there, and only while controllable with a known length) sends
+  `media_seek {secs}` once; the core drops anything not finite or outside
+  the track and the helper's send mode calls the private
+  `MRMediaRemoteSetElapsedTime` (`LN_NP_SEEK`), doing nothing if the symbol
+  is gone. The bar moves when the player reports its new position; nothing
+  is assumed. Unit-tested, never tried against a real player.
 - **Other apps' notifications** are read by the shell through the
   Accessibility API (`SystemNotificationObserver`: an `AXObserver` on the
   Notification Center process) and sent to the core as `notify_system`.

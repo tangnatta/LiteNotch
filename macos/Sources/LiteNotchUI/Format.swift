@@ -289,6 +289,12 @@ public enum Format {
         }
     }
 
+    /// Where in the track a click at `x` on a bar `width` wide points, in seconds.
+    static func seekSecs(x: CGFloat, width: CGFloat, durationMs: Int) -> Double {
+        guard width > 0 else { return 0 }
+        return Double(min(max(x / width, 0), 1)) * Double(durationMs) / 1000
+    }
+
     /// Fraction of a media track played, extrapolated while playing.
     public static func mediaPosition(_ m: MediaView, nowMs: Int) -> Int? {
         guard let p = m.positionMs else { return nil }

@@ -1,5 +1,6 @@
 //! Reads this week's token usage out of Claude Code's session transcripts
-//! (`~/.claude/projects/<project>/<session>.jsonl`), Codex's session logs
+//! (`~/.claude/projects/<project>/<session>.jsonl`; for wellness also its
+//! subagents', `<session>/subagents/*.jsonl`), Codex's session logs
 //! (`~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`) and Antigravity's
 //! transcripts (`~/.gemini/antigravity/brain/<id>/.system_generated/logs/`).
 //!
@@ -8,8 +9,10 @@
 //! format change degrades to "no token totals" rather than an error.
 //! Files are read incrementally: each scan continues where the last stopped.
 
+use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::fs::{self, File};
+use std::hash::{Hash, Hasher};
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -19,6 +22,8 @@ use litenotch_core::usage::{
     parse_antigravity_record, parse_codex_limits, parse_codex_record, parse_record_in, AgentLimits,
     CodexContext, UsageRecord, HISTORY_DAYS,
 };
+use litenotch_core::wellness::agents::{EventKind, SessionParser};
+use litenotch_core::wellness::SessionEvent;
 
 /// Most bytes read from one file in one scan.
 const MAX_BYTES_PER_FILE: u64 = 32 * 1024 * 1024;
@@ -33,11 +38,17 @@ pub struct TranscriptScanner {
     /// What each Codex log said before the point read up to.
     codex_ctx: HashMap<PathBuf, CodexContext>,
     day_start_ms: Option<u64>,
+    /// Agent-session events for wellness: counts and times only.
+    sessions: SessionParser,
+    /// The last scan read those too, subagents' files included.
+    agents: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
     Claude,
+    /// Feeds the agent metrics only: the usage totals leave subagents out.
+    Subagent,
     Codex,
     Antigravity,
 }
@@ -63,6 +74,9 @@ pub struct Scan {
     pub reset: bool,
     /// Only the usage fields: a transcript line itself can be very large.
     pub records: Vec<UsageRecord>,
+    /// Lines are read from here on (with `reset`, afresh).
+    pub since_ms: u64,
+    pub events: Vec<SessionEvent>,
 }
 
 /// Reads one complete line into `line`, returning how many bytes it took
@@ -102,7 +116,9 @@ fn read_line_bounded(reader: &mut BufReader<File>, line: &mut Vec<u8>) -> Option
 
 fn is_candidate(kind: Kind, line: &str) -> bool {
     match kind {
-        Kind::Claude => line.contains("\"usage\"") && line.contains("\"assistant\""),
+        Kind::Claude | Kind::Subagent => {
+            line.contains("\"usage\"") && line.contains("\"assistant\"")
+        }
         Kind::Codex => {
             line.contains("\"token_count\"")
                 || line.contains("\"turn_context\"")
@@ -121,6 +137,8 @@ impl TranscriptScanner {
             offsets: HashMap::new(),
             codex_ctx: HashMap::new(),
             day_start_ms: None,
+            sessions: SessionParser::default(),
+            agents: false,
         }
     }
 
@@ -136,18 +154,29 @@ impl TranscriptScanner {
         self
     }
 
-    pub fn scan(&mut self, day_start_ms: u64) -> Scan {
-        let reset = self.day_start_ms != Some(day_start_ms);
+    /// What is new since the last scan. `agents` also reads what happened in
+    /// agent sessions; turned on, everything is read from the start, as the
+    /// lines read before were not looked at for it.
+    pub fn scan(&mut self, day_start_ms: u64, agents: bool) -> Scan {
+        let reset = self.day_start_ms != Some(day_start_ms) || (agents && !self.agents);
+        self.agents = agents;
         if reset {
             self.offsets.clear();
             self.codex_ctx.clear();
             self.day_start_ms = Some(day_start_ms);
+            self.sessions = SessionParser::default();
         }
         let mut records = Vec::new();
+        let mut events = Vec::new();
         // The usage chart covers the days before today as well.
         let since = day_start_ms.saturating_sub(86_400_000 * (HISTORY_DAYS as u64 - 1));
         for file in self.files_touched_since(since) {
-            self.read_new_lines(Kind::Claude, &file, &mut records);
+            self.read_new_lines(Kind::Claude, &file, &mut records, &mut events);
+        }
+        if self.agents {
+            for file in self.subagent_files(since) {
+                self.read_new_lines(Kind::Subagent, &file, &mut records, &mut events);
+            }
         }
         if let Some(dir) = &self.codex_dir {
             let logs: Vec<_> = recent_logs(dir, MAX_CODEX_LOGS)
@@ -155,7 +184,7 @@ impl TranscriptScanner {
                 .filter(|p| fresh_file(p, since))
                 .collect();
             for log in logs {
-                self.read_new_lines(Kind::Codex, &log, &mut records);
+                self.read_new_lines(Kind::Codex, &log, &mut records, &mut events);
             }
         }
         if let Some(dir) = &self.antigravity_dir {
@@ -172,10 +201,15 @@ impl TranscriptScanner {
                 .unwrap_or_default();
             logs.sort();
             for log in logs {
-                self.read_new_lines(Kind::Antigravity, &log, &mut records);
+                self.read_new_lines(Kind::Antigravity, &log, &mut records, &mut events);
             }
         }
-        Scan { reset, records }
+        Scan {
+            reset,
+            records,
+            since_ms: since,
+            events,
+        }
     }
 
     fn files_touched_since(&self, since_ms: u64) -> Vec<PathBuf> {
@@ -207,7 +241,31 @@ impl TranscriptScanner {
         out
     }
 
-    fn read_new_lines(&mut self, kind: Kind, path: &Path, records: &mut Vec<UsageRecord>) {
+    /// shortcut: only files directly in `subagents`; walk deeper if nested ones appear.
+    fn subagent_files(&self, since_ms: u64) -> Vec<PathBuf> {
+        let list = |dir: &Path| {
+            fs::read_dir(dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|e| e.path())
+        };
+        let mut out: Vec<PathBuf> = list(&self.projects_dir)
+            .flat_map(|project| list(&project))
+            .flat_map(|session| list(&session.join("subagents")))
+            .filter(|p| p.extension().is_some_and(|e| e == "jsonl") && fresh_file(p, since_ms))
+            .collect();
+        out.sort();
+        out
+    }
+
+    fn read_new_lines(
+        &mut self,
+        kind: Kind,
+        path: &Path,
+        records: &mut Vec<UsageRecord>,
+        events: &mut Vec<SessionEvent>,
+    ) {
         let Ok(file) = File::open(path) else { return };
         let len = file.metadata().map_or(0, |m| m.len());
         let mut offset = self.offsets.get(path).copied().unwrap_or(0);
@@ -234,6 +292,17 @@ impl TranscriptScanner {
             .and_then(Path::file_name)
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
+        // `<session>.jsonl` and `<session>/subagents/x.jsonl` are one session.
+        let session = match kind {
+            Kind::Subagent => path.ancestors().nth(2).map(Path::to_path_buf),
+            _ => Some(path.with_extension("")),
+        };
+        let mut hasher = DefaultHasher::new();
+        session.hash(&mut hasher);
+        let session = hasher.finish();
+        let mut hasher = DefaultHasher::new();
+        path.hash(&mut hasher);
+        let file_id = hasher.finish();
         let mut ctx = self.codex_ctx.remove(path).unwrap_or_default();
         let mut line = Vec::new();
         while offset < limit {
@@ -246,12 +315,28 @@ impl TranscriptScanner {
                 continue;
             }
             if let Ok(text) = std::str::from_utf8(&line) {
-                if is_candidate(kind, text) {
+                if kind == Kind::Subagent && is_candidate(kind, text) {
+                    let record = parse_record_in(text, None);
+                    events.extend(record.and_then(|r| {
+                        Some(SessionEvent {
+                            ts_ms: r.ts_ms,
+                            key: r.key?,
+                            session,
+                            kind: EventKind::Tokens { output: r.output },
+                        })
+                    }));
+                } else if is_candidate(kind, text) {
                     records.extend(match kind {
-                        Kind::Claude => parse_record_in(text, project_dir.as_deref()),
+                        Kind::Claude | Kind::Subagent => {
+                            parse_record_in(text, project_dir.as_deref())
+                        }
                         Kind::Codex => parse_codex_record(text, &mut ctx),
                         Kind::Antigravity => parse_antigravity_record(text, &conversation),
                     });
+                }
+                if self.agents && kind != Kind::Antigravity {
+                    let parsed = self.sessions.parse(file_id, text);
+                    events.extend(parsed.into_iter().map(|e| SessionEvent { session, ..e }));
                 }
             }
         }
@@ -390,6 +475,46 @@ mod tests {
     const USAGE: &str = r#"{"type":"assistant","timestamp":"2023-11-14T22:14:00Z","message":{"usage":{"input_tokens":1}}}"#;
 
     #[test]
+    fn subagents_feed_the_agent_metrics_under_their_session_only() {
+        let dir = temp_dir("scan-subagents");
+        let line = |ts: &str, more: &str| {
+            format!(
+                r#"{{"type":"assistant","timestamp":"2026-09-30T{ts}Z","uuid":"{ts}","isSidechain":true,"agentId":"a","message":{{"role":"assistant","id":"m{ts}"{more},"usage":{{"output_tokens":5}},"content":[{{"type":"tool_use","id":"{ts}","name":"Bash","input":{{}}}}]}}}}"#
+            ) + "\n"
+        };
+        let prompt = r#"{"type":"user","timestamp":"2026-09-30T09:00:00Z","uuid":"t","promptId":"p","message":{"content":"hi"}}"#;
+        append(&project(&dir, "p").join("s1.jsonl"), &format!("{prompt}\n"));
+        let sub = project(&dir, "p/s1/subagents").join("agent-a.jsonl");
+        append(&sub, &line("09:00:00", ""));
+        append(&sub, &line("09:01:00", ""));
+        let mut scanner = TranscriptScanner::new(dir.clone());
+        let scan = scanner.scan(0, true);
+        assert!(scan.records.is_empty(), "usage totals stay as they were");
+        let kinds: Vec<_> = scan.events.iter().map(|e| e.kind.clone()).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                EventKind::Prompt,
+                EventKind::Tokens { output: 5 },
+                EventKind::Tokens { output: 5 },
+                EventKind::Work {
+                    from_ms: 1_790_758_800_000,
+                    to_ms: 1_790_758_860_000,
+                },
+            ]
+        );
+        assert!(scan
+            .events
+            .iter()
+            .all(|e| e.session == scan.events[0].session));
+        assert!(scanner.scan(0, true).events.is_empty(), "read once");
+        assert!(scanner.scan(0, false).events.is_empty());
+        let again = scanner.scan(0, true);
+        assert!(again.reset, "turned on: from the start");
+        assert_eq!(again.events.len(), 4);
+    }
+
+    #[test]
     fn a_codex_log_that_is_not_a_regular_file_is_skipped() {
         // From review: a pipe here blocked the reader thread for good, and a
         // link to /dev/zero kept it reading forever.
@@ -458,7 +583,7 @@ mod tests {
         let mut scanner = TranscriptScanner::new(dir.join("claude"))
             .with_codex(dir.join("codex"))
             .with_antigravity(dir.join("brain"));
-        let first = scanner.scan(0);
+        let first = scanner.scan(0, false);
         assert_eq!(first.records.len(), 1);
         assert_eq!(first.records[0].agent, UsageAgent::Antigravity);
         // The count arrives in a later scan; the model came in the first.
@@ -469,7 +594,7 @@ mod tests {
                 "\n"
             ),
         );
-        let second = scanner.scan(0);
+        let second = scanner.scan(0, false);
         assert_eq!(second.records.len(), 1);
         assert_eq!(second.records[0].agent, UsageAgent::Codex);
         assert_eq!(second.records[0].model, "gpt-6-sol");
@@ -482,12 +607,12 @@ mod tests {
         let file = project(&dir, "proj-a").join("s1.jsonl");
         append(&file, &format!("{{\"type\":\"user\"}}\n{USAGE}\n"));
         let mut scanner = TranscriptScanner::new(dir.clone());
-        let first = scanner.scan(0);
+        let first = scanner.scan(0, false);
         assert!(first.reset, "the first scan starts a day");
         assert_eq!(first.records.len(), 1);
         assert_eq!(first.records[0].input, 1);
 
-        let second = scanner.scan(0);
+        let second = scanner.scan(0, false);
         assert!(!second.reset);
         assert!(second.records.is_empty(), "nothing new");
 
@@ -498,16 +623,34 @@ mod tests {
             ),
         );
         assert_eq!(
-            scanner.scan(0).records.len(),
+            scanner.scan(0, false).records.len(),
             1,
             "the unfinished last line waits"
         );
         append(&file, "\":1,\"usage\":{}}}\n");
         assert_eq!(
-            scanner.scan(0).records.len(),
+            scanner.scan(0, false).records.len(),
             1,
             "and is read once complete"
         );
+    }
+
+    #[test]
+    fn session_events_are_read_with_the_usage_and_again_on_a_new_day() {
+        let dir = temp_dir("tr-events");
+        let prompt = r#"{"type":"user","timestamp":"2023-11-14T22:14:00Z","uuid":"u1","promptId":"p","message":{"content":"hi"}}"#;
+        append(
+            &project(&dir, "p").join("s.jsonl"),
+            &format!("{prompt}\n{USAGE}\n"),
+        );
+        let mut scanner = TranscriptScanner::new(dir);
+        let first = scanner.scan(0, true);
+        assert_eq!((first.events.len(), first.records.len()), (1, 1));
+        assert!(scanner.scan(0, true).events.is_empty(), "nothing new");
+        let next = scanner.scan(86_400_000, true);
+        assert!(next.reset);
+        assert_eq!(next.events.len(), 1, "read afresh, the core starts over");
+        assert_eq!(next.since_ms, 0);
     }
 
     #[test]
@@ -515,8 +658,8 @@ mod tests {
         let dir = temp_dir("tr-day");
         append(&project(&dir, "p").join("s.jsonl"), &format!("{USAGE}\n"));
         let mut scanner = TranscriptScanner::new(dir);
-        assert_eq!(scanner.scan(0).records.len(), 1);
-        let next = scanner.scan(1);
+        assert_eq!(scanner.scan(0, false).records.len(), 1);
+        let next = scanner.scan(1, false);
         assert!(next.reset);
         assert_eq!(next.records.len(), 1, "offsets are forgotten with the day");
     }
@@ -529,12 +672,12 @@ mod tests {
         append(&p.join("s.jsonl"), &format!("{USAGE}\n"));
         fs::write(dir.join("stray-file"), "x").unwrap();
         let mut scanner = TranscriptScanner::new(dir.clone());
-        assert_eq!(scanner.scan(0).records.len(), 1);
+        assert_eq!(scanner.scan(0, false).records.len(), 1);
         // Everything was modified before a day that starts in the future.
         let mut scanner = TranscriptScanner::new(dir);
-        assert!(scanner.scan(u64::MAX).records.is_empty());
+        assert!(scanner.scan(u64::MAX, false).records.is_empty());
         let mut scanner = TranscriptScanner::new(PathBuf::from("/nonexistent/litenotch"));
-        assert!(scanner.scan(0).records.is_empty());
+        assert!(scanner.scan(0, false).records.is_empty());
     }
 
     #[test]
@@ -543,9 +686,9 @@ mod tests {
         let file = project(&dir, "p").join("s.jsonl");
         append(&file, &format!("{USAGE}\n{USAGE}\n"));
         let mut scanner = TranscriptScanner::new(dir);
-        assert_eq!(scanner.scan(0).records.len(), 2);
+        assert_eq!(scanner.scan(0, false).records.len(), 2);
         fs::write(&file, format!("{USAGE}\n")).unwrap();
-        assert_eq!(scanner.scan(0).records.len(), 1);
+        assert_eq!(scanner.scan(0, false).records.len(), 1);
     }
 
     #[test]
@@ -558,12 +701,12 @@ mod tests {
         );
         append(&file, &format!("{USAGE}\n{blob}\n{USAGE}\n"));
         let mut scanner = TranscriptScanner::new(dir);
-        assert_eq!(scanner.scan(0).records.len(), 2);
+        assert_eq!(scanner.scan(0, false).records.len(), 2);
         // A huge line still being written is not consumed until it is complete.
         append(&file, &blob);
-        assert!(scanner.scan(0).records.is_empty());
+        assert!(scanner.scan(0, false).records.is_empty());
         append(&file, &format!("\n{USAGE}\n"));
-        assert_eq!(scanner.scan(0).records.len(), 1);
+        assert_eq!(scanner.scan(0, false).records.len(), 1);
     }
 
     #[test]
@@ -581,7 +724,7 @@ mod tests {
         )
         .unwrap();
         let mut scanner = TranscriptScanner::new(dir);
-        assert_eq!(scanner.scan(0).records.len(), 1);
+        assert_eq!(scanner.scan(0, false).records.len(), 1);
     }
 
     fn codex_line(pct: f64) -> String {

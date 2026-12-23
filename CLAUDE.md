@@ -856,6 +856,42 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   its cdhash, so every rebuild loses the Accessibility permission even
   though System Settings still shows it on. "Reset and ask again" runs
   `tccutil reset Accessibility dev.litenotch.app` and asks again.
+- **Wellness numbers** (`settings.wellness`, off by default,
+  `core::wellness`; no page or switch yet): per Day progress day (03:00 to
+  03:00), screen time (`Core::is_away`), completed breaks, water and
+  stretch taps, how often the front app changed (a count, never which app)
+  and what happened in agent sessions. The view model carries `wellness`
+  (14 days per metric; a day without data is null, never 0) and
+  `wellness_kept`, the days held, for a delete button. No polling: it
+  changes on events and at 03:00, and screen time travels as counted part +
+  `screen_since_ms`. History is its own section of the saved file, 90 days,
+  kept when wellness is turned off, deleted only by `wellness_clear`; never
+  part of analytics or its upload. While off nothing is counted and no
+  extra line or file is read.
+  **Agent sessions** (`wellness/agents.rs`, line patterns in its module
+  comment): the transcript scan, at its usual moments, also hands each
+  Claude Code and Codex line to `SessionParser`, which returns counts and
+  times only, no prompt, command, path or answer
+  (`nothing_but_counts_leaves_the_parser`). Turning wellness on reads the
+  7 days again, since those lines were skipped before. Subagents' files
+  (`<session>/subagents/*.jsonl`) are read for this only; Usage still leaves
+  them out.
+  - *Decision* (a touch): a prompt, approval, rejection, interrupt, answer or
+    plan, in the terminal or the notch, read from the transcript, so the
+    Allow/Deny path is untouched. Codex and Antigravity log no approvals:
+    those are not counted.
+  - *Work* is timed from the gaps between lines, not from `turn_duration`,
+    which Claude Desktop does not write and which includes waiting for the
+    user. A gap counts up to 5 min (11 before a tool's result, as Claude
+    Code stops a command at 10); a tool that waited for approval is left out,
+    since the log does not say how long the wait was. Agents of one session
+    overlapping count once.
+  - *Handled alone*: of the times the user stepped in, those followed by 5 min
+    of agent work before the next. Against tool calls it read 80 to 100 %
+    every day in auto mode; 5 min gave 0 to 34 % on a month of transcripts.
+  - *Longest run*: work without a touch or a pause over 30 s.
+  - Not seen: commits made by a script, a message typed while the agent
+    works, a wait under 5 min in Codex.
 - **Usage history**: the transcript scanner reads the last 7 days of
   session transcripts off the core thread and passes only compact
   `UsageRecord`s (a transcript line can be hundreds of kilobytes). The core
@@ -1400,8 +1436,10 @@ Apple private or undocumented:
   "Open System Settings" buttons open the wrong pane or nothing.
 
 Other vendors' undocumented formats and endpoints (see How it works):
-- Claude Code session transcripts (today's token totals), Codex session
-  logs (`rollout-*.jsonl`, Codex limits).
+- Claude Code session transcripts (today's token totals; with wellness on
+  also `promptId`, `permissionDecision`, `toolUseResult`, `isSidechain` and
+  the `subagents` folder), Codex session logs (`rollout-*.jsonl`, Codex
+  limits, prompts and work). If a field goes, wellness shows less.
 - `claude.ai/api/organizations/{org}/usage` and Claude Desktop's cookie
   store layout (Chromium `v10`, the `Claude Safe Storage` key).
 - `api.anthropic.com/api/oauth/usage` with `anthropic-beta: oauth-2025-04-20`

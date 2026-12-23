@@ -538,6 +538,8 @@
       "last_label": "+1"
     }
   },
+  "wellness": null,
+  "wellness_kept": 0,
   "colors": [],
   "analytics": [
     {
@@ -690,6 +692,9 @@
       "show": "both"
     },
     "notes": {
+      "enabled": false
+    },
+    "wellness": {
       "enabled": false
     }
   }

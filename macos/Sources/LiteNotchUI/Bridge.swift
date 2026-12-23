@@ -105,6 +105,7 @@ public enum ShellCommand: Equatable {
     case panelOpened
     case tabOpened(Tab)
     case analyticsClear
+    case wellnessClear
     case setUtcOffset(secs: Int)
     case refresh
     /// The screen locked or slept, or the user is back (`ScreenPresence`).
@@ -194,6 +195,7 @@ public enum ShellCommand: Equatable {
         case .panelOpened: return c("panel_opened")
         case .tabOpened(let t): return c("tab_opened", ["tab": t.rawValue])
         case .analyticsClear: return c("analytics_clear")
+        case .wellnessClear: return c("wellness_clear")
         case .setUtcOffset(let s): return c("set_utc_offset", ["secs": s])
         case .refresh: return c("refresh")
         case .screenAway(let away): return c("screen_away", ["away": away])

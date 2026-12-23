@@ -239,6 +239,7 @@ final class CommandTests: XCTestCase {
             (.tabOpened(.music), #"{"cmd":"tab_opened","tab":"music"}"#),
             (.tabOpened(.timer), #"{"cmd":"tab_opened","tab":"timer"}"#),
             (.analyticsClear, #"{"cmd":"analytics_clear"}"#),
+            (.wellnessClear, #"{"cmd":"wellness_clear"}"#),
             (.setUtcOffset(secs: -18000), #"{"cmd":"set_utc_offset","secs":-18000}"#),
             (.refresh, #"{"cmd":"refresh"}"#),
             (.hooksInstall, #"{"cmd":"hooks_install"}"#),
@@ -257,7 +258,7 @@ final class CommandTests: XCTestCase {
             Set(inner.allKeys as! [String]),
             [
                 "general", "appearance", "pomodoro", "clipboard", "media", "notify", "caffeine", "agent", "analytics",
-                "calendar", "notch", "peek", "sound", "day", "body", "notes",
+                "calendar", "notch", "peek", "sound", "day", "body", "notes", "wellness",
             ])
         XCTAssertEqual((inner["general"] as! NSDictionary)["all_screens"] as? Bool, false)
         XCTAssertEqual(

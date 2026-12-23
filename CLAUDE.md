@@ -991,7 +991,11 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `tccutil reset Accessibility dev.litenotch.app` and asks again.
 - **Usage history**: the transcript scanner reads the last 30 days of
   session transcripts off the core thread and passes only compact
-  `UsageRecord`s (a transcript line can be hundreds of kilobytes). The core
+  `UsageRecord`s (a transcript line can be hundreds of kilobytes), in
+  batches of 4096 (`BATCH` in `runtime.rs`): going from 7 to 30 days with one
+  `Vec` of the month's records left the process about 4 MB larger (freed but
+  dirty malloc pages; measured with bench.sh, which reads the developer's
+  real transcripts, 1.35 GB here). The core
   keeps per-day totals, today's totals by model and project, and writes the
   one-sentence summary (`usage::Usage::snapshot`). "Tokens" there means
   input + output; cache tokens are tracked separately in `today`.

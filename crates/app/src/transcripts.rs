@@ -137,17 +137,29 @@ impl TranscriptScanner {
     }
 
     pub fn scan(&mut self, day_start_ms: u64) -> Scan {
-        let reset = self.day_start_ms != Some(day_start_ms);
+        let mut records = Vec::new();
+        let reset = self.scan_each(day_start_ms, &mut |r| records.push(r));
+        Scan { reset, records }
+    }
+
+    /// Whether a scan of this day starts over ([`Scan::reset`]).
+    pub fn starts_over(&self, day_start_ms: u64) -> bool {
+        self.day_start_ms != Some(day_start_ms)
+    }
+
+    /// [`Self::scan`] handing over one record at a time, so a month of them
+    /// is never held at once. Returns [`Scan::reset`].
+    pub fn scan_each(&mut self, day_start_ms: u64, out: &mut dyn FnMut(UsageRecord)) -> bool {
+        let reset = self.starts_over(day_start_ms);
         if reset {
             self.offsets.clear();
             self.codex_ctx.clear();
             self.day_start_ms = Some(day_start_ms);
         }
-        let mut records = Vec::new();
         // The usage chart covers the days before today as well.
         let since = day_start_ms.saturating_sub(86_400_000 * (HISTORY_DAYS as u64 - 1));
         for file in self.files_touched_since(since) {
-            self.read_new_lines(Kind::Claude, &file, &mut records);
+            self.read_new_lines(Kind::Claude, &file, out);
         }
         if let Some(dir) = &self.codex_dir {
             let logs: Vec<_> = recent_logs(dir, MAX_CODEX_LOGS)
@@ -155,7 +167,7 @@ impl TranscriptScanner {
                 .filter(|p| fresh_file(p, since))
                 .collect();
             for log in logs {
-                self.read_new_lines(Kind::Codex, &log, &mut records);
+                self.read_new_lines(Kind::Codex, &log, out);
             }
         }
         if let Some(dir) = &self.antigravity_dir {
@@ -172,10 +184,10 @@ impl TranscriptScanner {
                 .unwrap_or_default();
             logs.sort();
             for log in logs {
-                self.read_new_lines(Kind::Antigravity, &log, &mut records);
+                self.read_new_lines(Kind::Antigravity, &log, out);
             }
         }
-        Scan { reset, records }
+        reset
     }
 
     fn files_touched_since(&self, since_ms: u64) -> Vec<PathBuf> {
@@ -207,7 +219,7 @@ impl TranscriptScanner {
         out
     }
 
-    fn read_new_lines(&mut self, kind: Kind, path: &Path, records: &mut Vec<UsageRecord>) {
+    fn read_new_lines(&mut self, kind: Kind, path: &Path, out: &mut dyn FnMut(UsageRecord)) {
         let Ok(file) = File::open(path) else { return };
         let len = file.metadata().map_or(0, |m| m.len());
         let mut offset = self.offsets.get(path).copied().unwrap_or(0);
@@ -247,11 +259,14 @@ impl TranscriptScanner {
             }
             if let Ok(text) = std::str::from_utf8(&line) {
                 if is_candidate(kind, text) {
-                    records.extend(match kind {
+                    let record = match kind {
                         Kind::Claude => parse_record_in(text, project_dir.as_deref()),
                         Kind::Codex => parse_codex_record(text, &mut ctx),
                         Kind::Antigravity => parse_antigravity_record(text, &conversation),
-                    });
+                    };
+                    if let Some(record) = record {
+                        out(record);
+                    }
                 }
             }
         }

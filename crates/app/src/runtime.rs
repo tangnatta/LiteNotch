@@ -193,6 +193,9 @@ impl Drop for Runtime {
     }
 }
 
+/// Records per `Msg::Transcripts`.
+const BATCH: usize = 4096;
+
 /// Transcript files can be large, so they are read off the core thread.
 fn spawn_transcript_scanner(
     mut scanner: TranscriptScanner,
@@ -211,15 +214,25 @@ fn spawn_transcript_scanner(
                         break;
                     }
                 }
-                let scan = scanner.scan(day_start);
-                if (scan.reset || !scan.records.is_empty())
-                    && tx
-                        .send(Msg::Transcripts {
-                            reset: scan.reset,
-                            records: scan.records,
-                        })
-                        .is_err()
-                {
+                // In batches: a month of records held at once left the
+                // process ~4 MB larger.
+                let mut batch = Vec::new();
+                // Goes with the first batch only.
+                let mut reset = scanner.starts_over(day_start);
+                let mut alive = true;
+                let mut send = |reset, records| {
+                    alive &= tx.send(Msg::Transcripts { reset, records }).is_ok();
+                };
+                scanner.scan_each(day_start, &mut |record| {
+                    batch.push(record);
+                    if batch.len() == BATCH {
+                        send(std::mem::take(&mut reset), std::mem::take(&mut batch));
+                    }
+                });
+                if reset || !batch.is_empty() {
+                    send(reset, batch);
+                }
+                if !alive {
                     break;
                 }
             }

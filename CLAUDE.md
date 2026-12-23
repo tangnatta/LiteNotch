@@ -483,7 +483,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   below the capsule), with the toast and the panel 6 pt below the band or
   that capsule (`islandPanelDrop`; at 0 it looked hung from the bar).
   The taller capsule nests its artwork further in (`artworkInset`), so
-  music's side beside a notch is widened to match.
+  music's side beside a notch is widened to match; battery and
+  still-working peek icons are wider than 16 pt and get their real room
+  there too (`ClosedSpaceTests` holds every peek 7 pt off the camera).
   Checked with sample sheets (only Island beside a notch changed) and unit
   tests; not seen on a real notch.
   Toast placement (`NotchLayout.toastRowTop`, Dec 2026): Attached beside a

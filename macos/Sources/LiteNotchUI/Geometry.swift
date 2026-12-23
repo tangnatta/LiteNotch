@@ -336,6 +336,10 @@ extension NotchGeometry {
         switch peek {
         case .eyeBreak: icon = BlinkingFaceNSView.size.width
         case .trackChanged where c.kind == .media: icon = 20
+        // Glyphs wider than the symbol slot: beside the island's 7 pt
+        // padding they came that much closer to the camera.
+        case .battery where island: icon = 20
+        case .stillWorking where island: icon = 18
         default: icon = 16
         }
         let left = pad + icon + peekNotchGap

@@ -204,6 +204,40 @@ final class ClosedSpaceTests: XCTestCase {
         }
     }
 
+    /// The camera is in the middle of the screen, the shape `shift` from it:
+    /// what a peek draws on either side stays the island's padding clear.
+    func testEveryPeekClearsTheCameraBesideAnIsland() throws {
+        let peeks = [
+            "peek-battery", "peek-eye-break", "peek-move", "peek-quote", "peek-sound", "peek-still-working",
+            "peek-thermal", "peek-track", "peek-warning",
+        ]
+        for height: CGFloat in [32, 38] {
+            let layout = NotchLayout(
+                style: .island, notch: CGSize(width: 185, height: height), hasNotch: true, menuBarHeight: height)
+            for name in peeks {
+                let shown = ClosedContent(view: try fixture(name))
+                for waiting in [false, true] {
+                    let content = ClosedContent(primary: shown.primary, waiting: waiting)
+                    let w = layout.wings(for: content)
+                    let v = ClosedActivityView(
+                        content: content, notchWidth: layout.centerWidth, ear: 0, wing: w.left, rightWing: w.right,
+                        edgePadding: NotchGeometry.islandWingPadding, artworkSize: layout.artworkSize,
+                        artworkInset: layout.artworkInset)
+                    let size = layout.size(for: .closed, content: content)
+                    let minX = layout.shift(for: .closed, content: content) - size.width / 2
+                    let cameraLeft = -layout.notch.width / 2
+                    let what = "\(name) on a \(height) pt notch, dot \(waiting)"
+                    XCTAssertGreaterThanOrEqual(
+                        cameraLeft - (minX + width(v.left)), NotchGeometry.islandWingPadding - 0.5, "left of \(what)")
+                    // Fitted text starts `peekNotchGap` from the camera;
+                    // otherwise it ends at the outer edge.
+                    let right = w.left != w.right ? NotchGeometry.peekNotchGap : w.right - width(v.right)
+                    XCTAssertGreaterThanOrEqual(right, NotchGeometry.islandWingPadding - 0.5, "right of \(what)")
+                }
+            }
+        }
+    }
+
     /// Music beside an island: artwork and equaliser keep off the camera,
     /// alone or sharing, on either notch height.
     func testMusicKeepsOffTheCameraBesideAnIsland() {

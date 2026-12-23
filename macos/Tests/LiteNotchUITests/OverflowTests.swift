@@ -56,10 +56,11 @@ final class OverflowTests: XCTestCase {
         vm.settings.day.enabled = true
         vm.settings.day.motion = true
         vm.settings.day.icons = icons
+        vm.settings.body.wander = true
     }
 
     func testEverySettingsSectionFitsThePanel() throws {
-        for name in ["idle", "media", "pair", "body"] {
+        for name in ["idle", "media", "pair", "body", "body-wander"] {
             for section in SettingsSection.allCases {
                 // Without a notch General has rows of its own (Closed notch, Shrink in full screen).
                 for (icons, notch) in DayIcons.allCases.flatMap({ i in [true, false].map { (i, $0) } }) {
@@ -94,7 +95,7 @@ final class OverflowTests: XCTestCase {
     }
 
     func testEveryOtherTabFitsThePanel() throws {
-        for name in ["idle", "media", "pomodoro", "pair", "banner", "caffeine", "calendar", "day", "body", "body-water"] {
+        for name in ["idle", "media", "pomodoro", "pair", "banner", "caffeine", "calendar", "day", "body", "body-water", "body-wander"] {
             let (vm, p) = try panel(name)
             XCTAssertLessThanOrEqual(height(HomeTab(vm: vm, model: p)), room.height, "Home, \(name)")
             XCTAssertLessThanOrEqual(height(MusicTab(vm: vm, model: p)), room.height, "Music, \(name)")

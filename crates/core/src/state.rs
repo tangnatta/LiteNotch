@@ -13,7 +13,7 @@ use crate::agent::{
 use crate::analytics::{
     day_index, Analytics, AnalyticsConfig, Feature, FeatureCount, PersistedAnalytics,
 };
-use crate::body::{Body, BodyConfig, BodyView};
+use crate::body::{Body, BodyConfig, BodyView, SavedBody};
 use crate::caffeine::{AwakeMode, Caffeine, CaffeineConfig, CaffeineEffect, LidState, PowerStatus};
 use crate::calendar::{Calendar, CalendarAlert, CalendarConfig, CalendarView, EventInput};
 use crate::clipboard::{
@@ -399,6 +399,9 @@ pub struct Persisted {
     pub colors: Vec<String>,
     /// The countdown timer's last length.
     pub timer_secs: Option<u32>,
+    /// The body gauges' levels, so a restart does not reset them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gauges: Option<SavedBody>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1028,6 +1031,7 @@ impl Core {
             meeting,
             colors,
             timer_secs,
+            gauges,
             ..
         } = saved;
         // A Move reminder saved by an earlier version becomes both gauges.
@@ -1051,6 +1055,9 @@ impl Core {
         // emptied the gauges at once. The first settle starts them at the
         // real time.
         body.set_config(&settings.body, false, 0);
+        if let Some(gauges) = gauges {
+            body.restore(gauges);
+        }
         let clipboard = match clipboard.filter(|_| settings.general.persist_clipboard) {
             Some(saved) => ClipboardHistory::from_persisted(settings.clipboard.clone(), saved),
             None => ClipboardHistory::new(settings.clipboard.clone()),
@@ -1122,6 +1129,7 @@ impl Core {
             meeting: Some(self.meeting.saved()),
             colors: self.colors.clone(),
             timer_secs: Some(self.timer.duration_secs()),
+            gauges: self.body.saved(),
         }
     }
 
@@ -1695,10 +1703,10 @@ impl Core {
             Command::SetSettings { settings } => self.set_settings(*settings, now, fx),
             Command::ScreenAway { away } => self.away = away,
             Command::BodyDrink => {
-                self.body.drink(!self.is_away(), now);
+                self.dirty |= self.body.drink(!self.is_away(), now).is_some();
             }
             Command::BodyStretch => {
-                self.body.stretch(!self.is_away(), now);
+                self.dirty |= self.body.stretch(!self.is_away(), now).is_some();
             }
             Command::PanelOpened => self.count(Feature::PanelOpen, now),
             Command::TabOpened { tab } => self.count(

@@ -483,6 +483,9 @@ struct SettingsTab: View {
         toggle(
             "Stretch", gauge($draft.body.stretchMins, SettingsLimits.stretchMins),
             caption: "Tap once for each stretch. The notch says so at 20 % and when either runs out.")
+        toggle(
+            "Wander", $draft.body.wander,
+            caption: "Runs down at the Mac, fills while you\u{2019}re away. Nothing to tap: only time off-screen counts.")
         // Home's big card shows the day, the gauges or the music; all three
         // are set on this page, so the choice lives here too.
         Hairline().padding(.vertical, NSpace.xxs)
@@ -496,7 +499,7 @@ struct SettingsTab: View {
         if draft.day.homeCard == .body {
             row("Show") {
                 SegmentedPill(
-                    options: [(BodyShow.water, "Water"), (.both, "Water and stretch")],
+                    options: [(BodyShow.water, "Water only"), (.both, "Two gauges")],
                     selection: $draft.body.show, label: "Show", height: NControl.small,
                     symbols: ["drop", "figure.flexibility"])
             }
@@ -504,7 +507,7 @@ struct SettingsTab: View {
         }
     }
 
-    private var bodyOn: Bool { draft.body.waterMins > 0 || draft.body.stretchMins > 0 }
+    private var bodyOn: Bool { draft.body.waterMins > 0 || draft.body.stretchMins > 0 || draft.body.wander }
 
     /// The chosen big card has something to show.
     private var homeCardWorks: Bool {
@@ -518,12 +521,12 @@ struct SettingsTab: View {
     private var homeCardCaption: String {
         if !homeCardWorks {
             return draft.day.homeCard == .body
-                ? "Water and stretch are off; until one is on, it shows now playing."
+                ? "The gauges above are off; until one is on, it shows now playing."
                 : "Day progress is off; until it is on, it shows now playing."
         }
         switch draft.day.homeCard {
-        case .body: return "Water and stretch gauges, always."
-        case .auto: return "Water and stretch when low, a new song for a minute, then the day or music."
+        case .body: return "The gauges that are on, always."
+        case .auto: return "Water or stretch when low, a new song for a minute, then the day or music."
         case .day: return "How far through the day, always."
         case .media: return "Now playing, always."
         }

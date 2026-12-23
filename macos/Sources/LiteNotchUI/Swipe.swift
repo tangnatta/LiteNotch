@@ -216,7 +216,7 @@ struct CardPageDots: View {
     static func name(_ page: HomeCardShown) -> String {
         switch page {
         case .day: return "Day progress"
-        case .body: return "Water and stretch"
+        case .body: return "Gauges"
         case .media: return "Now playing"
         }
     }

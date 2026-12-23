@@ -47,6 +47,22 @@ final class BodyTests: XCTestCase {
 
         XCTAssertNil(try fixture("idle").body)
         XCTAssertEqual(try fixture("idle").settings.body, .default)
+        XCTAssertNil(vm.body?.wander, "views without wander are as before")
+    }
+
+    func testWanderDecodesAndHomeDrawsTwoTanksAtMost() throws {
+        let body = try XCTUnwrap(try fixture("body-wander").body)
+        XCTAssertNotNil(body.wander?.emptyAtMs)
+        XCTAssertNil(body.wander?.lastLabel, "nothing fills it by hand")
+        XCTAssertEqual(BodyKind.shown(body, .both).map(\.0), [.water, .wander], "in the place of the one that is off")
+        XCTAssertEqual(BodyKind.shown(body, .water).map(\.0), [.water])
+        var all = body
+        all.stretch = body.water
+        XCTAssertEqual(BodyKind.shown(all, .both).map(\.0), [.water, .stretch], "the two with a button come first")
+        XCTAssertEqual(BodyKind.shown(BodyView(water: nil, stretch: nil, wander: body.wander), .water).map(\.0), [.wander])
+        XCTAssertNil(BodyKind.wander.command, "no button")
+        XCTAssertEqual(BodyKind(title: "Wander"), .wander)
+        XCTAssertEqual([0, 0.5, 0.51, 1].map(WanderBulb.symbol), ["lightbulb", "lightbulb", "lightbulb.max", "lightbulb.max"])
     }
 }
 

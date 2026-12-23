@@ -137,7 +137,7 @@ public enum SnapshotRenderer {
                 music.settings.day.homeCard = .media
                 try add("day-music-card-expanded-home", music)
             }
-            if name == "body" || name == "body-water" {
+            if name == "body" || name == "body-water" || name == "body-wander" {
                 // The fixture is taken 5 min after a cup; move its times so
                 // "now" is that moment.
                 var at = vm
@@ -153,7 +153,22 @@ public enum SnapshotRenderer {
                 let (water, stretch) = (moved(vm.body?.water), moved(vm.body?.stretch))
                 at.body?.water = water
                 at.body?.stretch = stretch
+                at.body?.wander = moved(vm.body?.wander)
                 try add("\(name)-draining-expanded-home", at)
+                if name == "body-wander", let w = at.body?.wander {
+                    try add("body-wander-expanded-settings-day", at, tab: .settings, section: .day)
+                    var closed = at
+                    closed.compact = CompactView(
+                        kind: .body, title: "Wander", value: "", endsAtMs: w.emptyAtMs, totalSecs: w.spanMs / 1000, count: 0)
+                    closed.compactSecondary = nil
+                    try add("body-wander-closed-gauge", closed, expanded: false)
+                    var peek = at
+                    peek.compact = CompactView(
+                        kind: .nudge, title: "Wander", value: "+48% while you were away", endsAtMs: nil,
+                        totalSecs: nil, count: 0, peek: .move)
+                    peek.compactSecondary = nil
+                    try add("body-wander-peek-closed", peek, expanded: false)
+                }
                 if name == "body", let st = stretch {
                     // The closed notch with the gauge that empties first.
                     var closed = at

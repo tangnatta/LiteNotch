@@ -360,6 +360,7 @@ struct ClosedActivityView: View {
         switch compact.title {
         case "Stretch": return "figure.flexibility"
         case "Water": return "drop.fill"
+        case "Wander": return "lightbulb"
         default: return "figure.walk"
         }
     }

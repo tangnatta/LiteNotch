@@ -64,27 +64,24 @@ pub struct Env {
     pub entrypoint: Option<String>,
 }
 
+/// An environment variable, unless unset or empty.
+fn env_nonempty(key: &str) -> Option<String> {
+    std::env::var(key).ok().filter(|s| !s.is_empty())
+}
+
 impl Env {
     pub fn from_process() -> Env {
         Env {
             home: std::env::var("HOME").unwrap_or_default(),
-            socket: std::env::var("LITENOTCH_SOCKET")
-                .ok()
-                .filter(|s| !s.is_empty()),
-            claude_dir: std::env::var("CLAUDE_CONFIG_DIR")
-                .ok()
-                .filter(|s| !s.is_empty()),
-            codex_dir: std::env::var("CODEX_HOME").ok().filter(|s| !s.is_empty()),
+            socket: env_nonempty("LITENOTCH_SOCKET"),
+            claude_dir: env_nonempty("CLAUDE_CONFIG_DIR"),
+            codex_dir: env_nonempty("CODEX_HOME"),
             exe: std::env::current_exe()
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_else(|_| "litenotch".to_string()),
-            app: std::env::var("__CFBundleIdentifier")
-                .ok()
-                .filter(|s| !s.is_empty()),
+            app: env_nonempty("__CFBundleIdentifier"),
             tty: controlling_tty(),
-            entrypoint: std::env::var("CLAUDE_CODE_ENTRYPOINT")
-                .ok()
-                .filter(|s| !s.is_empty()),
+            entrypoint: env_nonempty("CLAUDE_CODE_ENTRYPOINT"),
         }
     }
 

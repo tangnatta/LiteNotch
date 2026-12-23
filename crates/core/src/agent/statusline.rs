@@ -9,7 +9,7 @@
 
 use serde_json::{json, Map, Value};
 
-use super::install::{is_litenotch_cli, leading_quoted, InstallError};
+use super::install::{is_litenotch_cli, leading_quoted, parse_root, render, InstallError};
 
 const WRAP: &str = " statusline -- /bin/sh -c ";
 
@@ -29,21 +29,6 @@ fn unquote(s: &str) -> Option<String> {
     }
     out.push_str(rest);
     Some(out)
-}
-
-fn parse_root(settings_json: &str) -> Result<Map<String, Value>, InstallError> {
-    if settings_json.trim().is_empty() {
-        return Ok(Map::new());
-    }
-    match serde_json::from_str::<Value>(settings_json) {
-        Ok(Value::Object(m)) => Ok(m),
-        Ok(_) => Err(InstallError::NotObject),
-        Err(e) => Err(InstallError::InvalidJson(e.to_string())),
-    }
-}
-
-fn render(root: Map<String, Value>) -> String {
-    serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_else(|_| "{}".to_owned())
 }
 
 fn current_command(root: &Map<String, Value>) -> Option<&str> {

@@ -350,7 +350,8 @@
       "ignore_concealed": true,
       "excluded_apps": [],
       "shortcut": false,
-      "shortcut_key": "shift+cmd+v"
+      "shortcut_key": "shift+cmd+v",
+      "screenshots": false
     },
     "notify": {
       "enabled": true,

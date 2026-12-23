@@ -53,7 +53,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !Bench.scripted { calendar.start() }
         // Never in a benchmark run: it would ask to control Notes.
         if !Bench.scripted { model.notes = MainActor.assumeIsolated { NotesStore(source: OsaNotesSource()) } }
-        if !Bench.scripted { model.mac = MainActor.assumeIsolated { MacStore(probe: SystemMacProbe()) } }
+        if !Bench.scripted {
+            MainActor.assumeIsolated {
+                model.mac = MacStore(probe: SystemMacProbe())
+                model.screenshots = ScreenshotWatcher()
+            }
+        }
         screenPresence.start()
         power.start()
         clipboardPopup.start()

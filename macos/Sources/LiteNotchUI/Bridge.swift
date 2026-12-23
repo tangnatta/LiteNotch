@@ -313,6 +313,8 @@ public final class AppModel: ObservableObject {
     public var notes: NotesStore?
     /// The Mac tab's readings; set by the app, nil in tests and snapshots.
     public var mac: MacStore?
+    /// The screenshot shelf's watcher, set by the app (`clipboard.screenshots`).
+    public var screenshots: ScreenshotWatcher?
     /// One per notch; the first always exists (tests and snapshots use it).
     @Published public private(set) var panels: [PanelState] = []
     /// Fires whenever any panel goes from closed to open.
@@ -491,6 +493,9 @@ public final class AppModel: ObservableObject {
         let before = panels.map(\.mode)
         let after = panels.map { NotchPresentation.mode(expanded: $0.expanded, view: vm) }
         NT.setAccent(vm.settings.appearance.accent)
+        if let w = screenshots, w.isOn != vm.settings.clipboard.screenshots {
+            MainActor.assumeIsolated { w.set(on: vm.settings.clipboard.screenshots) }
+        }
         if let b = vm.inbox.banner, b.id != latestBanner?.item.id {
             latestBanner = (b, uptime())
         }

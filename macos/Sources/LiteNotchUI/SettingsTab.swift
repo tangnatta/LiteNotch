@@ -173,6 +173,9 @@ struct SettingsTab: View {
             "Show Mac tab", $draft.mac.enabled,
             caption: "Free space, caches to clean, large downloads and macOS updates.")
         toggle(
+            "Latest screenshot in Clipboard", $draft.clipboard.screenshots,
+            caption: "The newest screenshot from the last 10 minutes, to copy or drag into another app.")
+        toggle(
             "Battery in the notch", $draft.peek.battery,
             caption: "A moment\u{2019}s note when the charger goes in or out, and at 20% and 10% left.")
         Hairline().padding(.vertical, NSpace.xxs)

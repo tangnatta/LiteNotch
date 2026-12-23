@@ -313,6 +313,26 @@ public struct ClipboardConfig: Codable, Equatable {
     public var shortcut: Bool
     /// Its keys, `shift+cmd+v` (`ShortcutKey`).
     public var shortcutKey: String
+    /// The newest screenshot at the top of the Clipboard tab.
+    public var screenshots: Bool = false
+
+    enum CodingKeys: String, CodingKey {
+        case enabled, maxItems, maxItemBytes, maxTotalBytes, ignoreConcealed, excludedApps, shortcut, shortcutKey,
+            screenshots
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try c.decode(Bool.self, forKey: .enabled)
+        maxItems = try c.decode(Int.self, forKey: .maxItems)
+        maxItemBytes = try c.decode(Int.self, forKey: .maxItemBytes)
+        maxTotalBytes = try c.decode(Int.self, forKey: .maxTotalBytes)
+        ignoreConcealed = try c.decode(Bool.self, forKey: .ignoreConcealed)
+        excludedApps = try c.decode([String].self, forKey: .excludedApps)
+        shortcut = try c.decode(Bool.self, forKey: .shortcut)
+        shortcutKey = try c.decode(String.self, forKey: .shortcutKey)
+        screenshots = (try? c.decodeIfPresent(Bool.self, forKey: .screenshots)) ?? false
+    }
 }
 
 public struct MediaConfig: Codable, Equatable {

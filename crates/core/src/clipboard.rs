@@ -88,6 +88,10 @@ pub struct ClipboardConfig {
     /// cmd (at least one of ctrl, opt, cmd), then one letter or digit.
     /// Anything else falls back to the default.
     pub shortcut_key: String,
+    /// The newest screenshot sits at the top of the Clipboard tab to drag
+    /// out or copy (the shell watches the screenshot folder; off by
+    /// default, since reading the Desktop asks for permission).
+    pub screenshots: bool,
 }
 
 /// The shortcut the history window starts with.
@@ -123,6 +127,7 @@ impl Default for ClipboardConfig {
             excluded_apps: Vec::new(),
             shortcut: false,
             shortcut_key: DEFAULT_SHORTCUT.to_owned(),
+            screenshots: false,
         }
     }
 }

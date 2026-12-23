@@ -838,6 +838,15 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `~/.Trash` needs Full Disk Access). The shell does it all; the core keeps
   the choice. Unit tests and an off-screen render only; not yet used in the
   running app.
+- **Screenshot shelf** (`clipboard.screenshots`, off by default, Settings ›
+  General; 3 of 5 personas, Dec 2026): the newest screenshot or recording
+  of the last 10 minutes sits at the top of the Clipboard tab (not the ⇧⌘V
+  window) with Copy (picture + file), Show and drag out. `ScreenshotWatcher`
+  watches the folder in `com.apple.screencapture location` (else Desktop)
+  with a kernel vnode source, no polling; names must start `Screenshot`,
+  `Screen Shot` or `Screen Recording` (English names only for now). Reading
+  the Desktop may make macOS ask once. Unit-tested; not yet tried in the
+  running app.
 - **Clipboard files**: copied images (`img-*`) and the formatting of rich
   text (`rich-*`, RTF or HTML) are saved in `<data dir>/clips`, named by a
   hash of their content. The runtime deletes any such file the history no

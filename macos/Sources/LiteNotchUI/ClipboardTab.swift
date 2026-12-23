@@ -48,6 +48,7 @@ struct ClipboardTab: View {
                 }
             }
             swatches
+            if afterCopy == nil, let w = model.app?.screenshots { ScreenshotShelf(watcher: w) }
             if items.isEmpty {
                 empty
             } else {

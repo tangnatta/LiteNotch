@@ -51,6 +51,14 @@ final class UsageSpendTests: XCTestCase {
         XCTAssertEqual(UsagePane.orderNote(.projects, usage: u, days: u.week, month: false), "Most expensive first")
     }
 
+    @MainActor func testHomeDoesNotCallYesterdaysTokensToday() throws {
+        var u = try loadFixtureUsage()
+        u.today = TokenTotals(input: 500, output: 0, cacheRead: 0, cacheWrite: 0, messages: 1)
+        u.week = [UsageDay(dayStartMs: 0, tokens: 90, messages: 1)]
+        XCTAssertEqual(Format.agentsDetail(u, nowMs: 86_399_999).tokens, "90 tokens today")
+        XCTAssertEqual(Format.agentsDetail(u, nowMs: 86_400_000).tokens, "0 tokens today")
+    }
+
     func testTodayIsNotYesterdaysFigure() {
         let start = 1_700_000_000_000
         let week = [UsageDay(dayStartMs: start, tokens: 90, messages: 1, costMicros: 7)]

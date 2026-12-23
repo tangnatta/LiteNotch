@@ -333,7 +333,7 @@ struct HomeTab: View {
 
     private var agentsRow: some View {
         let waiting = vm.agents.sessions.contains { $0.status == .waitingApproval || $0.status == .waitingInput }
-        let detail = Format.agentsDetail(vm.usage)
+        let detail = Format.agentsDetail(vm.usage, nowMs: clock.ms())
         return HomeRow(symbol: "terminal", tint: waiting ? NT.accent : NT.text2) {
             VText(Format.agentsHeadline(vm.agents.sessions))
                 .nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)

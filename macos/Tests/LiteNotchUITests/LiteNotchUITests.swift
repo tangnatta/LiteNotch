@@ -926,15 +926,16 @@ final class FormatTests: XCTestCase {
         XCTAssertEqual(Format.agentsHeadline([s("a", .waitingInput), s("b", .waitingApproval)]), "b needs approval")
 
         let media = try loadFixture("media").usage
-        XCTAssertEqual(Format.agentsDetail(media).tokens, "1.2M tokens today")
-        XCTAssertEqual(Format.agentsDetail(media).limit, "42% of 5-hour limit")
+        let now = try XCTUnwrap(media.week.last).dayStartMs
+        XCTAssertEqual(Format.agentsDetail(media, nowMs: now).tokens, "1.2M tokens today")
+        XCTAssertEqual(Format.agentsDetail(media, nowMs: now).limit, "42% of 5-hour limit")
         XCTAssertTrue(Format.hasTokenData(media))
         var none = try loadFixture("idle").usage
         none.week = []
         none.models = []
         none.projects = []
         none.today = TokenTotals(input: 0, output: 0, cacheRead: 0, cacheWrite: 0, messages: 0)
-        XCTAssertEqual(Format.agentsDetail(none).tokens, "0 tokens today")
+        XCTAssertEqual(Format.agentsDetail(none, nowMs: now).tokens, "0 tokens today")
         XCTAssertFalse(Format.hasTokenData(none))
         XCTAssertFalse(Format.hasTokenData(try loadFixture("idle").usage))
     }

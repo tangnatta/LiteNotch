@@ -382,8 +382,8 @@ public enum Format {
     /// The Home row's second line (`184.6k tokens today`) and, when the
     /// status line reports it, the 5-hour limit (`42% of 5-hour limit`)
     /// shown apart from it on the right.
-    public static func agentsDetail(_ u: UsageSnapshot) -> (tokens: String, limit: String?) {
-        let today = u.today.input + u.today.output
+    public static func agentsDetail(_ u: UsageSnapshot, nowMs: Int) -> (tokens: String, limit: String?) {
+        let today = UsagePane.today(u.week, nowMs: nowMs).tokens
         return ("\(tokens(today)) tokens today", u.fiveHour.map { "\(percent($0.usedPct)) of 5-hour limit" })
     }
 

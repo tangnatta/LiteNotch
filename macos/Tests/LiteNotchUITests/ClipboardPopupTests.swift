@@ -99,6 +99,44 @@ final class ClipboardPopupTests: XCTestCase {
         XCTAssertEqual(queries.last?["query"] as? String, "")
     }
 
+    /// ↓ moved the selection below the visible rows without scrolling.
+    @MainActor func testArrowingPastTheVisibleRowsScrollsTheList() throws {
+        let app = AppModel(bridge: MockBridge())
+        var vm = try fixture("idle")
+        vm.clipboard.items = (1...30).map { clip($0, "item \($0)") }
+        app.apply(vm)
+        let host = NSHostingView(
+            rootView: ClipboardPopupView(model: app, panel: PanelState(app: app), copied: {}, close: {}))
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: ClipboardPopupView.size), styleMask: .borderless,
+            backing: .buffered, defer: false)
+        window.contentView = host
+        func spin(_ seconds: Double = 0.05) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        func field(in view: NSView) -> NSTextField? {
+            view as? NSTextField ?? view.subviews.lazy.compactMap { field(in: $0) }.first
+        }
+        func scroll(in view: NSView) -> NSScrollView? {
+            view as? NSScrollView ?? view.subviews.lazy.compactMap { scroll(in: $0) }.first
+        }
+        spin()
+        window.makeFirstResponder(try XCTUnwrap(field(in: host)))
+        spin()
+        let list = try XCTUnwrap(scroll(in: host))
+        let top = list.documentVisibleRect.minY
+        let down = String(UnicodeScalar(NSDownArrowFunctionKey)!)
+        for _ in 0..<20 {
+            let event = try XCTUnwrap(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [.numericPad, .function], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, characters: down,
+                    charactersIgnoringModifiers: down, isARepeat: false, keyCode: 125))
+            window.sendEvent(event)
+            spin(0.02)
+        }
+        spin(0.3)
+        XCTAssertGreaterThan(list.documentVisibleRect.minY, top + 100)
+    }
+
     @MainActor func testThePopupDrawsWithAndWithoutHistory() throws {
         let app = AppModel(bridge: MockBridge())
         for empty in [true, false] {

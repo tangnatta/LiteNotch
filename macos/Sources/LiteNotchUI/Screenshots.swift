@@ -1,6 +1,7 @@
 import AppKit
 import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
 
 // The screenshot shelf (persona review, Dec 2026: three of five wanted it;
 // one asked for a way that needs no dragging, so it also copies on a
@@ -21,13 +22,26 @@ public enum ScreenshotText {
         return URL(fileURLWithPath: (s as NSString).expandingTildeInPath, isDirectory: true)
     }
 
+    /// Anyone can drop a file in the folder under a screenshot's name or
+    /// mark, so a picture above this size is left alone.
+    public static let maxImageBytes = 50_000_000
+    /// The picture formats `screencapture` writes, and their type.
+    static let imageTypes: [String: UTType] = ["png": .png, "jpg": .jpeg, "jpeg": .jpeg, "heic": .heic, "tiff": .tiff]
+
+    /// A picture small enough to read; a link counts as what it points to.
+    /// Recordings are never decoded, so have no cap.
+    static func isSmallEnough(_ url: URL) -> Bool {
+        let size = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.fileSizeKey]).fileSize
+        return url.pathExtension.lowercased() == "mov" || (size ?? 0) <= maxImageBytes
+    }
+
     /// A screenshot or screen recording by its name (any language puts a
     /// date in it; English and the old name are checked, then the type).
     public static func isScreenshot(_ url: URL) -> Bool {
         let name = url.lastPathComponent
         guard !name.hasPrefix(".") else { return false }
         let ext = url.pathExtension.lowercased()
-        guard ["png", "jpg", "jpeg", "heic", "tiff", "pdf", "mov"].contains(ext) else { return false }
+        guard imageTypes[ext] != nil || ext == "mov", isSmallEnough(url) else { return false }
         return name.hasPrefix("Screenshot") || name.hasPrefix("Screen Shot") || name.hasPrefix("Screen Recording")
             || isMarked(url)
     }
@@ -105,7 +119,10 @@ public final class ScreenshotWatcher: ObservableObject {
 
     /// A downsampled picture (80 px), not the whole Retina file.
     static func thumbnail(of url: URL) -> NSImage? {
+        // ImageIO goes by content, not name: decode only the screenshot formats.
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+            let type = CGImageSourceGetType(src),
+            ScreenshotText.imageTypes.values.contains(where: { $0.identifier == type as String }),
             let cg = CGImageSourceCreateThumbnailAtIndex(
                 src, 0,
                 [
@@ -116,12 +133,17 @@ public final class ScreenshotWatcher: ObservableObject {
         return NSImage(cgImage: cg, size: .zero)
     }
 
-    /// Puts the file (and, for a picture, the picture) on the pasteboard.
+    /// Puts the file (and, for a picture, its bytes, not decoded here) on the pasteboard.
     public static func copy(_ url: URL, to pasteboard: NSPasteboard = .general) {
         pasteboard.clearContents()
-        var items: [NSPasteboardWriting] = [url as NSURL]
-        if let image = NSImage(contentsOf: url) { items.insert(image, at: 0) }
-        pasteboard.writeObjects(items)
+        let item = NSPasteboardItem()
+        item.setString(url.absoluteString, forType: .fileURL)
+        if let type = ScreenshotText.imageTypes[url.pathExtension.lowercased()], ScreenshotText.isSmallEnough(url),
+            let data = try? Data(contentsOf: url)
+        {
+            item.setData(data, forType: NSPasteboard.PasteboardType(type.identifier))
+        }
+        pasteboard.writeObjects([item])
     }
 }
 

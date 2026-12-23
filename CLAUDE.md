@@ -980,7 +980,11 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   window) with Copy (picture + file), Show and drag out. `ScreenshotWatcher`
   watches the folder in `com.apple.screencapture location` (else Desktop)
   with a kernel vnode source, no polling; names must start `Screenshot`,
-  `Screen Shot` or `Screen Recording` or carry macOS's `kMDItemIsScreenCapture` / `kMDItemIsScreenRecording` mark (any language). Reading
+  `Screen Shot` or `Screen Recording` or carry macOS's `kMDItemIsScreenCapture` / `kMDItemIsScreenRecording` mark (any language). Anyone can put a file there under that name or
+  mark, so only png, jpg, heic and tiff up to 50 MB (checked through a
+  link) and `.mov` recordings are shown, the thumbnail decodes only those
+  formats by content, and Copy puts the file's own bytes and URL on the
+  pasteboard without decoding it. Reading
   the Desktop may make macOS ask once. Unit-tested; not yet tried in the
   running app.
 - **Clipboard files**: copied images (`img-*`) and the formatting of rich

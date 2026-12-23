@@ -206,7 +206,7 @@ public struct ClosedContent: Equatable {
     public var primary: CompactView?
     public var secondary: CompactView?
     public var waiting: Bool
-    /// Drawn after the dot, only without a camera notch; 0 or 1 draws none.
+    /// Drawn as a badge in place of the dot, only without a camera notch; 0 or 1 draws none.
     public var waitingCount: Int
 
     public init(primary: CompactView?, secondary: CompactView? = nil, waiting: Bool = false, waitingCount: Int = 0) {
@@ -237,11 +237,9 @@ extension NotchGeometry {
     /// reports and its corners are round, so the dot needs clear space
     /// between it and the housing as well as its padding at the outer end.
     public static let loneDotWing: CGFloat = 34
-    /// Room for the count after the dot, the space before it included.
+    /// How much wider the count badge is than the dot it replaces.
     public static func waitingCountWidth(_ count: Int) -> CGFloat {
-        guard count > 1 else { return 0 }
-        let font = NSFont.monospacedDigitSystemFont(ofSize: NType.wing.size, weight: .semibold)
-        return ceil(NSAttributedString(string: "\(count)", attributes: [.font: font]).size().width) + NSpace.xxs
+        count > 1 ? badgeWidth(count) - waitingDot : 0
     }
     /// Space between an icon and its value when two activities share the notch.
     public static let pairGap: CGFloat = 5

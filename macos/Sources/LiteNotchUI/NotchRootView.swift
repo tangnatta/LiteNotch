@@ -162,6 +162,19 @@ public struct NotchRootView: View {
 
 // MARK: - Closed with an activity
 
+private struct CountBadge: View {
+    let count: Int
+
+    var body: some View {
+        Text(verbatim: "\(count)")
+            .font(NType.badge.font)
+            .foregroundStyle(NT.onAccent)
+            .frame(minWidth: 15, minHeight: 15)
+            .background(NT.accent, in: Capsule())
+            .fixedSize()
+    }
+}
+
 /// Reads the setting in its own body, so it also reaches `left` and `row`
 /// when a test measures them on their own.
 private struct ClosedApprovalDot: View {
@@ -267,10 +280,7 @@ struct ClosedActivityView: View {
                     }
                 }
                 if content.waiting {
-                    Circle().fill(NT.accentText)
-                        .frame(width: NotchGeometry.waitingDot, height: NotchGeometry.waitingDot)
-                        .padding(.leading, NotchGeometry.waitingDotSpace - NotchGeometry.waitingDot)
-                    waitingCount
+                    waitingMark.padding(.leading, NotchGeometry.waitingDotSpace - NotchGeometry.waitingDot)
                 }
             }
             .padding(.leading, c.kind == .media ? artworkInset ?? edgePadding : edgePadding)
@@ -278,12 +288,13 @@ struct ClosedActivityView: View {
         }
     }
 
-    /// How many wait, after the dot; only where there is no camera to clear.
-    @ViewBuilder private var waitingCount: some View {
-        if content.waitingCount > 1 {
-            Text(verbatim: "\(content.waitingCount)").wingText(mono: true, tint: NT.accentText)
-                .fixedSize()
-                .padding(.leading, NSpace.xxs)
+    /// The dot; where there is no camera to clear, how many wait instead.
+    @ViewBuilder private var waitingMark: some View {
+        if oneRow && content.waitingCount > 1 {
+            CountBadge(count: content.waitingCount)
+        } else {
+            Circle().fill(NT.accentText)
+                .frame(width: NotchGeometry.waitingDot, height: NotchGeometry.waitingDot)
         }
     }
 
@@ -321,15 +332,8 @@ struct ClosedActivityView: View {
             } else if let c = content.primary, !besideIcon {
                 value(c)
             }
-            if content.waiting {
-                // No spacing: the count's width is counted as its text and padding.
-                HStack(spacing: 0) {
-                    Circle().fill(NT.accentText)
-                        .frame(width: NotchGeometry.waitingDot, height: NotchGeometry.waitingDot)
-                    // The lone dot without a notch is drawn here too.
-                    if oneRow { waitingCount }
-                }
-            }
+            // The lone mark without a notch is drawn here too.
+            if content.waiting { waitingMark }
         }
         .padding(.trailing, !paired && content.primary?.kind == .media ? mediaEdge ?? edgePadding : edgePadding)
     }
@@ -476,11 +480,7 @@ struct ClosedActivityView: View {
             HStack(spacing: 5) {
                 VText(compact.value).wingText(mono: false)
                 if compact.count > 1 {
-                    Text(verbatim: "\(compact.count)")
-                        .font(NType.badge.font)
-                        .foregroundStyle(NT.onAccent)
-                        .frame(minWidth: 15, minHeight: 15)
-                        .background(NT.accent, in: Capsule())
+                    CountBadge(count: compact.count)
                 }
             }
         case .banner:

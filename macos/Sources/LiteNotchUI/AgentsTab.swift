@@ -150,7 +150,7 @@ enum UsageText {
 
     static let offer = "Show your Claude Code usage limits here."
     static let waiting = "Usage limits appear after your next Claude Code message."
-    static let tokensHint = "Usage appears after your first message to Claude Code, Codex or Antigravity."
+    static let tokensHint = "Use by Claude Code, Codex or Antigravity appears on its own."
     static let costHint =
         "What this use would cost at API list prices, from the agents\u{2019} own logs. A plan bills differently; Gemini has no price here."
     static let codexWaiting = "Limits reset. They update after Codex\u{2019}s next reply."

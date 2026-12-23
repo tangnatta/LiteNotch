@@ -202,7 +202,9 @@ struct UsagePane: View {
                 )
                 .padding(.horizontal, 40)
             } else {
-                EmptyState(symbol: "chart.bar", title: "No usage yet", hint: UsageText.offer) {
+                EmptyState(
+                    symbol: "chart.bar", title: "No usage yet", hint: "\(UsageText.tokensHint)\n\(UsageText.offer)"
+                ) {
                     showLimitsButton
                 }
                 .padding(.horizontal, 40)

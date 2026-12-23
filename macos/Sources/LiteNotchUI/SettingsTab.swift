@@ -549,6 +549,14 @@ struct SettingsTab: View {
         toggle(
             "Show a new song for a moment", $draft.peek.trackChange,
             caption: "The closed notch shows the title when the song changes.")
+        if let audio = model.app?.audio {
+            Hairline().padding(.vertical, NSpace.xxs)
+            row("Speaker") { AudioDevicePicker(devices: audio, output: true) }
+            row("Microphone") { AudioDevicePicker(devices: audio, output: false) }
+        }
+        toggle(
+            "Show a new speaker for a moment", $draft.peek.soundOutput,
+            caption: "The closed notch names the speaker or headphones when they change, as when AirPods connect.")
     }
 
     @ViewBuilder private var notifications: some View {

@@ -111,6 +111,8 @@ public enum ShellCommand: Equatable {
     case screenAway(Bool)
     /// The battery's charge and whether the charger is in (`PowerObserver`).
     case powerStatus(percent: Int, plugged: Bool)
+    /// The default output device's name (`AudioDevices`).
+    case audioOutput(name: String)
     case meetingLoad(preset: String)
     /// The whole agenda; the core honours it only while no meeting runs.
     case meetingSet(title: String, items: [AgendaLine])
@@ -200,6 +202,7 @@ public enum ShellCommand: Equatable {
         case .refresh: return c("refresh")
         case .screenAway(let away): return c("screen_away", ["away": away])
         case .powerStatus(let p, let plugged): return c("power_status", ["percent": p, "plugged": plugged])
+        case .audioOutput(let name): return c("audio_output", ["name": name])
         case .meetingLoad(let id): return c("meeting_load", ["preset": id])
         case .meetingSet(let title, let items):
             return c(
@@ -315,6 +318,8 @@ public final class AppModel: ObservableObject {
     public var mac: MacStore?
     /// The screenshot shelf's watcher, set by the app (`clipboard.screenshots`).
     public var screenshots: ScreenshotWatcher?
+    /// Speaker and microphone, set by the app.
+    public var audio: AudioDevices?
     /// One per notch; the first always exists (tests and snapshots use it).
     @Published public private(set) var panels: [PanelState] = []
     /// Fires whenever any panel goes from closed to open.

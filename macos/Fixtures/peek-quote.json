@@ -1044,7 +1044,8 @@
       "eye_break_mins": 0,
       "break_quote": true,
       "still_working": true,
-      "battery": false
+      "battery": false,
+      "sound_output": false
     },
     "day": {
       "enabled": false,

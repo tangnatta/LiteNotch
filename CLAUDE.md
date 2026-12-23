@@ -204,6 +204,16 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   a battery sends nothing, nobody at the Mac gets nothing. Checked with
   `scripts/sample-sheet.py --only peek-battery` in all four layouts; not yet
   seen with a real charger.
+  Speaker and microphone (Settings › Music; persona review Dec 2026, 4 of
+  5): Speaker and Microphone pickers set the system's default devices
+  (`AudioDevices`, CoreAudio, no permission; aggregate and virtual devices
+  such as Zoom's are left out unless in use), and `peek.sound_output` (off
+  by default) peeks the new speaker's name when the output changes
+  (`audio_output`; the first report is the baseline, the same name again is
+  no news, names sanitized and cut to 60). Read on CoreAudio's change
+  listeners only. Not yet: the mic-in-use dot (accepted, 3 of 5) and mic
+  mute (rejected, 2 of 5). Unit-tested with a fake; not tried with real
+  AirPods.
   Still working on a break (`peek.still_working`, on by default, Settings ›
   Timer): at 1:00, 2:30, 4:00 … into a running break the core sets
   `wants_idle`; the runtime then reads the keyboard and mouse idle time

@@ -605,6 +605,11 @@ pub enum Command {
         percent: u8,
         plugged: bool,
     },
+    /// The default output device's name, sent by the shell on CoreAudio's
+    /// change notice (no polling).
+    AudioOutput {
+        name: String,
+    },
     /// A cup of water: fills the water gauge, less if the last cup was
     /// recent (`body::water_gain`).
     BodyDrink,
@@ -995,6 +1000,8 @@ pub struct Core {
     peek_next: Option<Peek>,
     /// The last battery reading: (percent, plugged in).
     power: Option<(u8, bool)>,
+    /// The default output device's name, once the shell has said.
+    audio_output: Option<String>,
     /// The screen is locked or asleep (from the shell).
     away: bool,
     /// Start of the current eye-break interval (screen time).
@@ -1128,6 +1135,7 @@ impl Core {
             clock_seen: [None; 2],
             peek_next: None,
             power: None,
+            audio_output: None,
             away: false,
             eye_since: None,
             body,
@@ -1730,6 +1738,7 @@ impl Core {
             Command::PowerStatus { percent, plugged } => {
                 self.power_status(percent.min(100), plugged, now)
             }
+            Command::AudioOutput { name } => self.audio_output(&name, now),
             Command::BodyDrink => {
                 self.body.drink(!self.is_away(), now);
             }

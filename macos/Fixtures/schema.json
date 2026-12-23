@@ -91,7 +91,8 @@
       "move",
       "quote",
       "still_working",
-      "battery"
+      "battery",
+      "sound"
     ],
     "phase": [
       "idle",

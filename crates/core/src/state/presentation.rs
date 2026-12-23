@@ -45,6 +45,9 @@ pub struct PeekConfig {
     /// A peek when the charger goes in or out, and at 20 % and 10 % left
     /// on battery. Off by default.
     pub battery: bool,
+    /// A peek naming the new speaker when the output device changes
+    /// (AirPods connect). Off by default.
+    pub sound_output: bool,
 }
 
 impl Default for PeekConfig {
@@ -57,6 +60,7 @@ impl Default for PeekConfig {
             break_quote: true,
             still_working: true,
             battery: false,
+            sound_output: false,
         }
     }
 }
@@ -91,6 +95,8 @@ pub enum PeekKind {
     /// The charger went in or out, or the battery is low
     /// (`ActivityKind::Nudge`, `text` says which).
     Battery,
+    /// The output device changed; the line is its name.
+    Sound,
 }
 
 impl PeekKind {
@@ -103,15 +109,18 @@ impl PeekKind {
                 | PeekKind::Quote
                 | PeekKind::StillWorking
                 | PeekKind::Battery
+                | PeekKind::Sound
         )
     }
 
     fn duration_ms(self) -> u64 {
         match self {
             PeekKind::EyeBreak => EYE_MS,
-            PeekKind::Move | PeekKind::Quote | PeekKind::StillWorking | PeekKind::Battery => {
-                NUDGE_MS
-            }
+            PeekKind::Move
+            | PeekKind::Quote
+            | PeekKind::StillWorking
+            | PeekKind::Battery
+            | PeekKind::Sound => NUDGE_MS,
             _ => PEEK_MS,
         }
     }
@@ -135,6 +144,9 @@ const EYE_BREAK_TITLE: &str = "Eye break";
 pub const EYE_LINES: [&str; 3] = ["Blink", "Relax", "Look away"];
 const QUOTE_TITLE: &str = "Break over";
 const BATTERY_TITLE: &str = "Battery";
+const SOUND_TITLE: &str = "Sound";
+/// A device name longer than this is cut (it comes from the device).
+const DEVICE_NAME_CHARS: usize = 60;
 
 /// The first check whether the user is still working, this long into a
 /// running break, then every `BREAK_CHECK_STEP_MS`: a 5-minute break gets
@@ -429,6 +441,25 @@ impl Core {
         }
     }
 
+    /// The default output device is now `name`; the first report is the
+    /// baseline. Bluetooth devices can flap, so the same name again is no news.
+    pub(super) fn audio_output(&mut self, name: &str, now: u64) {
+        let name = crate::agent::hooks::truncate_chars(
+            &crate::agent::hooks::sanitize(name.trim()),
+            DEVICE_NAME_CHARS,
+        );
+        if name.is_empty() {
+            return;
+        }
+        let before = self.audio_output.replace(name.clone());
+        if before.is_none() || before.as_deref() == Some(name.as_str()) {
+            return;
+        }
+        if self.settings.peek.sound_output && !self.is_away() {
+            self.start_peek(Peek::nudge(PeekKind::Sound, SOUND_TITLE, ""), now);
+        }
+    }
+
     /// Records a track change from the media module.
     pub(super) fn track_changed(&mut self, now: u64) {
         if self.settings.peek.track_change {
@@ -602,6 +633,11 @@ impl Core {
                 | PeekKind::Battery,
                 _,
             ) => view(ActivityKind::Nudge, peek.title, peek.text),
+            (PeekKind::Sound, _) => view(
+                ActivityKind::Nudge,
+                SOUND_TITLE,
+                self.audio_output.as_deref()?,
+            ),
             (_, None) => playing_view(media)?,
             (_, Some(Clock::Pomodoro)) => pomodoro_view(pomodoro)?,
             (_, Some(Clock::Timer)) => self.timer_view()?,
@@ -756,6 +792,35 @@ mod tests {
         t += MIN;
         assert_eq!(power(&mut c, 15, false, t), None, "nobody there");
         assert_eq!(compact(&c, t).kind, ActivityKind::Idle);
+    }
+
+    #[test]
+    fn a_new_speaker_peeks_with_its_name_once() {
+        let mut c = Core::default();
+        let out = |c: &mut Core, name: &str, now: u64| {
+            cmd(c, Command::AudioOutput { name: name.into() }, now);
+            let v = compact(c, now);
+            (v.peek == Some(PeekKind::Sound)).then_some(v.value)
+        };
+        assert_eq!(
+            out(&mut c, "MacBook Pro Speakers", T0),
+            None,
+            "off by default"
+        );
+        with(&mut c, |s| s.peek.sound_output = true, T0 + 1);
+        assert_eq!(
+            out(&mut c, "AirPods Pro", T0 + MIN),
+            Some("AirPods Pro".into())
+        );
+        assert_eq!(
+            out(&mut c, "AirPods Pro", T0 + 2 * MIN),
+            None,
+            "the same device again"
+        );
+        assert_eq!(out(&mut c, "  ", T0 + 3 * MIN), None, "no name is ignored");
+        let long = "x\u{202e}".repeat(50);
+        let shown = out(&mut c, &long, T0 + 4 * MIN).unwrap();
+        assert!(shown.chars().count() <= DEVICE_NAME_CHARS && !shown.contains('\u{202e}'));
     }
 
     #[test]

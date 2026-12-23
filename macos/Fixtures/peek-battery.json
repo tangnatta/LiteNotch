@@ -330,7 +330,8 @@
       "eye_break_mins": 0,
       "break_quote": true,
       "still_working": true,
-      "battery": true
+      "battery": true,
+      "sound_output": false
     },
     "day": {
       "enabled": false,

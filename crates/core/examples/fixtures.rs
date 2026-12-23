@@ -598,6 +598,30 @@ fn main() {
         T0 + 60_000,
     );
     views.push(("peek-battery", b.view(T0 + 60_020)));
+
+    // AirPods connected.
+    let mut a = Core::default();
+    let mut s = a.settings().clone();
+    s.peek.sound_output = true;
+    a.apply(
+        Input::Command(Command::SetSettings {
+            settings: Box::new(s),
+        }),
+        T0,
+    );
+    a.apply(
+        Input::Command(Command::AudioOutput {
+            name: "MacBook Pro Speakers".into(),
+        }),
+        T0,
+    );
+    a.apply(
+        Input::Command(Command::AudioOutput {
+            name: "AirPods Pro".into(),
+        }),
+        T0 + 60_000,
+    );
+    views.push(("peek-sound", a.view(T0 + 60_020)));
     nag(&mut w, first + 90_000);
     nag(&mut w, first + 180_000);
     views.push(("banner-skip-break", w.view(first + 180_020)));

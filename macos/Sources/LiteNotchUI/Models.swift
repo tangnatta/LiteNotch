@@ -36,13 +36,15 @@ public enum PeekKind: String, LenientEnum, CaseIterable {
     case stillWorking = "still_working"
     /// The charger went in or out, or the battery is low; `compact.value` says which.
     case battery
+    /// The speaker changed; `compact.value` is its name.
+    case sound
     case unknown
     static var unknownCase: PeekKind { .unknown }
     public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
 
     /// A wellbeing peek: a face or symbol and a short line.
     public var isNudge: Bool {
-        self == .eyeBreak || self == .move || self == .quote || self == .stillWorking || self == .battery
+        self == .eyeBreak || self == .move || self == .quote || self == .stillWorking || self == .battery || self == .sound
     }
 }
 
@@ -158,11 +160,12 @@ public struct PeekConfig: Codable, Equatable {
     /// Remind the user who keeps working during a break.
     public var stillWorking: Bool = true
     public var battery: Bool = false
+    public var soundOutput: Bool = false
 
     public static let `default` = PeekConfig(trackChange: true, timeWarningSecs: 300)
 
     enum CodingKeys: String, CodingKey {
-        case trackChange, timeWarningSecs, eyeBreakMins, breakQuote, stillWorking, battery
+        case trackChange, timeWarningSecs, eyeBreakMins, breakQuote, stillWorking, battery, soundOutput
     }
 }
 
@@ -176,6 +179,7 @@ extension PeekConfig {
         breakQuote = (try? c.decodeIfPresent(Bool.self, forKey: .breakQuote)) ?? true
         stillWorking = (try? c.decodeIfPresent(Bool.self, forKey: .stillWorking)) ?? true
         battery = (try? c.decodeIfPresent(Bool.self, forKey: .battery)) ?? false
+        soundOutput = (try? c.decodeIfPresent(Bool.self, forKey: .soundOutput)) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -186,6 +190,7 @@ extension PeekConfig {
         try c.encode(breakQuote, forKey: .breakQuote)
         try c.encode(stillWorking, forKey: .stillWorking)
         try c.encode(battery, forKey: .battery)
+        try c.encode(soundOutput, forKey: .soundOutput)
     }
 }
 

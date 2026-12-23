@@ -338,7 +338,7 @@ struct ClosedActivityView: View {
         switch compact.peek {
         case .trackChanged where compact.kind == .media:
             MarqueeText(text: compact.value.isEmpty ? compact.title : "\(compact.title) — \(compact.value)")
-        case .move, .quote, .stillWorking, .battery:
+        case .move, .quote, .stillWorking, .battery, .sound:
             MarqueeText(text: compact.value)
         case .eyeBreak:
             MarqueeText(text: compact.value, tint: NT.accentText)
@@ -366,6 +366,7 @@ struct ClosedActivityView: View {
     static func nudgeSymbol(_ compact: CompactView) -> String {
         if compact.peek == .stillWorking { return "cup.and.saucer.fill" }
         if compact.peek == .battery { return batterySymbol(compact.value) }
+        if compact.peek == .sound { return AudioText.symbol(compact.value) }
         guard compact.peek == .move else { return "sparkles" }
         switch compact.title {
         case "Stretch": return "figure.flexibility"

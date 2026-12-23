@@ -213,6 +213,10 @@ struct CountdownPane: View {
                     VStack(alignment: .leading, spacing: NSpace.xxs) {
                         Text(verbatim: "Set for \(Format.timerPreset(t.durationSecs))")
                             .nfont(.title).foregroundStyle(NT.text1)
+                        if t.runState == .running, let end = t.endsAtMs {
+                            Text(verbatim: Format.timerEnd(endsAtMs: end))
+                                .nfont(.body).foregroundStyle(NT.text2)
+                        }
                         Text(verbatim: "Reset the timer to change its length.")
                             .nfont(.caption).foregroundStyle(NT.text3)
                     }

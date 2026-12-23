@@ -2672,6 +2672,13 @@ final class CopyTests: XCTestCase {
         }
     }
 
+    func testTimerEndIsTheLocalShortTime() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Bangkok"))
+        XCTAssertEqual(
+            Format.timerEnd(endsAtMs: 7 * 3_600_000 + 32 * 60_000, timeZone: zone, locale: Locale(identifier: "en_GB")),
+            "Ends at 14:32")
+    }
+
     func testKeepAwakeTooltipSaysWhatHappensAndForHowLong() {
         XCTAssertEqual(KeepAwakeText.help(on: false, untilMs: nil, nowMs: 0), "Keep the Mac awake")
         XCTAssertEqual(

@@ -109,6 +109,12 @@ public enum Format {
         return h == 0 ? "in \(d)d" : "in \(d)d \(h)h"
     }
 
+    /// `Ends at 14:32`, in the user's short time format.
+    public static func timerEnd(endsAtMs: Int, timeZone: TimeZone = .current, locale: Locale = .current) -> String {
+        let time = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone)
+        return "Ends at \(Date(timeIntervalSince1970: Double(endsAtMs) / 1000).formatted(time))"
+    }
+
     /// An event's clock times in the user's format, `14:00 - 14:30` with an
     /// en dash, with `Tomorrow` or the weekday in front when it is not today.
     public static func eventTime(

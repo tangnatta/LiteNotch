@@ -125,6 +125,14 @@ final class OverflowTests: XCTestCase {
         }
     }
 
+    func testARunningCountdownFitsThePanel() throws {
+        var (vm, p) = try panel("idle")
+        vm.timer.runState = .running
+        vm.timer.endsAtMs = 1_000_000
+        p.timerPane = .countdown
+        assertFits(TimerTab(vm: vm, model: p), "Timer, running countdown")
+    }
+
     func testEveryOtherTabFitsThePanel() throws {
         for name in ["idle", "media", "pomodoro", "pair", "banner", "caffeine", "calendar", "day", "body", "body-water"] {
             let (vm, p) = try panel(name)

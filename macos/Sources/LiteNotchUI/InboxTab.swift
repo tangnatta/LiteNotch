@@ -16,6 +16,13 @@ struct InboxTab: View {
         return r
     }
 
+    static func emptyHint(_ connectors: [ConnectorView], otherApps: Bool) -> String {
+        var names = ["LiteNotch", "Claude Code"] + connectors.filter { $0.installed == true }.map(\.name)
+        if otherApps { names.append("other apps") }
+        let last = names.removeLast()
+        return "Notifications from \(names.joined(separator: ", ")) and \(last) appear here."
+    }
+
     var body: some View {
         let now = clock.ms()
         VStack(spacing: NSpace.m) {
@@ -44,9 +51,7 @@ struct InboxTab: View {
             if rows.isEmpty {
                 EmptyState(
                     symbol: "bell", title: "No notifications",
-                    hint: vm.settings.notify.system
-                        ? "Notifications from LiteNotch, Claude Code and other apps appear here."
-                        : "Notifications from LiteNotch and Claude Code appear here.")
+                    hint: Self.emptyHint(vm.agents.connectors ?? [], otherApps: vm.settings.notify.system))
             } else {
                 NotchScroll {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { i, n in

@@ -148,8 +148,9 @@ struct NotchPriorityPane: View {
                 content: NotchPriority.content(for: situation, config: config), island: island,
                 hasNotch: hasNotch)
             // Labelled: alone, three of five persona reviewers took the
-            // examples for a setting (Dec 2026).
-            HStack(spacing: NSpace.s) {
+            // examples for a setting (Dec 2026). Above the pill, not beside
+            // it: beside, the row was wider than the pane.
+            VStack(alignment: .leading, spacing: NSpace.xs) {
                 Text(verbatim: "Preview").nfont(.captionStrong).foregroundStyle(NT.text2).fixedSize()
                 SegmentedPill(
                     options: NotchPriority.situations.map { (value: $0.id, title: $0.title) },

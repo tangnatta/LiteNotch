@@ -372,5 +372,9 @@ final class NotesTests: XCTestCase {
             NoteDiff.rows(mine: "x\nnew", notes: "x"),
             [R(kind: .same, text: "x"), R(kind: .mine, text: "new")])
         XCTAssertEqual(NoteDiff.rows(mine: "", notes: "gone"), [R(kind: .notes, text: "gone"), R(kind: .mine, text: "")])
+        // Side by side: a change's lines pair up, the shorter side padded.
+        let pairs = NoteDiff.sideBySide(NoteDiff.rows(mine: "a\nx\ny\nb", notes: "a\nold\nb"))
+        XCTAssertEqual(pairs.map { $0.left?.text }, ["a", "old", nil, "b"])
+        XCTAssertEqual(pairs.map { $0.right?.text }, ["a", "x", "y", "b"])
     }
 }

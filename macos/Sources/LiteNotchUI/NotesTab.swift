@@ -206,7 +206,7 @@ struct NotesPane: View {
                 TextPill(title: "Save as new note", height: NControl.small) { Task { await store.resolve(.mine) } }
             }
         } else if store.conflict != nil {
-            banner("Changed in Notes too. + yours, \u{2212} Notes\u{2019}.") {
+            banner("Changed here and in Notes. Pick a version.") {
                 TextPill(title: "Keep mine", height: NControl.small) { Task { await store.resolve(.mine) } }
                 TextPill(title: "Keep Notes\u{2019}", height: NControl.small) { Task { await store.resolve(.theirs) } }
                 TextPill(title: "Keep both", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
@@ -233,36 +233,52 @@ struct NotesPane: View {
     }
 }
 
-/// A conflict as `git diff` shows it: `+` only in yours, `\u{2212}` only in Notes'.
+/// A conflict side by side: Notes' version left, yours right; a line only
+/// on one side is marked (`\u{2212}` / `+`), the other side left blank.
 struct NoteDiffView: View {
     let mine: String
     let notes: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: NSpace.xxs) {
-            ForEach(Array(NoteDiff.rows(mine: mine, notes: notes).enumerated()), id: \.offset) { _, row in
-                self.row(row)
+            HStack(spacing: NSpace.m) {
+                header("Notes\u{2019}")
+                header("Yours")
+            }
+            ForEach(Array(NoteDiff.sideBySide(NoteDiff.rows(mine: mine, notes: notes)).enumerated()), id: \.offset) { _, pair in
+                if pair.left?.kind == .skipped, let n = pair.left?.text {
+                    Text(verbatim: "\u{22EF} \(n) unchanged").nfont(.caption).foregroundStyle(NT.text3)
+                } else {
+                    HStack(alignment: .top, spacing: NSpace.m) {
+                        cell(pair.left)
+                        cell(pair.right)
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
     }
 
-    @ViewBuilder private func row(_ row: NoteDiff.Row) -> some View {
-        switch row.kind {
-        case .skipped:
-            Text(verbatim: "\u{22EF} \(row.text) unchanged").nfont(.caption).foregroundStyle(NT.text3)
-        case .same, .mine, .notes:
-            let (sign, color): (String, Color) =
-                row.kind == .mine ? ("+", NT.allow) : row.kind == .notes ? ("\u{2212}", NT.deny) : (" ", NT.text3)
-            HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
-                Text(verbatim: sign).nfont(.bodyMedium).foregroundStyle(color)
-                VText(row.text.isEmpty ? " " : row.text).nfont(.body)
-                    .foregroundStyle(row.kind == .same ? NT.text3 : NT.text1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
+    private func header(_ title: String) -> some View {
+        Text(verbatim: title).nfont(.captionStrong).foregroundStyle(NT.text2)
             .padding(.horizontal, NSpace.xs)
-            .background(row.kind == .same ? Color.clear : NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func cell(_ row: NoteDiff.Row?) -> some View {
+        let kind = row?.kind ?? .same
+        let (sign, color): (String, Color) =
+            kind == .mine ? ("+", NT.allow) : kind == .notes ? ("\u{2212}", NT.deny) : (" ", NT.text3)
+        HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
+            Text(verbatim: row == nil ? " " : sign).nfont(.bodyMedium).foregroundStyle(color)
+            VText(row.map { $0.text.isEmpty ? " " : $0.text } ?? " ").nfont(.body)
+                .foregroundStyle(kind == .same ? NT.text3 : NT.text1)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(.horizontal, NSpace.xs)
+        .background(
+            row == nil || kind == .same ? Color.clear : NT.fill,
+            in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
     }
 }

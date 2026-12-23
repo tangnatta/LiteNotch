@@ -84,6 +84,28 @@ public enum NoteDiff {
         return fold(out, context)
     }
 
+    /// The rows side by side: Notes' on the left, yours on the right. A
+    /// change pairs its removed and added lines; the shorter side gets
+    /// blanks (nil), so the lines after it stay level.
+    public static func sideBySide(_ rows: [Row]) -> [(left: Row?, right: Row?)] {
+        var out: [(left: Row?, right: Row?)] = []
+        var r = 0
+        while r < rows.count {
+            guard rows[r].kind == .notes || rows[r].kind == .mine else {
+                out.append((rows[r], rows[r]))
+                r += 1
+                continue
+            }
+            var left: [Row] = [], right: [Row] = []
+            while r < rows.count, rows[r].kind == .notes { left.append(rows[r]); r += 1 }
+            while r < rows.count, rows[r].kind == .mine { right.append(rows[r]); r += 1 }
+            for k in 0..<max(left.count, right.count) {
+                out.append((k < left.count ? left[k] : nil, k < right.count ? right[k] : nil))
+            }
+        }
+        return out
+    }
+
     private static func fold(_ rows: [Row], _ context: Int) -> [Row] {
         var out: [Row] = []
         var r = 0

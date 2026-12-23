@@ -905,7 +905,16 @@ struct SettingsTab: View {
         VText("One limit for every mode, with the lid open or closed. 0 % means no limit: the Mac stays awake until the battery runs out.")
             .nfont(.caption).foregroundStyle(NT.text2)
             .fixedSize(horizontal: false, vertical: true)
-        row("Keep awake now for", caption: awakeCaption(c)) {
+        if c.mode != .off && c.mode != .unknown && c.untilMs != nil {
+            // Time left is in minutes, so the same pace as the tab bar's cup.
+            EverySecond(interval: 30) { now in awakeRow(c, nowMs: now) }
+        } else {
+            awakeRow(c, nowMs: clock.ms())
+        }
+    }
+
+    private func awakeRow(_ c: CaffeineView, nowMs: Int) -> some View {
+        row("Keep awake now for", caption: awakeCaption(c, nowMs: nowMs)) {
             HStack(spacing: NSpace.xs) {
                 chip("30m", 1800)
                 chip("1h", 3600)
@@ -917,11 +926,11 @@ struct SettingsTab: View {
 
     /// While on: for how long. The chips start a new stretch, so none of
     /// them is shown as selected; this line says what is running.
-    private func awakeCaption(_ c: CaffeineView) -> String {
+    private func awakeCaption(_ c: CaffeineView, nowMs: Int) -> String {
         guard c.mode != .off && c.mode != .unknown else {
             return "Off. Pick one to start now, or click the cup in the tab bar."
         }
-        return KeepAwakeText.help(on: true, untilMs: c.untilMs, nowMs: clock.ms())
+        return KeepAwakeText.help(on: true, untilMs: c.untilMs, nowMs: nowMs)
             .replacingOccurrences(of: " Click to stop.", with: "")
     }
 

@@ -324,8 +324,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   the core and again when the path is built.
   The pomodoro's icon is a timer while focusing and a leaf during a break
   (`ClosedActivityView.pomodoroSymbol`, from the core's phase label).
-- **Shell layout.** Tabs: Home (dashboard: now playing, timer, agents,
-  inbox), Music, Timer, Clipboard, Agents (Sessions | Usage) on the left of
+- **Shell layout.** Tabs: Home (dashboard: now playing, timer, agents
+  once one is connected or a session was heard, inbox), Music, Timer, Clipboard, Agents (Sessions | Usage) on the left of
   the notch; keep-awake toggle (cup icon), Calendar (only while
   `settings.calendar.enabled`; the left has no room for a sixth icon beside
   a hardware notch), Inbox, Settings on the right (`TabBar.right`).

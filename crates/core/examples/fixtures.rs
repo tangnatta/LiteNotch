@@ -229,6 +229,11 @@ fn main() {
     out.push(("pomodoro", c));
 
     let mut c = populated();
+    c.apply(Input::Command(Command::PomodoroToggle), T0);
+    c.apply(Input::Command(Command::PomodoroToggle), T0 + 10);
+    out.push(("pomodoro-paused", c));
+
+    let mut c = populated();
     media(&mut c);
     after_peek(&mut c);
     out.push(("media", c));

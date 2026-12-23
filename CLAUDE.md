@@ -133,6 +133,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   narrower than the idle shape. Attached there, the closed shape is as tall
   as the measured menu bar (`NotchLayout.closedHeight`; 32 pt when it is
   hidden): the fixed 32 pt stand-in hung 8 pt below a 24 pt menu bar.
+  A paused timer or pomodoro draws its still digits in `NT.text3`
+  (`ClosedActivityView.isPaused`: a length, no end time); as the second
+  activity its icon is dimmed as usual but the digits are not dimmed twice.
   Nothing rotates. Settings › Notch (`NotchPriority.swift`) edits the
   order with a preview drawn by the real closed-notch view; its
   `NotchPriority.resolve` repeats the core's rule and both are tested

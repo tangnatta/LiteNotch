@@ -216,6 +216,18 @@ final class ClosedSpaceTests: XCTestCase {
         XCTAssertEqual(ClosedContent(primary: nil, waiting: false, waitingCount: 3).waitingCount, 0)
     }
 
+    /// Paused digits are dimmed; running ones and the preview's stand-ins are not.
+    func testOnlyAPausedCountdownIsPaused() {
+        func c(_ kind: ActivityKind, ends: Int? = nil, total: Int? = 1500) -> CompactView {
+            CompactView(kind: kind, title: "", value: "9:59", endsAtMs: ends, totalSecs: total, count: 1)
+        }
+        XCTAssertTrue(ClosedActivityView.isPaused(c(.pomodoro)))
+        XCTAssertTrue(ClosedActivityView.isPaused(c(.timer)))
+        XCTAssertFalse(ClosedActivityView.isPaused(c(.timer, ends: 1)))
+        XCTAssertFalse(ClosedActivityView.isPaused(c(.timer, total: nil)))
+        XCTAssertFalse(ClosedActivityView.isPaused(c(.meeting)))
+    }
+
     func testTheSettingsPreviewDrawsInsideItsShapeInEveryLayout() {
         for hasNotch in [true, false] {
             for island in [false, true] {

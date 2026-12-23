@@ -259,11 +259,7 @@ struct ClosedActivityView: View {
                         value(c)
                     }
                     Spacer(minLength: NotchGeometry.rowPairSpace)
-                    HStack(spacing: NotchGeometry.pairGap) {
-                        icon(s)
-                        value(s)
-                    }
-                    .opacity(0.7)
+                    second(s)
                 } else {
                     HStack(spacing: NotchGeometry.rowGap) {
                         icon(c).frame(minWidth: NotchGeometry.rowIcon, alignment: .leading)
@@ -291,6 +287,21 @@ struct ClosedActivityView: View {
         }
     }
 
+    /// The second activity sharing the notch, dimmed. Paused digits are
+    /// already dimmer than that, so they are not dimmed twice.
+    private func second(_ s: CompactView) -> some View {
+        HStack(spacing: NotchGeometry.pairGap) {
+            icon(s).opacity(0.7)
+            value(s).opacity(Self.isPaused(s) ? 1 : 0.7)
+        }
+    }
+
+    /// A paused timer or pomodoro: a length but no end time. (The Settings
+    /// preview's stand-ins have neither and are drawn running.)
+    static func isPaused(_ c: CompactView) -> Bool {
+        (c.kind == .timer || c.kind == .pomodoro) && c.endsAtMs == nil && c.totalSecs != nil
+    }
+
     /// One activity: its icon. Two: the first one's icon and value.
     @ViewBuilder var left: some View {
         if let c = content.primary {
@@ -306,11 +317,7 @@ struct ClosedActivityView: View {
     @ViewBuilder var right: some View {
         HStack(spacing: NotchGeometry.pairGap) {
             if let s = content.secondary {
-                HStack(spacing: NotchGeometry.pairGap) {
-                    icon(s)
-                    value(s)
-                }
-                .opacity(0.7)
+                second(s)
             } else if let c = content.primary, !besideIcon {
                 value(c)
             }
@@ -484,7 +491,7 @@ struct ClosedActivityView: View {
                     .wingText(mono: mono)
             }
         } else {
-            VText(compact.value).wingText(mono: mono)
+            VText(compact.value).wingText(mono: mono, tint: Self.isPaused(compact) ? NT.text3 : NT.text1)
         }
     }
 }

@@ -3,23 +3,32 @@ import Foundation
 /// Reads and writes Apple Notes through `osascript` (JavaScript for
 /// Automation). The scripts are fixed text; note ids and bodies go in as
 /// arguments, never into a script. macOS asks once whether LiteNotch may
-/// control Notes.
+/// control Notes. A deleted note keeps its id in Recently Deleted, so a
+/// note there counts as gone. shortcut: that folder is known by its English
+/// name only (scripting has no flag for it); on another system language a
+/// deleted note still reads as present.
 public final class OsaNotesSource: NotesSource {
     public init() {}
 
     static let listScript = """
         function run() {
-            const ns = Application('Notes').notes;
-            const ids = ns.id(), names = ns.name(), mods = ns.modificationDate(), locked = ns.passwordProtected();
-            return JSON.stringify(ids.map((id, i) => ({
-                id, name: names[i], modified: mods[i].getTime() / 1000, locked: locked[i] })));
+            const out = [];
+            Application('Notes').folders().forEach(f => {
+                if (f.name() === 'Recently Deleted') return;
+                const ns = f.notes, ids = ns.id();
+                if (!ids.length) return;
+                const names = ns.name(), mods = ns.modificationDate(), locked = ns.passwordProtected();
+                ids.forEach((id, i) => out.push({
+                    id, name: names[i], modified: mods[i].getTime() / 1000, locked: locked[i] }));
+            });
+            return JSON.stringify(out);
         }
         """
 
     static let readScript = """
         function run(argv) {
             const n = Application('Notes').notes.byId(argv[0]);
-            if (!n.exists()) return 'missing';
+            if (!n.exists() || n.container().name() === 'Recently Deleted') return 'missing';
             const locked = n.passwordProtected();
             return JSON.stringify({ id: argv[0], locked,
                 text: locked ? '' : n.plaintext(), html: locked ? '' : n.body(),
@@ -30,7 +39,7 @@ public final class OsaNotesSource: NotesSource {
     static let writeScript = """
         function run(argv) {
             const n = Application('Notes').notes.byId(argv[0]);
-            if (!n.exists()) return 'missing';
+            if (!n.exists() || n.container().name() === 'Recently Deleted') return 'missing';
             n.body = argv[1];
             return 'ok';
         }
@@ -39,6 +48,16 @@ public final class OsaNotesSource: NotesSource {
     static let createScript = """
         function run(argv) {
             return Application('Notes').make({ new: 'note', withProperties: { body: argv[0] } }).id();
+        }
+        """
+
+    static let deleteScript = """
+        function run(argv) {
+            const notes = Application('Notes');
+            const n = notes.notes.byId(argv[0]);
+            if (!n.exists() || n.container().name() === 'Recently Deleted') return 'missing';
+            notes.delete(n);
+            return 'ok';
         }
         """
 
@@ -96,6 +115,8 @@ public final class OsaNotesSource: NotesSource {
     public func write(id: String, html: String) async throws { _ = try await Self.run(Self.writeScript, [id, html]) }
 
     public func create(html: String) async throws -> String { try await Self.run(Self.createScript, [html]) }
+
+    public func delete(id: String) async throws { _ = try await Self.run(Self.deleteScript, [id]) }
 
     public func show(id: String) { Task { _ = try? await Self.run(Self.showScript, [id]) } }
 }

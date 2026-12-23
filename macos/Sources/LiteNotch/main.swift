@@ -163,6 +163,31 @@ enum Bench {
             if env["LITENOTCH_BENCH_OPEN"] == "1" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { model.primary.open() }
             }
+            // The Notes tab on a stand-in note, open in the editor; with
+            // `_NOTES_TYPE` a key every this many seconds, a Return every 40.
+            if env["LITENOTCH_BENCH_NOTES"] == "1" {
+                MainActor.assumeIsolated { model.notes = NotesStore(source: BenchNotesSource()) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                    MainActor.assumeIsolated {
+                        model.primary.open()
+                        model.primary.selectTab(.notes)
+                        // As a click in the editor does: the panel stays open while typing.
+                        model.primary.requestKeyboard(true)
+                        Task { await model.notes?.openNote("bench") }
+                    }
+                }
+                if let secs = env["LITENOTCH_BENCH_NOTES_TYPE"].flatMap(Double.init), secs > 0 {
+                    var n = 0
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                        Timer.scheduledTimer(withTimeInterval: secs, repeats: true) { _ in
+                            n += 1
+                            MainActor.assumeIsolated {
+                                NotesBench.type(n % 40 == 0 ? "\n" : n % 6 == 0 ? " " : "a")
+                            }
+                        }
+                    }
+                }
+            }
         }
     #else
         static let dataDir: String? = nil

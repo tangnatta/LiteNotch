@@ -11,6 +11,7 @@ extension SettingsSection {
         case .music: return "Music"
         case .notifications: return "Notifications"
         case .calendar: return "Calendar"
+        case .notes: return "Notes"
         case .clipboard: return "Clipboard"
         case .agents: return "Agents"
         case .keepAwake: return "Keep awake"
@@ -27,6 +28,7 @@ extension SettingsSection {
         case .music: return "music.note"
         case .notifications: return "bell"
         case .calendar: return "calendar"
+        case .notes: return "note.text"
         case .clipboard: return "doc.on.clipboard"
         case .agents: return "terminal"
         case .keepAwake: return "cup.and.heat.waves"
@@ -151,6 +153,7 @@ struct SettingsTab: View {
         case .music: music
         case .notifications: notifications
         case .calendar: calendar
+        case .notes: notes
         case .clipboard: clipboard
         case .agents: agents
         case .keepAwake: keepAwake
@@ -168,9 +171,6 @@ struct SettingsTab: View {
         updateBlock
         Hairline().padding(.vertical, NSpace.xxs)
         if let app = model.app { LaunchAtLoginRow(app: app) }
-        toggle(
-            "Notes tab", $draft.notes.enabled,
-            caption: "Read and edit your Apple Notes from the notch. Asks to control Notes.")
         toggle(
             "Open on hover", $draft.general.hoverToExpand,
             caption: "Clicking the notch always opens it.")
@@ -585,6 +585,24 @@ struct SettingsTab: View {
             }
         }
         toggle("Tell me when it starts", $draft.calendar.alertAtStart)
+    }
+
+    @ViewBuilder private var notes: some View {
+        toggle(
+            "Show Notes tab", $draft.notes.enabled,
+            caption: "Read and edit your Apple Notes from the notch. Asks to control Notes.")
+        Hairline().padding(.vertical, NSpace.xxs)
+        Text(verbatim: "Shortcuts while typing in a note").nfont(.captionStrong).foregroundStyle(NT.text2)
+        ForEach(NotesText.shortcuts, id: \.keys) { s in
+            HStack(spacing: NSpace.m) {
+                Text(verbatim: s.action).nfont(.body).foregroundStyle(NT.text1)
+                Spacer(minLength: NSpace.xs)
+                Text(verbatim: s.keys).nfont(.body).foregroundStyle(NT.text2)
+            }
+        }
+        Hairline().padding(.vertical, NSpace.xxs)
+        Text(verbatim: NotesText.limits).nfont(.caption).foregroundStyle(NT.text3)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private var calendarCaption: String {

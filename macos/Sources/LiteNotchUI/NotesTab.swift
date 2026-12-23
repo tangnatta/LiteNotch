@@ -27,6 +27,7 @@ struct NotesTab: View {
 struct NotesPane: View {
     @ObservedObject var store: NotesStore
     @ObservedObject var model: PanelState
+    @StateObject private var rich = RichNoteController()
 
     var body: some View {
         VStack(alignment: .leading, spacing: NSpace.m) {
@@ -91,16 +92,24 @@ struct NotesPane: View {
             BackButton { Task { await store.close() } }
             VText(open.text.components(separatedBy: "\n").first ?? "").nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
             Spacer(minLength: NSpace.xs)
+            IconButton(
+                symbol: "doc.on.clipboard", label: "Copy as Markdown", size: NGlyph.small,
+                help: "Copy as Markdown, for Notion or Obsidian"
+            ) {
+                if let md = store.markdown { model.app?.copyText(md) }
+            }
+            ConfirmPill(
+                title: "Delete", question: "Delete note?", help: "Moves it to Recently Deleted in Notes",
+                enabled: true, height: NControl.small, action: { Task { await store.deleteOpen() } })
             TextPill(title: "Open in Notes", height: NControl.regular) { store.source.show(id: open.id) }
         }
         .frame(height: NControl.regular)
         notice(open)
-        if open.editable && store.conflict == nil {
-            TextEditor(text: Binding(get: { store.open?.text ?? "" }, set: { store.edit($0) }))
-                .font(NType.body.font)
-                .foregroundStyle(NT.text1)
-                .scrollContentBackground(.hidden)
-                .simultaneousGesture(TapGesture().onEnded { model.requestKeyboard(true) })
+        if store.conflict == nil, open.editable || open.doc != nil {
+            if open.editable && !store.missing { toolbar }
+            RichNoteEditor(
+                lines: open.lines, revision: open.revision, editable: open.editable && !store.missing, controller: rich,
+                onChange: { store.edit(lines: $0) }, onClick: { if open.editable { model.requestKeyboard(true) } })
         } else {
             NotchScroll {
                 VText(store.conflict ?? open.text).nfont(.body).foregroundStyle(NT.text2)
@@ -108,6 +117,82 @@ struct NotesPane: View {
                     .textSelection(.enabled)
             }
         }
+    }
+
+    /// Notes' Aa menu, as far as a write to Notes keeps it (no highlight,
+    /// block quote, checklist or subheading: Notes drops them).
+    private var toolbar: some View {
+        HStack(spacing: NSpace.xxs) {
+            Menu {
+                Button("Title") { rich.paragraph(.title) }
+                Button("Heading") { rich.paragraph(.heading) }
+                Button("Body") { rich.paragraph(.body) }
+                Button("Monostyled") { rich.paragraph(.mono) }
+            } label: {
+                Image(systemName: "textformat").glyph(NGlyph.small)
+                    .foregroundStyle(rich.current.size > 0 || rich.current.mono ? NT.accent : NT.text2)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Title (⇧⌘T), heading (⇧⌘H), body (⇧⌘B) or monostyled (⇧⌘M)")
+            .accessibilityLabel(Text(verbatim: "Text style"))
+            IconButton(
+                symbol: "bold", label: "Bold", size: NGlyph.small, tint: rich.current.bold ? NT.accent : NT.text2,
+                frame: NControl.regular, help: "Bold (⌘B)"
+            ) { rich.toggle(\.bold) }
+            IconButton(
+                symbol: "italic", label: "Italic", size: NGlyph.small, tint: rich.current.italic ? NT.accent : NT.text2,
+                frame: NControl.regular, help: "Italic (⌘I)"
+            ) { rich.toggle(\.italic) }
+            IconButton(
+                symbol: "underline", label: "Underline", size: NGlyph.small, tint: rich.current.underline ? NT.accent : NT.text2,
+                frame: NControl.regular, help: "Underline (⌘U)"
+            ) {
+                rich.toggle(\.underline)
+            }
+            IconButton(
+                symbol: "strikethrough", label: "Strikethrough", size: NGlyph.small, tint: rich.current.strike ? NT.accent : NT.text2,
+                frame: NControl.regular, help: "Strikethrough (⇧⌘X)"
+            ) {
+                rich.toggle(\.strike)
+            }
+            IconButton(
+                symbol: "list.bullet", label: "Bulleted list", size: NGlyph.small, tint: rich.currentList == .bullet ? NT.accent : NT.text2,
+                frame: NControl.regular, help: "Bulleted list (⇧⌘7)"
+            ) {
+                rich.list(.bullet)
+            }
+            IconButton(
+                symbol: "list.dash", label: "Dashed list", size: NGlyph.small, tint: rich.currentList == .dash ? NT.accent : NT.text2,
+                frame: NControl.regular, help: "Dashed list (⇧⌘8)"
+            ) {
+                rich.list(.dash)
+            }
+            IconButton(
+                symbol: "list.number", label: "Numbered list", size: NGlyph.small, tint: rich.currentList == .number ? NT.accent : NT.text2,
+                frame: NControl.regular, help: "Numbered list (⇧⌘9)"
+            ) {
+                rich.list(.number)
+            }
+            Menu {
+                Button("Insert table") { rich.insertTable() }
+                Button("Add row") { rich.table(.addRow) }
+                Button("Add column") { rich.table(.addColumn) }
+                Button("Remove row") { rich.table(.removeRow) }
+                Button("Remove column") { rich.table(.removeColumn) }
+                Button("Remove table") { rich.table(.remove) }
+            } label: {
+                Image(systemName: "tablecells").glyph(NGlyph.small).foregroundStyle(NT.text2)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Insert a table, or change the one with the caret")
+            .accessibilityLabel(Text(verbatim: "Table"))
+            Spacer(minLength: 0)
+        }
+        .frame(height: NControl.regular)
     }
 
     /// The one line above the text that says why it cannot simply be typed in.
@@ -126,7 +211,7 @@ struct NotesPane: View {
                 .help("Saves your text as a new note and shows Notes\u{2019} version here")
             }
         } else if !open.editable {
-            banner("Formatting, a picture or a lock: edit this note in Notes.") { EmptyView() }
+            banner(NotesText.readOnlyReason(open)) { EmptyView() }
         } else if let error = store.error {
             WarningText(text: error)
         }

@@ -22,6 +22,12 @@ public struct NoteBody: Equatable, Decodable {
     public var html: String
     public var attachments: Int
     public var locked: Bool
+
+    /// Attachments that are not tables: Notes counts each table as one, but
+    /// a table is in the HTML and survives a write; a picture or file is not.
+    public var pictures: Int {
+        max(attachments - html.components(separatedBy: "<table").count + 1, 0)
+    }
 }
 
 public protocol NotesSource: AnyObject {
@@ -31,6 +37,8 @@ public protocol NotesSource: AnyObject {
     func write(id: String, html: String) async throws
     /// Makes a note in the default folder and returns its id.
     func create(html: String) async throws -> String
+    /// Moves the note to Recently Deleted (Notes keeps it 30 days).
+    func delete(id: String) async throws
     func show(id: String)
 }
 
@@ -40,28 +48,36 @@ public struct NotesError: Error, Equatable {
 }
 
 public enum NotesText {
-    /// Whether writing plain text back loses nothing: only lines (`div`,
-    /// `br`) and a heading on the first line. Anything else (lists,
-    /// checklists, bold, tables, links, pictures) is edited in Notes.
+    /// Whether the note can be edited here without losing anything: not
+    /// locked (scripts get no text), no picture or file (writing the body
+    /// back drops it: tried on a scratch note, Dec 2026) and HTML that
+    /// `NoteDoc` can map line for line.
     public static func editable(_ note: NoteBody) -> Bool {
-        guard !note.locked, note.attachments == 0 else { return false }
-        let allowed: Set<String> = ["div", "br", "h1"]
-        var h1 = 0
-        var i = note.html.startIndex
-        while let open = note.html[i...].firstIndex(of: "<") {
-            guard let close = note.html[open...].firstIndex(of: ">") else { return false }
-            let tag = note.html[note.html.index(after: open)..<close]
-                .drop(while: { $0 == "/" })
-                .prefix(while: { $0.isLetter || $0.isNumber })
-                .lowercased()
-            // A tag with attributes (style, href) is formatting too.
-            let bare = note.html[note.html.index(after: open)..<close].allSatisfy { $0.isLetter || $0.isNumber || $0 == "/" }
-            guard allowed.contains(tag), bare else { return false }
-            if tag == "h1", note.html[note.html.index(after: open)] != "/" { h1 += 1 }
-            i = note.html.index(after: close)
-        }
-        let leadingHeading = note.html.hasPrefix("<div><h1>")
-        return h1 == 0 || (h1 == 1 && leadingHeading)
+        !note.locked && note.pictures == 0 && NoteDoc(html: note.html) != nil
+    }
+
+    /// Why an open note cannot be edited here, in one line.
+    public static func readOnlyReason(_ o: NotesStore.Open) -> String {
+        if o.locked { return "Locked: open it in Notes." }
+        if o.attachments > 0 { return "Has a picture or file, which saving here would remove: edit it in Notes." }
+        return "Laid out in a way this editor cannot keep: edit it in Notes."
+    }
+
+    /// Notes' keys the editor answers (`RichNoteController.shortcut`), for Settings › Notes.
+    public static let shortcuts: [(action: String, keys: String)] = [
+        ("Bold", "\u{2318}B"), ("Italic", "\u{2318}I"), ("Underline", "\u{2318}U"), ("Strikethrough", "\u{21E7}\u{2318}X"),
+        ("Title", "\u{21E7}\u{2318}T"), ("Heading", "\u{21E7}\u{2318}H"), ("Body", "\u{21E7}\u{2318}B"),
+        ("Monostyled", "\u{21E7}\u{2318}M"), ("Bulleted list", "\u{21E7}\u{2318}7"), ("Dashed list", "\u{21E7}\u{2318}8"),
+        ("Numbered list", "\u{21E7}\u{2318}9"), ("Nest a list item", "Tab / \u{21E7}Tab"),
+    ]
+
+    /// What Notes does not let another app change, in one paragraph.
+    public static let limits =
+        "Notes with a picture, file or drawing, and locked notes, open read-only: Notes gives other apps no way to keep them. Checklists show as bullets without ticks, and highlight and block quote are not kept."
+
+    /// The text the editor shows: `NoteDoc`'s lines, else Notes' plaintext.
+    public static func text(_ note: NoteBody) -> String {
+        NoteDoc(html: note.html)?.text ?? note.text
     }
 
     /// Notes' HTML for plain text: one `div` per line, the first a heading
@@ -77,6 +93,368 @@ public enum NotesText {
         s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;")
     }
+
+    static func unescape(_ s: String) -> String {
+        s.replacingOccurrences(of: "&nbsp;", with: "\u{00A0}").replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&#39;", with: "'").replacingOccurrences(of: "&amp;", with: "&")
+    }
+}
+
+/// A note's HTML as editable lines: each top-level `div` is a line, each
+/// list item a line written `• item`, `– item` or `1. item` (two spaces
+/// more per nesting level), each table one line. Every line also carries its
+/// content with formatting (`NoteLine`), which the rich editor edits.
+/// Writing back keeps the HTML of every line whose content did not change,
+/// so Notes' own markup is only rebuilt for lines the user edited.
+/// Anything it cannot map (a picture, text outside a block, a line break in
+/// the middle of a line) gives `nil`: such notes are edited in Notes.
+public struct NoteDoc: Equatable {
+    struct Line: Equatable {
+        var text: String
+        /// The line's HTML, `div` or `li`.
+        var html: String
+        /// For an item: its depth (1 = top) and its list's opening tag.
+        var depth = 0
+        var list = ""
+        /// Around the line's one text run, when it has exactly one.
+        var around: (String, String)?
+        var content = NoteLine()
+
+        static func == (a: Line, b: Line) -> Bool {
+            a.text == b.text && a.html == b.html && a.depth == b.depth && a.list == b.list && a.content == b.content
+        }
+    }
+
+    var lines: [Line]
+
+    public var text: String { lines.map(\.text).joined(separator: "\n") }
+    public var contents: [NoteLine] { lines.map(\.content) }
+
+    static let bullet = "\u{2022} "
+    static let dash = "\u{2013} "
+    static let dashList = "<ul class=\"Apple-dash-list\">"
+    static let empty = NoteDoc(lines: [])
+
+    private init(lines: [Line]) { self.lines = lines }
+
+    // MARK: Reading
+
+    enum Token {
+        case open(String, String)  // name, raw
+        case close(String, String)
+        case text(String)
+    }
+
+    static func tokens(_ html: String) -> [Token]? {
+        var out: [Token] = []
+        var i = html.startIndex
+        while i < html.endIndex {
+            if html[i] == "<" {
+                guard let close = html[i...].firstIndex(of: ">") else { return nil }
+                let raw = String(html[i...close])
+                let inner = raw.dropFirst().dropLast()
+                let isClose = inner.hasPrefix("/")
+                let name = inner.drop(while: { $0 == "/" }).prefix(while: { $0.isLetter || $0.isNumber }).lowercased()
+                guard !name.isEmpty else { return nil }
+                out.append(isClose ? .close(name, raw) : .open(name, raw))
+                i = html.index(after: close)
+            } else {
+                let next = html[i...].firstIndex(of: "<") ?? html.endIndex
+                out.append(.text(String(html[i..<next])))
+                i = next
+            }
+        }
+        return out
+    }
+
+    /// The tokens up to the one closing the element opened at `start`.
+    private static func element(_ t: [Token], _ start: Int) -> Int? {
+        guard case .open(let name, _) = t[start] else { return nil }
+        var depth = 0
+        for j in start..<t.count {
+            switch t[j] {
+            case .open(let n, _) where n == name: depth += 1
+            case .close(let n, _) where n == name:
+                depth -= 1
+                if depth == 0 { return j }
+            default: break
+            }
+        }
+        return nil
+    }
+
+    private static func raw(_ t: ArraySlice<Token>) -> String {
+        t.map {
+            switch $0 {
+            case .open(_, let r), .close(_, let r): r
+            case .text(let s): s
+            }
+        }.joined()
+    }
+
+    /// A line's text, runs and, when it is one run, what surrounds it. A
+    /// `br` may only end the line (or be all of it).
+    private static func line(_ t: ArraySlice<Token>, html: String, base: NoteStyle = NoteStyle()) -> Line? {
+        let inner = t.dropFirst().dropLast()
+        guard let runs = NoteRich.runs(inner, base: base) else { return nil }
+        var spans: [Int] = []
+        for (k, tok) in zip(inner.indices, inner) {
+            if case .text(let s) = tok, !s.isEmpty { spans.append(k) }
+        }
+        var l = Line(text: runs.map(\.text).joined(), html: html, content: NoteLine(runs: runs))
+        if spans.count == 1 {
+            l.around = (raw(t[t.startIndex..<spans[0]]), raw(t[(spans[0] + 1)..<t.endIndex]))
+        }
+        return l
+    }
+
+    private static func blank(_ tok: Token) -> Bool {
+        if case .text(let s) = tok { return s.allSatisfy(\.isWhitespace) }
+        return false
+    }
+
+    /// A `div` holding Notes' table (`<object><table>`), as one line.
+    private static func table(_ t: [Token], _ from: Int, _ to: Int) -> Line? {
+        var rows: [[[NoteRun]]] = []
+        var j = from + 1
+        while j < to {
+            switch t[j] {
+            case .open("tr", _): rows.append([])
+            case .open(let n, _) where n == "td" || n == "th":
+                guard let end = element(t, j), !rows.isEmpty else { return nil }
+                // A cell's lines (`div`s) read as one, joined by a space.
+                var cell: [NoteRun] = []
+                var k = j + 1
+                while k < end {
+                    if case .open("div", _) = t[k], let e = element(t, k) {
+                        guard let r = NoteRich.runs(t[(k + 1)..<e]) else { return nil }
+                        if !cell.isEmpty && !r.isEmpty { cell.append(NoteRun(" ")) }
+                        cell += r
+                        k = e + 1
+                    } else if blank(t[k]) {
+                        k += 1
+                    } else {
+                        guard let r = NoteRich.runs(t[k...k]) else { return nil }
+                        cell += r
+                        k += 1
+                    }
+                }
+                rows[rows.count - 1].append(NoteRich.merged(cell))
+                j = end
+            case .open(let n, _) where ["object", "table", "tbody", "br"].contains(n): break
+            case .close: break
+            case let tok where blank(tok): break
+            default: return nil
+            }
+            j += 1
+        }
+        guard !rows.isEmpty else { return nil }
+        let content = NoteLine(cells: rows)
+        let text = "\u{229E} " + rows.map { $0.map { $0.map(\.text).joined() }.joined(separator: " | ") }.joined(separator: " / ")
+        return Line(text: text, html: raw(t[from...to]), content: content)
+    }
+
+    private static func list(_ t: [Token], _ from: Int, _ to: Int, depth: Int, tag: String, into out: inout [Line]) -> Bool {
+        var j = from + 1
+        var number = 0
+        let kind = NoteRich.kind(ofTag: tag)
+        while j < to {
+            if blank(t[j]) {
+                j += 1
+                continue
+            }
+            guard case .open(let n, let r) = t[j], let end = element(t, j) else { return false }
+            switch n {
+            case "li":
+                guard var l = line(t[j...end], html: raw(t[j...end])) else { return false }
+                l.depth = depth
+                l.list = tag
+                l.content.list = kind
+                l.content.depth = depth
+                number += 1
+                l.text = NoteRich.marker(kind, depth: depth, number: number) + l.text
+                out.append(l)
+            case "ul", "ol":
+                guard list(t, j, end, depth: depth + 1, tag: r, into: &out) else { return false }
+            default: return false
+            }
+            j = end + 1
+        }
+        return true
+    }
+
+    public init?(html: String) {
+        guard let t = Self.tokens(html) else { return nil }
+        var out: [Line] = []
+        var j = 0
+        while j < t.count {
+            if Self.blank(t[j]) {
+                j += 1
+                continue
+            }
+            guard case .open(let n, let r) = t[j], let end = Self.element(t, j) else { return nil }
+            switch n {
+            case "div" where t[(j + 1)..<end].contains(where: { if case .open("table", _) = $0 { true } else { false } }):
+                guard let l = Self.table(t, j, end) else { return nil }
+                out.append(l)
+            case "div", "h1", "h2", "h3", "h4", "h5", "h6":
+                var base = NoteStyle()
+                NoteRich.apply(n, r, to: &base)
+                guard let l = Self.line(t[j...end], html: Self.raw(t[j...end]), base: base) else { return nil }
+                out.append(l)
+            case "ul", "ol":
+                guard Self.list(t, j, end, depth: 1, tag: r, into: &out) else { return nil }
+            default: return nil
+            }
+            j = end + 1
+        }
+        lines = out
+    }
+
+    /// The editor's text for lines: markers before items, numbers counted
+    /// per list and level.
+    public static func text(_ lines: [NoteLine]) -> String {
+        var counter = NoteRich.Counter()
+        return lines.map { l in
+            let number = counter.next(l)
+            if let rows = l.cells {
+                return "\u{229E} " + rows.map { $0.map { $0.map(\.text).joined() }.joined(separator: " | ") }.joined(separator: " / ")
+            }
+            return NoteRich.marker(l.list, depth: l.depth, number: number) + l.plain
+        }.joined(separator: "\n")
+    }
+
+    // MARK: Writing
+
+    /// Depth of an edited line: `• `, `– ` or `1. ` after pairs of spaces;
+    /// 0 for a plain line. Its list kind.
+    static func itemDepth(_ s: String) -> (Int, String, NoteLine.List) {
+        let spaces = s.prefix(while: { $0 == " " }).count
+        let rest = s.dropFirst(spaces)
+        if rest.hasPrefix(bullet) { return (spaces / 2 + 1, String(rest.dropFirst(bullet.count)), .bullet) }
+        if rest.hasPrefix(dash) { return (spaces / 2 + 1, String(rest.dropFirst(dash.count)), .dash) }
+        let digits = rest.prefix(while: { $0.isASCII && $0.isNumber })
+        if !digits.isEmpty, rest.dropFirst(digits.count).hasPrefix(". ") {
+            return (spaces / 2 + 1, String(rest.dropFirst(digits.count + 2)), .number)
+        }
+        return (0, s, .none)
+    }
+
+    /// Indices of `new` items equal to an old one, matched in order:
+    /// common ends first, the middle by longest common subsequence.
+    static func matches<T: Equatable>(_ old: [T], _ new: [T]) -> [Int: Int] {
+        var m: [Int: Int] = [:]
+        var a = 0
+        while a < old.count, a < new.count, old[a] == new[a] {
+            m[a] = a
+            a += 1
+        }
+        var bo = old.count, bn = new.count
+        while bo > a, bn > a, old[bo - 1] == new[bn - 1] {
+            bo -= 1
+            bn -= 1
+            m[bn] = bo
+        }
+        let o = Array(old[a..<bo]), n = Array(new[a..<bn])
+        // shortcut: a middle over a million cells is taken as all changed; edits between syncs are small.
+        guard !o.isEmpty, !n.isEmpty, o.count * n.count <= 1_000_000 else { return m }
+        var lcs = Array(repeating: Array(repeating: 0, count: n.count + 1), count: o.count + 1)
+        for i in stride(from: o.count - 1, through: 0, by: -1) {
+            for k in stride(from: n.count - 1, through: 0, by: -1) {
+                lcs[i][k] = o[i] == n[k] ? lcs[i + 1][k + 1] + 1 : max(lcs[i + 1][k], lcs[i][k + 1])
+            }
+        }
+        var i = 0, k = 0
+        while i < o.count, k < n.count {
+            if o[i] == n[k] {
+                m[a + k] = a + i
+                i += 1
+                k += 1
+            } else if lcs[i + 1][k] >= lcs[i][k + 1] {
+                i += 1
+            } else {
+                k += 1
+            }
+        }
+        return m
+    }
+
+    /// The tag for a new item: the nearby list's (its class) when it is of
+    /// the same kind, else Notes' own for that kind.
+    private static func tag(_ kind: NoteLine.List, near: String?) -> String {
+        near.flatMap { NoteRich.kind(ofTag: $0) == kind ? $0 : nil } ?? NoteRich.tag(kind)
+    }
+
+    /// The note's HTML with its lines replaced by plain `text` (markers for
+    /// items); an edited line that was one run keeps that run's styling.
+    public func html(for text: String) -> String {
+        let new = text.components(separatedBy: "\n")
+        let m = Self.matches(lines.map(\.text), new)
+        var out: [Line] = []
+        var lastOld = -1
+        for (k, s) in new.enumerated() {
+            if let o = m[k] {
+                out.append(lines[o])
+                lastOld = o
+                continue
+            }
+            // The old line this one most likely replaces: the next unmatched one.
+            let nextOld = lastOld + 1
+            let replaced = nextOld < lines.count && !m.values.contains(nextOld) ? lines[nextOld] : nil
+            if replaced != nil { lastOld = nextOld }
+            let (depth, body, kind) = Self.itemDepth(s)
+            let near = replaced.flatMap { $0.depth > 0 ? $0.list : nil } ?? out.last(where: { $0.depth > 0 })?.list
+            var l = Line(text: s, html: "", depth: depth, list: depth > 0 ? Self.tag(kind, near: near) : "")
+            if let r = replaced, let (pre, post) = r.around, (r.depth > 0) == (depth > 0), !body.isEmpty {
+                l.html = pre + NotesText.escape(body) + post
+            } else if depth > 0 {
+                l.html = "<li>\(body.isEmpty ? "<br>" : NotesText.escape(body))</li>"
+            } else {
+                l.html = "<div>\(body.isEmpty ? "<br>" : NotesText.escape(body))</div>"
+            }
+            out.append(l)
+        }
+        return Self.assemble(out)
+    }
+
+    /// The note's HTML for `new` lines: a line whose content is unchanged
+    /// keeps its HTML; the others are written in Notes' markup.
+    public func html(lines new: [NoteLine]) -> String {
+        let m = Self.matches(lines.map(\.content), new)
+        var out: [Line] = []
+        for (k, c) in new.enumerated() {
+            if let o = m[k] {
+                out.append(lines[o])
+                continue
+            }
+            let near = out.last(where: { $0.depth > 0 })?.list
+            out.append(
+                Line(
+                    text: "", html: NoteRich.html(c), depth: c.cells == nil ? c.depth : 0,
+                    list: c.depth > 0 && c.cells == nil ? Self.tag(c.list, near: near) : "", content: c))
+        }
+        return Self.assemble(out)
+    }
+
+    private static func assemble(_ out: [Line]) -> String {
+        var html = ""
+        var open: [String] = []  // opening tags of the lists open now
+        func close() { html += open.removeLast().hasPrefix("<ol") ? "</ol>" : "</ul>" }
+        for l in out {
+            let tag = l.list.isEmpty ? dashList : l.list
+            while open.count > l.depth { close() }
+            // Another kind of list at the same level is a list of its own.
+            if l.depth > 0, open.count == l.depth, open[l.depth - 1] != tag { close() }
+            while open.count < l.depth {
+                html += tag
+                open.append(tag)
+            }
+            html += l.html
+        }
+        while !open.isEmpty { close() }
+        return html
+    }
 }
 
 /// What a sync does, given the text at the last sync (`base`), the editor's
@@ -84,7 +462,7 @@ public enum NotesText {
 public enum NotesSync: Equatable {
     case nothing, write, take, conflict
 
-    public static func decide(base: String, local: String, remote: String) -> NotesSync {
+    public static func decide<T: Equatable>(base: T, local: T, remote: T) -> NotesSync {
         if local == remote { return .nothing }
         if remote == base { return .write }
         if local == base { return .take }
@@ -92,21 +470,49 @@ public enum NotesSync: Equatable {
     }
 }
 
+/// What a sync compares: a note's content with formatting when it can be
+/// read as lines, else Notes' plain text.
+struct NoteSnapshot: Equatable {
+    var text: String
+    var lines: [NoteLine]?
+
+    static func == (a: NoteSnapshot, b: NoteSnapshot) -> Bool {
+        if let x = a.lines, let y = b.lines { return x == y }
+        return a.text == b.text
+    }
+}
+
 @MainActor
 public final class NotesStore: ObservableObject {
     public struct Open: Equatable {
         public var id: String
+        /// The editor's text (markers before items); follows `lines`.
         public var text: String
         /// Notes' text at the last sync.
         public var base: String
         public var editable: Bool
         public var heading: Bool
+        /// Notes' HTML at the last sync, as lines; what a write keeps.
+        var doc: NoteDoc?
+        /// Notes' HTML at the last sync, for notes `doc` cannot hold.
+        var html = ""
+        var locked = false
+        /// Pictures and files, not tables.
+        var attachments = 0
+        /// The editor's content with formatting.
+        public var lines: [NoteLine] = []
+        /// The content at the last sync.
+        var baseLines: [NoteLine]?
+        /// Goes up whenever `lines` change from outside the editor (opening,
+        /// taking Notes' version), so the editor redraws only then.
+        public var revision = 0
     }
 
     @Published public private(set) var notes: [NoteSummary] = []
     @Published public private(set) var open: Open?
     /// Notes' text when it and the editor both changed since the last sync.
     @Published public private(set) var conflict: String?
+    private var conflictDoc: NoteDoc?
     /// The open note is gone from Notes; the editor still has its text.
     @Published public private(set) var missing = false
     @Published public private(set) var error: String?
@@ -119,6 +525,7 @@ public final class NotesStore: ObservableObject {
     }
     private var saveTask: Task<Void, Never>?
     private var observer: NSObjectProtocol?
+    private var revisions = 0
     var saveDelay: UInt64 = 1_000_000_000
 
     public init(source: NotesSource) {
@@ -152,6 +559,11 @@ public final class NotesStore: ObservableObject {
         return nil
     }
 
+    private func nextRevision() -> Int {
+        revisions += 1
+        return revisions
+    }
+
     /// Reads the list and, when a note is open, syncs it.
     public func refresh() async {
         loading = true
@@ -160,12 +572,21 @@ public final class NotesStore: ObservableObject {
         await sync()
     }
 
+    /// The open note as Notes has it now.
+    private func load(_ id: String, _ body: NoteBody) -> Open {
+        let doc = NoteDoc(html: body.html)
+        let text = NotesText.text(body)
+        return Open(
+            id: id, text: text, base: text, editable: NotesText.editable(body),
+            heading: body.html.hasPrefix("<div><h1>"), doc: doc, html: body.html,
+            locked: body.locked, attachments: body.pictures, lines: doc?.contents ?? [], baseLines: doc?.contents,
+            revision: nextRevision())
+    }
+
     public func openNote(_ id: String) async {
         await flush()
         guard let body = await attempt({ try await source.read(id: id) }) else { return }
-        open = Open(
-            id: id, text: body.text, base: body.text, editable: NotesText.editable(body),
-            heading: body.html.hasPrefix("<div><h1>"))
+        open = load(id, body)
         conflict = nil
         missing = false
     }
@@ -177,6 +598,17 @@ public final class NotesStore: ObservableObject {
         missing = false
     }
 
+    /// Deletes the open note without saving pending typing first.
+    public func deleteOpen() async {
+        guard let id = open?.id else { return }
+        saveTask?.cancel()
+        guard await attempt({ try await source.delete(id: id) }) != nil else { return }
+        open = nil
+        conflict = nil
+        missing = false
+        notes.removeAll { $0.id == id }
+    }
+
     public func newNote() async {
         await flush()
         guard let id = await attempt({ try await source.create(html: NotesText.html("New note", heading: true)) })
@@ -185,10 +617,23 @@ public final class NotesStore: ObservableObject {
         if let list = await attempt({ try await source.list() }) { notes = list }
     }
 
+    /// Plain-text editing: markers make items; a changed line that was one
+    /// run keeps its styling.
     public func edit(_ text: String) {
-        guard var o = open, o.editable, conflict == nil, !missing, text != o.text else { return }
-        o.text = text
-        open = o
+        guard let o = open, o.editable, conflict == nil, !missing, text != o.text else { return }
+        let lines = o.doc.flatMap { NoteDoc(html: $0.html(for: text)) }?.contents ?? o.lines
+        changed(text: text, lines: lines)
+    }
+
+    /// The rich editor's content.
+    public func edit(lines: [NoteLine]) {
+        guard let o = open, o.editable, conflict == nil, !missing, lines != o.lines else { return }
+        changed(text: NoteDoc.text(lines), lines: lines)
+    }
+
+    private func changed(text: String, lines: [NoteLine]) {
+        open?.text = text
+        open?.lines = lines
         saveTask?.cancel()
         let delay = saveDelay
         saveTask = Task { [weak self] in
@@ -205,6 +650,8 @@ public final class NotesStore: ObservableObject {
         await sync()
     }
 
+    private func snapshot(_ o: Open) -> NoteSnapshot { NoteSnapshot(text: o.text, lines: o.doc == nil ? nil : o.lines) }
+
     /// Brings the open note and Notes in step, or reports a conflict.
     public func sync() async {
         guard let o = open, conflict == nil, !missing else { return }
@@ -218,24 +665,62 @@ public final class NotesStore: ObservableObject {
             self.error = "Notes did not answer."
             return
         }
-        guard open?.id == o.id else { return }
-        // Typing that arrived while Notes was asked is the editor's text now.
-        let local = open?.text ?? o.text
-        switch NotesSync.decide(base: o.base, local: local, remote: remote.text) {
+        guard let now = open, now.id == o.id else { return }
+        // Typing that arrived while Notes was asked is the editor's content now.
+        let local = snapshot(now)
+        let remoteDoc = NoteDoc(html: remote.html)
+        let theirs = NoteSnapshot(text: NotesText.text(remote), lines: remoteDoc?.contents)
+        switch NotesSync.decide(base: NoteSnapshot(text: o.base, lines: o.baseLines), local: local, remote: theirs) {
         case .nothing:
-            open?.base = local
+            open?.base = local.text
+            open?.baseLines = remoteDoc?.contents
+            open?.doc = remoteDoc
+            open?.html = remote.html
         case .take:
-            open?.text = remote.text
-            open?.base = remote.text
-            open?.editable = NotesText.editable(remote)
+            open = load(o.id, remote)
         case .conflict:
-            conflict = remote.text
+            conflict = theirs.text
+            conflictDoc = remoteDoc
         case .write:
+            // Notes' HTML now, not at the last sync: the same content, maybe restyled since.
+            let html = (remoteDoc ?? .empty).html(lines: now.lines)
             // shortcut: a change in Notes between this read and the write is lost; Notes offers no compare-and-set.
-            if await attempt({ try await source.write(id: o.id, html: NotesText.html(local, heading: o.heading)) }) != nil {
-                if open?.id == o.id { open?.base = local }
-            }
+            guard await attempt({ try await source.write(id: o.id, html: html) }) != nil, open?.id == o.id else { return }
+            await settle(after: html, wrote: now)
         }
+    }
+
+    /// After a write, takes Notes' own rewrite of it as the base (it adds a
+    /// `/` to links, turns a subheading bold, …), so that is not read as a
+    /// change made in Notes next time. Typing since the write is kept.
+    private func settle(after html: String, wrote: Open) async {
+        let back = try? await source.read(id: wrote.id)
+        guard let o = open, o.id == wrote.id else { return }
+        let doc = back.flatMap { NoteDoc(html: $0.html) } ?? NoteDoc(html: html)
+        open?.base = back.map(NotesText.text) ?? wrote.text
+        open?.baseLines = doc?.contents ?? wrote.lines
+        open?.doc = doc
+        open?.html = back?.html ?? html
+        if o.lines == wrote.lines, let lines = doc?.contents, lines != o.lines {
+            open?.lines = lines
+            open?.text = NoteDoc.text(lines)
+            open?.revision = nextRevision()
+        }
+    }
+
+    /// The editor's content as HTML over the note's last-synced lines, so
+    /// lists, titles and styled lines keep their formatting (also in a new note).
+    private func mineHTML(_ o: Open) -> String {
+        o.doc.map { $0.html(lines: o.lines) } ?? (o.html.isEmpty ? NotesText.html(o.text, heading: o.heading) : o.html)
+    }
+
+    /// The open note as Markdown, with the editor's unsaved typing.
+    public var markdown: String? {
+        guard let o = open else { return nil }
+        if let theirs = conflict {
+            return NoteMarkdown.from(html: conflictDoc.map { $0.html(lines: $0.contents) } ?? NotesText.html(theirs, heading: o.heading))
+        }
+        return NoteMarkdown.from(html: mineHTML(o))
     }
 
     public enum Keep { case mine, theirs, both }
@@ -245,26 +730,30 @@ public final class NotesStore: ObservableObject {
         let theirs = conflict
         switch keep {
         case .mine:
-            let html = NotesText.html(o.text, heading: o.heading)
+            let html = mineHTML(o)
             if missing {
                 guard let id = await attempt({ try await source.create(html: html) }) else { return }
                 open?.id = id
             } else {
                 guard await attempt({ try await source.write(id: o.id, html: html) }) != nil else { return }
             }
-            open?.base = o.text
-        case .theirs:
-            guard let theirs else { return }
-            open?.text = theirs
-            open?.base = theirs
-        case .both:
-            guard let theirs,
-                await attempt({ try await self.source.create(html: NotesText.html(o.text, heading: o.heading)) }) != nil
-            else { return }
-            open?.text = theirs
-            open?.base = theirs
+            conflict = nil
+            missing = false
+            await settle(after: html, wrote: open ?? o)
+        case .theirs, .both:
+            guard theirs != nil else { return }
+            if keep == .both {
+                guard await attempt({ try await self.source.create(html: self.mineHTML(o)) }) != nil else { return }
+            }
+            if let body = try? await source.read(id: o.id) {
+                open = load(o.id, body)
+            } else {
+                open?.text = theirs ?? o.text
+                open?.base = open?.text ?? o.text
+            }
         }
         conflict = nil
+        conflictDoc = nil
         missing = false
         if let list = await attempt({ try await source.list() }) { notes = list }
     }
@@ -273,4 +762,215 @@ public final class NotesStore: ObservableObject {
 /// How `OsaNotesSource` says a note no longer exists.
 public enum OsaNotesMissing {
     public static let message = "This note is no longer in Notes."
+}
+
+/// A note's HTML as Markdown for Notion or Obsidian (both read GitHub's
+/// flavour): the first line a `#` title, Notes' headings, bold, italic,
+/// strikethrough, monospaced text, links, lists (nested, numbered) and
+/// tables. Pictures and other attachments are left out: their data is not
+/// a file either app could find. Underline has no Markdown and is dropped.
+public enum NoteMarkdown {
+    private struct Run {
+        var text: String
+        var bold = false, italic = false, strike = false, code = false
+        var href: String?
+        /// Notes' title (1), heading (2) and subheading (3) styles.
+        var heading = 0
+        func sameStyle(_ o: Run) -> Bool {
+            bold == o.bold && italic == o.italic && strike == o.strike && code == o.code && href == o.href
+        }
+    }
+
+    public static func from(html: String) -> String {
+        guard let t = NoteDoc.tokens(html) else {
+            return NotesText.unescape(html.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression))
+        }
+        var lines: [String] = []
+        var runs: [Run] = []
+        var prefix = ""
+        var inBlock = 0
+        var lists: [(ordered: Bool, n: Int)] = []
+        var bold = 0, italic = 0, strike = 0, code = 0
+        var hrefs: [String?] = []
+        var fonts: [(heading: Int, code: Bool)] = []  // open `span` and `font` tags
+        var breakPending = false
+        var emitted = false  // a line came out of the block open now
+        var rows: [[String]]?
+        var row: [String] = []
+
+        func flush(force: Bool) {
+            breakPending = false
+            guard !runs.isEmpty || force && !emitted else { return }
+            // A line all in one heading style is a Markdown heading.
+            let words = runs.filter { !$0.text.allSatisfy(\.isWhitespace) }
+            let level = words.first?.heading ?? 0
+            let heading = prefix.isEmpty && level > 0 && words.allSatisfy { $0.heading == level }
+            if heading {
+                runs = runs.map {
+                    var r = $0; r.bold = false; return r
+                }
+            }
+            let body = render(runs)
+            runs = []
+            if rows != nil { return }
+            lines.append(
+                heading ? String(repeating: "#", count: level) + " " + body : prefix.isEmpty ? escapeStart(body) : prefix + body)
+            emitted = true
+            // A line broken inside an item continues under it.
+            prefix = String(repeating: " ", count: prefix.count)
+        }
+
+        for tok in t {
+            switch tok {
+            case .open(let n, let raw):
+                switch n {
+                case "div", "p":
+                    if rows == nil { flush(force: false) }
+                    if inBlock == 0 { prefix = "" }
+                    inBlock += 1
+                    emitted = false
+                case "h1", "h2", "h3", "h4", "h5", "h6":
+                    flush(force: false)
+                    prefix = String(repeating: "#", count: Int(String(n.last ?? "1")) ?? 1) + " "
+                    inBlock += 1
+                    emitted = false
+                case "ul", "ol":
+                    flush(force: false)
+                    lists.append((n == "ol", 0))
+                case "li":
+                    flush(force: false)
+                    let indent = String(repeating: "  ", count: max(lists.count - 1, 0))
+                    if lists.isEmpty { lists.append((false, 0)) }
+                    lists[lists.count - 1].n += 1
+                    let l = lists[lists.count - 1]
+                    prefix = indent + (l.ordered ? "\(l.n). " : "- ")
+                    inBlock += 1
+                    emitted = false
+                case "br": if !runs.isEmpty { breakPending = true }
+                case "b", "strong": bold += 1
+                case "i", "em": italic += 1
+                case "strike", "s", "del": strike += 1
+                case "tt", "code", "pre": code += 1
+                case "a": hrefs.append(attribute("href", raw))
+                case "span", "font": fonts.append(style(raw))
+                case "table": flush(force: false); rows = []
+                case "tr": row = []
+                case "td", "th": runs = []
+                case "img", "object": emitted = true  // left out, and no empty line in its place
+                default: break
+                }
+            case .close(let n, _):
+                switch n {
+                case "div", "p", "h1", "h2", "h3", "h4", "h5", "h6", "li":
+                    inBlock = max(inBlock - 1, 0)
+                    if rows == nil {
+                        flush(force: inBlock == 0 || n == "li")
+                        if inBlock == 0 { prefix = "" }
+                    }
+                case "ul", "ol":
+                    flush(force: false)
+                    _ = lists.popLast()
+                case "b", "strong": bold -= 1
+                case "i", "em": italic -= 1
+                case "strike", "s", "del": strike -= 1
+                case "tt", "code", "pre": code -= 1
+                case "a": _ = hrefs.popLast()
+                case "span", "font": _ = fonts.popLast()
+                case "td", "th":
+                    row.append(render(runs).trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "|", with: "\\|"))
+                    runs = []
+                case "tr": rows?.append(row)
+                case "table":
+                    for (k, r) in (rows ?? []).enumerated() {
+                        lines.append("| " + r.joined(separator: " | ") + " |")
+                        if k == 0 { lines.append("|" + String(repeating: " --- |", count: r.count)) }
+                    }
+                    rows = nil
+                    runs = []
+                    emitted = true
+                default: break
+                }
+            case .text(let raw):
+                // Newlines between tags are layout, not text.
+                let s = NotesText.unescape(raw).replacingOccurrences(of: "\n", with: inBlock > 0 ? " " : "")
+                guard inBlock > 0 || rows != nil || !s.allSatisfy(\.isWhitespace) else { continue }
+                if breakPending, rows == nil { flush(force: true) }
+                breakPending = false
+                let mono = code > 0 || fonts.contains { $0.code }
+                let level = fonts.map(\.heading).filter { $0 > 0 }.min() ?? 0
+                runs.append(
+                    Run(
+                        text: s, bold: bold > 0, italic: italic > 0, strike: strike > 0, code: mono, href: hrefs.last ?? nil,
+                        heading: level))
+            }
+        }
+        flush(force: false)
+        // Notes' first line is the note's name: a title in either app.
+        if let i = lines.firstIndex(where: { !$0.isEmpty }), !lines[i].hasPrefix("#"), !lines[i].hasPrefix("- "),
+            lines[i].first?.isNumber != true
+        {
+            var title = lines[i]
+            if title.hasPrefix("**"), title.hasSuffix("**"), title.count > 4, !title.dropFirst(2).dropLast(2).contains("**") {
+                title = String(title.dropFirst(2).dropLast(2))
+            }
+            lines[i] = "# " + title
+        }
+        while lines.last?.isEmpty == true { lines.removeLast() }
+        return lines.joined(separator: "\n")
+    }
+
+    /// What Notes' `span` or `font` says: its Title (24 px), Heading (18 px)
+    /// and Subheading (the bold system face) styles, and Monostyled (Courier).
+    private static func style(_ raw: String) -> (heading: Int, code: Bool) {
+        let face = attribute("face", raw) ?? ""
+        var heading = face == ".AppleSystemUIFontBold" ? 3 : 0
+        if let r = raw.range(of: "font-size: "), let px = Double(raw[r.upperBound...].prefix(while: { $0.isNumber || $0 == "." })) {
+            heading = px >= 24 ? 1 : px >= 18 ? 2 : heading
+        }
+        return (heading, ["Courier", "Menlo", "Monaco", "SF Mono", "Courier New"].contains(face))
+    }
+
+    private static func attribute(_ name: String, _ raw: String) -> String? {
+        guard let r = raw.range(of: name + "=\"") else { return nil }
+        let rest = raw[r.upperBound...]
+        return rest.firstIndex(of: "\"").map { NotesText.unescape(String(rest[..<$0])) }
+    }
+
+    private static func render(_ runs: [Run]) -> String {
+        var groups: [Run] = []
+        for r in runs {
+            if let last = groups.last, last.sameStyle(r) { groups[groups.count - 1].text += r.text } else { groups.append(r) }
+        }
+        return groups.map { g in
+            // Markers hug the text: `**bold **` is not bold in Markdown.
+            let core = g.text.trimmingCharacters(in: .whitespaces)
+            guard !core.isEmpty else { return g.text }
+            let lead = String(g.text.prefix(while: { $0 == " " || $0 == "\u{00A0}" }))
+            let trail = String(g.text.reversed().prefix(while: { $0 == " " || $0 == "\u{00A0}" }))
+            var m = g.code ? "`" + core + "`" : escape(core)
+            if g.strike { m = "~~" + m + "~~" }
+            if g.italic { m = "*" + m + "*" }
+            if g.bold { m = "**" + m + "**" }
+            if let h = g.href { m = "[" + m + "](" + h.replacingOccurrences(of: ")", with: "%29") + ")" }
+            return lead + m + trail
+        }.joined()
+    }
+
+    private static func escape(_ s: String) -> String {
+        var out = ""
+        for c in s {
+            if "\\*_`[]<>".contains(c) { out.append("\\") }
+            out.append(c)
+        }
+        return out
+    }
+
+    /// A plain line that would read as Markdown structure gets a backslash.
+    private static func escapeStart(_ s: String) -> String {
+        if let f = s.first, "#>+-".contains(f) { return "\\" + s }
+        if let d = s.firstIndex(where: { !$0.isNumber }), d != s.startIndex, s[d] == "." {
+            return s[..<d] + "\\" + s[d...]
+        }
+        return s
+    }
 }

@@ -231,7 +231,7 @@ public enum ShellCommand: Equatable {
 public enum SettingsSection: String, CaseIterable, Equatable {
     // Most used first: with more sections than the panel's height, the
     // last ones sit below the fold. Home's one choice lives under Day.
-    case general, notch, timer, music, calendar, clipboard, agents, notifications, keepAwake, day, privacy
+    case general, notch, timer, music, calendar, notes, clipboard, agents, notifications, keepAwake, day, privacy
 }
 
 /// What the Calendar tab shows.

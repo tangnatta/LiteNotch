@@ -133,16 +133,7 @@ final class EventKitSource: CalendarSource {
     /// like invitation text, and the account is added where two names are
     /// the same, so one cannot pass for the other.
     static func choices(_ raw: [(id: String, title: String, account: String, color: String?)]) -> [CalendarChoice] {
-        func clean(_ s: String) -> String {
-            // Invisible and direction marks first (shown as U+FFFD, as in
-            // invitation text), then other control characters as spaces.
-            let marked = ApprovalPresentation.visible(s)
-            let line = String(
-                String.UnicodeScalarView(
-                    marked.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) ? " " : $0 }))
-            let words = line.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            return String(words.prefix(60))
-        }
+        let clean = AudioText.clean
         let titles = raw.map { clean($0.title) }
         return zip(raw, titles).map { r, title in
             let twice = titles.filter { $0 == title }.count > 1

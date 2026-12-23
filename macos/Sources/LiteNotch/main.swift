@@ -89,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         calendar.stop()
         screenPresence.stop()
         power.stop()
+        MainActor.assumeIsolated { model.audio?.stop() }
         clipboardPopup.stop()
         ln_stop()
     }

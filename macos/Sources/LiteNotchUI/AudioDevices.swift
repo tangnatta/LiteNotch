@@ -25,6 +25,16 @@ public enum AudioText {
         return "speaker.wave.2.fill"
     }
 
+    /// A device names itself (Bluetooth), so its name is cleaned like a
+    /// shared calendar's: marks shown as U+FFFD, control characters as spaces, 60 chars.
+    public static func clean(_ s: String) -> String {
+        let marked = ApprovalPresentation.visible(s)
+        let line = String(
+            String.UnicodeScalarView(
+                marked.unicodeScalars.map { CharacterSet.controlCharacters.contains($0) ? " " : $0 }))
+        return String(line.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(60))
+    }
+
     /// What a picker lists: real devices of that direction, plus the current one.
     public static func choices(_ all: [AudioDevice], output: Bool, current: AudioObjectID?) -> [AudioDevice] {
         all.filter { (output ? $0.output : $0.input) && (!$0.hidden || $0.id == current) }
@@ -131,7 +141,7 @@ public final class CoreAudioSystem: AudioSystem {
             else { return nil }
             let transport = Self.value(id, Self.address(kAudioDevicePropertyTransportType), UInt32(0)) ?? 0
             return AudioDevice(
-                id: id, name: n, output: Self.hasStreams(id, kAudioObjectPropertyScopeOutput),
+                id: id, name: AudioText.clean(n), output: Self.hasStreams(id, kAudioObjectPropertyScopeOutput),
                 input: Self.hasStreams(id, kAudioObjectPropertyScopeInput),
                 hidden: transport == kAudioDeviceTransportTypeAggregate || transport == kAudioDeviceTransportTypeVirtual)
         }

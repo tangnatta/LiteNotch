@@ -69,3 +69,12 @@ final class AudioDeviceTests: XCTestCase {
         if let out = s.current(output: true) { XCTAssertTrue(all.contains { $0.id == out }) }
     }
 }
+
+final class AudioNameTests: XCTestCase {
+    func testADeviceCannotHideOrReverseItsName() {
+        let n = AudioText.clean("Air\u{202E}Pods\n\u{0007}Pro " + String(repeating: "x", count: 100))
+        XCTAssertFalse(n.contains("\u{202E}"))
+        XCTAssertFalse(n.contains("\n"))
+        XCTAssertEqual(n.count, 60)
+    }
+}

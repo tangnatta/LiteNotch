@@ -422,7 +422,16 @@ impl Core {
             ..peek
         };
         match self.peek.filter(|p| p.until_ms > now) {
-            Some(cur) if cur.kind.is_nudge() && !new.kind.is_nudge() => {
+            // The Mac's own notes (battery, speaker, heat) wait for a nudge too;
+            // a gauge still replaces the eye break that falls with it.
+            Some(cur)
+                if cur.kind.is_nudge()
+                    && (!new.kind.is_nudge()
+                        || matches!(
+                            new.kind,
+                            PeekKind::Battery | PeekKind::Sound | PeekKind::Thermal
+                        )) =>
+            {
                 self.peek_next = Some(new);
             }
             Some(cur) if !cur.kind.is_nudge() && new.kind.is_nudge() => {
@@ -898,6 +907,29 @@ mod tests {
         heat(&mut c, Nominal);
         cmd(&mut c, Command::ScreenAway { away: true }, T0 + 60 * MIN);
         assert_eq!(heat(&mut c, Serious), None, "nobody there");
+    }
+
+    #[test]
+    fn heat_waits_for_the_eye_break_showing() {
+        use ThermalLevel::{Nominal, Serious};
+        let mut c = blinking(20);
+        with(&mut c, |s| s.peek.thermal = true, T0);
+        cmd(&mut c, Command::Thermal { level: Nominal }, T0);
+        let eye = T0 + 20 * MIN;
+        run_to(&mut c, eye);
+        assert_eq!(compact(&c, eye).peek, Some(PeekKind::EyeBreak));
+        cmd(&mut c, Command::Thermal { level: Serious }, eye + 1_000);
+        assert_eq!(
+            compact(&c, eye + 1_000).peek,
+            Some(PeekKind::EyeBreak),
+            "not cut short"
+        );
+        run_to(&mut c, eye + EYE_MS);
+        assert_eq!(
+            compact(&c, eye + EYE_MS).peek,
+            Some(PeekKind::Thermal),
+            "follows it"
+        );
     }
 
     #[test]

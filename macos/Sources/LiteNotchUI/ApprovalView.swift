@@ -64,6 +64,8 @@ struct ApprovalView: View {
                 VText(ApprovalPresentation.headline(request))
                     .nfont(.title).foregroundStyle(NT.text1)
                     .lineLimit(1).truncationMode(.middle)
+                    .help(ApprovalPresentation.headline(request))
+                    .accessibilityLabel(Text(verbatim: ApprovalPresentation.headline(request)))
                 Spacer(minLength: 8)
                 EverySecond { now in
                     let left = Format.secondsLeft(until: request.expiresMs, nowMs: now)

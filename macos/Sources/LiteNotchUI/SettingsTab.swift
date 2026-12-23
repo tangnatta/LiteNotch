@@ -1019,6 +1019,7 @@ struct SettingsTab: View {
                 Clipboard history, only with Keep after restart.
                 Images and formatting of copies, cleared on quit without Keep after restart.
                 Album artwork.
+                Connecting an agent adds LiteNotch's hook to that agent's settings file.
                 """
         ) { EmptyView() }
     }

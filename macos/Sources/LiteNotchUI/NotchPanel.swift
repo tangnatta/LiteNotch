@@ -50,10 +50,17 @@ final class NotchPanel: NSPanel {
         if allowsKey { onEscape() }
     }
 
+    /// With no field focused AppKit sends Escape here, never to `cancelOperation`.
+    override func keyDown(with event: NSEvent) {
+        if Int(event.keyCode) == kVK_Escape { cancelOperation(nil) } else { super.keyDown(with: event) }
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if super.performKeyEquivalent(with: event) { return true }
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        guard allowsKey, flags == .command, let i = Self.digitKeys.firstIndex(of: Int(event.keyCode))
+        // Not mid-composition (Thai, Japanese input): the tab change would drop it.
+        guard allowsKey, flags == .command, (firstResponder as? NSTextView)?.hasMarkedText() != true,
+            let i = Self.digitKeys.firstIndex(of: Int(event.keyCode))
         else { return false }
         onDigit(i + 1)
         return true

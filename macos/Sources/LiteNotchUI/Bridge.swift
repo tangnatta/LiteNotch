@@ -423,6 +423,7 @@ public final class AppModel: ObservableObject {
     /// The newest banner and when it first showed; a panel opened soon
     /// after lands on its page (`PanelState.landing`).
     private(set) var latestBanner: (item: NotificationItem, at: TimeInterval)?
+    private var spokenBanner: Int?
 
     private let bridge: CoreBridge
     private let sampler: ColorSampling
@@ -530,7 +531,7 @@ public final class AppModel: ObservableObject {
         if let b = vm.inbox.banner, b.id != latestBanner?.item.id {
             latestBanner = (b, uptime())
         }
-        if vm.settings.general.announce, let text = Announcement.text(before: view, after: vm) {
+        if vm.settings.general.announce, let text = Announcement.text(before: view, after: vm, spoken: &spokenBanner) {
             announce(text)
         }
         if before != after {
@@ -716,8 +717,8 @@ public final class PanelState: ObservableObject {
     /// Set by a click that closed the panel: the pointer is still on the
     /// notch, and hovering must not reopen it until it has left once.
     private var hoverSuppressed = false
-    /// ⌘1…⌘9 changed the tab: the old page giving the keyboard back must not
-    /// close the panel, wherever the pointer is.
+    /// ⌘1…⌘9 changed the tab: the keyboard stays for the next key although the
+    /// old page gives it back, until the pointer leaves or a field asks for it.
     private var keptByKeys = false
 
     init(app: AppModel) {
@@ -934,11 +935,12 @@ public final class PanelState: ObservableObject {
     }
 
     public func requestKeyboard(_ on: Bool) {
-        guard keyboardRequested != on else { return }
+        if on { keptByKeys = false }
+        guard keyboardRequested != on, on || !keptByKeys else { return }
         keyboardRequested = on
         // Typing kept the panel open; if the pointer has left meanwhile,
         // no hover event will come to close it.
-        if !on && !pointerInside && !keptByKeys { hoverChanged(false) }
+        if !on && !pointerInside { hoverChanged(false) }
     }
 
     // MARK: Keys
@@ -983,7 +985,10 @@ public final class PanelState: ObservableObject {
 
     public func hoverChanged(_ inside: Bool) {
         pointerInside = inside
-        keptByKeys = false
+        if !inside && keptByKeys {
+            keptByKeys = false
+            keyboardRequested = false
+        }
         hoverWork?.cancel()
         hoverWork = nil
         if inside {

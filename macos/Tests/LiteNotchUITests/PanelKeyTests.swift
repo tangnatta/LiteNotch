@@ -29,7 +29,7 @@ final class PanelKeyTests: XCTestCase {
     }
 
     /// The old page lets go of the keyboard after ⌘N, with the pointer
-    /// elsewhere: the panel stays open.
+    /// elsewhere: the panel stays open and keeps the keys, so Escape works.
     func testATabPickedByKeyStaysOpen() async throws {
         let (model, p) = try openPanel("idle")
         p.requestKeyboard(true)
@@ -37,6 +37,13 @@ final class PanelKeyTests: XCTestCase {
         p.requestKeyboard(false)
         try await Task.sleep(for: .seconds(NotchPresentation.collapseDelay + 0.2))
         XCTAssertTrue(p.expanded)
+        XCTAssertTrue(p.keyboardRequested)
+        // The pointer coming and going closes it as usual.
+        p.hoverChanged(true)
+        p.hoverChanged(false)
+        XCTAssertFalse(p.keyboardRequested)
+        try await Task.sleep(for: .seconds(NotchPresentation.collapseDelay + 0.2))
+        XCTAssertFalse(p.expanded)
         _ = model
     }
 
@@ -81,5 +88,17 @@ final class PanelKeyTests: XCTestCase {
         XCTAssertEqual(digits, [3])
         panel.sendEvent(esc)
         XCTAssertEqual(escapes, 1)
+
+        text.setMarkedText(
+            "a", selectedRange: NSRange(location: 1, length: 0),
+            replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertTrue(text.hasMarkedText())
+        XCTAssertFalse(panel.performKeyEquivalent(with: three))
+        XCTAssertEqual(digits, [3])
+
+        // The page that had the field is gone: the panel itself hears Escape.
+        text.removeFromSuperview()
+        panel.sendEvent(esc)
+        XCTAssertEqual(escapes, 2)
     }
 }

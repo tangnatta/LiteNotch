@@ -512,11 +512,13 @@ final class ReduceMotion: ObservableObject {
     static let shared = ReduceMotion()
     @Published private(set) var on: Bool
     private var observer: NSObjectProtocol?
+    private let center: NotificationCenter
 
     init(
         center: NotificationCenter = NSWorkspace.shared.notificationCenter,
         read: @escaping () -> Bool = { NMotion.reduced }
     ) {
+        self.center = center
         on = read()
         observer = center.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
@@ -524,6 +526,10 @@ final class ReduceMotion: ObservableObject {
             let now = read()
             if now != self?.on { self?.on = now }
         }
+    }
+
+    deinit {
+        if let observer { center.removeObserver(observer) }
     }
 }
 

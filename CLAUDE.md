@@ -405,7 +405,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
 - **VoiceOver announcements** (`general.announce`, off by default, Settings ›
   General): when the approval or banner that shows changes, the shell posts
   `announcementRequested` at high priority (`Announcement.text`): the agent
-  and tool, or the banner's title; never tool input or a banner body. Unit
+  and tool, or the banner's title (once per banner id, so one an approval
+  covered is not repeated); never tool input or a banner body. Unit
   tested; not tried in the running app or with VoiceOver (whether macOS
   speaks an announcement from a background app is unchecked).
 - **Keys in the panel** (`NotchPanel.onEscape` / `onDigit`): Escape closes
@@ -414,8 +415,11 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   which is still only after a text field or the key recorder asked for it:
   neither hover nor the panel shortcut takes it from the app in front. A
   field's own Escape (`onExitCommand`) comes first. Nothing while an
-  approval shows; no key decides one. After ⌘N the old page releases the
-  keyboard and the panel stays open until the pointer enters and leaves.
+  approval shows; no key decides one. After ⌘N the old page's release of the
+  keyboard is ignored, so the panel stays open with the keys (Esc works)
+  until the pointer leaves it, then it closes as usual (releasing it at once
+  left an open panel that heard no Esc). ⌘N does nothing while input is
+  being composed.
   Tested with a real `NotchPanel` that is never shown; not tried in the
   running app or with VoiceOver.
 - **Shell layout.** Tabs: Home (dashboard: now playing, timer, agents

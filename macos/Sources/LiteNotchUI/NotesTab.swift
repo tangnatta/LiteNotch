@@ -101,6 +101,9 @@ struct NotesPane: View {
             BackButton { Task { await store.close() } }
             VText(open.text.components(separatedBy: "\n").first ?? "").nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
             Spacer(minLength: NSpace.xs)
+            if store.saving || store.saved {
+                Text(verbatim: store.saving ? "Saving\u{2026}" : "Saved").nfont(.caption).foregroundStyle(NT.text3).fixedSize()
+            }
             IconButton(
                 symbol: "doc.on.clipboard", label: "Copy as Markdown", size: NGlyph.small,
                 help: "Copy as Markdown, for Notion or Obsidian"

@@ -887,7 +887,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (`OsaNotesSource.recentlyDeleted`, sent as ASCII `\u` escapes because
   `osascript` runs with no locale); the localized names are not checked on a
   Mac in those languages. "No notes" shows only when the list was read
-  without an error. After each write the note
+  without an error. The editor's header says
+  "Saving…" while a sync's write runs and "Saved" after it, until the next
+  key (`NotesStore.saving` / `saved`, no timer). After each write the note
   is read back and Notes' own rewrite becomes the base (`settle`): Notes
   adds a `/` to links, turns a subheading plain bold, so without it the next
   sync saw a change in Notes, and typing meanwhile a conflict.

@@ -623,6 +623,9 @@ public final class NotesStore: ObservableObject {
     @Published public private(set) var missing = false
     @Published public private(set) var error: String?
     @Published public private(set) var loading = false
+    /// A sync's write is on its way; `saved` once it got there, until typing.
+    @Published public private(set) var saving = false
+    @Published public private(set) var saved = false
     /// Truly no notes: a failed read says why instead.
     var isEmpty: Bool { notes.isEmpty && !loading && error == nil }
 
@@ -697,6 +700,7 @@ public final class NotesStore: ObservableObject {
         open = load(id, body)
         conflict = nil
         missing = false
+        saved = false
     }
 
     public func close() async {
@@ -746,6 +750,7 @@ public final class NotesStore: ObservableObject {
         }
         openNote?.text = text
         openNote?.lines = lines
+        if saved { saved = false }
         saveTask?.cancel()
         let delay = saveDelay
         saveTask = Task { [weak self] in
@@ -797,7 +802,12 @@ public final class NotesStore: ObservableObject {
             // Notes' HTML now, not at the last sync: the same content, maybe restyled since.
             let html = (remoteDoc ?? .empty).html(lines: now.lines)
             // shortcut: a change in Notes between this read and the write is lost; Notes offers no compare-and-set.
-            guard await attempt({ try await source.write(id: o.id, html: html) }) != nil, open?.id == o.id else { return }
+            saving = true
+            saved = false
+            let written: Void? = await attempt({ try await source.write(id: o.id, html: html) })
+            saving = false
+            guard written != nil, open?.id == o.id else { return }
+            saved = open?.lines == now.lines
             await settle(after: html, wrote: now)
         }
     }

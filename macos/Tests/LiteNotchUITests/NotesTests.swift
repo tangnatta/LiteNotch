@@ -10,6 +10,8 @@ final class FakeNotes: NotesSource {
     var writes = 0
     var created: [String] = []
     var listFails = false
+    /// Awaited inside `write`: a slow Notes.
+    var onWrite: (@MainActor () async -> Void)?
 
     static func plain(_ html: String) -> String {
         html.replacingOccurrences(of: "</div>", with: "\n").replacingOccurrences(of: "<br>", with: "")
@@ -32,6 +34,7 @@ final class FakeNotes: NotesSource {
     }
     func write(id: String, html: String) async throws {
         guard bodies[id] != nil else { throw NotesError(OsaNotesMissing.message) }
+        await onWrite?()
         writes += 1
         bodies[id] = html
     }
@@ -197,6 +200,27 @@ final class NotesTests: XCTestCase {
         await store.sync()
         XCTAssertEqual(store.open?.text, "Edited in Notes")
         XCTAssertNil(store.conflict)
+    }
+
+    func testSavingShowsWhileTheWriteRunsThenSaved() async {
+        let fake = FakeNotes()
+        fake.set("n", "Hello")
+        let store = NotesStore(source: fake)
+        store.saveDelay = 60_000_000_000
+        await store.openNote("n")
+        XCTAssertFalse(store.saved)
+        var during: [Bool] = []
+        fake.onWrite = {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+            during.append(await store.saving)
+        }
+        store.edit("Hello there")
+        await store.flush()
+        XCTAssertEqual(during, [true])
+        XCTAssertFalse(store.saving)
+        XCTAssertTrue(store.saved)
+        store.edit("Hello there!")
+        XCTAssertFalse(store.saved, "unsaved typing")
     }
 
     func testAConflictKeepsBoth() async {

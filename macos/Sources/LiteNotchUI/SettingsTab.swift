@@ -682,7 +682,7 @@ struct SettingsTab: View {
         stepper("Banner stays for", $draft.notify.bannerSecs, SettingsLimits.bannerSecs, unit: "s")
         toggle(
             "Hold during focus", $draft.notify.dndDuringFocus,
-            caption: "Less urgent notifications wait until a focus session ends.")
+            caption: "Approvals, calendar, timer, meeting, keep-awake, urgent script and 95% limit alerts still show.")
     }
 
     private var systemCaption: String {

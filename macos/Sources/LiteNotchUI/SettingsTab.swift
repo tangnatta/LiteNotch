@@ -105,6 +105,15 @@ enum SettingsSearch {
     }
 }
 
+/// The counts cannot be brought back, so it asks first.
+struct ClearCountsPill: View {
+    let send: (ShellCommand) -> Void
+
+    var body: some View {
+        ConfirmPill(title: "Clear counts", question: "Clear counts?", height: NControl.small) { send(.analyticsClear) }
+    }
+}
+
 /// Categories on the left, one category's options on the right.
 struct SettingsTab: View {
     let vm: ViewModel
@@ -991,7 +1000,7 @@ struct SettingsTab: View {
         }
         .padding(.vertical, NSpace.xxs)
         row("Stored counts") {
-            TextPill(title: "Clear counts", tint: NT.text2, height: NControl.small) { send(.analyticsClear) }
+            ClearCountsPill(send: send)
         }
         Hairline().padding(.vertical, NSpace.xxs)
         wideRow(

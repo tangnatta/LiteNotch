@@ -509,7 +509,16 @@ public final class NotesStore: ObservableObject {
     }
 
     @Published public private(set) var notes: [NoteSummary] = []
-    @Published public private(set) var open: Open?
+    /// Typing changes `open` without publishing (`changed`): republishing on
+    /// every key rebuilt the whole Notes pane (bench `notestyping`).
+    public private(set) var open: Open? {
+        get { openNote }
+        set {
+            objectWillChange.send()
+            openNote = newValue
+        }
+    }
+    private var openNote: Open?
     /// Notes' text when it and the editor both changed since the last sync.
     @Published public private(set) var conflict: String?
     private var conflictDoc: NoteDoc?
@@ -632,8 +641,12 @@ public final class NotesStore: ObservableObject {
     }
 
     private func changed(text: String, lines: [NoteLine]) {
-        open?.text = text
-        open?.lines = lines
+        // Only the header (the first line) shows typed text outside the editor.
+        if open?.text.prefix(while: { $0 != "\n" }) != text.prefix(while: { $0 != "\n" }) {
+            objectWillChange.send()
+        }
+        openNote?.text = text
+        openNote?.lines = lines
         saveTask?.cancel()
         let delay = saveDelay
         saveTask = Task { [weak self] in

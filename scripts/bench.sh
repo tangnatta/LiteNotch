@@ -52,9 +52,8 @@ while :; do
 done
 WINDOW=20
 case "${1:-}" in ''|*[!0-9]*) ;; *) WINDOW=$1; shift ;; esac
-ALL="idle timer music panel island glass glassisland calendar pair body bodyclosed closedglass day dayanim treeanim daypanel daypanelanim dayover notes"
-# By name only (`scripts/bench.sh tabs notestyping`), not in CI: typing
-# measured 8.05 % on CI's runner against ~5 % on an M-series Mac; and for tabs its panel is sometimes
+ALL="idle timer music panel island glass glassisland calendar pair body bodyclosed closedglass day dayanim treeanim daypanel daypanelanim dayover notes notestyping"
+# By name only (`scripts/bench.sh tabs`), not in CI: its panel is sometimes
 # not open while measuring, and switching tabs is not steady work.
 SCENARIOS=${*:-$ALL}
 
@@ -212,7 +211,7 @@ launch() {
 
 # Every name is checked before anything starts.
 for s in $SCENARIOS; do
-    case " $ALL " in *" $s "*) ;; *) echo "unknown scenario: $s" >&2; exit 2 ;; esac
+    case " $ALL tabs " in *" $s "*) ;; *) echo "unknown scenario: $s" >&2; exit 2 ;; esac
 done
 
 if [ "$SERIAL" = 1 ]; then

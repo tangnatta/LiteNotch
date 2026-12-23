@@ -70,6 +70,10 @@ struct AgentList: View {
         }
     }
 
+    private func connected(_ name: String) -> String {
+        AccountsText.connected(name, sessionIds: vm.agents.sessions.map(\.id))
+    }
+
     // MARK: Rows
 
     private var claudeCodeRow: some View {
@@ -78,7 +82,7 @@ struct AgentList: View {
             .claudeCode, name: "Claude Code",
             caption: !hooks
                 ? "Sessions, approvals, limits \u{00B7} macOS asks for the Keychain"
-                : limitsOn ? "Connected \u{00B7} sessions, approvals, limits" : AgentsText.olderConnection,
+                : limitsOn ? connected("Claude Code") : AgentsText.olderConnection,
             showLimits: hooks && limitsOn
         ) {
             if !hooks {
@@ -132,7 +136,7 @@ struct AgentList: View {
                 kind, name: c.name,
                 caption: !installed
                     ? (c.present ? "Sessions, approvals and limits" : "Not found on this Mac")
-                    : agent.codexUsage ? "Connected \u{00B7} sessions, approvals, limits" : AgentsText.olderConnection,
+                    : agent.codexUsage ? connected(c.name) : AgentsText.olderConnection,
                 dim: !c.present, showLimits: installed && agent.codexUsage
             ) {
                 if !installed {
@@ -155,7 +159,7 @@ struct AgentList: View {
                 kind, name: c.name,
                 caption: !installed
                     ? (c.present ? "Sessions, approvals and limits" : "Not found on this Mac")
-                    : limits ? "Connected \u{00B7} sessions, approvals, limits" : AgentsText.olderConnection,
+                    : limits ? connected(c.name) : AgentsText.olderConnection,
                 dim: !c.present, showLimits: false
             ) {
                 if !installed {
@@ -262,6 +266,13 @@ struct AgentList: View {
 }
 
 enum AccountsText {
+    /// A connected agent's caption. A session already running when the hooks
+    /// were installed does not report, so until one is heard, say so.
+    static func connected(_ name: String, sessionIds: [String]) -> String {
+        sessionIds.contains { Format.agentName(sessionId: $0) == name }
+            ? "Connected \u{00B7} sessions, approvals, limits" : "Connected \u{00B7} start a new \(name) session"
+    }
+
     /// What macOS will ask when the agent is connected, and what that
     /// allows; nil when it asks nothing.
     static func permission(_ kind: AgentRowKind) -> String? {

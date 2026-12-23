@@ -2027,6 +2027,13 @@ final class PanelStateTests: XCTestCase {
         XCTAssertTrue(defaults.bool(forKey: AppModel.welcomedKey), "shown, so not again at launch")
     }
 
+    func testAConnectedAgentAsksForASessionUntilOneIsHeard() {
+        for (name, id) in [("Claude Code", "abc"), ("Codex", "codex:abc"), ("Antigravity", "antigravity:abc")] {
+            XCTAssertEqual(AccountsText.connected(name, sessionIds: []), "Connected \u{00B7} start a new \(name) session")
+            XCTAssertEqual(AccountsText.connected(name, sessionIds: [id]), "Connected \u{00B7} sessions, approvals, limits")
+        }
+    }
+
     func testTheWelcomeFitsTheMacAndItsShortcut() {
         let plain = WelcomeCard.lines(hasNotch: true, shortcut: nil)[0].text
         XCTAssertTrue(plain.contains("the notch"))

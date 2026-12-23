@@ -1256,7 +1256,12 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   unclear second step, and the Keychain question still comes only from a
   click. Claude Code and Claude Desktop say "macOS asks for the Keychain"
   in their line before connecting and carry an info button that says what
-  allowing it means (`AccountsText.permission`). Antigravity's per-group
+  allowing it means (`AccountsText.permission`). A connected Claude Code,
+  Codex or Antigravity with no session in the list reads "Connected · start
+  a new <agent> session" (`AccountsText.connected`): a session already
+  running at Connect does not report, so "sessions, approvals, limits" over
+  an empty list looked broken. It returns after the last session leaves the
+  list (tested and snapshots only). Antigravity's per-group
   bars are on Agents › Usage only (they were shown twice). Below the list: Limits in
   the notch, the usage alert, agent activity, and the approval wait.
 - **Claude Desktop's sign-in** (`ClaudeAppSignIn.swift`; the only web

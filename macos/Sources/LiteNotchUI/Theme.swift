@@ -1168,3 +1168,12 @@ struct WarningText: View {
         .foregroundStyle(NT.warning)
     }
 }
+
+/// The "opens a page" arrow at the end of a row.
+struct Chevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right").glyph(NGlyph.small)
+            .foregroundStyle(NT.text3)
+            .accessibilityHidden(true)
+    }
+}

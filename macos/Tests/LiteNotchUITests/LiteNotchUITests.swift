@@ -3001,3 +3001,12 @@ final class FrontDisplayTests: XCTestCase {
         XCTAssertEqual(other.view?.compact, normal, "no gauges: every display alike")
     }
 }
+
+final class SecondsLeftTests: XCTestCase {
+    func testRunningCountsToTheEndElseTheRemainder() {
+        XCTAssertEqual(Format.secondsLeft(running: true, endsAtMs: 10_500, remaining: 99, nowMs: 1_000), 10)
+        XCTAssertEqual(Format.secondsLeft(running: false, endsAtMs: 10_500, remaining: 99, nowMs: 1_000), 99)
+        XCTAssertEqual(Format.secondsLeft(running: true, endsAtMs: nil, remaining: 7, nowMs: 1_000), 7)
+        XCTAssertEqual(Format.secondsLeft(running: true, endsAtMs: 500, remaining: 7, nowMs: 1_000), 0)
+    }
+}

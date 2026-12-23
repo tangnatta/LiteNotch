@@ -204,9 +204,7 @@ struct HomeTab: View {
         let running = t.runState == .running
         return HomeRow(symbol: "hourglass", tint: NT.accent) {
             EverySecond { now in
-                let left =
-                    running && t.endsAtMs != nil
-                    ? Format.secondsLeft(until: t.endsAtMs ?? now, nowMs: now) : t.remainingSecs
+                let left = Format.secondsLeft(running: running, endsAtMs: t.endsAtMs, remaining: t.remainingSecs, nowMs: now)
                 Text(verbatim: Format.countdown(seconds: left))
                     .nfont(.heading).monospacedDigit()
                     .foregroundStyle(NT.text1)
@@ -272,9 +270,7 @@ struct HomeTab: View {
         let onBreak = p.phase == .shortBreak || p.phase == .longBreak
         return HomeRow(symbol: onBreak ? "leaf.fill" : "timer", tint: p.phase == .focus ? NT.accent : NT.text2) {
             EverySecond { now in
-                let left =
-                    running && p.endsAtMs != nil
-                    ? Format.secondsLeft(until: p.endsAtMs ?? now, nowMs: now) : p.remainingSecs
+                let left = Format.secondsLeft(running: running, endsAtMs: p.endsAtMs, remaining: p.remainingSecs, nowMs: now)
                 Text(verbatim: Format.countdown(seconds: left))
                     .nfont(.heading).monospacedDigit()
                     .foregroundStyle(NT.text1)
@@ -415,14 +411,6 @@ struct HomeTab: View {
             }
         }
         .opens(.inbox, "Inbox", model)
-    }
-}
-
-private struct Chevron: View {
-    var body: some View {
-        Image(systemName: "chevron.right").glyph(NGlyph.small)
-            .foregroundStyle(NT.text3)
-            .accessibilityHidden(true)
     }
 }
 

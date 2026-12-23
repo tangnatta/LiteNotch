@@ -569,8 +569,7 @@ private struct EventRow: View {
                     Text(verbatim: Format.startsIn(startMs: event.startMs, nowMs: nowMs))
                         .nfont(.caption).monospacedDigit().foregroundStyle(NT.text3).lineLimit(1).fixedSize()
                 }
-                Image(systemName: "chevron.right").glyph(NGlyph.small).foregroundStyle(NT.text3)
-                    .accessibilityHidden(true)
+                Chevron()
             }
             .padding(.horizontal, NSpace.s)
             .frame(minHeight: 34)

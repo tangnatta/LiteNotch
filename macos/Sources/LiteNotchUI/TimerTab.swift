@@ -121,9 +121,8 @@ struct PomodoroCard: View {
 
     private var ring: some View {
         EverySecond { now in
-            let left =
-                p.runState == .running && p.endsAtMs != nil
-                ? Format.secondsLeft(until: p.endsAtMs ?? now, nowMs: now) : p.remainingSecs
+            let left = Format.secondsLeft(
+                running: p.runState == .running, endsAtMs: p.endsAtMs, remaining: p.remainingSecs, nowMs: now)
             let progress = p.phase == .idle || p.totalSecs <= 0 ? 0 : 1 - Double(left) / Double(p.totalSecs)
             ZStack {
                 Circle().stroke(NT.fillHi, lineWidth: 5)
@@ -231,8 +230,7 @@ struct CountdownPane: View {
     }
 
     private func left(_ now: Int) -> Int {
-        if t.runState == .running, let end = t.endsAtMs { return Format.secondsLeft(until: end, nowMs: now) }
-        return t.remainingSecs
+        Format.secondsLeft(running: t.runState == .running, endsAtMs: t.endsAtMs, remaining: t.remainingSecs, nowMs: now)
     }
 
     private var clock: some View {

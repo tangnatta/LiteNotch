@@ -74,6 +74,13 @@ public enum Format {
         max(0, (endMs - nowMs + 999) / 1000)
     }
 
+    /// A countdown's seconds left: from its end while it runs, else the
+    /// remainder it stopped at.
+    public static func secondsLeft(running: Bool, endsAtMs: Int?, remaining: Int, nowMs: Int) -> Int {
+        guard running, let end = endsAtMs else { return remaining }
+        return secondsLeft(until: end, nowMs: nowMs)
+    }
+
     /// `just now`, `5m ago`, `3h ago`, `2d ago`.
     public static func relative(from ms: Int, nowMs: Int) -> String {
         let s = max(0, (nowMs - ms) / 1000)

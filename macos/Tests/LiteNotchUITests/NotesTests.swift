@@ -356,4 +356,25 @@ final class NotesTests: XCTestCase {
         XCTAssertEqual(published, 1)
         sub.cancel()
     }
+
+    /// A conflict shows what differs, like `git diff`: `+` yours, `−` Notes'.
+    func testConflictDiffMarksEachSideAndFoldsUnchangedLines() {
+        typealias R = NoteDiff.Row
+        let notes = "Title\na\nb\nc\nd\ne\nf\ntheirs\nend"
+        let mine = "Title\na\nb\nc\nd\ne\nf\nmine\nend"
+        XCTAssertEqual(
+            NoteDiff.rows(mine: mine, notes: notes),
+            [
+                R(kind: .skipped, text: "5"), R(kind: .same, text: "e"), R(kind: .same, text: "f"),
+                R(kind: .notes, text: "theirs"), R(kind: .mine, text: "mine"), R(kind: .same, text: "end"),
+            ])
+        XCTAssertEqual(
+            NoteDiff.rows(mine: "x\nnew", notes: "x"),
+            [R(kind: .same, text: "x"), R(kind: .mine, text: "new")])
+        XCTAssertEqual(NoteDiff.rows(mine: "", notes: "gone"), [R(kind: .notes, text: "gone"), R(kind: .mine, text: "")])
+        // Side by side: a change's lines pair up, the shorter side padded.
+        let pairs = NoteDiff.sideBySide(NoteDiff.rows(mine: "a\nx\ny\nb", notes: "a\nold\nb"))
+        XCTAssertEqual(pairs.map { $0.left?.text }, ["a", "old", nil, "b"])
+        XCTAssertEqual(pairs.map { $0.right?.text }, ["a", "x", "y", "b"])
+    }
 }

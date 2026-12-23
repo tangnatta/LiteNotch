@@ -11,7 +11,7 @@ contributions are bug fixes, tests, and small focused improvements.
 - **Ask first:** new features. Open an issue and describe the problem. The app
   is intentionally small, with a memory and CPU budget (idle ≤ 0.5 % CPU,
   ≤ 30 MB), so features that need polling, timers or new permissions need a
-  conversation. Things deliberately left out (file shelf, Codex usage,
+  conversation. Things deliberately left out (file shelf,
   listening ports) are listed in CLAUDE.md.
 - **Security problems:** do not open a public issue; see [SECURITY.md](SECURITY.md).
 
@@ -37,7 +37,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 scripts/coverage.sh                    # Rust line coverage must stay ≥ 90 %
 cargo deny check                       # advisories, licences (brew install cargo-deny)
-swift test --package-path macos        # needs scripts/build-app.sh first
+swift test --package-path macos        # needs: cargo build --release -p litenotch-app
 swift format lint --strict --recursive macos/Sources macos/Tests   # fix with: swift format --in-place --recursive macos/Sources macos/Tests
 scripts/build-app.sh --bench && scripts/bench.sh --check   # only if you added steady work
 ```

@@ -232,8 +232,8 @@ yours could read that item too.
 ## Build from source
 
 ```sh
-brew install rustup && rustup default stable
-export PATH=/opt/homebrew/opt/rustup/bin:$PATH
+brew install rustup                                # once; the compiler version is pinned in rust-toolchain.toml
+export PATH=/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH
 scripts/build-app.sh && open dist/LiteNotch.app
 ```
 

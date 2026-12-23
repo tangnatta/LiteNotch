@@ -29,6 +29,14 @@ public enum ScreenshotText {
         let ext = url.pathExtension.lowercased()
         guard ["png", "jpg", "jpeg", "heic", "tiff", "pdf", "mov"].contains(ext) else { return false }
         return name.hasPrefix("Screenshot") || name.hasPrefix("Screen Shot") || name.hasPrefix("Screen Recording")
+            || isMarked(url)
+    }
+
+    /// macOS marks its own captures, in every language, with these attributes.
+    static let marks = ["com.apple.metadata:kMDItemIsScreenCapture", "com.apple.metadata:kMDItemIsScreenRecording"]
+
+    static func isMarked(_ url: URL) -> Bool {
+        marks.contains { getxattr(url.path, $0, nil, 0, 0, XATTR_NOFOLLOW) >= 0 }
     }
 
     /// The newest screenshot in `files` taken within `keepSecs` of `now`.

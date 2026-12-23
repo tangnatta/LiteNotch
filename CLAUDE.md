@@ -861,7 +861,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   window) with Copy (picture + file), Show and drag out. `ScreenshotWatcher`
   watches the folder in `com.apple.screencapture location` (else Desktop)
   with a kernel vnode source, no polling; names must start `Screenshot`,
-  `Screen Shot` or `Screen Recording` (English names only for now). Reading
+  `Screen Shot` or `Screen Recording` or carry macOS's `kMDItemIsScreenCapture` / `kMDItemIsScreenRecording` mark (any language). Reading
   the Desktop may make macOS ask once. Unit-tested; not yet tried in the
   running app.
 - **Clipboard files**: copied images (`img-*`) and the formatting of rich

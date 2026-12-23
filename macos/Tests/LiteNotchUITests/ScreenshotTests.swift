@@ -72,3 +72,17 @@ final class ScreenshotThumbnailTests: XCTestCase {
         XCTAssertNil(w.thumbnail)
     }
 }
+
+final class ScreenshotMarkTests: XCTestCase {
+    func testACaptureInAnyLanguageIsKnownByItsMark() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mark-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let thai = dir.appendingPathComponent("ภาพหน้าจอ 2569-12-23 เวลา 21.30.00.png")
+        try Data([1]).write(to: thai)
+        XCTAssertFalse(ScreenshotText.isScreenshot(thai), "no mark, not an English name")
+        var yes: UInt8 = 1
+        XCTAssertEqual(setxattr(thai.path, ScreenshotText.marks[0], &yes, 1, 0, 0), 0)
+        XCTAssertTrue(ScreenshotText.isScreenshot(thai))
+    }
+}

@@ -277,7 +277,9 @@ struct SettingsTab: View {
         if draft.mac.enabled {
             toggle(
                 "Homebrew updates", $draft.mac.brew,
-                caption: "The Mac tab lists what Homebrew could upgrade. LiteNotch never upgrades anything.")
+                caption:
+                    "The Mac tab lists what Homebrew could upgrade. Runs Homebrew\u{2019}s own brew command. LiteNotch never upgrades anything."
+            )
             toggle(
                 "Battery health", $draft.mac.batteryHealth,
                 caption: "The Mac tab shows the battery\u{2019}s capacity and charge cycles.")

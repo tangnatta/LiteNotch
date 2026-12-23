@@ -519,15 +519,21 @@ public struct SystemMacProbe: MacProbe {
     /// Fixed places only: no `PATH` lookup.
     static let brewPaths = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
 
+    /// Built from scratch: nothing of LiteNotch's own environment reaches brew.
+    static func brewEnvironment(home: String) -> [String: String] {
+        [
+            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": home,
+            "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1", "HOMEBREW_NO_ENV_HINTS": "1",
+        ]
+    }
+
     public func brewOutdated() async -> BrewState {
         guard let path = Self.brewPaths.first(where: FileManager.default.isExecutableFile(atPath:)) else { return .absent }
-        return await Task.detached(priority: .utility) { () -> BrewState in
+        return await Task.detached(priority: .utility) { [home] () -> BrewState in
             let p = Process()
             p.executableURL = URL(fileURLWithPath: path)
             p.arguments = ["outdated", "--json=v2"]
-            p.environment = ProcessInfo.processInfo.environment.merging([
-                "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1", "HOMEBREW_NO_ENV_HINTS": "1",
-            ]) { $1 }
+            p.environment = Self.brewEnvironment(home: home.path)
             let out = Pipe()
             p.standardOutput = out
             p.standardError = FileHandle.nullDevice

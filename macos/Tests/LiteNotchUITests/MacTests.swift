@@ -317,6 +317,15 @@ final class MacTests: XCTestCase {
         XCTAssertEqual(MacText.checked(t0, now: t0.addingTimeInterval(3 * 3600)), "Checked 3h ago")
     }
 
+    func testBrewInheritsNoneOfOurEnvironment() {
+        XCTAssertEqual(
+            SystemMacProbe.brewEnvironment(home: "/Users/x"),
+            [
+                "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": "/Users/x",
+                "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1", "HOMEBREW_NO_ENV_HINTS": "1",
+            ])
+    }
+
     func testThePaneDrawsAndFitsThePanel() async {
         let probe = FakeMacProbe()
         probe.file("Library/Caches/x/y", bytes: 5000)

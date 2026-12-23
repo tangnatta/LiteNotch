@@ -1015,8 +1015,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `brew outdated --json=v2` reports (pinned formulae left out; names and
   versions sanitized, 50 rows), with Copy for the fixed text `brew upgrade`;
   nothing is ever upgraded. brew is run directly from `/opt/homebrew/bin` or
-  `/usr/local/bin` (no `PATH` lookup, no shell of ours) with
-  `HOMEBREW_NO_AUTO_UPDATE`, `_NO_ANALYTICS` and `_NO_ENV_HINTS`, 20 s, when
+  `/usr/local/bin` (no `PATH` lookup, no shell of ours) with an environment
+  built from scratch (system `PATH`, `HOME`, `HOMEBREW_NO_AUTO_UPDATE`,
+  `_NO_ANALYTICS`, `_NO_ENV_HINTS`; nothing inherited), 20 s, when
   the tab opens and at most every 6 h; hidden when brew is not installed. It
   is not listed under Privacy's "Sent out" because it reads brew's cache,
   but it can reach the network: with that cache missing or empty, brew
@@ -1568,6 +1569,13 @@ command after changing the core.
     choice once the app has a Developer ID. The secrets themselves never
     reach the core, the view model, the FFI JSON, disk or a log, and are
     sent only to claude.ai / api.anthropic.com.
+  - **Weakened on purpose (needs the owner's agreement):** with `mac.brew`
+    on, LiteNotch runs Homebrew's `brew` script, which the user (and so any
+    process of theirs) can rewrite, as its child, and the child inherits
+    LiteNotch's TCC grants (Calendar, Automation, Accessibility). It gets a
+    minimal environment, and the switch is off by default. The alternatives
+    are disclaiming responsibility through `posix_spawn` (private API) or
+    dropping the feature.
   - The socket lives in a 0700 directory with mode 0600; server and CLI both
     check the peer uid. A request line must arrive within 5 s in total.
 - **A view that never finishes building hangs the whole app** (main

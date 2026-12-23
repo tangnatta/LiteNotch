@@ -704,13 +704,9 @@ struct SettingsTab: View {
             }
         }
         Group {
-            row("Remind before it starts", caption: draft.calendar.alertMinutes == 0 ? "No reminder." : "0 turns the reminder off.") {
-                HStack(spacing: NSpace.s) {
-                    MiniStepper(value: $draft.calendar.alertMinutes, range: SettingsLimits.alertMinutes, label: "Remind before it starts")
-                    Text(verbatim: "min").nfont(.caption).foregroundStyle(NT.text3)
-                        .frame(minWidth: 24, alignment: .leading)
-                }
-            }
+            stepper(
+                "Remind before it starts", $draft.calendar.alertMinutes, SettingsLimits.alertMinutes, unit: "min",
+                caption: draft.calendar.alertMinutes == 0 ? "No reminder." : "0 turns the reminder off.")
             toggle("Tell me when it starts", $draft.calendar.alertAtStart)
         }
         .dimmedWhenDisabled(!draft.calendar.enabled)

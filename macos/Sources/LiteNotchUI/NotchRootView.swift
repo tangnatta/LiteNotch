@@ -120,6 +120,16 @@ public struct NotchRootView: View {
                     .environment(\.gaugeStyle, model.view?.settings.agent.gaugeStyle ?? .ring)
                     .environment(\.gaugeColors, model.view?.settings.agent.gaugeColors ?? .accent)
                     .transition(.opacity)
+                } else if content.waiting && layout.minimized && !layout.hasNotch {
+                    // The strip has no room for content, but an agent waiting
+                    // must not go unseen.
+                    Circle().fill(NT.accentText)
+                        .frame(width: NotchGeometry.waitingDot, height: NotchGeometry.waitingDot)
+                        .frame(height: NotchGeometry.minimizedSize.height)
+                        .environment(\.colorScheme, closedScheme)
+                        .accessibilityLabel(
+                            Text(verbatim: ClosedActivityView.spoken(ClosedContent(primary: nil, waiting: true))))
+                        .transition(.opacity)
                 }
             case .toast:
                 if let b = model.view?.inbox.banner {

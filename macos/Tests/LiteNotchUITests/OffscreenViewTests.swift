@@ -66,6 +66,21 @@ final class OffscreenViewTests: XCTestCase {
         XCTAssertTrue(sent.isEmpty, "drawing alone never answers anything")
     }
 
+    /// Shrunk to the strip, a waiting agent still shows as a dot.
+    func testTheShrunkStripShowsTheWaitingDot() throws {
+        func strip(waiting: Bool) throws -> Data {
+            let (_, p, _) = try panel("idle") {
+                $0.settings.appearance.shrink = .always
+                $0.waiting = waiting
+            }
+            p.hasNotch = false
+            XCTAssertTrue(p.layout.minimized)
+            let renderer = ImageRenderer(content: NotchRootView(model: p).frame(width: 200, height: 40))
+            return try XCTUnwrap(renderer.nsImage?.tiffRepresentation)
+        }
+        XCTAssertNotEqual(try strip(waiting: true), try strip(waiting: false))
+    }
+
     func testAHalfAnsweredQuestionFormDraws() {
         let r = request([single, multi, open])
         var draft = QuestionDraft(r.questions)

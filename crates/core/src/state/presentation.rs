@@ -48,6 +48,9 @@ pub struct PeekConfig {
     /// A peek naming the new speaker when the output device changes
     /// (AirPods connect). Off by default.
     pub sound_output: bool,
+    /// A peek when macOS reports the Mac running warm or hot. Off by
+    /// default.
+    pub thermal: bool,
 }
 
 impl Default for PeekConfig {
@@ -61,6 +64,7 @@ impl Default for PeekConfig {
             still_working: true,
             battery: false,
             sound_output: false,
+            thermal: false,
         }
     }
 }
@@ -97,6 +101,18 @@ pub enum PeekKind {
     Battery,
     /// The output device changed; the line is its name.
     Sound,
+    /// The Mac got warm or hot (`ActivityKind::Nudge`, `text` says which).
+    Thermal,
+}
+
+/// macOS's thermal state, coolest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThermalLevel {
+    Nominal,
+    Fair,
+    Serious,
+    Critical,
 }
 
 impl PeekKind {
@@ -110,6 +126,7 @@ impl PeekKind {
                 | PeekKind::StillWorking
                 | PeekKind::Battery
                 | PeekKind::Sound
+                | PeekKind::Thermal
         )
     }
 
@@ -120,7 +137,8 @@ impl PeekKind {
             | PeekKind::Quote
             | PeekKind::StillWorking
             | PeekKind::Battery
-            | PeekKind::Sound => NUDGE_MS,
+            | PeekKind::Sound
+            | PeekKind::Thermal => NUDGE_MS,
             _ => PEEK_MS,
         }
     }
@@ -145,6 +163,7 @@ pub const EYE_LINES: [&str; 3] = ["Blink", "Relax", "Look away"];
 const QUOTE_TITLE: &str = "Break over";
 const BATTERY_TITLE: &str = "Battery";
 const SOUND_TITLE: &str = "Sound";
+const THERMAL_TITLE: &str = "Temperature";
 /// A device name longer than this is cut (it comes from the device).
 const DEVICE_NAME_CHARS: usize = 60;
 
@@ -441,6 +460,30 @@ impl Core {
         }
     }
 
+    /// The thermal state is now `level`: a peek when it rises to serious or
+    /// critical, once until it has cooled to fair or below. The first
+    /// reading only sets the baseline.
+    pub(super) fn thermal(&mut self, level: ThermalLevel, now: u64) {
+        // The hottest level seen since the Mac was last cool.
+        let peak = self.heat.replace(match self.heat {
+            Some(peak) if level >= ThermalLevel::Serious => peak.max(level),
+            _ => level,
+        });
+        let Some(peak) = peak else {
+            return;
+        };
+        let rose = level >= ThermalLevel::Serious && level > peak;
+        if !rose || !self.settings.peek.thermal || self.is_away() {
+            return;
+        }
+        let line = if level == ThermalLevel::Critical {
+            "Mac is hot"
+        } else {
+            "Mac is warm"
+        };
+        self.start_peek(Peek::nudge(PeekKind::Thermal, THERMAL_TITLE, line), now);
+    }
+
     /// The default output device is now `name`; the first report is the
     /// baseline. Bluetooth devices can flap, so the same name again is no news.
     pub(super) fn audio_output(&mut self, name: &str, now: u64) {
@@ -630,7 +673,8 @@ impl Core {
                 | PeekKind::Move
                 | PeekKind::Quote
                 | PeekKind::StillWorking
-                | PeekKind::Battery,
+                | PeekKind::Battery
+                | PeekKind::Thermal,
                 _,
             ) => view(ActivityKind::Nudge, peek.title, peek.text),
             (PeekKind::Sound, _) => view(
@@ -821,6 +865,39 @@ mod tests {
         let long = "x\u{202e}".repeat(50);
         let shown = out(&mut c, &long, T0 + 4 * MIN).unwrap();
         assert!(shown.chars().count() <= DEVICE_NAME_CHARS && !shown.contains('\u{202e}'));
+    }
+
+    #[test]
+    fn thermal_peeks_once_per_rise_to_serious_or_critical() {
+        use ThermalLevel::{Critical, Fair, Nominal, Serious};
+        let mut c = Core::default();
+        let mut t = T0;
+        let mut heat = |c: &mut Core, level: ThermalLevel| {
+            t += MIN;
+            cmd(c, Command::Thermal { level }, t);
+            let v = compact(c, t);
+            (v.peek == Some(PeekKind::Thermal)).then_some(v.value)
+        };
+        assert_eq!(heat(&mut c, Critical), None, "baseline");
+        assert_eq!(heat(&mut c, Nominal), None);
+        assert_eq!(heat(&mut c, Serious), None, "off by default");
+        heat(&mut c, Nominal);
+        with(&mut c, |s| s.peek.thermal = true, T0);
+        assert_eq!(heat(&mut c, Fair), None);
+        assert_eq!(heat(&mut c, Serious), Some("Mac is warm".into()));
+        assert_eq!(heat(&mut c, Serious), None, "said once");
+        assert_eq!(heat(&mut c, Critical), Some("Mac is hot".into()));
+        assert_eq!(heat(&mut c, Serious), None);
+        assert_eq!(heat(&mut c, Critical), None, "not cooled in between");
+        assert_eq!(heat(&mut c, Fair), None);
+        assert_eq!(
+            heat(&mut c, Critical),
+            Some("Mac is hot".into()),
+            "re-armed"
+        );
+        heat(&mut c, Nominal);
+        cmd(&mut c, Command::ScreenAway { away: true }, T0 + 60 * MIN);
+        assert_eq!(heat(&mut c, Serious), None, "nobody there");
     }
 
     #[test]

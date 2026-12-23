@@ -5,7 +5,7 @@ use litenotch_core::caffeine::AwakeMode;
 use litenotch_core::clipboard::{ClipCapture, ClipKind};
 use litenotch_core::media::NowPlaying;
 use litenotch_core::notify::{NotificationInput, Priority};
-use litenotch_core::state::{Command, Core, Input, ViewModel, PEEK_MS};
+use litenotch_core::state::{Command, Core, Input, ThermalLevel, ViewModel, PEEK_MS};
 use litenotch_core::usage::{local_day_start_ms, UsageAgent, UsageRecord};
 use serde_json::json;
 
@@ -598,6 +598,24 @@ fn main() {
         T0 + 60_000,
     );
     views.push(("peek-battery", b.view(T0 + 60_020)));
+
+    // The Mac running warm.
+    let mut h = Core::default();
+    let mut s = h.settings().clone();
+    s.peek.thermal = true;
+    h.apply(
+        Input::Command(Command::SetSettings {
+            settings: Box::new(s),
+        }),
+        T0,
+    );
+    for (level, at) in [
+        (ThermalLevel::Nominal, T0),
+        (ThermalLevel::Serious, T0 + 60_000),
+    ] {
+        h.apply(Input::Command(Command::Thermal { level }), at);
+    }
+    views.push(("peek-thermal", h.view(T0 + 60_020)));
 
     // AirPods connected.
     let mut a = Core::default();

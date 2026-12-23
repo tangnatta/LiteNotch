@@ -335,7 +335,8 @@
       "break_quote": true,
       "still_working": true,
       "battery": false,
-      "sound_output": true
+      "sound_output": true,
+      "thermal": false
     },
     "day": {
       "enabled": false,

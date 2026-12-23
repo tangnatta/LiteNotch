@@ -58,6 +58,7 @@ final class OverflowTests: XCTestCase {
         vm.settings.notch.micInUse = true
         vm.settings.peek.battery = true
         vm.settings.peek.soundOutput = true
+        vm.settings.peek.thermal = true
         vm.settings.notify.system = true
         vm.settings.caffeine.lidClosed = true
         vm.settings.day.enabled = true

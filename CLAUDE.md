@@ -204,6 +204,15 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   a battery sends nothing, nobody at the Mac gets nothing. Checked with
   `scripts/sample-sheet.py --only peek-battery` in all four layouts; not yet
   seen with a real charger.
+  Heat (`peek.thermal`, off by default, Settings › General › Warn when the
+  Mac is hot): a nudge peek ("Mac is warm" at serious, "Mac is hot" at
+  critical, orange thermometer, 8 s) when macOS's thermal state rises that
+  far; said once until it has cooled to fair or nominal. The shell's
+  `ThermalObserver` sends `thermal` at start and on
+  `ProcessInfo.thermalStateDidChangeNotification` (no polling); the first
+  reading is the baseline, so an already hot Mac says nothing at launch,
+  and nobody at the Mac gets nothing. Checked with `scripts/sample-sheet.py
+  --only peek-thermal`; not tried in the running app.
   Speaker and microphone (Settings › Music; persona review Dec 2026, 4 of
   5): Speaker and Microphone pickers set the system's default devices
   (`AudioDevices`, CoreAudio, no permission; aggregate and virtual devices

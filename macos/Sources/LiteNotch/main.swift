@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var attention = AgentAttentionObserver(model: model)
     private lazy var screenPresence = ScreenPresenceObserver(model: model)
     private lazy var power = PowerObserver(model: model)
+    private lazy var thermal = ThermalObserver(model: model)
     private lazy var clipboardPopup = ClipboardPopupController(model: model)
     private lazy var panelHotKey = PanelHotKeyController(model: model)
     private var started = false
@@ -67,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         screenPresence.start()
         power.start()
+        thermal.start()
         clipboardPopup.start()
         panelHotKey.start()
         Bench.run(model: model)
@@ -93,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         calendar.stop()
         screenPresence.stop()
         power.stop()
+        thermal.stop()
         MainActor.assumeIsolated { model.audio?.stop() }
         clipboardPopup.stop()
         panelHotKey.stop()

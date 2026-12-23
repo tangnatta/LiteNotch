@@ -35,8 +35,8 @@ use std::collections::BTreeMap;
 mod presentation;
 use presentation::Peek;
 pub use presentation::{
-    PeekConfig, PeekKind, BREAK_LINES, EYE_LINES, EYE_MS, NUDGE_MS, PEEK_MS, STRETCH_LINES,
-    WATER_LINES,
+    PeekConfig, PeekKind, ThermalLevel, BREAK_LINES, EYE_LINES, EYE_MS, NUDGE_MS, PEEK_MS,
+    STRETCH_LINES, WATER_LINES,
 };
 
 /// Version of the persisted file layout.
@@ -627,6 +627,11 @@ pub enum Command {
     AudioOutput {
         name: String,
     },
+    /// macOS's thermal state, sent by the shell on its change notice; the
+    /// first one is the baseline.
+    Thermal {
+        level: ThermalLevel,
+    },
     /// Whether any input device is running, on CoreAudio's change notice.
     MicInUse {
         on: bool,
@@ -1025,6 +1030,8 @@ pub struct Core {
     power: Option<(u8, bool)>,
     /// The default output device's name, once the shell has said.
     audio_output: Option<String>,
+    /// The hottest thermal level since the Mac was last cool.
+    heat: Option<ThermalLevel>,
     /// A microphone is running, as the shell last said.
     mic_in_use: bool,
     /// The screen is locked or asleep (from the shell).
@@ -1161,6 +1168,7 @@ impl Core {
             peek_next: None,
             power: None,
             audio_output: None,
+            heat: None,
             mic_in_use: false,
             away: false,
             eye_since: None,
@@ -1765,6 +1773,7 @@ impl Core {
                 self.power_status(percent.min(100), plugged, now)
             }
             Command::AudioOutput { name } => self.audio_output(&name, now),
+            Command::Thermal { level } => self.thermal(level, now),
             Command::MicInUse { on } => self.mic_in_use = on,
             Command::BodyDrink => {
                 self.body.drink(!self.is_away(), now);

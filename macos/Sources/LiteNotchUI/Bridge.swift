@@ -111,6 +111,8 @@ public enum ShellCommand: Equatable {
     case screenAway(Bool)
     /// The battery's charge and whether the charger is in (`PowerObserver`).
     case powerStatus(percent: Int, plugged: Bool)
+    /// macOS's thermal state (`ThermalObserver`).
+    case thermal(level: String)
     /// The default output device's name (`AudioDevices`).
     case audioOutput(name: String)
     /// Some input device is running (`AudioDevices`).
@@ -204,6 +206,7 @@ public enum ShellCommand: Equatable {
         case .refresh: return c("refresh")
         case .screenAway(let away): return c("screen_away", ["away": away])
         case .powerStatus(let p, let plugged): return c("power_status", ["percent": p, "plugged": plugged])
+        case .thermal(let level): return c("thermal", ["level": level])
         case .audioOutput(let name): return c("audio_output", ["name": name])
         case .micInUse(let on): return c("mic_in_use", ["on": on])
         case .meetingLoad(let id): return c("meeting_load", ["preset": id])

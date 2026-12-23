@@ -192,6 +192,9 @@ struct SettingsTab: View {
         toggle(
             "Battery in the notch", $draft.peek.battery,
             caption: "A moment\u{2019}s note when the charger goes in or out, and at 20% and 10% left.")
+        toggle(
+            "Warn when the Mac is hot", $draft.peek.thermal,
+            caption: "A moment\u{2019}s note when macOS reports the Mac running warm or hot.")
         Hairline().padding(.vertical, NSpace.xxs)
         row("Theme") {
             SegmentedPill(

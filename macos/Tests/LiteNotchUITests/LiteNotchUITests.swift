@@ -742,16 +742,21 @@ final class GeometryTests: XCTestCase {
             24 + NotchGeometry.islandPanelDrop + NotchGeometry.expandedSize.height)
         // A hidden menu bar falls back to the stand-in's height.
         XCTAssertEqual(NotchLayout(style: .island, notch: NotchGeometry.fallbackSize, hasNotch: false).bar, 32)
-        // With a notch the capsule keeps the notch's width and height band.
+        // With a notch the capsule keeps the notch's width and covers its bottom.
         let notched = NotchLayout(style: .island, notch: CGSize(width: 185, height: 38), hasNotch: true, menuBarHeight: 38)
         XCTAssertEqual(notched.centerWidth, 185)
-        XCTAssertEqual(notched.capsuleHeight, 32)
-        XCTAssertEqual(notched.top(for: .expanded), 38 + NotchGeometry.islandPanelDrop)
+        XCTAssertEqual(notched.capsuleHeight, 38)
+        XCTAssertGreaterThanOrEqual(
+            notched.top(for: .closed) + notched.capsuleHeight, 38 + NotchGeometry.islandMargin,
+            "nothing of the camera housing shows below the capsule")
+        XCTAssertEqual(notched.size(for: .closed, compact: nil).height, 38 + NotchGeometry.islandMargin)
+        XCTAssertEqual(notched.top(for: .expanded), 38 + NotchGeometry.islandMargin + NotchGeometry.islandPanelDrop)
         // Beside a notch the toast starts where the panel does, below the
         // camera, not over it.
         XCTAssertEqual(notched.top(for: .toast), notched.top(for: .expanded))
         XCTAssertEqual(notched.toastRowTop, notched.top(for: .toast))
-        XCTAssertEqual(notched.size(for: .toast, compact: nil).height, 38 + NotchGeometry.islandPanelDrop + NotchGeometry.toastExtraHeight)
+        XCTAssertEqual(
+            notched.size(for: .toast, compact: nil).height, notched.top(for: .expanded) + NotchGeometry.toastExtraHeight)
         XCTAssertEqual(bare.toastRowTop, 24 + NotchGeometry.islandPanelDrop)
         // Above the open panel only the column under the notch takes the pointer.
         let open = bare.size(for: .expanded, compact: nil)

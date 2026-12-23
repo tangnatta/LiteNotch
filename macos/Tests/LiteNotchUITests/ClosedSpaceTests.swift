@@ -98,8 +98,8 @@ final class ClosedSpaceTests: XCTestCase {
                 content: content, notchWidth: layout.centerWidth, ear: 0,
                 wing: layout.wingWidth(for: content),
                 edgePadding: NotchGeometry.islandWingPadding,
-                artworkSize: min(20, layout.capsuleHeight - 4),
-                artworkInset: (layout.capsuleHeight - min(20, layout.capsuleHeight - 4)) / 2,
+                artworkSize: layout.artworkSize,
+                artworkInset: layout.artworkInset,
                 oneRow: layout.oneRow)
         }
         let w = layout.wings(for: content)
@@ -201,6 +201,24 @@ final class ClosedSpaceTests: XCTestCase {
             let day = layout.wings(for: ClosedContent(primary: gauge))
             XCTAssertLessThanOrEqual(day.right, 12, "island \(island)")
             XCTAssertEqual(layout.shift(for: .closed, content: ClosedContent(primary: gauge)), (day.right - day.left) / 2)
+        }
+    }
+
+    /// Music beside an island: artwork and equaliser keep off the camera,
+    /// alone or sharing, on either notch height.
+    func testMusicKeepsOffTheCameraBesideAnIsland() {
+        let music = CompactView(kind: .media, title: "Song", value: "Artist", endsAtMs: nil, totalSecs: nil, count: 0)
+        for height: CGFloat in [32, 38] {
+            let layout = NotchLayout(
+                style: .island, notch: CGSize(width: 185, height: height), hasNotch: true, menuBarHeight: height)
+            for content in [ClosedContent(primary: music), ClosedContent(primary: music, secondary: music)] {
+                let w = layout.wings(for: content)
+                let v = ClosedActivityView(
+                    content: content, notchWidth: layout.centerWidth, ear: 0, wing: w.left, rightWing: w.right,
+                    edgePadding: NotchGeometry.islandWingPadding, artworkSize: layout.artworkSize,
+                    artworkInset: layout.artworkInset)
+                XCTAssertGreaterThanOrEqual(w.left - width(v.left), 4, "\(height), pair \(content.secondary != nil)")
+            }
         }
     }
 

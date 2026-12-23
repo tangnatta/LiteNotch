@@ -152,8 +152,9 @@ public enum NotchGeometry {
 // MARK: - Island style
 
 extension NotchGeometry {
-    /// Space between the island capsule and the top and bottom of the menu
-    /// bar (or of the notch), so the capsule is `bar − 2 × margin` tall.
+    /// Space between the top of the screen and the island capsule. At the
+    /// bottom the capsule ends this far inside the menu bar, or this far
+    /// past a camera housing (`NotchLayout.capsuleBottom`).
     public static let islandMargin: CGFloat = 3
     /// Width between the wings on a screen without a notch: nothing to step
     /// around, so only a little room between the two sides.
@@ -497,8 +498,18 @@ public struct NotchLayout: Equatable {
         island && !hasNotch ? NotchGeometry.islandCenterWidth : notch.width
     }
 
+    /// Where the closed island capsule ends. Beside a camera housing it
+    /// reaches `islandMargin` past it, or the housing showed below the
+    /// capsule; elsewhere it stays that far inside the menu bar.
+    public var capsuleBottom: CGFloat { hasNotch ? bar + NotchGeometry.islandMargin : bar - NotchGeometry.islandMargin }
+
     /// Height of the closed island capsule.
-    public var capsuleHeight: CGFloat { max(0, bar - 2 * NotchGeometry.islandMargin) }
+    public var capsuleHeight: CGFloat { max(0, capsuleBottom - NotchGeometry.islandMargin) }
+
+    /// The island's artwork, nested in the capsule's round end: the same
+    /// space beside it as above and below.
+    public var artworkSize: CGFloat { min(20, capsuleHeight - 4) }
+    public var artworkInset: CGFloat { (capsuleHeight - artworkSize) / 2 }
 
     public func wingWidth(for compact: CompactView) -> CGFloat {
         island ? NotchGeometry.islandWingWidth(for: compact) : NotchGeometry.wingWidth(for: compact)
@@ -513,9 +524,14 @@ public struct NotchLayout: Equatable {
     /// (`NotchGeometry.peekWings`) and the shape is shifted (`shift`) so the
     /// camera housing stays between them.
     public func wings(for content: ClosedContent) -> (left: CGFloat, right: CGFloat) {
+        // Beside a camera the island's artwork stands further in than other
+        // icons do (the capsule is taller than the notch), so music needs
+        // that much more room on its side.
+        let artworkGrowth = island && hasNotch ? max(0, artworkInset - NotchGeometry.islandWingPadding) : 0
         if hasNotch, !minimized, content.secondary == nil, let p = content.primary,
-            let w = NotchGeometry.peekWings(for: p, island: island, waiting: content.waiting)
+            var w = NotchGeometry.peekWings(for: p, island: island, waiting: content.waiting)
         {
+            if p.peek == .trackChanged, p.kind == .media { w.left += artworkGrowth }
             return w
         }
         if let e = mediaEdge, content.secondary == nil, let p = content.primary, p.kind == .media, p.peek == nil {
@@ -535,7 +551,12 @@ public struct NotchLayout: Equatable {
                     let value = NotchGeometry.pairValueWidth(c)
                     return pad + NotchGeometry.pairIconWidth(c, island: island) + (value > 0 ? NotchGeometry.pairGap + value : 0) + 4
                 }
-                return (min(slot(p), cap), min(slot(s) + dot, cap))
+                var left = slot(p)
+                // Its artwork in place of the padding and the symbol slot.
+                if island, p.kind == .media {
+                    left += artworkInset - pad + artworkSize - NotchGeometry.pairIconWidth(p, island: true)
+                }
+                return (min(left, cap), min(slot(s) + dot, cap))
             }
             if [.day, .body].contains(p.kind), p.peek == nil {
                 // Icon and percent both on the left: the right side only
@@ -545,6 +566,10 @@ public struct NotchLayout: Equatable {
             }
         }
         var w = wingWidth(for: content)
+        if island, hasNotch, !minimized, content.primary?.kind == .media, content.secondary == nil {
+            let dot = content.waiting ? NotchGeometry.waitingDotSpace : 0
+            w = max(w, artworkInset + artworkSize + NotchGeometry.islandWingPadding + dot)
+        }
         // The dot alone on a screen without a notch: both sides grow, so the
         // shape stays centred.
         if oneRow, content.primary == nil { w += NotchGeometry.waitingCountWidth(content.waitingCount) }
@@ -606,8 +631,9 @@ public struct NotchLayout: Equatable {
         // The toast starts where the panel does, below the band: over a
         // notch an overlap covered the camera, and over a menu bar it hid
         // the menu bar's middle.
-        case .toast: return bar + NotchGeometry.islandPanelDrop
-        case .expanded: return bar + NotchGeometry.islandPanelDrop
+        case .toast, .expanded:
+            // Below the band, or below the capsule where that reaches further.
+            return max(bar, capsuleBottom) + NotchGeometry.islandPanelDrop
         }
     }
 

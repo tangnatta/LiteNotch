@@ -95,8 +95,8 @@ public struct NotchRootView: View {
                                 content: content, notchWidth: layout.centerWidth, ear: 0,
                                 wing: layout.wings(for: content).left, rightWing: layout.wings(for: content).right,
                                 edgePadding: NotchGeometry.islandWingPadding,
-                                artworkSize: min(20, layout.capsuleHeight - 4),
-                                artworkInset: (layout.capsuleHeight - min(20, layout.capsuleHeight - 4)) / 2,
+                                artworkSize: layout.artworkSize,
+                                artworkInset: layout.artworkInset,
                                 artworkPath: model.view?.media?.artworkPath,
                                 ring: ringMedia,
                                 oneRow: layout.oneRow

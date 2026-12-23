@@ -521,6 +521,17 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   status line JSON (`litenotch statusline`, the only documented source of
   `rate_limits`); today's token totals are read from the session transcripts,
   whose format is internal to Claude Code and may change.
+  **Countdown ring** (`agent.approval_ring`, off by default, Settings ›
+  Agents): the approval dot wears a thin ring draining to the request's
+  expiry (`ApprovalDot` in `Artwork.swift`, one Core Animation `strokeEnd`
+  on `ProgressRingNSView`, started again only when the expiry changes, e.g.
+  `agent_hold`; an overlay, so no width changes). A pending approval always
+  forces the panel open (`NotchPresentation.mode`), so what the user sees is
+  the dot beside "Approval needed" in the header; the closed notch's
+  approval dot has the ring too (the core sends `total_secs` for it) but is
+  only drawn by previews and samples. No bench scenario: a pending approval
+  needs a hook on the socket, which the start-up commands cannot make.
+  Snapshots only; not yet tried in the running app.
 - **Questions** (`AskUserQuestion`): the `PermissionRequest` for that tool
   carries `questions` (`agent::Question`: header, text, `multi_select`,
   options), parsed and sanitized by `parse_questions`; a question, header or label

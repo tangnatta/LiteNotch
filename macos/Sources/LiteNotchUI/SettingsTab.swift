@@ -767,6 +767,9 @@ struct SettingsTab: View {
         stepper(
             "Wait for my answer", $draft.agent.approvalTimeoutSecs, SettingsLimits.approvalSecs, step: 15, unit: "s",
             caption: "Then the agent asks in its terminal instead.")
+        toggle(
+            "Countdown ring", $draft.agent.approvalRing,
+            caption: "A ring round the approval dot drains as that wait runs out.")
     }
 
     @ViewBuilder private var keepAwake: some View {

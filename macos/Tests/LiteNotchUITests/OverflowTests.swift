@@ -67,6 +67,7 @@ final class OverflowTests: XCTestCase {
         vm.settings.day.motion = true
         vm.settings.day.icons = icons
         vm.settings.agent.currency = .thb
+        vm.settings.agent.approvalRing = true
     }
 
     func testEverySettingsSectionFitsThePanel() throws {

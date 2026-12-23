@@ -202,6 +202,9 @@ pub enum Decision {
 pub struct AgentConfig {
     pub enabled: bool,
     pub approval_timeout_secs: u64,
+    /// A thin ring round the approval dot that drains to the request's
+    /// expiry. Off by default.
+    pub approval_ring: bool,
     /// A session that is shown as working but has sent no hook event for this
     /// long is shown as idle: it is most likely waiting on a long tool or on
     /// the user, and `Stop` never came (idle compaction, a sleeping Mac).
@@ -302,6 +305,7 @@ impl Default for AgentConfig {
         AgentConfig {
             enabled: true,
             approval_timeout_secs: 120,
+            approval_ring: false,
             session_ttl_secs: 1800,
             session_keep_secs: 12 * 3600,
             auto_allow_tools: Vec::new(),

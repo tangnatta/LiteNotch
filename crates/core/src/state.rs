@@ -2529,6 +2529,9 @@ impl Core {
             let approval = CompactView {
                 count: agents.pending.len() as u32,
                 ends_at_ms: Some(request.expires_ms),
+                total_secs: Some(
+                    (request.expires_ms.saturating_sub(request.created_ms) / 1000) as u32,
+                ),
                 ..view(ActivityKind::Approval, &request.project, &request.tool_name)
             };
             return (approval, None, None);

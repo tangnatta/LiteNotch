@@ -114,6 +114,7 @@ public struct NotchRootView: View {
                         }
                     }
                     .environment(\.colorScheme, closedScheme)
+                    .environment(\.approvalRing, model.view?.settings.agent.approvalRing ?? false)
                     .environment(\.dayIcons, model.view?.settings.day.icons ?? .sun)
                     .environment(\.dayMotion, model.view?.settings.day.motion ?? false)
                     .environment(\.gaugeStyle, model.view?.settings.agent.gaugeStyle ?? .ring)
@@ -183,6 +184,8 @@ struct ClosedActivityView: View {
     /// Attached beside a notch: padding at the outer ends while music plays
     /// (`NotchLayout.mediaEdge`).
     var mediaEdge: CGFloat?
+
+    @Environment(\.approvalRing) private var approvalRing
 
     private var paired: Bool { content.secondary != nil }
     /// A peek whose sides were fitted to their content: its text starts
@@ -324,7 +327,9 @@ struct ClosedActivityView: View {
         case .usage:
             if let g = UsageGauge.sides(compact.gauges).left { UsageGauge(gauge: g) }
         case .approval:
-            Circle().fill(NT.accentText).frame(width: 9, height: 9)
+            ApprovalDot(
+                size: 9, color: NT.accentText,
+                countdown: approvalRing ? compact.endsAtMs.map { ($0, compact.totalSecs ?? 0) } : nil)
         case .banner:
             Image(systemName: "bell.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
         case .nudge:
@@ -886,7 +891,11 @@ struct ExpandedView: View {
                 // none was picked.
                 let i = pending.firstIndex { $0.id == shownApproval } ?? 0
                 let request = pending[i]
-                ApprovalHeader(index: i + 1, total: pending.count, gap: headerGap, ear: ear) { d in
+                let ring = vm?.settings.agent.approvalRing ?? false
+                ApprovalHeader(
+                    index: i + 1, total: pending.count, gap: headerGap, ear: ear,
+                    countdown: ring ? (request.expiresMs, (request.expiresMs - request.createdMs) / 1000) : nil
+                ) { d in
                     let j = min(max(i + d, 0), pending.count - 1)
                     shownApproval = pending[j].id
                 }

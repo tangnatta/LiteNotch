@@ -127,6 +127,18 @@ struct UsageGauge: View {
     }
 }
 
+private struct ApprovalRingKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// `settings.agent.approval_ring`, for the closed notch's approval dot.
+    var approvalRing: Bool {
+        get { self[ApprovalRingKey.self] }
+        set { self[ApprovalRingKey.self] = newValue }
+    }
+}
+
 private struct GaugeStyleKey: EnvironmentKey {
     static let defaultValue = GaugeStyle.ring
 }

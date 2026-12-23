@@ -4,7 +4,7 @@
     "title": "LiteNotch",
     "value": "Bash",
     "ends_at_ms": 1794400120010,
-    "total_secs": null,
+    "total_secs": 120,
     "count": 1,
     "peek": null
   },
@@ -1009,6 +1009,7 @@
     "agent": {
       "enabled": true,
       "approval_timeout_secs": 120,
+      "approval_ring": false,
       "session_ttl_secs": 1800,
       "session_keep_secs": 43200,
       "auto_allow_tools": [],

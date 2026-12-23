@@ -496,6 +496,13 @@ fn main() {
         .map(|(name, core)| (name, core.view(T0 + 20)))
         .collect();
 
+    // The same prompt with the countdown ring round its dot.
+    if let Some((_, approval)) = views.iter().find(|(name, _)| *name == "approval") {
+        let mut ringed = approval.clone();
+        ringed.settings.agent.approval_ring = true;
+        views.push(("approval-ring", ringed));
+    }
+
     // A focus phase five minutes from its end: the warning peek.
     let mut c = populated();
     c.apply(Input::Command(Command::PomodoroToggle), T0);

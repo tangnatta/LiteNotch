@@ -441,6 +441,8 @@ public struct CaffeineConfig: Codable, Equatable {
 public struct AgentConfig: Codable, Equatable {
     public var enabled: Bool
     public var approvalTimeoutSecs: Int
+    /// The approval dot wears a ring that drains to the request's expiry.
+    public var approvalRing: Bool = false
     public var sessionTtlSecs: Int
     /// A session with no event for this long is forgotten (no control for it).
     public var sessionKeepSecs: Int
@@ -466,7 +468,7 @@ public struct AgentConfig: Codable, Equatable {
     public var thbPerUsd: Int = 33
 
     enum CodingKeys: String, CodingKey {
-        case enabled, approvalTimeoutSecs, sessionTtlSecs, sessionKeepSecs, autoAllowTools, usageGauges, gaugeStyle,
+        case enabled, approvalTimeoutSecs, approvalRing, sessionTtlSecs, sessionKeepSecs, autoAllowTools, usageGauges, gaugeStyle,
             gaugeColors
         case webAccounts, webActive, oauthUsage, codexUsage, antigravityUsage, currency, thbPerUsd
     }
@@ -475,6 +477,7 @@ public struct AgentConfig: Codable, Equatable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(enabled, forKey: .enabled)
         try c.encode(approvalTimeoutSecs, forKey: .approvalTimeoutSecs)
+        try c.encode(approvalRing, forKey: .approvalRing)
         try c.encode(sessionTtlSecs, forKey: .sessionTtlSecs)
         try c.encode(sessionKeepSecs, forKey: .sessionKeepSecs)
         try c.encode(autoAllowTools, forKey: .autoAllowTools)
@@ -494,6 +497,7 @@ public struct AgentConfig: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try c.decode(Bool.self, forKey: .enabled)
         approvalTimeoutSecs = try c.decode(Int.self, forKey: .approvalTimeoutSecs)
+        approvalRing = (try? c.decodeIfPresent(Bool.self, forKey: .approvalRing)) ?? false
         sessionTtlSecs = try c.decode(Int.self, forKey: .sessionTtlSecs)
         sessionKeepSecs = try c.decode(Int.self, forKey: .sessionKeepSecs)
         autoAllowTools = try c.decode([String].self, forKey: .autoAllowTools)

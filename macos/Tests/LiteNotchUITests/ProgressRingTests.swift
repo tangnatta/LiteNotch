@@ -69,3 +69,28 @@ final class ProgressRingTests: XCTestCase {
         }
     }
 }
+
+extension ProgressRingTests {
+    /// The approval ring drains to the expiry, and only a new expiry (a
+    /// hold) starts it again.
+    @MainActor func testTheApprovalRingDrainsAndRestartsOnlyOnANewExpiry() {
+        XCTAssertEqual(countdownFraction(endsAtMs: 130_000, totalSecs: 120, nowMs: 40_000), 0.75)
+        XCTAssertEqual(countdownFraction(endsAtMs: 130_000, totalSecs: 120, nowMs: 200_000), 0)
+        XCTAssertEqual(countdownFraction(endsAtMs: 130_000, totalSecs: 0, nowMs: 0), 0)
+        let view = ProgressRingNSView(frame: NSRect(x: 0, y: 0, width: 15, height: 15))
+        let c = CGColor(gray: 1, alpha: 1)
+        func show(_ ends: Int, from: Double, seconds: Double) {
+            view.configure(
+                key: [ends, 120], from: from, to: 0, seconds: seconds,
+                radius: 7.5, line: 1.5, fill: c, track: c)
+        }
+        var drain: CABasicAnimation? { view.fillLayer.animation(forKey: "progress") as? CABasicAnimation }
+        show(130_000, from: 0.75, seconds: 90)
+        XCTAssertEqual(drain?.toValue as? Double, 0)
+        XCTAssertEqual(drain?.duration, 90)
+        show(130_000, from: 0.5, seconds: 60)
+        XCTAssertEqual(drain?.duration, 90, "a redraw leaves it alone")
+        show(160_000, from: 0.25, seconds: 30)
+        XCTAssertEqual(drain?.duration, 30, "held: the ring follows the new expiry")
+    }
+}

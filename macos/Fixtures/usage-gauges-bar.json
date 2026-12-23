@@ -36,6 +36,7 @@
     "compact_secondary": null
   },
   "waiting": false,
+  "waiting_count": 0,
   "attention": false,
   "pomodoro": {
     "phase": "idle",
@@ -349,6 +350,7 @@
       "hidden": [],
       "two_places": true,
       "waiting_dot": true,
+      "waiting_count": false,
       "mic_in_use": false,
       "camera_in_use": false
     },

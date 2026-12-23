@@ -111,7 +111,9 @@ public enum NotchPriority {
         let (first, second) = resolve(situation.running, config: config)
         return ClosedContent(
             primary: first.map(sample), secondary: second.map(sample),
-            waiting: situation.waiting && config.waitingDot)
+            waiting: situation.waiting && config.waitingDot,
+            // Drawn only by the preview without a notch.
+            waitingCount: config.waitingCount ? 2 : 0)
     }
 
     /// One line saying what the preview shows and what it leaves out.
@@ -165,6 +167,9 @@ struct NotchPriorityPane: View {
             Hairline().padding(.vertical, NSpace.xxs)
             option("Show two at once", "The second activity sits beside the first.", $config.twoPlaces)
             option("Dot when an agent is waiting", "A small dot until you answer it or open the inbox.", $config.waitingDot)
+            if !hasNotch {
+                option("Count the waiting agents", "A number after the dot when more than one waits.", $config.waitingCount)
+            }
             Hairline().padding(.vertical, NSpace.xxs)
             HStack {
                 VStack(alignment: .leading, spacing: NSpace.xxs) {

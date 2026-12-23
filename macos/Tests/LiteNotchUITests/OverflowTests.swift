@@ -68,6 +68,7 @@ final class OverflowTests: XCTestCase {
         vm.settings.day.icons = icons
         vm.settings.agent.currency = .thb
         vm.settings.agent.approvalRing = true
+        vm.settings.notch.waitingCount = true
     }
 
     func testEverySettingsSectionFitsThePanel() throws {

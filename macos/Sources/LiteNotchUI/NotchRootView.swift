@@ -229,7 +229,11 @@ struct ClosedActivityView: View {
     static func spoken(_ content: ClosedContent) -> String {
         var parts = [content.primary, content.secondary].compactMap { $0 }
             .map { "\($0.title) \($0.value)".trimmingCharacters(in: .whitespaces) }
-        if content.waiting { parts.append("An agent is waiting for you") }
+        if content.waiting {
+            parts.append(
+                content.waitingCount > 1
+                    ? "\(content.waitingCount) agents are waiting for you" : "An agent is waiting for you")
+        }
         return parts.joined(separator: ". ")
     }
 
@@ -259,10 +263,20 @@ struct ClosedActivityView: View {
                     Circle().fill(NT.accentText)
                         .frame(width: NotchGeometry.waitingDot, height: NotchGeometry.waitingDot)
                         .padding(.leading, NotchGeometry.waitingDotSpace - NotchGeometry.waitingDot)
+                    waitingCount
                 }
             }
             .padding(.leading, c.kind == .media ? artworkInset ?? edgePadding : edgePadding)
             .padding(.trailing, edgePadding)
+        }
+    }
+
+    /// How many wait, after the dot; only where there is no camera to clear.
+    @ViewBuilder private var waitingCount: some View {
+        if content.waitingCount > 1 {
+            Text(verbatim: "\(content.waitingCount)").wingText(mono: true, tint: NT.accentText)
+                .fixedSize()
+                .padding(.leading, NSpace.xxs)
         }
     }
 
@@ -290,8 +304,13 @@ struct ClosedActivityView: View {
                 value(c)
             }
             if content.waiting {
-                Circle().fill(NT.accentText)
-                    .frame(width: NotchGeometry.waitingDot, height: NotchGeometry.waitingDot)
+                // No spacing: the count's width is counted as its text and padding.
+                HStack(spacing: 0) {
+                    Circle().fill(NT.accentText)
+                        .frame(width: NotchGeometry.waitingDot, height: NotchGeometry.waitingDot)
+                    // The lone dot without a notch is drawn here too.
+                    if oneRow { waitingCount }
+                }
             }
         }
         .padding(.trailing, !paired && content.primary?.kind == .media ? mediaEdge ?? edgePadding : edgePadding)

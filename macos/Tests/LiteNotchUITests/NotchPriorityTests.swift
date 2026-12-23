@@ -59,7 +59,7 @@ final class NotchPriorityTests: XCTestCase {
             notch as NSDictionary,
             [
                 "order": ["pomodoro", "media"], "hidden": ["agent"],
-                "two_places": false, "waiting_dot": false, "mic_in_use": false, "camera_in_use": false,
+                "two_places": false, "waiting_dot": false, "waiting_count": false, "mic_in_use": false, "camera_in_use": false,
             ] as NSDictionary)
         XCTAssertEqual(ShellCommand.pomodoroPause.encode(), #"{"cmd":"pomodoro_pause"}"#)
     }

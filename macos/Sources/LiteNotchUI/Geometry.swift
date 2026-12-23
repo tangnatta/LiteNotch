@@ -206,17 +206,22 @@ public struct ClosedContent: Equatable {
     public var primary: CompactView?
     public var secondary: CompactView?
     public var waiting: Bool
+    /// Drawn after the dot, only without a camera notch; 0 or 1 draws none.
+    public var waitingCount: Int
 
-    public init(primary: CompactView?, secondary: CompactView? = nil, waiting: Bool = false) {
+    public init(primary: CompactView?, secondary: CompactView? = nil, waiting: Bool = false, waitingCount: Int = 0) {
         let shown = primary.flatMap { $0.kind == .idle || $0.kind == .unknown ? nil : $0 }
         self.primary = shown
         // A second activity needs a first one beside it.
         self.secondary = shown == nil ? nil : secondary
         self.waiting = waiting
+        self.waitingCount = waiting && waitingCount > 1 ? waitingCount : 0
     }
 
     public init(view: ViewModel?) {
-        self.init(primary: view?.compact, secondary: view?.compactSecondary, waiting: view?.waiting ?? false)
+        self.init(
+            primary: view?.compact, secondary: view?.compactSecondary, waiting: view?.waiting ?? false,
+            waitingCount: view?.waitingCount ?? 0)
     }
 
     /// Nothing to draw: the bare notch.
@@ -232,6 +237,12 @@ extension NotchGeometry {
     /// reports and its corners are round, so the dot needs clear space
     /// between it and the housing as well as its padding at the outer end.
     public static let loneDotWing: CGFloat = 34
+    /// Room for the count after the dot, the space before it included.
+    public static func waitingCountWidth(_ count: Int) -> CGFloat {
+        guard count > 1 else { return 0 }
+        let font = NSFont.monospacedDigitSystemFont(ofSize: NType.wing.size, weight: .semibold)
+        return ceil(NSAttributedString(string: "\(count)", attributes: [.font: font]).size().width) + NSpace.xxs
+    }
     /// Space between an icon and its value when two activities share the notch.
     public static let pairGap: CGFloat = 5
 
@@ -375,7 +386,7 @@ extension NotchGeometry {
     public static func rowWidth(for content: ClosedContent, island: Bool) -> CGFloat {
         guard let first = content.primary else { return 0 }
         let edge: CGFloat = island ? islandWingPadding : 12
-        let dot = content.waiting ? waitingDotSpace : 0
+        let dot = content.waiting ? waitingDotSpace + waitingCountWidth(content.waitingCount) : 0
         let inner: CGFloat
         if let second = content.secondary {
             let icon: CGFloat = island ? 16 : 18
@@ -506,7 +517,10 @@ public struct NotchLayout: Equatable {
                 return (left, pad + (content.waiting ? NotchGeometry.waitingDot : 0))
             }
         }
-        let w = wingWidth(for: content)
+        var w = wingWidth(for: content)
+        // The dot alone on a screen without a notch: both sides grow, so the
+        // shape stays centred.
+        if oneRow, content.primary == nil { w += NotchGeometry.waitingCountWidth(content.waitingCount) }
         return (w, w)
     }
 

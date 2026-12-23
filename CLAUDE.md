@@ -115,6 +115,14 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   checked without ever raising the permission question) the app being in
   front counts for all its waiting sessions. Switching tabs inside a
   terminal that is already in front is not noticed.
+  `notch.waiting_count` (off by default, Settings › Notch, shown only
+  without a camera notch) draws how many sessions wait after the dot when
+  more than one does: the core sends `waiting_count` (sessions waiting for
+  input and not attended; unread notices alone do not count, 0 with the dot
+  off), and only the no-notch layouts draw it (`NotchGeometry.rowWidth`, or
+  both wings for the dot alone), so layouts beside a camera are unchanged.
+  Checked with `ClosedSpaceTests` and sample sheets; not yet tried in the
+  running app.
   The shell draws one activity exactly as before (icon left, value right);
   two as icon + time on each side, the second dimmed
   (`ClosedActivityView`, widths in `NotchGeometry.wingWidth(for:island:)`).

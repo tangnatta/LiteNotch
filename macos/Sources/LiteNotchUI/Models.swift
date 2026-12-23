@@ -580,6 +580,8 @@ public struct NotchConfig: Codable, Equatable {
     public var twoPlaces: Bool
     /// A dot while an agent is waiting for the user.
     public var waitingDot: Bool
+    /// Without a camera notch, the number of waiting sessions after the dot.
+    public var waitingCount: Bool = false
     /// Show the microphone while one is in use.
     public var micInUse: Bool = false
     /// Show the camera while one is in use.
@@ -598,7 +600,7 @@ public struct NotchConfig: Codable, Equatable {
         self.waitingDot = waitingDot
     }
 
-    enum CodingKeys: String, CodingKey { case order, hidden, twoPlaces, waitingDot, micInUse, cameraInUse }
+    enum CodingKeys: String, CodingKey { case order, hidden, twoPlaces, waitingDot, waitingCount, micInUse, cameraInUse }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -606,6 +608,7 @@ public struct NotchConfig: Codable, Equatable {
         hidden = try c.decode([ActivityKind].self, forKey: .hidden)
         twoPlaces = try c.decode(Bool.self, forKey: .twoPlaces)
         waitingDot = try c.decode(Bool.self, forKey: .waitingDot)
+        waitingCount = (try? c.decodeIfPresent(Bool.self, forKey: .waitingCount)) ?? false
         micInUse = (try? c.decodeIfPresent(Bool.self, forKey: .micInUse)) ?? false
         cameraInUse = (try? c.decodeIfPresent(Bool.self, forKey: .cameraInUse)) ?? false
     }
@@ -1686,6 +1689,8 @@ public struct ViewModel: Codable, Equatable {
     public var compactElsewhere: CompactPair? = nil
     /// An agent is waiting for the user: the closed notch shows a dot.
     public var waiting: Bool
+    /// Sessions waiting, when more than one and `notch.waiting_count` is on.
+    public var waitingCount: Int = 0
     public var attention: Bool
     public var pomodoro: PomodoroView
     public var media: MediaView?
@@ -1717,6 +1722,7 @@ extension ViewModel {
         compactSecondary = try? c.decodeIfPresent(CompactView.self, forKey: .compactSecondary)
         compactElsewhere = try? c.decodeIfPresent(CompactPair.self, forKey: .compactElsewhere)
         waiting = (try? c.decodeIfPresent(Bool.self, forKey: .waiting)) ?? false
+        waitingCount = (try? c.decodeIfPresent(Int.self, forKey: .waitingCount)) ?? 0
         attention = try c.decode(Bool.self, forKey: .attention)
         pomodoro = try c.decode(PomodoroView.self, forKey: .pomodoro)
         media = try c.decodeIfPresent(MediaView.self, forKey: .media)

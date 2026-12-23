@@ -376,6 +376,9 @@ pub struct NotchConfig {
     pub two_places: bool,
     /// A dot while an agent is waiting for the user.
     pub waiting_dot: bool,
+    /// Without a hardware notch: the number of waiting sessions after the
+    /// dot, while more than one waits. Off by default.
+    pub waiting_count: bool,
     /// Show `ActivityKind::Mic` while a microphone is in use. Off by default.
     pub mic_in_use: bool,
     /// Show `ActivityKind::Camera` while a camera is in use. Off by default.
@@ -389,6 +392,7 @@ impl Default for NotchConfig {
             hidden: Vec::new(),
             two_places: true,
             waiting_dot: true,
+            waiting_count: false,
             mic_in_use: false,
             camera_in_use: false,
         }
@@ -963,6 +967,10 @@ pub struct ViewModel {
     pub compact_elsewhere: Option<CompactPair>,
     /// An agent is waiting for the user: the closed notch shows a dot.
     pub waiting: bool,
+    /// How many sessions wait, for the count beside the dot: set only with
+    /// `notch.waiting_count` on and more than one, else 0.
+    #[serde(default)]
+    pub waiting_count: u32,
     /// Something needs the user now (approval or banner): open the notch.
     pub attention: bool,
     pub pomodoro: PomodoroView,
@@ -2406,22 +2414,32 @@ impl Core {
         let today = day_index(now, self.utc_offset_secs);
         let (compact, compact_secondary, compact_elsewhere) =
             self.compact(&pomodoro, &media, &inbox, &agents, &caffeine, now);
-        let waiting =
-            self.settings.notch.waiting_dot
-                && self.settings.agent.enabled
-                && (agents.sessions.iter().any(|s| {
-                    s.status == AgentStatus::WaitingInput && !self.attended.contains(&s.id)
-                }) || self
+        let shows_dot = self.settings.notch.waiting_dot && self.settings.agent.enabled;
+        let sessions_waiting = agents
+            .sessions
+            .iter()
+            .filter(|s| s.status == AgentStatus::WaitingInput && !self.attended.contains(&s.id))
+            .count() as u32;
+        let waiting = shows_dot
+            && (sessions_waiting > 0
+                || self
                     .notify
                     .history()
                     .iter()
                     .any(|n| n.source == "agent" && !n.read));
+        let waiting_count =
+            if shows_dot && self.settings.notch.waiting_count && sessions_waiting > 1 {
+                sessions_waiting
+            } else {
+                0
+            };
         ViewModel {
             attention: matches!(compact.kind, ActivityKind::Approval | ActivityKind::Banner),
             compact,
             compact_secondary,
             compact_elsewhere,
             waiting,
+            waiting_count,
             pomodoro,
             media,
             clipboard,
@@ -3623,6 +3641,7 @@ mod tests {
             ],
             two_places: false,
             waiting_dot: false,
+            waiting_count: true,
             mic_in_use: false,
             camera_in_use: false,
         }
@@ -3663,8 +3682,36 @@ mod tests {
         assert_eq!(
             serde_json::to_value(NotchConfig::default()).expect("serializes"),
             json!({"order": ["meeting", "calendar", "mic", "camera", "timer", "pomodoro", "media", "caffeine", "agent", "day", "body"],
-                   "hidden": [], "two_places": true, "waiting_dot": true, "mic_in_use": false, "camera_in_use": false})
+                   "hidden": [], "two_places": true, "waiting_dot": true, "waiting_count": false, "mic_in_use": false, "camera_in_use": false})
         );
+    }
+
+    #[test]
+    fn the_waiting_count_needs_the_setting_and_two_waiting_sessions() {
+        let mut c = core();
+        let wait = |c: &mut Core, id: &str| {
+            hook(
+                c,
+                json!({"hook_event_name":"Notification","session_id":id,"cwd":"/work/api","notification_type":"idle_prompt","message":"waiting"}),
+                T0,
+            );
+        };
+        wait(&mut c, "s1");
+        wait(&mut c, "s2");
+        assert_eq!(c.view(T0).waiting_count, 0, "off by default");
+        set(&mut c, |s| s.notch.waiting_count = true);
+        assert_eq!(c.view(T0).waiting_count, 2);
+        set(&mut c, |s| s.notch.waiting_dot = false);
+        assert_eq!(c.view(T0).waiting_count, 0, "no dot, no count");
+        set(&mut c, |s| s.notch.waiting_dot = true);
+        cmd(
+            &mut c,
+            Command::AgentSeen {
+                session_id: "s2".into(),
+            },
+            T0 + 1,
+        );
+        assert_eq!(c.view(T0 + 1).waiting_count, 0, "one waits: the dot alone");
     }
 
     #[test]

@@ -502,6 +502,14 @@ fn main() {
         ringed.settings.agent.approval_ring = true;
         views.push(("approval-ring", ringed));
     }
+    // Two agents waiting beside a countdown, with the count after the dot.
+    if let Some((_, pomodoro)) = views.iter().find(|(name, _)| *name == "pomodoro") {
+        let mut counted = pomodoro.clone();
+        counted.settings.notch.waiting_count = true;
+        counted.waiting = true;
+        counted.waiting_count = 2;
+        views.push(("waiting-count", counted));
+    }
 
     // A focus phase five minutes from its end: the warning peek.
     let mut c = populated();

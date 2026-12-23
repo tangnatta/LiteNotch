@@ -175,6 +175,28 @@ final class ClosedSpaceTests: XCTestCase {
         }
     }
 
+    /// The count after the dot: fits without a notch in both styles, and
+    /// changes nothing beside a camera housing.
+    func testTheWaitingCountFitsWithoutANotchAndLeavesTheNotchAlone() {
+        for m in machines {
+            for a in activities.map(Optional.some) + [nil] {
+                let plain = ClosedContent(primary: a, waiting: true)
+                let counted = ClosedContent(primary: a, waiting: true, waitingCount: 12)
+                check(counted, on: m, "\(a.map { "\($0.kind) \($0.value)" } ?? "the dot alone") with 12 waiting")
+                let before = m.layout.size(for: .closed, content: plain).width
+                let after = m.layout.size(for: .closed, content: counted).width
+                if m.layout.hasNotch {
+                    XCTAssertEqual(before, after, m.name)
+                    XCTAssertEqual(width(view(plain, m.layout)), width(view(counted, m.layout)), m.name)
+                } else if a != nil {
+                    XCTAssertGreaterThan(width(view(counted, m.layout).row), width(view(plain, m.layout).row), m.name)
+                }
+            }
+        }
+        XCTAssertEqual(ClosedContent(primary: nil, waiting: true, waitingCount: 1).waitingCount, 0)
+        XCTAssertEqual(ClosedContent(primary: nil, waiting: false, waitingCount: 3).waitingCount, 0)
+    }
+
     func testTheSettingsPreviewDrawsInsideItsShapeInEveryLayout() {
         for hasNotch in [true, false] {
             for island in [false, true] {

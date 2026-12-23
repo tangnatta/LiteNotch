@@ -665,7 +665,9 @@ struct SettingsTab: View {
     }
 
     @ViewBuilder private var notifications: some View {
-        toggle("Show notifications", $draft.notify.enabled)
+        toggle(
+            "Show notifications", $draft.notify.enabled,
+            caption: "Off: no new banners or inbox items, LiteNotch\u{2019}s own alerts too. Approvals still show.")
         toggle("Notifications from other apps", $draft.notify.system, caption: systemCaption)
         if draft.notify.system && model.accessibilityNeeded {
             warningRow("Allow LiteNotch to read other apps\u{2019} notifications in System Settings") {

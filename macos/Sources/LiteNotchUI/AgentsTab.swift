@@ -526,7 +526,7 @@ struct WeekChart: View {
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(verbatim: today ? "Today" : Format.weekdayInitial(dayStartMs: d.dayStartMs)))
-                .accessibilityValue(Text(verbatim: Self.spoken(d)))
+                .accessibilityValue(Text(verbatim: Self.spoken(d, thbPerUsd: thbPerUsd)))
             }
         }
     }
@@ -547,9 +547,9 @@ struct WeekChart: View {
         }
     }
 
-    static func spoken(_ d: UsageDay) -> String {
+    static func spoken(_ d: UsageDay, thbPerUsd: Int? = nil) -> String {
         var parts = ["\(Format.tokens(d.tokens)) tokens, \(d.messages) messages"]
-        if d.costMicros > 0 { parts.append("about \(Format.cost(micros: d.costMicros))") }
+        if d.costMicros > 0 { parts.append("about \(Format.cost(micros: d.costMicros, thbPerUsd: thbPerUsd))") }
         parts += d.agents.map { "\(Format.usageAgentName($0.agent)) \(Format.tokens($0.tokens))" }
         return parts.joined(separator: ", ")
     }

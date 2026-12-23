@@ -38,6 +38,11 @@ final class UsageSpendTests: XCTestCase {
         XCTAssertFalse(Format.usageDay(dayStartMs: 0).isEmpty)
     }
 
+    @MainActor func testTheChartSpeaksBahtWhenTheRateIsSet() {
+        let d = UsageDay(dayStartMs: 0, tokens: 2_000, messages: 1, costMicros: 1_000_000)
+        XCTAssertTrue(WeekChart.spoken(d, thbPerUsd: 33).contains("about \u{0E3F}33"))
+    }
+
     func testTodayIsNotYesterdaysFigure() {
         let start = 1_700_000_000_000
         let week = [UsageDay(dayStartMs: start, tokens: 90, messages: 1, costMicros: 7)]

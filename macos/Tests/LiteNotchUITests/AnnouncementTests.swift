@@ -3,14 +3,6 @@ import XCTest
 @testable import LiteNotchUI
 
 final class AnnouncementTests: XCTestCase {
-    private func fixture(_ name: String) throws -> ViewModel {
-        try ViewModel.decode(
-            Data(
-                contentsOf: URL(fileURLWithPath: #filePath)
-                    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-                    .appendingPathComponent("Fixtures/\(name).json")))
-    }
-
     func testOnlyNamesNeverContentAndOncePerID() throws {
         let idle = try fixture("idle")
         let approval = try fixture("approval")

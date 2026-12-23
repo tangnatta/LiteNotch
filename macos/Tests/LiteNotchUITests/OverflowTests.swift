@@ -4,13 +4,6 @@ import XCTest
 
 @testable import LiteNotchUI
 
-private func fixture(_ name: String) throws -> ViewModel {
-    let url = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/\(name).json")
-    return try ViewModel.decode(Data(contentsOf: url))
-}
-
 /// Reported: the bottom rows of a Settings pane could not be scrolled into
 /// view. The list of sections had grown taller than the panel, which pushed
 /// the whole tab, scroll view included, past the bottom edge.

@@ -3,13 +3,6 @@ import XCTest
 @testable import LiteNotchUI
 
 final class BodyTests: XCTestCase {
-    private func fixture(_ name: String) throws -> ViewModel {
-        let url = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/\(name).json")
-        return try ViewModel.decode(Data(contentsOf: url))
-    }
-
     func testTheLevelFollowsTheEndTimeWhileCountingAndStandsStillOtherwise() {
         let counting = GaugeView(spanMs: 60_000, leftMs: 60_000, emptyAtMs: 100_000)
         XCTAssertEqual(BodyMath.percent(counting, nowMs: 40_000), 100)

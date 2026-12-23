@@ -3,13 +3,6 @@ import XCTest
 
 @testable import LiteNotchUI
 
-private func fixture(_ name: String) throws -> ViewModel {
-    let url = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/\(name).json")
-    return try ViewModel.decode(Data(contentsOf: url))
-}
-
 private func compact(_ kind: ActivityKind, ends: Int? = 1, count: Int = 1) -> CompactView {
     CompactView(kind: kind, title: "t", value: "v", endsAtMs: ends, totalSecs: nil, count: count)
 }

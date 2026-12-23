@@ -4,13 +4,6 @@ import XCTest
 
 @testable import LiteNotchUI
 
-private func fixture(_ name: String) throws -> ViewModel {
-    let url = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/\(name).json")
-    return try ViewModel.decode(Data(contentsOf: url))
-}
-
 /// Builds and draws views that no other test reaches, in each state they
 /// have, without a window: `ImageRenderer` draws off-screen, so nothing
 /// appears on the developer's screen, takes focus or opens a menu. Each

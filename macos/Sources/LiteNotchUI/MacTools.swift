@@ -397,6 +397,7 @@ public final class MacStore: ObservableObject {
         let root = buildRoot
         guard builds.contains(folder), blocked(folder, sessions: cwds) == nil, MacText.isBuildFolder(folder.url) else { return }
         // No part of the way down from the chosen folder may have become a link.
+        // shortcut: a parent swapped between this and the move is not caught; open the folder with O_NOFOLLOW if it ever matters.
         let base = URL(fileURLWithPath: root).resolvingSymlinksInPath().pathComponents
         let real = folder.url.resolvingSymlinksInPath().pathComponents
         let depth = real.count - base.count

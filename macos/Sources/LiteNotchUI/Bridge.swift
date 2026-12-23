@@ -707,6 +707,9 @@ public final class PanelState: ObservableObject {
     /// Set by a click that closed the panel: the pointer is still on the
     /// notch, and hovering must not reopen it until it has left once.
     private var hoverSuppressed = false
+    /// ⌘1…⌘9 changed the tab: the old page giving the keyboard back must not
+    /// close the panel, wherever the pointer is.
+    private var keptByKeys = false
 
     init(app: AppModel) {
         self.app = app
@@ -926,7 +929,29 @@ public final class PanelState: ObservableObject {
         keyboardRequested = on
         // Typing kept the panel open; if the pointer has left meanwhile,
         // no hover event will come to close it.
-        if !on && !pointerInside { hoverChanged(false) }
+        if !on && !pointerInside && !keptByKeys { hoverChanged(false) }
+    }
+
+    // MARK: Keys
+    //
+    // Only while the panel holds the keyboard (`NotchPanel.allowsKey`). An
+    // approval gets none of them: no key decides or hides one.
+
+    public func escapePressed() {
+        guard expanded, view?.agents.pending.isEmpty ?? true else { return }
+        // As in `stripClicked`: the pointer may still be over the notch.
+        hoverSuppressed = pointerInside
+        close()
+    }
+
+    /// ⌘`number`: that tab, counted along the tab bar from 1.
+    public func pickTab(number: Int) {
+        let tabs = swipeTabs
+        guard expanded, view?.agents.pending.isEmpty ?? true, tabs.indices.contains(number - 1),
+            tabs[number - 1] != tab
+        else { return }
+        keptByKeys = true
+        selectTab(tabs[number - 1])
     }
 
     /// A click somewhere else on screen (another app or another panel).
@@ -949,6 +974,7 @@ public final class PanelState: ObservableObject {
 
     public func hoverChanged(_ inside: Bool) {
         pointerInside = inside
+        keptByKeys = false
         hoverWork?.cancel()
         hoverWork = nil
         if inside {
@@ -1026,6 +1052,7 @@ public final class PanelState: ObservableObject {
         withAnimation(NMotion.spring) { expanded = value }
         if !value {
             keyboardRequested = false
+            keptByKeys = false
             hoverOpenedAt = nil
             homeCardHeld = nil
             // An unsaved Calendar form is dropped: a later hover must not

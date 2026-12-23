@@ -408,6 +408,16 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   and tool, or the banner's title; never tool input or a banner body. Unit
   tested; not tried in the running app or with VoiceOver (whether macOS
   speaks an announcement from a background app is unchecked).
+- **Keys in the panel** (`NotchPanel.onEscape` / `onDigit`): Escape closes
+  it and ⌘1…⌘9 pick a tab in the bar's order (by key code, so a Thai layout
+  works; a tenth tab has no key). Only while the panel holds the keyboard,
+  which is still only after a text field or the key recorder asked for it:
+  neither hover nor the panel shortcut takes it from the app in front. A
+  field's own Escape (`onExitCommand`) comes first. Nothing while an
+  approval shows; no key decides one. After ⌘N the old page releases the
+  keyboard and the panel stays open until the pointer enters and leaves.
+  Tested with a real `NotchPanel` that is never shown; not tried in the
+  running app or with VoiceOver.
 - **Shell layout.** Tabs: Home (dashboard: now playing, timer, agents
   once one is connected or a session was heard, inbox), Music, Timer, Clipboard, Agents (Sessions | Usage) on the left of
   the notch; keep-awake toggle (cup icon), Calendar (only while

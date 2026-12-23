@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import Combine
 import SwiftUI
 
@@ -33,6 +34,30 @@ final class NotchPanel: NSPanel {
     ]
 
     override var canBecomeKey: Bool { allowsKey }
+
+    /// Escape that no field took for itself (`onExitCommand`).
+    var onEscape: () -> Void = {}
+    /// ⌘1…⌘9.
+    var onDigit: (Int) -> Void = { _ in }
+
+    /// By key, not character: a Thai layout types no digits there.
+    static let digitKeys = [
+        kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8,
+        kVK_ANSI_9,
+    ]
+
+    override func cancelOperation(_ sender: Any?) {
+        if allowsKey { onEscape() }
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if super.performKeyEquivalent(with: event) { return true }
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        guard allowsKey, flags == .command, let i = Self.digitKeys.firstIndex(of: Int(event.keyCode))
+        else { return false }
+        onDigit(i + 1)
+        return true
+    }
 
     /// True while the panel is open or showing a toast (`NotchPanelController`).
     var looksActive = false {
@@ -309,6 +334,8 @@ public final class NotchPanelController {
         host.shapeContains = { [weak state] p in state?.shapeContains(p) ?? false }
         host.autoresizingMask = [.width, .height]
         window.contentView = host
+        window.onEscape = { [weak state] in state?.escapePressed() }
+        window.onDigit = { [weak state] n in state?.pickTab(number: n) }
         let entry = PanelEntry(window: window, state: state)
         // Active glass while open or showing a toast, never closed.
         // `receive(on:)` hops to the next turn, so `mode` is read after

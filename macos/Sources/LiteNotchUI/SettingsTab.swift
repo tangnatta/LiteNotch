@@ -162,14 +162,6 @@ struct SettingsTab: View {
     }
 
     @ViewBuilder private var general: some View {
-        // First: with no Dock icon, this is the only way out.
-        row("Quit LiteNotch", caption: "It has no Dock icon; quit it here.") {
-            TextPill(title: "Quit", tint: NT.text1, height: NControl.small) { model.app?.onQuit() }
-                .help("Quit LiteNotch")
-        }
-        Hairline().padding(.vertical, NSpace.xxs)
-        updateBlock
-        Hairline().padding(.vertical, NSpace.xxs)
         if let app = model.app { LaunchAtLoginRow(app: app) }
         toggle(
             "Open on hover", $draft.general.hoverToExpand,
@@ -189,6 +181,15 @@ struct SettingsTab: View {
         accentRow
         Hairline().padding(.vertical, NSpace.xxs)
         moreLookRows
+        Hairline().padding(.vertical, NSpace.xxs)
+        updateBlock
+        Hairline().padding(.vertical, NSpace.xxs)
+        // Last: first in the list it read as a warning (persona review, Dec
+        // 2026). With no Dock icon this is still the only way out.
+        row("Quit LiteNotch", caption: "It has no Dock icon; quit it here.") {
+            TextPill(title: "Quit", tint: NT.text1, height: NControl.small) { model.app?.onQuit() }
+                .help("Quit LiteNotch")
+        }
     }
 
     @ViewBuilder private var moreLookRows: some View {

@@ -331,9 +331,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   a hardware notch), Inbox, Settings on the right (`TabBar.right`).
   Settings is a sidebar of feature categories (`AppModel.settingsSection`,
   so other tabs can deep-link), most used first since the last ones sit
-  below the fold. General starts with Quit (there is no Dock icon) and
-  lists every choice in one place (notch style, closed notch, Shrink and
-  Panel included); a "More options" fold for those four was tried and
+  below the fold. General lists every choice in one place (notch style, closed notch,
+  Shrink and Panel included), with the update check and Quit (there is
+  no Dock icon) last: first, Quit read as a warning to four of five
+  persona reviewers (Dec 2026); a "More options" fold for those four was tried and
   dropped, the user found one list easier. The colour eyedropper is in
   the Clipboard tab, where picked colours land. The first launch opens the
   panel once on a welcome card on Home (`AppModel.welcomeIfFirstRun`,

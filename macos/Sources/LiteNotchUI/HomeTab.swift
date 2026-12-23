@@ -212,17 +212,7 @@ struct HomeTab: View {
             Text(verbatim: running ? "Timer" : "Timer paused")
                 .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
         } trailing: {
-            Button {
-                model.send(.timerToggle)
-            } label: {
-                Image(systemName: running ? "pause.fill" : "play.fill")
-                    .glyph(NGlyph.small, .bold).foregroundStyle(NT.onAccent)
-                    .frame(width: 28, height: 28)
-                    .background(NT.accent, in: Circle())
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(verbatim: running ? "Pause timer" : "Resume timer"))
+            playPause(running: running, label: running ? "Pause timer" : "Resume timer") { model.send(.timerToggle) }
         }
         .opens("Timer", model) { model.openTimer(.countdown) }
     }
@@ -245,17 +235,7 @@ struct HomeTab: View {
                     .nfont(.caption).monospacedDigit().foregroundStyle(NT.text3).lineLimit(1).fixedSize()
             }
         } trailing: {
-            Button {
-                model.send(.meetingToggle)
-            } label: {
-                Image(systemName: running ? "pause.fill" : "play.fill")
-                    .glyph(NGlyph.small, .bold).foregroundStyle(NT.onAccent)
-                    .frame(width: 28, height: 28)
-                    .background(NT.accent, in: Circle())
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(verbatim: running ? "Pause meeting" : "Resume meeting"))
+            playPause(running: running, label: running ? "Pause meeting" : "Resume meeting") { model.send(.meetingToggle) }
         }
         .opens("Meeting", model) { model.openTimer(.meeting) }
     }
@@ -278,17 +258,7 @@ struct HomeTab: View {
             Text(verbatim: p.runState == .paused ? "Paused" : (p.phase == .idle ? "Timer ready" : Format.phaseLabel(p.phase)))
                 .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
         } trailing: {
-            Button {
-                model.send(.pomodoroToggle)
-            } label: {
-                Image(systemName: running ? "pause.fill" : "play.fill")
-                    .glyph(NGlyph.small, .bold).foregroundStyle(NT.onAccent)
-                    .frame(width: 28, height: 28)
-                    .background(NT.accent, in: Circle())
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(verbatim: running ? "Pause timer" : "Start timer"))
+            playPause(running: running, label: running ? "Pause timer" : "Start timer") { model.send(.pomodoroToggle) }
         }
         .opens("Timer", model) { model.openTimer(.focus) }
     }
@@ -542,4 +512,17 @@ private struct CardFrameReporter: View {
                 .onChange(of: frame) { _, f in model.homeCardFrame = f }
         }
     }
+}
+
+/// Home's accent play/pause circle (timer, meeting, focus rows).
+private func playPause(running: Bool, label: String, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        Image(systemName: running ? "pause.fill" : "play.fill")
+            .glyph(NGlyph.small, .bold).foregroundStyle(NT.onAccent)
+            .frame(width: 28, height: 28)
+            .background(NT.accent, in: Circle())
+            .contentShape(Circle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(Text(verbatim: label))
 }

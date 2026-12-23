@@ -159,37 +159,20 @@ struct PomodoroCard: View {
 
     private var controls: some View {
         HStack(spacing: NSpace.m) {
-            circleButton("arrow.counterclockwise", label: "Reset", size: 28, fill: NT.fill, tint: NT.text2) {
+            roundButton("arrow.counterclockwise", label: "Reset", size: 28, fill: NT.fill, tint: NT.text2) {
                 send(.pomodoroReset)
             }
-            circleButton(
+            roundButton(
                 p.runState == .running ? "pause.fill" : "play.fill",
                 label: p.runState == .running ? "Pause" : "Start",
                 size: 36, fill: NT.accent, tint: NT.onAccent
             ) { send(.pomodoroToggle) }
-            circleButton("forward.end.fill", label: "Skip to the next phase", size: 28, fill: NT.fill, tint: NT.text2) {
+            roundButton("forward.end.fill", label: "Skip to the next phase", size: 28, fill: NT.fill, tint: NT.text2) {
                 send(.pomodoroSkip)
             }
         }
     }
 
-    private func circleButton(
-        _ symbol: String, label: String, size: CGFloat, fill: Color,
-        tint: Color, action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .glyph(size * 0.38, .bold)
-                .foregroundStyle(tint)
-                .frame(width: size, height: size)
-                .background(fill, in: Circle())
-                .contentShape(Circle())
-                .controlHover(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(label)
-        .accessibilityLabel(Text(verbatim: label))
-    }
 }
 
 // MARK: - Countdown
@@ -276,10 +259,10 @@ struct CountdownPane: View {
                     .accessibilityLabel(Text(verbatim: "Timer, \(Format.countdown(seconds: l)) left, \(status)"))
                 }
                 HStack(spacing: NSpace.m) {
-                    round("arrow.counterclockwise", "Reset", 28, NT.fill, NT.text2) { send(.timerReset) }
-                    round(
+                    roundButton("arrow.counterclockwise", label: "Reset", size: 28, fill: NT.fill, tint: NT.text2) { send(.timerReset) }
+                    roundButton(
                         t.runState == .running ? "pause.fill" : "play.fill",
-                        t.runState == .running ? "Pause" : "Start", 36, NT.accent, NT.onAccent
+                        label: t.runState == .running ? "Pause" : "Start", size: 36, fill: NT.accent, tint: NT.onAccent
                     ) {
                         send(.timerToggle)
                     }
@@ -398,21 +381,4 @@ struct CountdownPane: View {
         }
     }
 
-    private func round(
-        _ symbol: String, _ label: String, _ size: CGFloat, _ fill: Color, _ tint: Color,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .glyph(size * 0.38, .bold)
-                .foregroundStyle(tint)
-                .frame(width: size, height: size)
-                .background(fill, in: Circle())
-                .contentShape(Circle())
-                .controlHover(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(label)
-        .accessibilityLabel(Text(verbatim: label))
-    }
 }

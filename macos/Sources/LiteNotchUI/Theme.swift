@@ -1177,3 +1177,22 @@ struct Chevron: View {
             .accessibilityHidden(true)
     }
 }
+
+/// A filled round icon button (Timer, Meeting): glyph at 38 % of the size.
+func roundButton(
+    _ symbol: String, label: String, size: CGFloat, fill: Color, tint: Color,
+    action: @escaping () -> Void
+) -> some View {
+    Button(action: action) {
+        Image(systemName: symbol)
+            .glyph(size * 0.38, .bold)
+            .foregroundStyle(tint)
+            .frame(width: size, height: size)
+            .background(fill, in: Circle())
+            .contentShape(Circle())
+            .controlHover(Circle())
+    }
+    .buttonStyle(.plain)
+    .help(label)
+    .accessibilityLabel(Text(verbatim: label))
+}

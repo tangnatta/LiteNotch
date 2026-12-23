@@ -1382,6 +1382,22 @@ view-model field known to the shell. A core setting with no control must be in
 `ParityTests.withoutControl` with a reason. Regenerate with the fixtures
 command after changing the core.
 
+### Adding a setting
+
+1. Core field with its default (and a serde default, so saved files without
+   it still load).
+2. Limits: clamp it where `set_settings` (`Command::SetSettings`) keeps it
+   (the module's `set_config` or `normalized`), and add a ranged value to
+   `limits()` in `core::schema`.
+3. Regenerate the fixtures and `schema.json` (command above).
+4. Shell: decode and encode it (`Models.swift`), then add a control with its
+   range in `SettingsLimits`, or a reason in `ParityTests.withoutControl`.
+5. Add the row's label to `SettingsSearch.labels` (`SettingsTab.swift`;
+   `SettingsSearchTests` catches misses).
+6. Rows behind a switch: turn the switch on in `OverflowTests.everythingOn`.
+7. User-facing: describe it in `docs/guide.md`.
+8. Note it in this file, with what was and was not checked in the running app.
+
 ## Rules that are easy to break
 
 - **UI follows `DESIGN.md`** (its picture, `docs/design-system-*.png`, is

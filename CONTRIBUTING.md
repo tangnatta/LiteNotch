@@ -57,7 +57,8 @@ cargo run -p litenotch-core --example fixtures -- macos/Fixtures
 | Pixels | `macos/Sources/LiteNotchUI` |
 
 Rust owns everything except pixels: put logic in the core and keep the shell
-dumb. [CLAUDE.md](CLAUDE.md) is the architecture guide; read "How it works" and
+dumb. Adding a setting? Follow "Adding a setting" in [CLAUDE.md](CLAUDE.md).
+[CLAUDE.md](CLAUDE.md) is the architecture guide; read "How it works" and
 "Rules that are easy to break" before a non-trivial change.
 
 ## Write decisions down

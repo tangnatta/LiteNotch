@@ -1004,7 +1004,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   it open) or the file found by the scan; a folder reached through a link (itself or any
   folder under home on the way, checked right before listing) is never
   followed, links inside a cache are left, Xcode's three folders (build data, Simulator caches, device support) wait
-  while Xcode runs, and a path not
+  while Xcode runs (Simulator caches also while the Simulator does), and a path not
   from the fixed list or the scan is refused (`MacStore`, `MacTests` against
   a temp home). Sizes are read off the main thread when the tab opens, again
   only after 5 minutes; no timer. The Trash's own size is not shown (reading

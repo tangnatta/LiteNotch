@@ -26,8 +26,8 @@ public struct CacheSpot: Identifiable, Equatable {
     /// Its children go, not the folder itself (a running app keeps its
     /// own folder open).
     public var contentsOnly = false
-    /// An app that must not be running while it is cleaned.
-    public var app: String? = nil
+    /// Apps that must not be running while it is cleaned.
+    public var apps: [String] = []
 
     /// The places, fixed. `~/Library/Caches` covers pip, Homebrew and Yarn,
     /// so they are not listed apart (they would be counted twice).
@@ -37,13 +37,14 @@ public struct CacheSpot: Identifiable, Equatable {
             contentsOnly: true),
         CacheSpot(
             id: "derived", title: "Xcode build data", hint: "Xcode rebuilds it on the next build.",
-            path: "Library/Developer/Xcode/DerivedData", contentsOnly: true, app: "com.apple.dt.Xcode"),
+            path: "Library/Developer/Xcode/DerivedData", contentsOnly: true, apps: ["com.apple.dt.Xcode"]),
         CacheSpot(
             id: "simulator", title: "Simulator caches", hint: "The Simulator rebuilds them.",
-            path: "Library/Developer/CoreSimulator/Caches", contentsOnly: true, app: "com.apple.dt.Xcode"),
+            path: "Library/Developer/CoreSimulator/Caches", contentsOnly: true,
+            apps: ["com.apple.dt.Xcode", "com.apple.iphonesimulator"]),
         CacheSpot(
             id: "devicesupport", title: "iOS device support", hint: "Xcode copies it from a device again.",
-            path: "Library/Developer/Xcode/iOS DeviceSupport", contentsOnly: true, app: "com.apple.dt.Xcode"),
+            path: "Library/Developer/Xcode/iOS DeviceSupport", contentsOnly: true, apps: ["com.apple.dt.Xcode"]),
         CacheSpot(id: "npm", title: "npm cache", hint: "npm downloads packages again.", path: ".npm/_cacache"),
         CacheSpot(
             id: "cargo", title: "Cargo downloads", hint: "Cargo downloads crates again.", path: ".cargo/registry/cache"),
@@ -259,8 +260,8 @@ public final class MacStore: ObservableObject {
 
     /// Why a spot cannot be cleaned right now; nil when it can.
     public func blocked(_ spot: CacheSpot) -> String? {
-        guard let app = spot.app, probe.isRunning(app) else { return nil }
-        return "Quit Xcode first"
+        guard let app = spot.apps.first(where: probe.isRunning) else { return nil }
+        return app == "com.apple.iphonesimulator" ? "Quit Simulator first" : "Quit Xcode first"
     }
 
     /// On opening the tab: measure again when older than `staleSecs`, ask

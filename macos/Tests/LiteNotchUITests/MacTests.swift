@@ -151,7 +151,7 @@ final class MacTests: XCTestCase {
     }
 
     func testXcodesFoldersWaitWhileXcodeRunsThenOnlyTheirContentsGo() async throws {
-        let spots = CacheSpot.all.filter { $0.app != nil }
+        let spots = CacheSpot.all.filter { !$0.apps.isEmpty }
         XCTAssertEqual(
             spots.map(\.path),
             [
@@ -368,6 +368,17 @@ final class MacTests: XCTestCase {
             XCTAssertTrue(real.isOffLimits(URL(fileURLWithPath: path)), path)
         }
         XCTAssertFalse(real.isOffLimits(URL(fileURLWithPath: "/Users/Shared/Library")))
+    }
+
+    func testSimulatorCachesAlsoWaitForTheSimulator() async throws {
+        let spot = try XCTUnwrap(CacheSpot.all.first { $0.id == "simulator" })
+        let probe = FakeMacProbe()
+        probe.file("\(spot.path)/item/x", bytes: 100)
+        probe.running = ["com.apple.iphonesimulator"]
+        let store = MacStore(probe: probe)
+        XCTAssertEqual(store.blocked(spot), "Quit Simulator first")
+        await store.clean(spot)
+        XCTAssertTrue(probe.trashed.isEmpty)
     }
 
     func testThePaneDrawsAndFitsThePanel() async {

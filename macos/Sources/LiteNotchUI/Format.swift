@@ -517,7 +517,6 @@ public struct ApprovalPresentation: Equatable {
     public let summary: String
     /// Claude is asking, not asking permission: show choices.
     public let isQuestion: Bool
-    public static let truncatedNotice = "Command too long to review here \u{2014} answer in Terminal"
 
     public init(_ r: PermissionRequest) {
         isQuestion = !r.questions.isEmpty
@@ -557,6 +556,13 @@ public struct ApprovalPresentation: Equatable {
     /// Antigravity's own window (it is an app, not a terminal program).
     public static func fallbackPlace(_ r: PermissionRequest) -> String {
         agentName(r) == "Antigravity" ? "Antigravity" : "terminal"
+    }
+
+    /// The limits are the core's `MAX_DETAIL_CHARS` and `MAX_DETAIL_LINES`.
+    public static func truncatedNotice(_ r: PermissionRequest) -> String {
+        let place = fallbackPlace(r)
+        return "Too long to review here (over 4000 characters or 60 lines). "
+            + "Answer in \(place == "terminal" ? "Terminal" : place)."
     }
 
     /// Decisions the UI may offer. Allow is never offered for a truncated

@@ -95,7 +95,7 @@ struct ApprovalView: View {
                 if p.showTruncatedNotice {
                     HStack(spacing: NSpace.s) {
                         Image(systemName: "exclamationmark.triangle.fill").glyph(NGlyph.small, .regular)
-                        Text(verbatim: ApprovalPresentation.truncatedNotice).nfont(.bodyMedium)
+                        Text(verbatim: ApprovalPresentation.truncatedNotice(request)).nfont(.bodyMedium)
                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
                     .foregroundStyle(NT.warning)

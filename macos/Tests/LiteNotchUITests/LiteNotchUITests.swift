@@ -964,8 +964,8 @@ final class ApprovalSecurityTests: XCTestCase {
         XCTAssertFalse(p.offeredDecisions.contains(.allow))
         XCTAssertEqual(p.offeredDecisions, [.deny, .pass])
         XCTAssertEqual(
-            ApprovalPresentation.truncatedNotice,
-            "Command too long to review here \u{2014} answer in Terminal")
+            ApprovalPresentation.truncatedNotice(request(truncated: true)),
+            "Too long to review here (over 4000 characters or 60 lines). Answer in Terminal.")
     }
 
     func testAllowOfferedWhenComplete() {
@@ -2738,6 +2738,8 @@ final class RoundTwoTests: XCTestCase {
         r.sessionId = "antigravity:9f46"
         XCTAssertEqual(ApprovalPresentation.headline(r), "Antigravity wants to run a command in LiteNotch")
         XCTAssertEqual(ApprovalPresentation.fallbackPlace(r), "Antigravity")
+        XCTAssertFalse(ApprovalPresentation.truncatedNotice(r).contains("Terminal"))
+        XCTAssertTrue(ApprovalPresentation.truncatedNotice(r).hasSuffix("Answer in Antigravity."))
         r.sessionId = "codex:c1"
         XCTAssertEqual(ApprovalPresentation.headline(r), "Codex wants to run a command in LiteNotch")
         XCTAssertEqual(ApprovalPresentation.fallbackPlace(r), "terminal")

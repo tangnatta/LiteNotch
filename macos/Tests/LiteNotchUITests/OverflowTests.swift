@@ -124,6 +124,16 @@ final class OverflowTests: XCTestCase {
         assertFits(NotesTab(model: p), "Notes conflict")
     }
 
+    func testATruncatedApprovalFitsThePanel() throws {
+        var r = try XCTUnwrap(try fixture("approval").agents.pending.first)
+        r.truncated = true
+        r.detail = String(repeating: "x\n", count: 80)
+        for id in ["s", "antigravity:s"] {
+            r.sessionId = id
+            assertFits(ApprovalView(request: r, send: { _ in }), "truncated approval, \(id)")
+        }
+    }
+
     /// The kind filter must not push the row past either window's width.
     func testTheClipboardRowFitsBothWindows() throws {
         let (vm, p) = try panel("idle")

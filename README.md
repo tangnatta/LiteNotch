@@ -89,7 +89,7 @@ opens once to show you around.
 
 - **Open**: point at the notch, or click it. **Close**: move away.
 - **Change tab**: two-finger swipe left or right in the open panel.
-- **Home's big card**: two-finger swipe up or down.
+- **Home's big card**, **Wellness pages**: two-finger swipe up or down.
 - **Quit**: there is no Dock icon; use **Settings › General › Quit**.
 - **Updates**: **Settings › General › Check for updates** tells you when
   your channel has a new version and copies the update command for you.
@@ -165,6 +165,9 @@ time: no quotas, no overtime warnings.
 - **Water and stretch gauges** (Settings › Day): two tanks that empty over
   screen time; tap Drink or Stretch to fill them. The notch says so once
   when one runs low and once when it is empty.
+- **Wellness** (Settings › Wellness): a tab with your day in numbers beside
+  your usual: screen time, breaks, app switches, and how long your agents
+  ran without you. Swipe down for all of them. Kept on this Mac only.
 - **Eye break** (Settings › Day): every few minutes of screen time a small
   face blinks in the notch with "Blink", "Relax" or "Look away".
 - **A line after a break** and **Still working?** (Settings › Timer): a

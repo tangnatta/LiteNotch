@@ -418,6 +418,7 @@ pub enum Tab {
     Settings,
     Calendar,
     Notes,
+    Wellness,
 }
 
 /// Everything the shell can ask for. Serialized as `{"cmd": "...", ...}`.
@@ -1756,6 +1757,7 @@ impl Core {
                     Tab::Settings => Feature::TabSettings,
                     Tab::Calendar => Feature::TabCalendar,
                     Tab::Notes => Feature::TabNotes,
+                    Tab::Wellness => Feature::TabWellness,
                 },
                 now,
             ),
@@ -4730,11 +4732,12 @@ mod tests {
             Tab::Settings,
             Tab::Calendar,
             Tab::Notes,
+            Tab::Wellness,
         ] {
             cmd(&mut c, Command::TabOpened { tab }, T0);
         }
         cmd(&mut c, Command::Refresh, T0);
-        assert_eq!(c.view(T0).analytics.len(), 10);
+        assert_eq!(c.view(T0).analytics.len(), 11);
         cmd(&mut c, Command::AnalyticsClear, T0);
         assert!(c.view(T0).analytics.is_empty());
         assert!(c.take_dirty());

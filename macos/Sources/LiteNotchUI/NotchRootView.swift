@@ -886,6 +886,7 @@ struct ExpandedView: View {
                         case .settings: SettingsTab(vm: vm, model: model)
                         case .calendar: CalendarTab(vm: vm, model: model)
                         case .notes: NotesTab(model: model)
+                        case .wellness: WellnessTab(vm: vm, model: model)
                         }
                     }
                     .id(model.tab)
@@ -939,6 +940,7 @@ extension Tab {
         case .settings: return "gearshape"
         case .calendar: return "calendar"
         case .notes: return "note.text"
+        case .wellness: return "figure.mind.and.body"
         }
     }
 
@@ -954,6 +956,7 @@ extension Tab {
         case .settings: return "Settings"
         case .calendar: return "Calendar: your next events"
         case .notes: return "Notes: your Apple Notes"
+        case .wellness: return "Wellness: your day; swipe down for all numbers"
         }
     }
 
@@ -968,6 +971,7 @@ extension Tab {
         case .settings: return "Settings"
         case .calendar: return "Calendar"
         case .notes: return "Notes"
+        case .wellness: return "Wellness"
         }
     }
 }
@@ -986,7 +990,8 @@ struct TabBar: View {
     static let maxPages = 5
     static let right: [Tab] = [.inbox, .settings]
     static func pages(_ s: Settings?) -> [Tab] {
-        [.home, .music, .timer, .clipboard, .agents] + (s?.calendar.enabled == true ? [.calendar] : [])
+        [.home] + (s?.wellness.enabled == true ? [.wellness] : []) + [.music, .timer, .clipboard, .agents]
+            + (s?.calendar.enabled == true ? [.calendar] : [])
             + (s?.notes.enabled == true ? [.notes] : [])
     }
 

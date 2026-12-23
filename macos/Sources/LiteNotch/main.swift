@@ -161,7 +161,10 @@ enum Bench {
                 }
             }
             if env["LITENOTCH_BENCH_OPEN"] == "1" {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { model.primary.open() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    model.primary.open()
+                    if let t = env["LITENOTCH_BENCH_TAB"].flatMap(Tab.init(rawValue:)) { model.primary.tab = t }
+                }
             }
             // The Notes tab on a stand-in note, open in the editor; with
             // `_NOTES_TYPE` a key every this many seconds, a Return every 40.

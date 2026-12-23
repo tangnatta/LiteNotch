@@ -12,6 +12,7 @@ extension SettingsSection {
         case .notifications: return "Notifications"
         case .calendar: return "Calendar"
         case .notes: return "Notes"
+        case .wellness: return "Wellness"
         case .clipboard: return "Clipboard"
         case .agents: return "Agents"
         case .keepAwake: return "Keep awake"
@@ -29,6 +30,7 @@ extension SettingsSection {
         case .notifications: return "bell"
         case .calendar: return "calendar"
         case .notes: return "note.text"
+        case .wellness: return "figure.mind.and.body"
         case .clipboard: return "doc.on.clipboard"
         case .agents: return "terminal"
         case .keepAwake: return "cup.and.heat.waves"
@@ -154,6 +156,7 @@ struct SettingsTab: View {
         case .notifications: notifications
         case .calendar: calendar
         case .notes: notes
+        case .wellness: wellness
         case .clipboard: clipboard
         case .agents: agents
         case .keepAwake: keepAwake
@@ -606,6 +609,22 @@ struct SettingsTab: View {
         Hairline().padding(.vertical, NSpace.xxs)
         Text(verbatim: NotesText.limits).nfont(.caption).foregroundStyle(NT.text3)
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var wellness: some View {
+        toggle(
+            "Show Wellness tab", $draft.wellness.enabled,
+            caption: "Screen time, breaks, app switches, water and stretch, and what your agents did. Counted and kept on this Mac only.")
+        Text(
+            verbatim: "Agent numbers are counts and times read from the Claude Code and Codex session logs on this Mac, never their text."
+        )
+        .nfont(.caption).foregroundStyle(NT.text3).fixedSize(horizontal: false, vertical: true)
+        if vm.wellnessKept > 0 {
+            Hairline().padding(.vertical, NSpace.xxs)
+            row("History", caption: "\(vm.wellnessKept) of the last 90 days. Turning Wellness off keeps it.") {
+                ConfirmPill(title: "Delete history", question: "Delete for good?", height: NControl.small) { send(.wellnessClear) }
+            }
+        }
     }
 
     private var calendarCaption: String {

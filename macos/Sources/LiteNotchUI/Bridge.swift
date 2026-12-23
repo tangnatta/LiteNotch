@@ -233,7 +233,7 @@ public enum ShellCommand: Equatable {
 public enum SettingsSection: String, CaseIterable, Equatable {
     // Most used first: with more sections than the panel's height, the
     // last ones sit below the fold. Home's one choice lives under Day.
-    case general, notch, timer, music, calendar, notes, clipboard, agents, notifications, keepAwake, day, privacy
+    case general, notch, wellness, timer, music, calendar, notes, clipboard, agents, notifications, keepAwake, day, privacy
 }
 
 /// What the Calendar tab shows.
@@ -597,6 +597,11 @@ public final class PanelState: ObservableObject {
     /// Home's big card chosen by a swipe, a dot or a button on the card;
     /// kept until the panel closes, then Auto (or the fixed choice) again.
     @Published public var homeCardHeld: HomeCardShown?
+    /// The Wellness tab shows All numbers, on this topic.
+    @Published public var wellnessNumbers = false
+    @Published public var wellnessTopic: WellnessTopic = .screen
+    /// Its list of topics on screen: a swipe there only scrolls.
+    var wellnessSidebarFrame: CGRect = .null
     /// Which way the last card change went, for its slide.
     @Published public var homeCardForward = true
     /// Where Home's big card is, in the hosting view (top-left origin), so
@@ -994,6 +999,7 @@ public final class PanelState: ObservableObject {
             keyboardRequested = false
             hoverOpenedAt = nil
             homeCardHeld = nil
+            wellnessNumbers = false
             // An unsaved Calendar form is dropped: a later hover must not
             // land on it with a field ready to take the keyboard.
             switch calendarPage {

@@ -21,7 +21,7 @@ public enum SnapshotRenderer {
             _ name: String, _ vm: ViewModel, expanded: Bool = true, tab: Tab = .home,
             section: SettingsSection = .general, pane: AgentsPane = .sessions,
             timerPane: TimerPane = .focus, clipPreview: Int? = nil,
-            calendarPage: CalendarPage = .list,
+            calendarPage: CalendarPage = .list, topic: WellnessTopic? = nil,
             accessibilityNeeded: Bool = false, notchless: Bool = false
         ) throws {
             // A pending approval opens the panel whatever `expanded` says;
@@ -30,7 +30,7 @@ public enum SnapshotRenderer {
             let size = open ? canvas : CGSize(width: canvas.width, height: 110)
             if let u = try write(
                 vm, expanded: expanded, tab: tab, section: section, pane: pane,
-                timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage,
+                timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage, topic: topic,
                 accessibilityNeeded: accessibilityNeeded, notchless: notchless, size: size,
                 to: outDir.appendingPathComponent("\(name).png"))
             {
@@ -105,6 +105,20 @@ public enum SnapshotRenderer {
                 var light = vm
                 light.settings.appearance.theme = .light
                 try add("light-calendar-expanded-calendar", light, tab: .calendar)
+            }
+            if name == "wellness" {
+                try add("wellness-expanded-wellness", vm, tab: .wellness)
+                try add("wellness-expanded-wellness-numbers", vm, tab: .wellness, topic: .alone)
+                try add("wellness-expanded-settings-wellness", vm, tab: .settings, section: .wellness)
+                var other = vm
+                other.agents.hooksInstalled = false
+                try add("wellness-no-agents-expanded-wellness", other, tab: .wellness)
+                other = vm
+                other.settings.appearance.theme = .light
+                try add("light-wellness-expanded-wellness", other, tab: .wellness)
+                other.settings.appearance.theme = vm.settings.appearance.theme
+                other.settings.appearance.notchStyle = .island
+                try add("island-wellness-expanded-wellness", other, tab: .wellness)
             }
             if name == "calendar-detail", let d = vm.calendar.detail {
                 try add("calendar-detail-expanded-calendar-event", vm, tab: .calendar, calendarPage: .event(d.key))
@@ -451,7 +465,8 @@ public enum SnapshotRenderer {
     static func write(
         _ vm: ViewModel, expanded: Bool, tab: Tab, section: SettingsSection = .general,
         pane: AgentsPane = .sessions, timerPane: TimerPane = .focus, clipPreview: Int? = nil,
-        calendarPage: CalendarPage = .list, accessibilityNeeded: Bool = false, notchless: Bool = false,
+        calendarPage: CalendarPage = .list, topic: WellnessTopic? = nil,
+        accessibilityNeeded: Bool = false, notchless: Bool = false,
         nowMs: Int = snapshotNowMs, backdrop: Bool = false,
         zoom: CGFloat = 1, marqueeShift: Int = 0,
         size: CGSize, to url: URL
@@ -466,6 +481,10 @@ public enum SnapshotRenderer {
             vm, expanded: expanded, tab: tab, section: section, pane: pane,
             timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage,
             accessibilityNeeded: accessibilityNeeded)
+        if let topic {
+            model.primary.wellnessTopic = topic
+            model.primary.wellnessNumbers = true
+        }
         let offset = nowMs - Int(Date().timeIntervalSince1970 * 1000)
         // "System" renders dark; light variants set the theme explicitly.
         let scheme: ColorScheme = vm.settings.appearance.theme == .light ? .light : .dark

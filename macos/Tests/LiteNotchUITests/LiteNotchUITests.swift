@@ -277,7 +277,8 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual((inner["media"] as! NSDictionary)["enabled"] as? Bool, true)
         XCTAssertEqual((inner["notify"] as! NSDictionary)["system"] as? Bool, false)
         XCTAssertEqual(
-            Tab.allCases.map(\.rawValue), ["home", "music", "timer", "clipboard", "agents", "inbox", "settings", "calendar", "notes"])
+            Tab.allCases.map(\.rawValue),
+            ["home", "music", "timer", "clipboard", "agents", "inbox", "settings", "calendar", "notes", "wellness"])
         XCTAssertEqual((inner["pomodoro"] as! NSDictionary)["focus_secs"] as? Int, 1800)
         XCTAssertEqual((inner["general"] as! NSDictionary)["persist_clipboard"] as? Bool, false)
         XCTAssertEqual((inner["notify"] as! NSDictionary)["dnd_min_priority"] as? String, "high")
@@ -1093,7 +1094,7 @@ final class HoverAndClickTests: XCTestCase {
         XCTAssertEqual(model.tab, .settings)
         XCTAssertEqual(model.settingsSection, .timer)
         XCTAssertEqual(bridge.sent.last, #"{"cmd":"tab_opened","tab":"settings"}"#)
-        XCTAssertEqual(SettingsSection.allCases.count, 12)
+        XCTAssertEqual(SettingsSection.allCases.count, 13)
     }
 }
 

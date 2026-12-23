@@ -866,7 +866,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   though System Settings still shows it on. "Reset and ask again" runs
   `tccutil reset Accessibility dev.litenotch.app` and asks again.
 - **Wellness numbers** (`settings.wellness`, off by default,
-  `core::wellness`; no page or switch yet): per Day progress day (03:00 to
+  `core::wellness`; its tab is below): per Day progress day (03:00 to
   03:00), screen time (`Core::is_away`), completed breaks, water and
   stretch taps, how often the front app changed (a count, never which app)
   and what happened in agent sessions. The view model carries `wellness`
@@ -903,6 +903,32 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   - *Longest run*: work without a touch or a pause over 30 s.
   - Not seen: commits made by a script, a message typed while the agent
     works, a wait under 5 min in Codex.
+- **Wellness tab** (`Tab.wellness`, second in the bar, only while wellness
+  is on; `Wellness/`, Settings › Wellness): two pages. *Overview* shows the
+  topics with the most to say today: up to three wide cards (good news first,
+  at most two about the user or about the agents), one small card for a
+  count and a list of the next three; with four topics or fewer a wide card
+  each, since one small card stretched over a row looked empty. *All numbers*
+  is a list of every topic (You | Agents) beside one topic's week. A swipe
+  down or a click on a card opens All numbers, a swipe up or its "Overview"
+  row returns; over the list a swipe only scrolls.
+  The core sends numbers only; which topics lead and every word are in
+  `WellnessPages` (`WellnessTopics.swift`, pure, tested), since they are what
+  the page looks like. Rules: 1.3 x the user's usual (the mean of the six
+  days before) is up, 0.7 x is down; before 15:00 a low count says "Warming
+  up", and praise for one (screen time, app switches, decisions) waits until
+  21:00, since today is not over while the usual is whole days; with under five earlier days nothing is compared. The words are a
+  cheerful friend's: an invitation, never a limit or a telling-off
+  (`testTheWordsNeverScoldAndStayShort`), in line with "nothing here limits
+  or judges their time" above.
+  Agent topics and Decisions show only while an agent is connected and has
+  numbers; else All numbers has a "Connect…" row. They say "sessions on this
+  Mac": work on claude.ai leaves nothing here.
+  Motion is one-off (pages slide and fade, bars rise once, a card leans
+  1.2 % under the pointer) and off under Reduce Motion. A swipe up or down
+  counts here only when steep (`SwipeTracker.Step.steep`), or a sideways one
+  gone askew would change the page instead of the tab. Checked with
+  off-screen renders and tests; the swipes and the motion not yet by hand.
 - **Usage history**: the transcript scanner reads the last 7 days of
   session transcripts off the core thread and passes only compact
   `UsageRecord`s (a transcript line can be hundreds of kilobytes). The core
@@ -1370,6 +1396,7 @@ alone and only that result counts. `--serial` runs them one at a time:
 | notes | the panel open on the Notes tab, a 200-line note (styles, three lists, a table; `BenchNotesSource`, never the real Notes) in the editor, keyboard held as after a click. Dec 2026: 0.05 %, 28 MB | ≤ 1.5 % | ≤ 40 MB |
 | notestyping | the same, typing a key every 0.15 s (a Return every 40, `LITENOTCH_BENCH_NOTES_TYPE`). Dec 2026: 4.9–5.6 %, 28 MB; restyling the whole note on each key measured 16.8 %, so only the edited paragraphs are restyled (`RichNoteText.restyle(_:in:)`). CI's runner then measured 8.05 % alone and 20 % beside the others; most of it was SwiftUI rebuilding the Notes pane on every key, because typing republished the open note. Typing now publishes only when the title line (the header) changes (`NotesStore.changed`): 1.5–2.3 % here. Without the keyboard held the panel closed whenever the pointer was elsewhere and the run measured nothing | ≤ 8.0 % | ≤ 40 MB |
 | tabs (by name only, not in CI) | the panel open, changing to the next tab every second (the page slide and the tab bar's pill running all the time; `LITENOTCH_BENCH_TABS`). Dec 2026, alone: main's fade 6.1–6.6 %; the slide via `.push` on `NMotion.base` 21 %, on `NMotion.fast` 8.3 %; `TabPush` (offset in `visualEffect`, `fast`) 5.8 %. The pill alone costs nothing measurable. Often measures a panel that is not open (~0.3 %, 21–26 MB), so it is left out of the default list and `--check`; read only the runs with ~30 MB | ≤ 10.0 % | ≤ 40 MB |
+| wellness | the panel open on Wellness › Overview | ≤ 1.5 % | ≤ 40 MB |
 | closedglass | the closed notch drawn with glass (Island, Match theme, light) and a countdown; needs a display without a notch | ≤ 1.0 % | ≤ 30 MB |
 
 Bundle ≤ 15 MB (measured on `dist/LiteNotch.app`); Rust line coverage ≥ 90 %;

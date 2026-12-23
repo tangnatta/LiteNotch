@@ -51,6 +51,8 @@ final class OverflowTests: XCTestCase {
     static func everythingOn(_ vm: inout ViewModel, icons: DayIcons) {
         vm.settings.calendar.enabled = true
         vm.settings.notes.enabled = true
+        vm.settings.wellness.enabled = true
+        vm.wellnessKept = 90
         vm.settings.notify.system = true
         vm.settings.caffeine.lidClosed = true
         vm.settings.day.enabled = true
@@ -108,6 +110,15 @@ final class OverflowTests: XCTestCase {
                 p.agentsPane = pane
                 XCTAssertLessThanOrEqual(height(AgentsTab(vm: vm, model: p)), room.height, "Agents › \(pane), \(name)")
             }
+        }
+    }
+
+    func testTheWellnessPagesFitThePanel() throws {
+        let (vm, p) = try panel("wellness")
+        XCTAssertLessThanOrEqual(height(WellnessTab(vm: vm, model: p)), room.height, "Overview")
+        for t in WellnessTopic.allCases {
+            p.showWellness(numbers: true, topic: t)
+            XCTAssertLessThanOrEqual(height(WellnessTab(vm: vm, model: p)), room.height, "All numbers, \(t)")
         }
     }
 

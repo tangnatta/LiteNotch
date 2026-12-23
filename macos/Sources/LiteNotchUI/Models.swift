@@ -111,7 +111,7 @@ public enum MediaAction: String, Codable, Equatable {
 }
 
 public enum Tab: String, Codable, CaseIterable, Equatable {
-    case home, music, timer, clipboard, agents, inbox, settings, calendar, notes
+    case home, music, timer, clipboard, agents, inbox, settings, calendar, notes, wellness
 }
 
 // MARK: - Settings (sent back whole, so every field is mirrored)

@@ -199,7 +199,6 @@ final class ParityTests: XCTestCase {
         "agent.session_keep_secs": "timing of the session list, no control",
         "agent.auto_allow_tools": "no editor yet; allowing tools unseen stays a file-only choice",
         "analytics.share": "uploading is not implemented",
-        "wellness.enabled": "its page and switch come next",
     ]
 
     func testEverySettingHasAControlOrAStatedReason() throws {

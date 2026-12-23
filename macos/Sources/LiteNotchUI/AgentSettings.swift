@@ -52,6 +52,7 @@ enum UsageAccountKind { case claudeApp, claudeCode, codex }
 /// Settings › Agents › the agents: each one row with what it gives, its
 /// limit bars once read, and one button.
 struct AgentList: View {
+    @Environment(\.clock) private var clock
     @Binding var agent: AgentConfig
     let vm: ViewModel
     let model: PanelState
@@ -230,7 +231,7 @@ struct AgentList: View {
         HStack(spacing: NSpace.xs) {
             Text(verbatim: g.windowMins >= 1440 ? "wk" : g.windowMins == 300 ? "5h" : g.label)
                 .nfont(.caption).foregroundStyle(NT.text3)
-            let elapsed = UsageGauge.elapsed(g, nowMs: Int(Date().timeIntervalSince1970 * 1000))
+            let elapsed = UsageGauge.elapsed(g, nowMs: clock.ms())
             ProgressBar(
                 value: g.usedPct / 100, tint: UsageText.limitTint(g.usedPct), marker: elapsed
             ).frame(width: 40)

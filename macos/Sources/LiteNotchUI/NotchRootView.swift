@@ -1155,19 +1155,19 @@ struct TabBar: View {
 struct DayPercent: View {
     let compact: CompactView
     @Environment(\.isSnapshot) private var snapshot
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
     @Environment(\.dayIcons) private var icons
 
     var body: some View {
         if let end = compact.endsAtMs, let total = compact.totalSecs {
             let start = end - total * 1000
             if snapshot {
-                label(start: start, end: end, now: nowMs(Date(), offset: offset))
+                label(start: start, end: end, now: clock.ms())
             } else {
-                TimelineView(DaySchedule(startMs: start, endMs: end, offsetMs: offset)) { _ in
+                TimelineView(DaySchedule(startMs: start, endMs: end)) { _ in
                     // The clock, not the entry's date: a boundary converted
                     // to a Date and back can land a millisecond early.
-                    label(start: start, end: end, now: nowMs(Date(), offset: offset))
+                    label(start: start, end: end, now: clock.ms())
                 }
             }
         } else {
@@ -1189,13 +1189,12 @@ struct DayPercent: View {
 struct DaySchedule: TimelineSchedule {
     let startMs: Int
     let endMs: Int
-    let offsetMs: Int
 
     func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnySequence<Date> {
-        let (s, e, off) = (startMs, endMs, offsetMs)
+        let (s, e) = (startMs, endMs)
         return AnySequence(
             sequence(first: startDate) { date in
-                let now = nowMs(date, offset: off)
+                let now = NotchClock().ms(date)
                 let next = Format.nextDayPercentMs(startMs: s, endMs: e, nowMs: now)
                 return date.addingTimeInterval(Double(next - now) / 1000)
             })
@@ -1207,10 +1206,9 @@ struct DaySchedule: TimelineSchedule {
 /// the closed notch over and over (about 3 % CPU every evening).
 struct ChangeSchedule: TimelineSchedule {
     let timesMs: [Int]
-    let offsetMs: Int
 
     func entries(from startDate: Date, mode: TimelineScheduleMode) -> [Date] {
-        let later = timesMs.map { Date(timeIntervalSince1970: Double($0 + 1 - offsetMs) / 1000) }
+        let later = timesMs.map { Date(timeIntervalSince1970: Double($0 + 1) / 1000) }
             .filter { $0 > startDate }
             .sorted()
         return [startDate] + later
@@ -1222,7 +1220,7 @@ struct ChangeSchedule: TimelineSchedule {
 struct DayIcon: View {
     let compact: CompactView
     @Environment(\.isSnapshot) private var snapshot
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
     @Environment(\.dayIcons) private var icons
     @Environment(\.dayMotion) private var motion
 
@@ -1236,7 +1234,7 @@ struct DayIcon: View {
                     icons == .tree
                     ? Format.growthStageChanges(startMs: start, endMs: end)
                     : Format.daySymbolChanges(startMs: start, endMs: end)
-                TimelineView(ChangeSchedule(timesMs: changes, offsetMs: offset)) { _ in
+                TimelineView(ChangeSchedule(timesMs: changes)) { _ in
                     glyph(start, end)
                 }
             }
@@ -1247,7 +1245,7 @@ struct DayIcon: View {
 
     private func glyph(_ start: Int, _ end: Int) -> some View {
         DayGlyph(
-            icons: icons, startMs: start, endMs: end, nowMs: nowMs(Date(), offset: offset),
+            icons: icons, startMs: start, endMs: end, nowMs: clock.ms(),
             symbolFont: font, plantSize: plant, color: color, motion: motion && !snapshot)
     }
 

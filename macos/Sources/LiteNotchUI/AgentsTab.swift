@@ -3,7 +3,7 @@ import SwiftUI
 struct AgentsTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
 
     private var send: (ShellCommand) -> Void { model.send }
     private var anyConnected: Bool { AgentsText.anyConnected(vm.agents) }
@@ -72,7 +72,7 @@ struct AgentsTab: View {
     }
 
     private var sessions: some View {
-        let now = nowMs(Date(), offset: offset)
+        let now = clock.ms()
         return NotchScroll {
             ForEach(Array(vm.agents.sessions.enumerated()), id: \.element.id) { i, s in
                 Button {
@@ -174,7 +174,7 @@ struct UsagePane: View {
     var group: Binding<UsageGroup> = .constant(.projects)
     /// The bar under the pointer; its day replaces the total.
     @State private var hoveredDay: Int?
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
 
     private var hasClaudeLimits: Bool {
         usage.fiveHour != nil || usage.sevenDay != nil || usage.web.contains { $0.id == ClaudeAppSignIn.accountId }
@@ -232,7 +232,7 @@ struct UsagePane: View {
     // MARK: Now
 
     private var current: some View {
-        let now = nowMs(Date(), offset: offset)
+        let now = clock.ms()
         return VStack(alignment: .leading, spacing: NSpace.m) {
             if Format.hasTokenData(usage), !usage.week.isEmpty {
                 let today = Self.today(usage.week, nowMs: now)

@@ -1377,6 +1377,11 @@ command after changing the core.
   same pull request, with the reason. Agents kept picking new fonts and
   spacing before this existed (Dec 2026 interface inventory: 15 spacing
   values, three lead-card widths).
+- Shell views read "now" from `@Environment(\.clock)` (`clock.ms()`,
+  `NotchClock`), never `Date()`: snapshots freeze it. It was an offset added
+  to the wall clock before, so how long a render took showed ("1m ago" /
+  "2m ago", a countdown a second apart): about 25 of 639 PNGs differed
+  between two runs of the same code; now none (checked Dec 2026).
 - Core modules take `now_ms: u64` and never read a clock; tests rely on it.
   The runtime's `SteadyClock` follows wall time but never goes backwards.
 - No `unwrap`/`expect`/`panic!` outside tests (release builds use

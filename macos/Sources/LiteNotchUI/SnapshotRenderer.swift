@@ -476,13 +476,12 @@ public enum SnapshotRenderer {
             accessibilityNeeded: accessibilityNeeded)
         model.primary.usagePeriod = period
         model.primary.usageGroup = group
-        let offset = nowMs - Int(Date().timeIntervalSince1970 * 1000)
         // "System" renders dark; light variants set the theme explicitly.
         let scheme: ColorScheme = vm.settings.appearance.theme == .light ? .light : .dark
         let root = NotchRootView(model: model.primary)
             .environment(\.colorScheme, scheme)
             .environment(\.isSnapshot, true)
-            .environment(\.clockOffsetMs, offset)
+            .environment(\.clock, NotchClock(frozenMs: nowMs))
             .environment(\.marqueeShift, marqueeShift)
             // Laid out at its real size, then enlarged from the top edge.
             .frame(width: size.width / zoom, height: size.height / zoom, alignment: .top)

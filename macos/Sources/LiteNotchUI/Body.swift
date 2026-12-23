@@ -235,10 +235,10 @@ private struct Liquid: View {
     let scheme: ColorScheme
     let animated: Bool
     @Environment(\.isSnapshot) private var snapshot
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
 
     var body: some View {
-        let now = nowMs(Date(), offset: offset)
+        let now = clock.ms()
         let fill = Color(nsColor: color).opacity(LiquidNSView.alpha)
         if snapshot {
             GeometryReader { geo in
@@ -482,13 +482,12 @@ extension BodyMath {
 /// One entry each time a gauge's whole percent goes down.
 struct BodySchedule: TimelineSchedule {
     let gauge: GaugeView
-    let offsetMs: Int
 
     func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnySequence<Date> {
-        let (g, off) = (gauge, offsetMs)
+        let g = gauge
         return AnySequence(
             sequence(first: startDate) { date in
-                let now = nowMs(date, offset: off)
+                let now = NotchClock().ms(date)
                 guard let next = BodyMath.nextPercentMs(g, nowMs: now) else { return nil }
                 return date.addingTimeInterval(Double(max(next - now, 1)) / 1000)
             })
@@ -501,16 +500,16 @@ private struct BodyReading<Content: View>: View {
     let compact: CompactView
     @ViewBuilder var content: (_ gauge: GaugeView, _ nowMs: Int) -> Content
     @Environment(\.isSnapshot) private var snapshot
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
 
     var body: some View {
         let g = BodyMath.gauge(compact)
         if snapshot || g.emptyAtMs == nil {
-            content(g, nowMs(Date(), offset: offset))
+            content(g, clock.ms())
         } else {
-            TimelineView(BodySchedule(gauge: g, offsetMs: offset)) { _ in
+            TimelineView(BodySchedule(gauge: g)) { _ in
                 // The clock, not the entry's date (see `DayPercent`).
-                content(g, nowMs(Date(), offset: offset))
+                content(g, clock.ms())
             }
         }
     }

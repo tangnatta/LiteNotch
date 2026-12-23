@@ -9,7 +9,7 @@ import SwiftUI
 struct CalendarTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
 
     var body: some View {
         Group {
@@ -47,14 +47,14 @@ struct CalendarTab: View {
                     }
                 case .new:
                     EventForm(
-                        model: model, draft: .new(now: Date(ms: nowMs(Date(), offset: offset)), calendarId: nil),
+                        model: model, draft: .new(now: Date(ms: clock.ms()), calendarId: nil),
                         recurring: false)
                 }
             }
         }
         // The window of days lives as long as the tab: an event page and
         // back keeps it (and the list's place); another tab lets it go.
-        .onAppear { model.browseCalendar(nowMs: nowMs(Date(), offset: offset)) }
+        .onAppear { model.browseCalendar(nowMs: clock.ms()) }
         .onDisappear { model.endCalendarBrowse() }
     }
 }
@@ -598,7 +598,7 @@ private struct EventPage: View {
     @ObservedObject var model: PanelState
     let key: String
 
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
     @State private var error: String?
     @State private var busy = false
     @State private var copied = false
@@ -699,7 +699,7 @@ private struct EventPage: View {
             field("When") {
                 VText(
                     CalendarText.when(
-                        startMs: d.startMs, endMs: d.endMs, nowMs: nowMs(Date(), offset: offset),
+                        startMs: d.startMs, endMs: d.endMs, nowMs: clock.ms(),
                         allDay: listed?.allDay ?? false)
                 )
                 .nfont(.body).foregroundStyle(NT.text1)

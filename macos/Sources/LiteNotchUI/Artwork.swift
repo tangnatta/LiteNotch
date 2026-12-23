@@ -261,11 +261,11 @@ struct ProgressRing: View {
     let radius: CGFloat
     let line: CGFloat
     @Environment(\.isSnapshot) private var snapshot
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let now = nowMs(Date(), offset: offset)
+        let now = clock.ms()
         if snapshot {
             ZStack {
                 RingShape(radius: radius - line / 2).stroke(NT.text1.opacity(0.2), lineWidth: line)
@@ -446,11 +446,11 @@ private struct CountdownRing: View {
     let totalSecs: Int
     let color: Color
     @Environment(\.isSnapshot) private var snapshot
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let now = nowMs(Date(), offset: offset)
+        let now = clock.ms()
         if snapshot {
             ZStack {
                 Circle().stroke(NT.text1.opacity(0.2), lineWidth: ApprovalDot.line)

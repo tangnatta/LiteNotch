@@ -221,7 +221,7 @@ extension AppearanceConfig {
 // MARK: - Environment
 
 private struct SnapshotKey: EnvironmentKey { static let defaultValue = false }
-private struct ClockOffsetKey: EnvironmentKey { static let defaultValue = 0 }
+private struct ClockKey: EnvironmentKey { static let defaultValue = NotchClock() }
 private struct DayIconsKey: EnvironmentKey { static let defaultValue = DayIcons.sun }
 private struct MarqueeShiftKey: EnvironmentKey { static let defaultValue = 0 }
 private struct KeyboardRequestKey: EnvironmentKey {
@@ -237,10 +237,10 @@ extension EnvironmentValues {
         get { self[SnapshotKey.self] }
         set { self[SnapshotKey.self] = newValue }
     }
-    /// Added to the wall clock; lets snapshots pin "now" to the fixtures' time.
-    var clockOffsetMs: Int {
-        get { self[ClockOffsetKey.self] }
-        set { self[ClockOffsetKey.self] = newValue }
+    /// What views read as "now"; snapshots pin it to the fixtures' time.
+    var clock: NotchClock {
+        get { self[ClockKey.self] }
+        set { self[ClockKey.self] = newValue }
     }
     /// How many leading words a scrolling title has moved past, for
     /// snapshots only: the README's previews step it per frame so a long
@@ -267,24 +267,30 @@ extension EnvironmentValues {
     }
 }
 
-func nowMs(_ date: Date, offset: Int) -> Int {
-    Int(date.timeIntervalSince1970 * 1000) + offset
+/// The wall clock, or one instant held still: an offset alone let the time a
+/// render took show up as "1m ago" in one run and "2m ago" in the next.
+struct NotchClock {
+    var frozenMs: Int?
+
+    func ms(_ date: Date = Date()) -> Int {
+        frozenMs ?? Int(date.timeIntervalSince1970 * 1000)
+    }
 }
 
 /// A view that re-renders once a second, and only while it is on screen.
 /// Idle notch = no instance exists = zero wakeups.
 struct EverySecond<Content: View>: View {
     @Environment(\.isSnapshot) private var snapshot
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
     var interval: TimeInterval = 1
     @ViewBuilder var content: (_ nowMs: Int) -> Content
 
     var body: some View {
         if snapshot {
-            content(nowMs(Date(), offset: offset))
+            content(clock.ms())
         } else {
             TimelineView(.periodic(from: .now, by: interval)) { ctx in
-                content(nowMs(ctx.date, offset: offset))
+                content(clock.ms(ctx.date))
             }
         }
     }

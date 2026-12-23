@@ -3,7 +3,7 @@ import SwiftUI
 struct InboxTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
 
     private var send: (ShellCommand) -> Void { model.send }
 
@@ -17,7 +17,7 @@ struct InboxTab: View {
     }
 
     var body: some View {
-        let now = nowMs(Date(), offset: offset)
+        let now = clock.ms()
         VStack(spacing: NSpace.m) {
             HStack(spacing: NSpace.m) {
                 if vm.inbox.dnd {

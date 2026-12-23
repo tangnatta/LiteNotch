@@ -156,11 +156,11 @@ final class DayTests: XCTestCase {
         let ms = 1_800_000_000_000
         let hour = 3_600_000
         let changes = Format.daySymbolChanges(startMs: ms - 10 * hour, endMs: ms - 2 * hour)
-        let ended = ChangeSchedule(timesMs: changes, offsetMs: 0)
+        let ended = ChangeSchedule(timesMs: changes)
             .entries(from: start, mode: .normal)
         XCTAssertEqual(ended, [start], "the day is over: nothing more to redraw for")
 
-        let during = ChangeSchedule(timesMs: [ms + hour, ms - hour, ms + 2 * hour], offsetMs: 0)
+        let during = ChangeSchedule(timesMs: [ms + hour, ms - hour, ms + 2 * hour])
             .entries(from: start, mode: .normal)
         XCTAssertEqual(during.count, 3)
         XCTAssertEqual(during.first, start)

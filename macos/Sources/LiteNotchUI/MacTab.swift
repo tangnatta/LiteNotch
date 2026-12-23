@@ -26,6 +26,7 @@ struct MacTab: View {
 }
 
 struct MacPane: View {
+    @Environment(\.clock) private var clock
     @ObservedObject var store: MacStore
 
     var body: some View {
@@ -67,7 +68,8 @@ struct MacPane: View {
                 VStack(alignment: .leading, spacing: NSpace.xxs) {
                     Text(verbatim: updateLine).nfont(.caption).foregroundStyle(NT.text2).lineLimit(2)
                     if let at = store.checkedAt, store.update != .checking, store.update != .failed {
-                        Text(verbatim: MacText.checked(at, now: Date())).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+                        Text(verbatim: MacText.checked(at, now: Date(ms: clock.ms()))).nfont(.caption).foregroundStyle(NT.text3).lineLimit(
+                            1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -109,7 +109,7 @@ struct SettingsTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
 
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
     @State private var draft: Settings
     @State private var pending: DispatchWorkItem?
     /// The hue strip was asked for (it also shows for a custom accent).
@@ -936,7 +936,7 @@ struct SettingsTab: View {
         guard c.mode != .off && c.mode != .unknown else {
             return "Off. Pick one to start now, or click the cup in the tab bar."
         }
-        return KeepAwakeText.help(on: true, untilMs: c.untilMs, nowMs: nowMs(Date(), offset: offset))
+        return KeepAwakeText.help(on: true, untilMs: c.untilMs, nowMs: clock.ms())
             .replacingOccurrences(of: " Click to stop.", with: "")
     }
 

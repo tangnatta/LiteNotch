@@ -32,7 +32,7 @@ struct ClipboardTab: View {
     /// focus at once and ↑ ↓ Return over the rows.
     var afterCopy: (() -> Void)? = nil
 
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
     @State private var query = ""
     @State private var queryWork: DispatchWorkItem?
     @State private var copiedId: Int?
@@ -84,7 +84,7 @@ struct ClipboardTab: View {
                 empty
             } else {
                 NotchScroll {
-                    let now = nowMs(Date(), offset: offset)
+                    let now = clock.ms()
                     ForEach(Array(shown.enumerated()), id: \.element.id) { idx, item in
                         row(item, now: now)
                         if idx < shown.count - 1 { Hairline().padding(.horizontal, NSpace.s) }

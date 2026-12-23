@@ -5,7 +5,7 @@ import SwiftUI
 struct HomeTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
 
     private var icons: DayIcons { vm.settings.day.icons }
 
@@ -357,7 +357,7 @@ struct HomeTab: View {
 
     private var inboxRow: some View {
         let latest = vm.inbox.banner ?? vm.inbox.history.first
-        let now = nowMs(Date(), offset: offset)
+        let now = clock.ms()
         return HomeRow(symbol: "bell", tint: vm.inbox.unread > 0 ? NT.accent : NT.text2) {
             if let n = latest {
                 VText(n.title).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
@@ -421,16 +421,16 @@ private struct HomeCardTimeline<Content: View>: View {
     var held: HomeCardShown?
     @ViewBuilder var content: (HomeCardShown) -> Content
     @Environment(\.isSnapshot) private var snapshot
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
 
     var body: some View {
-        let now = nowMs(Date(), offset: offset)
+        let now = clock.ms()
         if snapshot {
             content(HomeCardPick.card(vm, nowMs: now, held: held))
         } else {
             let changes = HomeCardPick.changeTimesMs(vm, nowMs: now)
-            TimelineView(ChangeSchedule(timesMs: changes, offsetMs: offset)) { ctx in
-                content(HomeCardPick.card(vm, nowMs: nowMs(ctx.date, offset: offset), held: held))
+            TimelineView(ChangeSchedule(timesMs: changes)) { ctx in
+                content(HomeCardPick.card(vm, nowMs: clock.ms(ctx.date), held: held))
             }
         }
     }

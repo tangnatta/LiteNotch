@@ -118,7 +118,7 @@ extension PanelState {
         case .vertical:
             guard tab == .home, let vm = view, let start, homeCardFrame.contains(start) else { return }
             let pages = HomeCardPick.pages(vm)
-            let current = HomeCardPick.card(vm, nowMs: nowMs(Date(), offset: 0), held: homeCardHeld)
+            let current = HomeCardPick.card(vm, nowMs: NotchClock().ms(), held: homeCardHeld)
             guard let i = pages.firstIndex(of: current) else { return }
             let j = i + (step.forward ? 1 : -1)
             guard pages.indices.contains(j) else { return }

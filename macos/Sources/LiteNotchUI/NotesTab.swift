@@ -25,6 +25,7 @@ struct NotesTab: View {
 }
 
 struct NotesPane: View {
+    @Environment(\.clock) private var clock
     @ObservedObject var store: NotesStore
     @ObservedObject var model: PanelState
     @StateObject private var rich = RichNoteController()
@@ -85,7 +86,7 @@ struct NotesPane: View {
                 .frame(width: 20)
             VText(n.name.isEmpty ? "New note" : n.name).nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
             Spacer(minLength: NSpace.xs)
-            Text(verbatim: NotesText.rowDate(Date(timeIntervalSince1970: n.modified), now: Date()))
+            Text(verbatim: NotesText.rowDate(Date(timeIntervalSince1970: n.modified), now: Date(ms: clock.ms())))
                 .nfont(.caption).foregroundStyle(NT.text3)
         }
         .padding(.vertical, NSpace.s)

@@ -1090,7 +1090,8 @@
     },
     "mac": {
       "enabled": false,
-      "brew": false
+      "brew": false,
+      "battery_health": false
     }
   }
 }

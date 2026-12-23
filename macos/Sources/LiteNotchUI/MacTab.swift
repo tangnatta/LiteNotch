@@ -18,7 +18,9 @@ struct MacTab: View {
                 }
             }
         } else if let store = model.app?.mac {
-            MacPane(store: store, brew: model.view?.settings.mac.brew == true)
+            MacPane(
+                store: store, brew: model.view?.settings.mac.brew == true,
+                battery: model.view?.settings.mac.batteryHealth == true)
         } else {
             EmptyState(symbol: "internaldrive", title: "Not available", hint: "")
         }
@@ -29,13 +31,14 @@ struct MacPane: View {
     @Environment(\.clock) private var clock
     @ObservedObject var store: MacStore
     var brew = false
+    var battery = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: NSpace.m) {
             header
             NotchScroll { list }
         }
-        .task { await store.refresh(brew: brew) }
+        .task { await store.refresh(brew: brew, battery: battery) }
     }
 
     var list: some View {
@@ -64,6 +67,9 @@ struct MacPane: View {
                 if let d = store.disk, d.total > 0 {
                     ProgressBar(value: 1 - Double(d.free) / Double(d.total), tint: d.free < d.total / 10 ? NT.accent : NT.text1)
                 }
+                if battery, let b = store.battery {
+                    Text(verbatim: MacText.battery(b)).nfont(.caption).monospacedDigit().foregroundStyle(NT.text2).lineLimit(1)
+                }
             }
             .accessibilityElement(children: .combine)
             HStack(spacing: NSpace.s) {
@@ -80,7 +86,7 @@ struct MacPane: View {
                         TextPill(title: "Try again", height: NControl.small) { Task { await store.checkUpdates() } }
                     } else {
                         IconButton(symbol: "arrow.clockwise", label: "Refresh", size: NGlyph.small) {
-                            Task { await store.refresh(force: true, brew: brew) }
+                            Task { await store.refresh(force: true, brew: brew, battery: battery) }
                         }
                     }
                 }

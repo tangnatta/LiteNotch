@@ -192,6 +192,10 @@ largest files in Downloads.
 **Homebrew updates** (under it, also off) lists what `brew outdated` reports
 and copies `brew upgrade` for you to run. LiteNotch never upgrades anything.
 
+**Battery health** (also off) shows the battery's capacity as a share of its
+design and its charge cycles. The figure is worked out from the raw readings,
+so it can differ a few points from System Settings.
+
 ## 5. Appearance
 
 All in **Settings › General**. The defaults are the original look.

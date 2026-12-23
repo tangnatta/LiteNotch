@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import IOKit
 
 // The Mac tab (persona review, Dec 2026: of eight candidates from other
 // notch and utility apps, these four were wanted by three or more and
@@ -62,6 +63,12 @@ public enum UpdateState: Equatable {
     case failed
 }
 
+public struct BatteryHealth: Equatable {
+    /// Full charge now, as a percentage of the design capacity.
+    public var percent: Int
+    public var cycles: Int
+}
+
 public struct BrewPackage: Equatable, Identifiable {
     public var name: String
     public var installed: String
@@ -81,6 +88,8 @@ public enum BrewState: Equatable {
 public protocol MacProbe: Sendable {
     var home: URL { get }
     func disk() -> DiskSpace?
+    /// nil on a Mac without a battery.
+    func battery() -> BatteryHealth?
     /// Bytes on disk under `url`; nil when it is missing or unreadable.
     func size(of url: URL) -> Int64?
     /// Files at least `min` bytes under `dir`, largest first.
@@ -114,6 +123,22 @@ public enum MacText {
                 ApprovalPresentation.visible(s).unicodeScalars.map {
                     CharacterSet.controlCharacters.contains($0) ? " " : $0
                 }))
+    }
+
+    /// From `AppleSmartBattery`'s properties. The capacities are inside
+    /// `BatteryData` on macOS 27 and beside it on older ones. `MaxCapacity`
+    /// is a percentage on Apple silicon, so it is not read.
+    public static func batteryHealth(_ properties: [String: Any]) -> BatteryHealth? {
+        let inner = properties["BatteryData"] as? [String: Any] ?? [:]
+        func number(_ key: String) -> Int? { properties[key] as? Int ?? inner[key] as? Int }
+        guard let cycles = number("CycleCount"), let design = number("DesignCapacity"), design > 0,
+            let full = number("NominalChargeCapacity") ?? number("AppleRawMaxCapacity"), full > 0
+        else { return nil }
+        return BatteryHealth(percent: Int((Double(full) * 100 / Double(design)).rounded()), cycles: cycles)
+    }
+
+    public static func battery(_ b: BatteryHealth) -> String {
+        "Battery: \(b.percent) % of design, \(b.cycles) cycle\(b.cycles == 1 ? "" : "s")"
     }
 
     /// What Copy puts on the pasteboard: fixed text, never anything brew said.
@@ -165,6 +190,7 @@ public enum MacText {
 @MainActor
 public final class MacStore: ObservableObject {
     @Published public private(set) var disk: DiskSpace?
+    @Published public private(set) var battery: BatteryHealth?
     /// Measured size per spot id; a missing id is not on this Mac.
     @Published public private(set) var sizes: [String: Int64] = [:]
     @Published public private(set) var bigFiles: [BigFile] = []
@@ -195,7 +221,9 @@ public final class MacStore: ObservableObject {
 
     /// On opening the tab: measure again when older than `staleSecs`, ask
     /// for macOS updates (and Homebrew's, when on) when older than `updateSecs`.
-    public func refresh(force: Bool = false, brew: Bool = false, now: Date = Date()) async {
+    public func refresh(force: Bool = false, brew: Bool = false, battery: Bool = false, now: Date = Date()) async {
+        // One registry read, so no staleness rule.
+        if battery { self.battery = probe.battery() }
         if force || measuredAt.map({ now.timeIntervalSince($0) >= MacText.staleSecs }) ?? true {
             measuredAt = now
             await measure()
@@ -305,6 +333,17 @@ public struct SystemMacProbe: MacProbe {
             let free = v.volumeAvailableCapacityForImportantUsage, let total = v.volumeTotalCapacity
         else { return nil }
         return DiskSpace(free: free, total: Int64(total))
+    }
+
+    public func battery() -> BatteryHealth? {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        var properties: Unmanaged<CFMutableDictionary>?
+        guard IORegistryEntryCreateCFProperties(service, &properties, kCFAllocatorDefault, 0) == KERN_SUCCESS,
+            let dictionary = properties?.takeRetainedValue() as? [String: Any]
+        else { return nil }
+        return MacText.batteryHealth(dictionary)
     }
 
     public func size(of url: URL) -> Int64? {

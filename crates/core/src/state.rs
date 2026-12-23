@@ -289,6 +289,8 @@ pub struct MacConfig {
     pub enabled: bool,
     /// Off by default: list what `brew outdated` reports.
     pub brew: bool,
+    /// Off by default: one line on the battery's capacity and cycles.
+    pub battery_health: bool,
 }
 
 /// The Notes tab, which reads and writes Apple Notes. The shell does all of

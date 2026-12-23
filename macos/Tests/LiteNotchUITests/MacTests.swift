@@ -13,6 +13,7 @@ final class FakeMacProbe: MacProbe, @unchecked Sendable {
     var updateCalls = 0
     var brewAnswer: BrewState = .absent
     var brewCalls = 0
+    var batteryAnswer: BatteryHealth?
     private let real = SystemMacProbe()
 
     init() {
@@ -21,6 +22,7 @@ final class FakeMacProbe: MacProbe, @unchecked Sendable {
     }
 
     func disk() -> DiskSpace? { DiskSpace(free: 40_000_000_000, total: 256_000_000_000) }
+    func battery() -> BatteryHealth? { batteryAnswer }
     func size(of url: URL) -> Int64? {
         measures += 1
         return real.size(of: url)
@@ -97,6 +99,19 @@ final class MacTests: XCTestCase {
         XCTAssertEqual(store.brewCheckedAt, t0.addingTimeInterval(60))
         await store.refresh(brew: true, now: t0.addingTimeInterval(60 + MacText.updateSecs))
         XCTAssertEqual(probe.brewCalls, 2)
+    }
+
+    func testBatteryHealthIsReadFromEitherPlaceAndSaidPlainly() {
+        let new: [String: Any] = [
+            "CycleCount": 203, "MaxCapacity": 100,
+            "BatteryData": ["DesignCapacity": 6249, "NominalChargeCapacity": 5680, "AppleRawMaxCapacity": 5528],
+        ]
+        XCTAssertEqual(MacText.batteryHealth(new), BatteryHealth(percent: 91, cycles: 203))
+        let old: [String: Any] = ["CycleCount": 1, "DesignCapacity": 1000, "AppleRawMaxCapacity": 870]
+        XCTAssertEqual(MacText.batteryHealth(old).map(MacText.battery), "Battery: 87 % of design, 1 cycle")
+        XCTAssertNil(MacText.batteryHealth(["CycleCount": 3, "MaxCapacity": 100]))
+        XCTAssertNil(MacText.batteryHealth(["CycleCount": 3, "DesignCapacity": 0, "AppleRawMaxCapacity": 1]))
+        XCTAssertEqual(MacText.battery(BatteryHealth(percent: 87, cycles: 312)), "Battery: 87 % of design, 312 cycles")
     }
 
     func testADownloadsNameCannotDisguiseItself() {
@@ -223,8 +238,9 @@ final class MacTests: XCTestCase {
         probe.updateAnswer = .available(["macOS Tahoe 27.3"])
         probe.brewAnswer = .outdated([BrewPackage(name: "oven-sh/bun/bun", installed: "1.4.4", current: "1.5.0")])
         let store = MacStore(probe: probe)
-        await store.refresh(brew: true)
-        let shown = MacPane(store: store, brew: true)
+        probe.batteryAnswer = BatteryHealth(percent: 87, cycles: 312)
+        await store.refresh(brew: true, battery: true)
+        let shown = MacPane(store: store, brew: true, battery: true)
         let pane = VStack {
             shown.frame(height: 40, alignment: .top).clipped(); shown.list
         }

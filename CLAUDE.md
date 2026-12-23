@@ -963,6 +963,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   clipboard handler took every hot-key event. The core cleans the keys like
   the clipboard's and refuses the clipboard's own keys (one of the two
   would not register). Unit tests only; not pressed in the running app.
+  A kind filter (All / Text / Files / Image, `ClipFilter`; the core's only
+  kinds) sits beside the search, on its own row in the narrower shortcut
+  window. Shell only, not saved, and it filters the 60 newest matches the
+  view model carries. Not tried in the running app.
 - **Click targets**: each notification in the view carries `open`
   (`notify::OpenTarget`): another app by bundle id or name, or a tab and
   pane. The core picks it from the source (`Core::open_target`). Agent

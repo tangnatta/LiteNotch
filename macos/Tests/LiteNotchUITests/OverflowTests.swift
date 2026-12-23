@@ -106,6 +106,21 @@ final class OverflowTests: XCTestCase {
         XCTAssertLessThanOrEqual(height(NotesTab(model: p)), room.height, "Notes conflict")
     }
 
+    /// The kind filter must not push the row past either window's width.
+    func testTheClipboardRowFitsBothWindows() throws {
+        let (vm, p) = try panel("idle")
+        let popup = CGSize(
+            width: ClipboardPopupView.size.width - 2 * NSpace.l, height: ClipboardPopupView.size.height - 2 * NSpace.l)
+        for (name, size, view) in [
+            ("tab", room, ClipboardTab(vm: vm, model: p)),
+            ("window", popup, ClipboardTab(vm: vm, model: p, afterCopy: {})),
+        ] {
+            let fit = NSHostingController(rootView: view).sizeThatFits(in: size)
+            XCTAssertLessThanOrEqual(fit.width, size.width, name)
+            XCTAssertLessThanOrEqual(fit.height, size.height, name)
+        }
+    }
+
     func testEveryOtherTabFitsThePanel() throws {
         for name in ["idle", "media", "pomodoro", "pair", "banner", "caffeine", "calendar", "day", "body", "body-water"] {
             let (vm, p) = try panel(name)

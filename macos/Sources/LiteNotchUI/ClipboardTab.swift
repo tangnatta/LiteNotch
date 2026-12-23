@@ -1,5 +1,29 @@
 import SwiftUI
 
+/// Which kinds the list shows. The window's own choice, never saved.
+enum ClipFilter: CaseIterable {
+    case all, text, files, image
+
+    var title: String {
+        switch self {
+        case .all: return "All"
+        case .text: return "Text"
+        case .files: return "Files"
+        case .image: return "Image"
+        }
+    }
+
+    // shortcut: filters the view's newest 60 clips; filter in the core if an older one must be findable.
+    func apply(_ items: [ClipView]) -> [ClipView] {
+        switch self {
+        case .all: return items
+        case .text: return items.filter { $0.kind == .text }
+        case .files: return items.filter { $0.kind == .files }
+        case .image: return items.filter { $0.kind == .image }
+        }
+    }
+}
+
 struct ClipboardTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
@@ -17,8 +41,10 @@ struct ClipboardTab: View {
     /// The row ↑ ↓ point at; only with `afterCopy`.
     @State private var selection = 0
     @FocusState private var focused: Bool
+    @State private var filter = ClipFilter.all
 
     private var items: [ClipView] { vm.clipboard.items }
+    private var shown: [ClipView] { filter.apply(items) }
     private var hasUnpinned: Bool { items.contains { !$0.pinned } || !vm.colors.isEmpty }
 
     var body: some View {
@@ -35,6 +61,8 @@ struct ClipboardTab: View {
         VStack(spacing: NSpace.m) {
             HStack(spacing: NSpace.m) {
                 searchField
+                // The narrower shortcut window gives the filter its own row.
+                if afterCopy == nil { filterPill }
                 IconButton(
                     symbol: "eyedropper", label: "Pick a colour from the screen", size: NGlyph.regular, frame: 30,
                     help: "Pick a colour from anywhere on the screen and copy it as #RRGGBB"
@@ -46,18 +74,19 @@ struct ClipboardTab: View {
                     model.send(.clipClear)
                 }
             }
+            if afterCopy != nil { filterPill.frame(maxWidth: .infinity, alignment: .leading) }
             swatches
             if afterCopy == nil, let w = model.app?.screenshots {
                 ScreenshotShelf(watcher: w).onAppear { w.refresh() }
             }
-            if items.isEmpty {
+            if shown.isEmpty {
                 empty
             } else {
                 NotchScroll {
                     let now = nowMs(Date(), offset: offset)
-                    ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { idx, item in
                         row(item, now: now)
-                        if idx < items.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
+                        if idx < shown.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
                     }
                     .padding(.horizontal, NSpace.s)
                 }
@@ -71,6 +100,7 @@ struct ClipboardTab: View {
             if afterCopy != nil { focused = true }
         }
         .onChange(of: vm.clipboard.query) { _, _ in selection = 0 }
+        .onChange(of: filter) { _, _ in selection = 0 }
         .onKeyPress(.downArrow) { step(1) }
         .onKeyPress(.upArrow) { step(-1) }
         .onChange(of: focused) { _, f in model.requestKeyboard(f) }
@@ -82,7 +112,7 @@ struct ClipboardTab: View {
             prompt: "Search clipboard", text: $query, focused: $focused,
             onTap: { model.requestKeyboard(true) },
             onSubmit: {
-                if afterCopy != nil, let item = ClipPick.picked(items, selection) {
+                if afterCopy != nil, let item = ClipPick.picked(shown, selection) {
                     copy(item)
                 } else {
                     focused = false
@@ -90,6 +120,12 @@ struct ClipboardTab: View {
             }
         )
         .onChange(of: query) { _, q in debounce(q) }
+    }
+
+    private var filterPill: some View {
+        SegmentedPill(
+            options: ClipFilter.allCases.map { (value: $0, title: $0.title) },
+            selection: $filter, label: "Kind", height: 30)
     }
 
     /// Colours picked from the screen; a click copies one again.
@@ -137,7 +173,7 @@ struct ClipboardTab: View {
 
     private func step(_ by: Int) -> KeyPress.Result {
         guard afterCopy != nil else { return .ignored }
-        selection = ClipPick.move(selection, by: by, count: items.count)
+        selection = ClipPick.move(selection, by: by, count: shown.count)
         return .handled
     }
 
@@ -155,7 +191,11 @@ struct ClipboardTab: View {
     }
 
     @ViewBuilder private var empty: some View {
-        if vm.clipboard.query.isEmpty {
+        if !items.isEmpty {
+            EmptyState(
+                symbol: "line.3.horizontal.decrease", title: "No matches",
+                hint: "Nothing of this kind here. Choose All to see the rest.")
+        } else if vm.clipboard.query.isEmpty {
             EmptyState(
                 symbol: "doc.on.clipboard", title: "Nothing copied yet",
                 hint: "Copy something and it appears here.")
@@ -168,7 +208,7 @@ struct ClipboardTab: View {
 
     /// Items Clear would remove, when the list shows all of them.
     private var clearCount: Int? {
-        guard vm.clipboard.query.isEmpty, items.count == vm.clipboard.total else { return nil }
+        guard vm.clipboard.query.isEmpty, filter == .all, items.count == vm.clipboard.total else { return nil }
         return items.filter { !$0.pinned }.count
     }
 
@@ -274,7 +314,7 @@ struct ClipboardTab: View {
         }
         .padding(.vertical, NSpace.xs)
         .background(
-            afterCopy != nil && items.firstIndex(where: { $0.id == item.id }) == selection ? NT.fillHi : .clear,
+            afterCopy != nil && shown.firstIndex(where: { $0.id == item.id }) == selection ? NT.fillHi : .clear,
             in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous)
         )
         .rowHover()

@@ -37,6 +37,72 @@ extension SettingsSection {
     }
 }
 
+/// What the sidebar's search looks in: a section's name and its row labels.
+/// A new row in a pane gets its label here too.
+enum SettingsSearch {
+    static func labels(_ s: SettingsSection) -> [String] {
+        switch s {
+        case .general:
+            return [
+                "Launch at login", "Open on hover", "Show on every display", "Show Mac tab",
+                "Open the panel with a shortcut", "Latest screenshot in Clipboard", "Battery in the notch",
+                "Warn when the Mac is hot", "Theme", "Accent", "Notch style", "Attached", "Island", "Closed notch",
+                "Shrink in full screen", "Panel", "Liquid Glass", "Check for updates", "Quit LiteNotch",
+            ]
+        case .notch:
+            return [
+                "Show two at once", "Dot when an agent is waiting", "Count the waiting agents", "Order", "Preview",
+            ]
+        case .day:
+            return [
+                "Day progress", "Starts", "Ends", "Days", "Icon", "Animate", "Eye break", "Water", "Stretch",
+                "Home\u{2019}s big card",
+            ]
+        case .timer:
+            return [
+                "Focus", "Pomodoro", "Short break", "Long break", "Rounds before a long break", "Auto-start breaks",
+                "Auto-start focus", "Heads-up before it ends", "Sound when time is up", "A few words after a break",
+                "Remind me if I keep working on a break", "Quiet during meetings",
+            ]
+        case .music:
+            return [
+                "Show now playing", "Progress ring", "Show a new song for a moment", "Speaker", "Microphone", "Camera",
+                "Headphones",
+            ]
+        case .notifications:
+            return [
+                "Show notifications", "Notifications from other apps", "Accessibility", "Banner stays for",
+                "Hold during focus",
+            ]
+        case .calendar: return ["Show calendar events", "Remind before it starts", "Tell me when it starts"]
+        case .notes: return ["Show Notes tab", "Shortcuts while typing in a note"]
+        case .clipboard:
+            return ["Clipboard history", "Keep after restart", "History size", "Skip passwords", "Open history with a shortcut"]
+        case .agents:
+            return [
+                "Claude Code", "Claude Desktop", "Codex", "Antigravity", "Hooks", "Limits in the notch", "Usage gauges",
+                "Gauge colour", "Show cost in", "Baht to a dollar", "Alert near the limit", "Show agent activity",
+                "Wait for my answer", "Countdown ring", "Approval",
+            ]
+        case .keepAwake:
+            return [
+                "What stays awake", "With the lid closed", "Lid mode ends after", "Stop keeping awake below", "Battery",
+                "Keep awake now for",
+            ]
+        case .privacy: return ["Usage statistics", "Stored counts"]
+        }
+    }
+
+    /// The sections to list for `query`: all of them while it is blank.
+    static func matches(_ query: String) -> [SettingsSection] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return SettingsSection.allCases }
+        return SettingsSection.allCases.filter { s in
+            ([s.title] + labels(s)).contains { $0.localizedCaseInsensitiveContains(q) }
+        }
+    }
+}
+
 /// Categories on the left, one category's options on the right.
 struct SettingsTab: View {
     let vm: ViewModel
@@ -51,6 +117,8 @@ struct SettingsTab: View {
     @State private var recording = false
     @State private var recordingKey: WritableKeyPath<Settings, String> = \.clipboard.shortcutKey
     @State private var recorder: Any?
+    @State private var search = ""
+    @FocusState private var searching: Bool
 
     init(vm: ViewModel, model: PanelState) {
         self.vm = vm
@@ -62,8 +130,23 @@ struct SettingsTab: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: NSpace.l) {
-            sidebar
-                .frame(width: 132)
+            VStack(spacing: NSpace.s) {
+                SearchField(
+                    prompt: "Search", text: $search, focused: $searching, height: NControl.regular,
+                    onTap: { model.requestKeyboard(true) }, onSubmit: { searching = false }
+                )
+                .onExitCommand {
+                    search = ""
+                    searching = false
+                }
+                sidebar
+            }
+            .frame(width: 132)
+            .onChange(of: search) { _, q in
+                if !q.isEmpty, let first = SettingsSearch.matches(q).first { model.settingsSection = first }
+            }
+            .onChange(of: searching) { _, f in model.requestKeyboard(f) }
+            .onDisappear { if searching { model.requestKeyboard(false) } }
             Rectangle().fill(NT.hairline).frame(width: 1).accessibilityHidden(true)
             NotchScroll {
                 VStack(alignment: .leading, spacing: NSpace.m) { pane }
@@ -103,7 +186,9 @@ struct SettingsTab: View {
         ScrollViewReader { proxy in
             NotchScroll {
                 VStack(spacing: NSpace.xxs) {
-                    ForEach(SettingsSection.allCases, id: \.self) { s in
+                    let found = SettingsSearch.matches(search)
+                    if found.isEmpty { EmptyRowText(title: "No matches") }
+                    ForEach(found, id: \.self) { s in
                         let on = s == model.settingsSection
                         Button {
                             model.settingsSection = s

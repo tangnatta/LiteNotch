@@ -54,7 +54,7 @@ Pick one; a seventh needs a reason.
 ## Components to reuse
 
 `BackButton` (the one way back from a page in a tab), `ApprovalDot` (the approval's dot, optionally with its countdown ring), `StatusTag` (a state word in a capsule; tones neutral, strong, accent, accentOutline, warning), `NotchToggle`, `IconButton`, `TextPill`, `ConfirmPill`, `SegmentedPill`,
-`MiniStepper`, `ProgressBar`, `SectionLabel`, `Card`, `Hairline`,
+`SearchField`, `MiniStepper`, `ProgressBar`, `SectionLabel`, `Card`, `Hairline`,
 `EmptyState` (a whole tab) and `EmptyRowText` (a row with nothing to show), `WarningText`, `NotchScroll`, `.rowHover()`, `.controlHover()`.
 
 ## States

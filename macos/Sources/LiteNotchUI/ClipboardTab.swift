@@ -8,7 +8,6 @@ struct ClipboardTab: View {
     /// focus at once and ↑ ↓ Return over the rows.
     var afterCopy: (() -> Void)? = nil
 
-    @Environment(\.isSnapshot) private var snapshot
     @Environment(\.clockOffsetMs) private var offset
     @State private var query = ""
     @State private var queryWork: DispatchWorkItem?
@@ -79,40 +78,18 @@ struct ClipboardTab: View {
     }
 
     private var searchField: some View {
-        HStack(spacing: NSpace.s) {
-            Image(systemName: "magnifyingglass").glyph(NGlyph.small)
-                .foregroundStyle(NT.text3)
-            if snapshot {
-                Text(verbatim: query.isEmpty ? "Search clipboard" : query)
-                    .nfont(.body).foregroundStyle(NT.text3)
-                Spacer(minLength: 0)
-            } else {
-                TextField(
-                    "", text: $query,
-                    prompt: Text(verbatim: "Search clipboard").foregroundColor(NT.text3)
-                )
-                .textFieldStyle(.plain)
-                .font(NType.body.font)
-                .foregroundStyle(NT.text1)
-                .focused($focused)
-                .onChange(of: query) { _, q in debounce(q) }
-                .onSubmit {
-                    if afterCopy != nil, let item = ClipPick.picked(items, selection) {
-                        copy(item)
-                    } else {
-                        focused = false
-                    }
+        SearchField(
+            prompt: "Search clipboard", text: $query, focused: $focused,
+            onTap: { model.requestKeyboard(true) },
+            onSubmit: {
+                if afterCopy != nil, let item = ClipPick.picked(items, selection) {
+                    copy(item)
+                } else {
+                    focused = false
                 }
-                .simultaneousGesture(TapGesture().onEnded { model.requestKeyboard(true) })
-                .accessibilityLabel(Text(verbatim: "Search clipboard"))
             }
-            if !query.isEmpty && !snapshot {
-                IconButton(symbol: "xmark.circle.fill", label: "Clear search", size: NGlyph.small, frame: 24) { query = "" }
-            }
-        }
-        .padding(.horizontal, NSpace.m)
-        .frame(height: 30)
-        .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        )
+        .onChange(of: query) { _, q in debounce(q) }
     }
 
     /// Colours picked from the screen; a click copies one again.

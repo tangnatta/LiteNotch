@@ -409,7 +409,11 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   a hardware notch), Inbox, Settings on the right (`TabBar.right`).
   Settings is a sidebar of feature categories (`AppModel.settingsSection`,
   so other tabs can deep-link), most used first since the last ones sit
-  below the fold. General lists every choice in one place (notch style, closed notch,
+  below the fold. A search field above the sidebar (`SearchField`, shared with
+  the Clipboard tab) lists only the sections whose name or row labels match
+  (`SettingsSearch`, a hand-kept table: a new row adds its label there) and
+  selects the first; Esc or the clear button empties it. Unit-tested, not
+  yet tried in the running app. General lists every choice in one place (notch style, closed notch,
   Shrink and Panel included), with the update check and Quit (there is
   no Dock icon) last: first, Quit read as a warning to four of five
   persona reviewers (Dec 2026); a "More options" fold for those four was tried and

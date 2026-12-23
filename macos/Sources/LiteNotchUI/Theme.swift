@@ -1112,6 +1112,46 @@ extension SegmentedPill {
     }
 }
 
+/// The one search box (Clipboard, Settings). The caller focuses it and asks
+/// the panel for the keyboard.
+struct SearchField: View {
+    let prompt: String
+    @Binding var text: String
+    var focused: FocusState<Bool>.Binding
+    var height: CGFloat = 30
+    let onTap: () -> Void
+    var onSubmit: () -> Void = {}
+
+    @Environment(\.isSnapshot) private var snapshot
+
+    var body: some View {
+        HStack(spacing: NSpace.s) {
+            Image(systemName: "magnifyingglass").glyph(NGlyph.small)
+                .foregroundStyle(NT.text3)
+            if snapshot {
+                Text(verbatim: text.isEmpty ? prompt : text)
+                    .nfont(.body).foregroundStyle(NT.text3).lineLimit(1)
+                Spacer(minLength: 0)
+            } else {
+                TextField("", text: $text, prompt: Text(verbatim: prompt).foregroundColor(NT.text3))
+                    .textFieldStyle(.plain)
+                    .font(NType.body.font)
+                    .foregroundStyle(NT.text1)
+                    .focused(focused)
+                    .onSubmit(onSubmit)
+                    .simultaneousGesture(TapGesture().onEnded { onTap() })
+                    .accessibilityLabel(Text(verbatim: prompt))
+            }
+            if !text.isEmpty && !snapshot {
+                IconButton(symbol: "xmark.circle.fill", label: "Clear search", size: NGlyph.small, frame: height - 6) { text = "" }
+            }
+        }
+        .padding(.horizontal, NSpace.m)
+        .frame(height: height)
+        .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+    }
+}
+
 /// Centred icon + what the feature does and how to start it.
 /// `EmptyState`'s words for a row that has nothing to show (Home's
 /// calendar and inbox rows): the same title and hint styles, one line each,

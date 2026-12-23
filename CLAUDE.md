@@ -424,8 +424,13 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   works; a tenth tab has no key). Only while the panel holds the keyboard,
   which is still only after a text field or the key recorder asked for it:
   neither hover nor the panel shortcut takes it from the app in front. A
-  field's own Escape (`onExitCommand`) comes first. Nothing while an
-  approval shows; no key decides one. After ⌘N the old page's release of the
+  field's own Escape (`onExitCommand`) comes first. While an approval
+  shows only ←/→ work, stepping between waiting requests when no field
+  has the keys (`PanelState.stepApproval`, which the header's arrows use
+  too); no key decides one, and an approval never takes the keyboard for
+  them, so they work only if the panel already held it. Once the shown
+  request is answered the next one takes its place, else the previous
+  (it jumped back to the first before). After ⌘N the old page's release of the
   keyboard is ignored, so the panel stays open with the keys (Esc works)
   until the pointer leaves it, then it closes as usual (releasing it at once
   left an open panel that heard no Esc). ⌘N does nothing while input is

@@ -57,6 +57,63 @@ final class PanelKeyTests: XCTestCase {
         _ = model
     }
 
+    func testArrowsStepThroughApprovalsAndAnswerNone() throws {
+        let bridge = MockBridge()
+        let model = AppModel(bridge: bridge)
+        var vm = try fixture("approval")
+        let first = try XCTUnwrap(vm.agents.pending.first)
+        vm.agents.pending = ["a", "b", "c"].map {
+            var r = first
+            r.id = $0
+            return r
+        }
+        model.apply(vm)
+        let p = model.primary
+        p.open()
+        let panel = NotchPanel(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100))
+        panel.onArrow = { p.stepApproval($0) }
+        func press(_ code: Int) throws {
+            let key = code == kVK_LeftArrow ? NSLeftArrowFunctionKey : NSRightArrowFunctionKey
+            let arrow = String(UnicodeScalar(UInt16(key))!)
+            panel.sendEvent(
+                try XCTUnwrap(
+                    NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: [.function, .numericPad], timestamp: 0,
+                        windowNumber: panel.windowNumber, context: nil, characters: arrow,
+                        charactersIgnoringModifiers: arrow, isARepeat: false, keyCode: UInt16(code))))
+        }
+        func shown() -> String {
+            let pending = model.view?.agents.pending ?? []
+            return pending[p.approvalIndex(pending)].id
+        }
+        let sent = bridge.sent
+
+        try press(kVK_RightArrow)
+        XCTAssertEqual(shown(), "a", "the panel does not hold the keyboard")
+        panel.allowsKey = true
+        try press(kVK_RightArrow)
+        XCTAssertEqual(shown(), "b")
+        try press(kVK_LeftArrow)
+        try press(kVK_LeftArrow)
+        XCTAssertEqual(shown(), "a")
+        try press(kVK_RightArrow)
+        XCTAssertEqual(bridge.sent, sent)
+
+        // "b" answered: "c" takes its place, and a new arrival does not move it.
+        vm.agents.pending.remove(at: 1)
+        model.apply(vm)
+        XCTAssertEqual(shown(), "c")
+        var d = first
+        d.id = "d"
+        vm.agents.pending.append(d)
+        model.apply(vm)
+        XCTAssertEqual(shown(), "c")
+        // The last of the old list answered: the one before it, not the newcomer.
+        vm.agents.pending.removeAll { $0.id == "c" }
+        model.apply(vm)
+        XCTAssertEqual(shown(), "a")
+    }
+
     /// A real panel, never shown: Escape and ⌘3 arrive from a focused text
     /// view, and only while the panel holds the keyboard.
     func testThePanelHearsTheKeys() throws {

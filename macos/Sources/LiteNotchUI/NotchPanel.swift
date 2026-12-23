@@ -40,6 +40,9 @@ final class NotchPanel: NSPanel {
     /// ⌘1…⌘9.
     var onDigit: (Int) -> Void = { _ in }
 
+    /// ← and →, when no field took them: -1 or 1.
+    var onArrow: (Int) -> Void = { _ in }
+
     /// By key, not character: a Thai layout types no digits there.
     static let digitKeys = [
         kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8,
@@ -52,7 +55,13 @@ final class NotchPanel: NSPanel {
 
     /// With no field focused AppKit sends Escape here, never to `cancelOperation`.
     override func keyDown(with event: NSEvent) {
-        if Int(event.keyCode) == kVK_Escape { cancelOperation(nil) } else { super.keyDown(with: event) }
+        let plain = event.modifierFlags.isDisjoint(with: [.command, .shift, .option, .control])
+        switch Int(event.keyCode) {
+        case kVK_Escape: cancelOperation(nil)
+        case kVK_LeftArrow where allowsKey && plain && !(firstResponder is NSText): onArrow(-1)
+        case kVK_RightArrow where allowsKey && plain && !(firstResponder is NSText): onArrow(1)
+        default: super.keyDown(with: event)
+        }
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -343,6 +352,7 @@ public final class NotchPanelController {
         window.contentView = host
         window.onEscape = { [weak state] in state?.escapePressed() }
         window.onDigit = { [weak state] n in state?.pickTab(number: n) }
+        window.onArrow = { [weak state] d in state?.stepApproval(d) }
         let entry = PanelEntry(window: window, state: state)
         // Active glass while open or showing a toast, never closed.
         // `receive(on:)` hops to the next turn, so `mode` is read after

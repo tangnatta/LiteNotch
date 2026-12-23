@@ -924,7 +924,6 @@ struct ExpandedView: View {
     @ObservedObject var model: PanelState
     let ear: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shownApproval: String?
 
     /// Attached, the header row shares the notch's height and steps around
     /// it; the island panel sits below the notch and needs neither.
@@ -938,18 +937,13 @@ struct ExpandedView: View {
         let pending = vm?.agents.pending ?? []
         VStack(spacing: 0) {
             if !pending.isEmpty {
-                // The one being looked at; the first when it was answered or
-                // none was picked.
-                let i = pending.firstIndex { $0.id == shownApproval } ?? 0
+                let i = model.approvalIndex(pending)
                 let request = pending[i]
                 let ring = vm?.settings.agent.approvalRing ?? false
                 ApprovalHeader(
                     index: i + 1, total: pending.count, gap: headerGap, ear: ear,
                     countdown: ring ? (request.expiresMs, vm?.settings.agent.approvalTimeoutSecs ?? 0) : nil
-                ) { d in
-                    let j = min(max(i + d, 0), pending.count - 1)
-                    shownApproval = pending[j].id
-                }
+                ) { model.stepApproval($0) }
                 // Each request's ring starts from its own level.
                 .id(request.id)
                 .frame(height: headerHeight)

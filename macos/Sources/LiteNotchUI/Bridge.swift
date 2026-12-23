@@ -943,10 +943,34 @@ public final class PanelState: ObservableObject {
         if !on && !pointerInside { hoverChanged(false) }
     }
 
+    // MARK: Approvals
+
+    /// The request picked with the header's arrows or ←/→, and the list it
+    /// was picked from.
+    @Published private var approvalPick: (id: String, among: [String])?
+
+    /// Which of `pending` is shown. Once the picked one is answered, the one
+    /// that was after it takes its place, else the one before.
+    func approvalIndex(_ pending: [PermissionRequest]) -> Int {
+        guard let pick = approvalPick, let at = pick.among.firstIndex(of: pick.id) else { return 0 }
+        for id in pick.among[at...] + pick.among[..<at].reversed() {
+            if let i = pending.firstIndex(where: { $0.id == id }) { return i }
+        }
+        return 0
+    }
+
+    /// Looks at the previous or next request. Never answers one.
+    public func stepApproval(_ d: Int) {
+        let pending = view?.agents.pending ?? []
+        guard expanded, pending.count > 1 else { return }
+        let i = min(max(approvalIndex(pending) + d, 0), pending.count - 1)
+        approvalPick = (pending[i].id, pending.map(\.id))
+    }
+
     // MARK: Keys
     //
-    // Only while the panel holds the keyboard (`NotchPanel.allowsKey`). An
-    // approval gets none of them: no key decides or hides one.
+    // Only while the panel holds the keyboard (`NotchPanel.allowsKey`). On an
+    // approval only ←/→ work: no key decides or hides one.
 
     public func escapePressed() {
         guard expanded, view?.agents.pending.isEmpty ?? true else { return }

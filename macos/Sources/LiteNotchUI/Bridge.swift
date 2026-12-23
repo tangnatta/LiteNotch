@@ -365,6 +365,12 @@ public final class AppModel: ObservableObject {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString($0, forType: .string)
     }
+    /// Speaks a line through VoiceOver (`general.announce`). Tests replace it.
+    public var announce: (String) -> Void = { text in
+        NSAccessibility.post(
+            element: NSApplication.shared, notification: .announcementRequested,
+            userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
     /// Brings another app forward. Tests replace it.
     public var activateApp: (OpenTarget) -> Void = AppModel.activate
     /// "Reset and ask again": clears a stale Accessibility entry and asks
@@ -514,6 +520,9 @@ public final class AppModel: ObservableObject {
         }
         if let b = vm.inbox.banner, b.id != latestBanner?.item.id {
             latestBanner = (b, uptime())
+        }
+        if vm.settings.general.announce, let text = Announcement.text(before: view, after: vm) {
+            announce(text)
         }
         if before != after {
             withAnimation(NMotion.spring) { view = vm }

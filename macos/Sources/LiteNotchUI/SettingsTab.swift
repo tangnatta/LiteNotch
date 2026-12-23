@@ -46,7 +46,8 @@ enum SettingsSearch {
             return [
                 "Launch at login", "Open on hover", "Show on every display", "Show Mac tab",
                 "Open the panel with a shortcut", "Latest screenshot in Clipboard", "Battery in the notch",
-                "Warn when the Mac is hot", "Theme", "Accent", "Notch style", "Attached", "Island", "Closed notch",
+                "Warn when the Mac is hot", "Announce for VoiceOver", "Theme", "Accent", "Notch style", "Attached", "Island",
+                "Closed notch",
                 "Shrink in full screen", "Panel", "Liquid Glass", "Check for updates", "Quit LiteNotch",
             ]
         case .notch:
@@ -277,6 +278,9 @@ struct SettingsTab: View {
         toggle(
             "Warn when the Mac is hot", $draft.peek.thermal,
             caption: "A moment\u{2019}s note when macOS reports the Mac running warm or hot.")
+        toggle(
+            "Announce for VoiceOver", $draft.general.announce,
+            caption: "Says when an agent needs approval (name and tool) or a notification shows (title only).")
         Hairline().padding(.vertical, NSpace.xxs)
         row("Theme") {
             SegmentedPill(

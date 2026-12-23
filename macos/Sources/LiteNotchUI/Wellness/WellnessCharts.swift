@@ -79,3 +79,53 @@ private struct DashedLine: Shape {
         }
     }
 }
+
+/// Wander through the day like macOS's Battery chart: a bar per quarter of
+/// an hour from 03:00, times away shaded. `axis` adds the grid, the hours
+/// and a mark under each time away.
+struct WanderChart: View {
+    let bins: [WanderDay.Bin]
+    var axis = false
+
+    var body: some View {
+        Canvas { c, size in
+            let step = size.width / CGFloat(WanderDay.bins)
+            let base = axis ? size.height - 18 : size.height
+            for (i, b) in bins.enumerated() where b.away {
+                c.fill(Path(CGRect(x: CGFloat(i) * step, y: 0, width: step, height: base)), with: .color(NT.levelFull.opacity(0.16)))
+                if axis {
+                    c.fill(Path(CGRect(x: CGFloat(i) * step, y: base + 2, width: step, height: 3)), with: .color(NT.levelFull))
+                }
+            }
+            if axis {
+                for y in [0, base / 2, base] {
+                    c.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 0.5)), with: .color(NT.hairline))
+                }
+                for h in 0...8 {
+                    let x = CGFloat(h * 12) * step
+                    let line = Path { p in
+                        p.move(to: CGPoint(x: x, y: 0))
+                        p.addLine(to: CGPoint(x: x, y: size.height - 4))
+                    }
+                    c.stroke(line, with: .color(NT.hairline), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
+                    if h < 8 {
+                        let hour = String(format: "%02d", (3 + h * 3) % 24)
+                        c.draw(
+                            Text(verbatim: hour).font(NType.caption.font).foregroundStyle(NT.text3),
+                            at: CGPoint(x: x + 3, y: size.height), anchor: .bottomLeading)
+                    }
+                }
+            }
+            for (i, b) in bins.enumerated() {
+                guard let level = b.level else { continue }
+                let h = max(1, base * level / 100)
+                let bar = CGRect(x: CGFloat(i) * step + 0.5, y: base - h, width: max(1, step - 1), height: h)
+                c.fill(
+                    Path(roundedRect: bar, cornerRadius: 1),
+                    with: .color((level <= 20 ? NT.levelLow : NT.levelFull).opacity(axis ? 1 : 0.35)))
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: "Wander through the day, now \(Int((bins.last?.level ?? 0).rounded())) percent"))
+    }
+}

@@ -12,6 +12,7 @@
 //! started counting, and changes on events and at 03:00.
 
 pub mod agents;
+pub mod presence;
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -19,6 +20,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use crate::day;
 pub use agents::SessionEvent;
 use agents::{AgentDay, DayWork, EventKind, SessionWork};
+use presence::PresenceLog;
+pub use presence::{Presence, PresencePoint};
 
 /// Days of history kept, like analytics.
 const RETAIN_DAYS: u32 = 90;
@@ -58,6 +61,9 @@ pub struct SavedWellness {
     /// "Delete history" was last pressed then: transcripts from before it
     /// are not counted again.
     pub cleared_ms: u64,
+    /// Today's times away, for wander's day.
+    #[serde(skip_serializing_if = "PresenceLog::is_empty")]
+    pub presence: PresenceLog,
 }
 
 /// One number per day over `SERIES_DAYS`, oldest first, today last. A day
@@ -76,6 +82,9 @@ pub struct WellnessView {
     /// shell adds the time since.
     pub screen_ms: u64,
     pub screen_since_ms: Option<u64>,
+    /// When the user was here or away today, with wander's level at each
+    /// change, oldest first; nothing is added while wander is off.
+    pub presence: Vec<PresencePoint>,
     pub series: Vec<Series>,
 }
 
@@ -84,6 +93,7 @@ pub struct Wellness {
     cfg: WellnessConfig,
     days: BTreeMap<u32, WellnessDay>,
     cleared_ms: u64,
+    presence: PresenceLog,
     /// Screen time counted since then; `None` while away or off.
     screen_since: Option<u64>,
     /// The last `settle`: screen time is known up to then.
@@ -111,11 +121,16 @@ struct Session {
 
 impl Wellness {
     pub fn from_persisted(cfg: WellnessConfig, saved: Option<SavedWellness>) -> Self {
-        let SavedWellness { days, cleared_ms } = saved.unwrap_or_default();
+        let SavedWellness {
+            days,
+            cleared_ms,
+            presence,
+        } = saved.unwrap_or_default();
         Self {
             cfg,
             days,
             cleared_ms,
+            presence,
             ..Self::default()
         }
     }
@@ -128,8 +143,16 @@ impl Wellness {
             days.entry(day).or_default().screen_ms += self.now.saturating_sub(since);
         }
         days.retain(|_, d| *d != WellnessDay::default());
-        let cleared_ms = self.cleared_ms;
-        (!days.is_empty() || cleared_ms > 0).then_some(SavedWellness { days, cleared_ms })
+        // LiteNotch does not know when it is killed: after the last moment
+        // seen nothing is known.
+        let mut presence = self.presence.clone();
+        presence.stop(self.now);
+        let saved = SavedWellness {
+            days,
+            cleared_ms: self.cleared_ms,
+            presence,
+        };
+        (saved != SavedWellness::default()).then_some(saved)
     }
 
     /// Days with anything recorded, on or off, for "Delete history".
@@ -144,12 +167,14 @@ impl Wellness {
         self.days.clear();
         self.sessions.clear();
         self.cleared_ms = now;
+        self.presence.clear();
         self.screen_since = self.screen_since.map(|_| now);
     }
 
     pub fn set_config(&mut self, cfg: WellnessConfig, now: u64, offset: i32) {
         if self.cfg.enabled && !cfg.enabled {
             self.flush(now, offset);
+            self.presence.stop(now);
             self.screen_since = None;
             self.wake = None;
         }
@@ -176,8 +201,15 @@ impl Wellness {
     }
 
     /// Brings counting to `now`: the day turning over, the user going away
-    /// or coming back. Returns whether anything to save changed.
-    pub fn settle(&mut self, now: u64, offset: i32, counting: bool) -> bool {
+    /// or coming back. `wander_pct` is that gauge's level, `None` while off.
+    /// Returns whether anything to save changed.
+    pub fn settle(
+        &mut self,
+        now: u64,
+        offset: i32,
+        counting: bool,
+        wander_pct: Option<u8>,
+    ) -> bool {
         if !self.cfg.enabled {
             return false;
         }
@@ -201,6 +233,17 @@ impl Wellness {
                 changed = true;
             }
             _ => {}
+        }
+        if wander_pct.is_some() {
+            let state = if counting {
+                Presence::Here
+            } else {
+                Presence::Away
+            };
+            let start = day::day_start_ms(today, offset);
+            changed |= (self.presence).note(today, start, now, state, wander_pct);
+        } else {
+            changed |= self.presence.stop(now);
         }
         self.now = now;
         self.wake = Some(day::day_start_ms(today + 1, offset));
@@ -332,6 +375,7 @@ impl Wellness {
             day_ms: day::day_start_ms(today, offset),
             screen_ms: days.last().map_or(0, |d| d.screen_ms),
             screen_since_ms: self.screen_since,
+            presence: self.presence.of(today).to_vec(),
             series: series(&days),
         })
     }

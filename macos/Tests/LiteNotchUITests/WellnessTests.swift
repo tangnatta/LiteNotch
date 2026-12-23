@@ -28,6 +28,9 @@ final class WellnessModelTests: XCTestCase {
         let off = try fixture("idle")
         XCTAssertNil(off.wellness)
         XCTAssertFalse(off.settings.wellness.enabled)
+        let day = try XCTUnwrap(try fixture("wellness-wander").wellness).presence
+        XCTAssertEqual(day.map(\.state), [.here, .here, .away, .here, .here, .away, .here], "ran empty twice")
+        XCTAssertEqual(w.presence, [], "wander off")
     }
 }
 
@@ -87,7 +90,7 @@ final class WellnessViewTests: XCTestCase {
         for connected in [true, false] {
             for few in [false, true] {
                 for snapshot in [false, true] {
-                    var (vm, p, _) = try panel("wellness")
+                    var (vm, p, _) = try panel(few ? "wellness" : "wellness-wander")
                     if !connected { vm.agents.hooksInstalled = false; vm.agents.connectors = [] }
                     if few { vm.body = nil }
                     let tab = {
@@ -131,6 +134,7 @@ final class WellnessPagesTests: XCTestCase {
         XCTAssertEqual(badge(fact(.breaks, 1), at: .early), "Warming up")
         XCTAssertEqual(badge(fact(.breaks, 20), at: .early), "Break champion", "good news is never early")
         XCTAssertEqual(badge(fact(.breaks, 20, days: 4)), "Nice to meet you")
+        XCTAssertEqual(badge(fact(.wander, 10, usual: nil, days: 0), at: .early), "Wander o\u{2019}clock")
         let h = 3_600_000
         XCTAssertEqual(WellnessPages.part(12 * h - 1, dayMs: 0), .early, "14:59")
         XCTAssertEqual(WellnessPages.part(18 * h - 1, dayMs: 0), .day, "20:59")
@@ -177,7 +181,7 @@ final class WellnessPagesTests: XCTestCase {
         var w = try XCTUnwrap(vm.wellness)
         let now = try XCTUnwrap(w.screenSinceMs) + 30 * 60_000
         let facts = WellnessPages.facts(w, body: vm.body, agents: true, nowMs: now)
-        XCTAssertEqual(facts.first?.today, 290, "260 min counted, 30 since")
+        XCTAssertEqual(facts.first?.today, 218, "188 min counted, 30 since")
         let decisions = try XCTUnwrap(facts.first { $0.topic == .decisions })
         XCTAssertEqual(decisions.values, [52, 36, 4, 0, 44, 33, 18])
         XCTAssertEqual(decisions.days, 12, "one day was never seen")
@@ -228,4 +232,29 @@ final class WellnessPagesTests: XCTestCase {
         }
     }
 
+    func testWanderThroughTheDay() {
+        let q = 900_000
+        let points = [
+            WellnessPresencePoint(atMs: 4 * q, state: .here, levelPct: 50), WellnessPresencePoint(atMs: 8 * q, state: .away, levelPct: 10),
+            WellnessPresencePoint(atMs: 10 * q, state: .unknown, levelPct: 90),
+            WellnessPresencePoint(atMs: 12 * q, state: .here, levelPct: 50),
+        ]
+        let bins = WanderDay.bins(points, live: 30, dayMs: 0, nowMs: 14 * q)
+        XCTAssertEqual(bins.count, 15)
+        XCTAssertNil(bins[0].level, "before the first point nothing is known")
+        XCTAssertEqual(bins[4].level, 45)
+        XCTAssertEqual(bins[8], WanderDay.Bin(level: 30, away: true))
+        XCTAssertEqual(bins[10], WanderDay.Bin(), "LiteNotch was closed: not time away")
+        XCTAssertEqual(bins[12].level, 45)
+        XCTAssertEqual(bins[14].level, 30, "now is the live gauge")
+        // Away 0:08 to 0:18: over neither bar's middle, still shown.
+        let short = [
+            WellnessPresencePoint(atMs: 0, state: .here, levelPct: 50),
+            WellnessPresencePoint(atMs: 8 * 60_000, state: .away, levelPct: 40),
+            WellnessPresencePoint(atMs: 18 * 60_000, state: .here, levelPct: 80),
+        ]
+        XCTAssertEqual(WanderDay.bins(short, live: 60, dayMs: 0, nowMs: 3 * q).map(\.away), [true, true, false, false])
+        // A core that keeps no times: the level now, nothing made up.
+        XCTAssertEqual(WanderDay.bins([], live: 30, dayMs: 0, nowMs: 14 * q).compactMap(\.level), [30])
+    }
 }

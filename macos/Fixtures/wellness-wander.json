@@ -1,0 +1,601 @@
+{
+  "compact": {
+    "kind": "body",
+    "title": "Water",
+    "value": "0%",
+    "ends_at_ms": null,
+    "total_secs": 5400,
+    "count": 0,
+    "peek": null
+  },
+  "compact_secondary": null,
+  "waiting": false,
+  "attention": false,
+  "pomodoro": {
+    "phase": "idle",
+    "run_state": "stopped",
+    "remaining_secs": 1500,
+    "total_secs": 1500,
+    "ends_at_ms": null,
+    "round": 0,
+    "rounds_before_long": 4,
+    "completed_today": 0,
+    "focus_secs_today": 0
+  },
+  "media": null,
+  "clipboard": {
+    "items": [],
+    "total": 0,
+    "query": ""
+  },
+  "inbox": {
+    "banner": null,
+    "history": [],
+    "unread": 0,
+    "dnd": false
+  },
+  "agents": {
+    "sessions": [],
+    "pending": [],
+    "hooks_installed": true,
+    "statusline_installed": null,
+    "other_copies": 0,
+    "other_copies_missing": 0,
+    "connectors": []
+  },
+  "usage": {
+    "five_hour": null,
+    "seven_day": null,
+    "session_cost_usd": null,
+    "context_pct": null,
+    "model": null,
+    "updated_ms": 0,
+    "today": {
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0,
+      "messages": 0
+    },
+    "week": [
+      {
+        "day_start_ms": 1793836800000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1793923200000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1794009600000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1794096000000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1794182400000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1794268800000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1794355200000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      }
+    ],
+    "models": [],
+    "projects": [],
+    "week_models": [],
+    "week_projects": [],
+    "summary": "",
+    "codex": null,
+    "antigravity": null,
+    "web": [],
+    "oauth": null
+  },
+  "caffeine": {
+    "mode": "off",
+    "lid": "off",
+    "until_ms": null,
+    "guard": null
+  },
+  "meeting": {
+    "title": "Sprint review",
+    "items": [
+      {
+        "name": "Sprint goal recap",
+        "planned_secs": 300,
+        "elapsed_secs": 0,
+        "state": "pending"
+      },
+      {
+        "name": "Demo",
+        "planned_secs": 1500,
+        "elapsed_secs": 0,
+        "state": "pending"
+      },
+      {
+        "name": "Stakeholder feedback",
+        "planned_secs": 900,
+        "elapsed_secs": 0,
+        "state": "pending"
+      },
+      {
+        "name": "Backlog updates",
+        "planned_secs": 600,
+        "elapsed_secs": 0,
+        "state": "pending"
+      },
+      {
+        "name": "Wrap-up",
+        "planned_secs": 300,
+        "elapsed_secs": 0,
+        "state": "pending"
+      }
+    ],
+    "current": null,
+    "run_state": "stopped",
+    "ends_at_ms": null,
+    "running_since_ms": null,
+    "remaining_secs": 0,
+    "total_planned_secs": 3600,
+    "total_elapsed_secs": 0,
+    "presets": [
+      {
+        "id": "standup",
+        "title": "Daily stand-up"
+      },
+      {
+        "id": "sprint_review",
+        "title": "Sprint review"
+      },
+      {
+        "id": "sprint_planning",
+        "title": "Sprint planning"
+      },
+      {
+        "id": "retro",
+        "title": "Retrospective"
+      }
+    ]
+  },
+  "timer": {
+    "duration_secs": 300,
+    "run_state": "stopped",
+    "ends_at_ms": null,
+    "remaining_secs": 300,
+    "presets": [
+      60,
+      180,
+      300,
+      600,
+      900,
+      1800
+    ]
+  },
+  "calendar": {
+    "events": []
+  },
+  "day": null,
+  "body": {
+    "water": {
+      "span_ms": 5400000,
+      "left_ms": 0,
+      "empty_at_ms": null,
+      "last_ms": null,
+      "last_label": null
+    },
+    "stretch": {
+      "span_ms": 3600000,
+      "left_ms": 0,
+      "empty_at_ms": null,
+      "last_ms": null,
+      "last_label": null
+    },
+    "wander": {
+      "span_ms": 7200000,
+      "left_ms": 6336000,
+      "empty_at_ms": 1794401656000,
+      "last_ms": null,
+      "last_label": null
+    }
+  },
+  "wellness": {
+    "day_ms": 1794366000000,
+    "screen_ms": 11280000,
+    "screen_since_ms": 1794395320000,
+    "presence": [
+      {
+        "at_ms": 1794382000000,
+        "state": "here",
+        "level_pct": 50
+      },
+      {
+        "at_ms": 1794385600000,
+        "state": "here",
+        "level_pct": 0
+      },
+      {
+        "at_ms": 1794386500000,
+        "state": "away",
+        "level_pct": 0
+      },
+      {
+        "at_ms": 1794387220000,
+        "state": "here",
+        "level_pct": 48
+      },
+      {
+        "at_ms": 1794390676000,
+        "state": "here",
+        "level_pct": 0
+      },
+      {
+        "at_ms": 1794394000000,
+        "state": "away",
+        "level_pct": 0
+      },
+      {
+        "at_ms": 1794395320000,
+        "state": "here",
+        "level_pct": 88
+      }
+    ],
+    "series": [
+      {
+        "metric": "screen",
+        "values": [
+          410.0,
+          380.0,
+          120.0,
+          null,
+          440.0,
+          420.0,
+          395.0,
+          450.0,
+          400.0,
+          150.0,
+          110.0,
+          430.0,
+          390.0,
+          188.0
+        ]
+      },
+      {
+        "metric": "breaks",
+        "values": [
+          3.0,
+          4.0,
+          0.0,
+          null,
+          2.0,
+          3.0,
+          4.0,
+          3.0,
+          4.0,
+          1.0,
+          0.0,
+          3.0,
+          5.0,
+          4.0
+        ]
+      },
+      {
+        "metric": "refills",
+        "values": [
+          4.0,
+          5.0,
+          1.0,
+          null,
+          3.0,
+          6.0,
+          5.0,
+          4.0,
+          6.0,
+          2.0,
+          1.0,
+          5.0,
+          6.0,
+          7.0
+        ]
+      },
+      {
+        "metric": "switches",
+        "values": [
+          190.0,
+          170.0,
+          40.0,
+          null,
+          230.0,
+          210.0,
+          180.0,
+          220.0,
+          175.0,
+          60.0,
+          35.0,
+          205.0,
+          160.0,
+          95.0
+        ]
+      },
+      {
+        "metric": "decisions",
+        "values": [
+          42.0,
+          38.0,
+          0.0,
+          null,
+          55.0,
+          47.0,
+          40.0,
+          52.0,
+          36.0,
+          4.0,
+          0.0,
+          44.0,
+          33.0,
+          18.0
+        ]
+      },
+      {
+        "metric": "agent_run",
+        "values": [
+          21.0,
+          18.0,
+          null,
+          null,
+          16.0,
+          24.0,
+          22.0,
+          19.0,
+          28.0,
+          12.0,
+          null,
+          31.0,
+          34.0,
+          46.0
+        ]
+      },
+      {
+        "metric": "agent_alone",
+        "values": [
+          20.0,
+          17.0,
+          null,
+          null,
+          12.0,
+          24.0,
+          24.0,
+          16.0,
+          26.0,
+          33.0,
+          null,
+          29.0,
+          33.0,
+          50.0
+        ]
+      },
+      {
+        "metric": "agent_time",
+        "values": [
+          3.8,
+          3.9,
+          null,
+          null,
+          3.1,
+          4.0,
+          4.4,
+          3.5,
+          5.6,
+          7.5,
+          null,
+          4.8,
+          6.7,
+          11.4
+        ]
+      },
+      {
+        "metric": "agent_output",
+        "values": [
+          9143.0,
+          9474.0,
+          null,
+          null,
+          7418.0,
+          9702.0,
+          10500.0,
+          8308.0,
+          13333.0,
+          18000.0,
+          null,
+          11455.0,
+          16000.0,
+          27333.0
+        ]
+      },
+      {
+        "metric": "agent_commits",
+        "values": [
+          5.0,
+          4.0,
+          null,
+          null,
+          6.0,
+          7.0,
+          5.0,
+          6.0,
+          8.0,
+          0.0,
+          null,
+          7.0,
+          9.0,
+          6.0
+        ]
+      }
+    ]
+  },
+  "wellness_kept": 13,
+  "colors": [],
+  "analytics": [],
+  "update": {
+    "current": "0.2.12-beta",
+    "status": "idle",
+    "latest": null,
+    "url": null,
+    "checked_ms": null,
+    "channel": "beta",
+    "command": "brew update && brew upgrade --cask litenotch@beta && open -a LiteNotch"
+  },
+  "settings": {
+    "general": {
+      "persist_clipboard": false,
+      "hover_to_expand": true,
+      "usage_alerts": true,
+      "all_screens": false,
+      "shrink_full_screen": false,
+      "check_updates": false
+    },
+    "appearance": {
+      "theme": "system",
+      "accent": "#FF9E0A",
+      "notch_style": "attached",
+      "closed_notch": "dark",
+      "material": "solid",
+      "shrink": "off"
+    },
+    "media": {
+      "enabled": true,
+      "progress_ring": true
+    },
+    "pomodoro": {
+      "focus_secs": 1500,
+      "short_break_secs": 300,
+      "long_break_secs": 900,
+      "rounds_before_long": 4,
+      "auto_start_breaks": true,
+      "auto_start_focus": false,
+      "utc_offset_secs": 0
+    },
+    "clipboard": {
+      "enabled": true,
+      "max_items": 100,
+      "max_item_bytes": 262144,
+      "max_total_bytes": 4194304,
+      "ignore_concealed": true,
+      "excluded_apps": [],
+      "shortcut": false,
+      "shortcut_key": "shift+cmd+v"
+    },
+    "notify": {
+      "enabled": true,
+      "banner_secs": 5,
+      "max_history": 50,
+      "dnd_during_focus": true,
+      "dnd_min_priority": "high",
+      "system": false
+    },
+    "caffeine": {
+      "default_mode": "display",
+      "battery_floor_pct": 10,
+      "lid_closed": false,
+      "lid_limit_hours": 12
+    },
+    "agent": {
+      "enabled": true,
+      "approval_timeout_secs": 120,
+      "session_ttl_secs": 1800,
+      "session_keep_secs": 43200,
+      "auto_allow_tools": [],
+      "usage_gauges": false,
+      "gauge_style": "ring",
+      "gauge_colors": "accent",
+      "web_accounts": [],
+      "web_active": null,
+      "oauth_usage": false,
+      "codex_usage": false,
+      "antigravity_usage": false
+    },
+    "analytics": {
+      "enabled": true,
+      "share": false
+    },
+    "calendar": {
+      "enabled": false,
+      "alert_minutes": 5,
+      "alert_at_start": true
+    },
+    "notch": {
+      "order": [
+        "meeting",
+        "calendar",
+        "timer",
+        "pomodoro",
+        "media",
+        "caffeine",
+        "agent",
+        "day",
+        "body"
+      ],
+      "hidden": [],
+      "two_places": true,
+      "waiting_dot": true
+    },
+    "sound": {
+      "enabled": true,
+      "name": "Glass"
+    },
+    "peek": {
+      "track_change": true,
+      "time_warning_secs": 300,
+      "eye_break_mins": 0,
+      "break_quote": true,
+      "still_working": true
+    },
+    "day": {
+      "enabled": false,
+      "start_min": 600,
+      "end_min": 1080,
+      "days": 31,
+      "home_card": "auto",
+      "icons": "sun",
+      "motion": false
+    },
+    "body": {
+      "water_mins": 90,
+      "stretch_mins": 60,
+      "show": "both",
+      "wander": true
+    },
+    "notes": {
+      "enabled": false
+    },
+    "wellness": {
+      "enabled": true
+    }
+  }
+}

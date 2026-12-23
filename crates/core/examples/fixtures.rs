@@ -75,7 +75,7 @@ fn usage_week(c: &mut Core) {
 
 /// Wellness on: two weeks of days (one of them never seen), both gauges and
 /// Claude Code connected.
-fn wellness() -> Core {
+fn wellness(wander: bool) -> Core {
     use litenotch_core::wellness::agents::{AgentDay, DayWork};
     use litenotch_core::wellness::WellnessDay;
     const MIN: u64 = 60_000;
@@ -96,7 +96,7 @@ fn wellness() -> Core {
         [110, 0, 1, 35, 0, 0, 0, 0, 0, 0],
         [430, 3, 5, 205, 44, 210, 31, 31, 9, 7],
         [390, 5, 6, 160, 33, 220, 34, 24, 8, 9],
-        [260, 4, 7, 95, 18, 205, 46, 14, 7, 6],
+        [0, 4, 7, 95, 18, 205, 46, 14, 7, 6],
     ];
     let days = (0u32..).zip(rows).map(|(i, r)| {
         let day = WellnessDay {
@@ -121,14 +121,24 @@ fn wellness() -> Core {
     let mut saved = litenotch_core::state::Persisted {
         wellness: Some(litenotch_core::wellness::SavedWellness {
             days: days.collect(),
-            cleared_ms: 0,
+            ..Default::default()
         }),
         ..Default::default()
     };
     saved.settings.wellness.enabled = true;
     saved.settings.body.water_mins = 90;
     saved.settings.body.stretch_mins = 60;
+    saved.settings.body.wander = wander;
     let mut c = Core::new(saved);
+    // At the screen for five hours today, away twice.
+    let (hours, away) = (T0 - 300 * MIN, |away| {
+        Input::Command(Command::ScreenAway { away })
+    });
+    c.apply(Input::Tick, hours);
+    for (from, to) in [(75, 87), (200, 222)] {
+        c.apply(away(true), hours + from * MIN);
+        c.apply(away(false), hours + to * MIN);
+    }
     c.apply(Input::HooksInstalled(Some(true)), T0);
     c
 }
@@ -458,7 +468,8 @@ fn main() {
         T0,
     );
     out.push(("day", c));
-    out.push(("wellness", wellness()));
+    out.push(("wellness", wellness(false)));
+    out.push(("wellness-wander", wellness(true)));
 
     // The Claude desktop app in front with limits reported: two gauges.
     let mut c = Core::default();
@@ -595,6 +606,28 @@ fn main() {
             b.apply(Input::Command(Command::BodyStretch), at + 1_000);
         }
         views.push((name, b.view(at + 5 * 60_000)));
+    }
+
+    // Water beside wander, which ten minutes away filled.
+    {
+        let mut b = populated();
+        let mut s = b.settings().clone();
+        s.body.water_mins = 60;
+        s.body.wander = true;
+        s.day.home_card = litenotch_core::day::HomeCard::Body;
+        b.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            T0,
+        );
+        let at = T0 + 40 * 60_000;
+        b.apply(Input::Tick, at);
+        b.apply(Input::Command(Command::ScreenAway { away: true }), at);
+        let back = at + 10 * 60_000;
+        b.apply(Input::Command(Command::ScreenAway { away: false }), back);
+        b.apply(Input::Command(Command::BodyDrink), back);
+        views.push(("body-wander", b.view(back + 5 * 60_000)));
     }
 
     // The eye break, five minutes of screen time in.

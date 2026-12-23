@@ -4,7 +4,7 @@ import Foundation
 // tested. The numbers are the core's (`ViewModel.wellness`).
 
 public enum WellnessTopic: String, CaseIterable {
-    case screen, breaks, water, decisions, switches
+    case screen, wander, breaks, water, decisions, switches
     case run, alone, agentTime, output, commits
 
     var isAgents: Bool { [.run, .alone, .agentTime, .output, .commits].contains(self) }
@@ -15,6 +15,7 @@ public enum WellnessTopic: String, CaseIterable {
     var name: String {
         switch self {
         case .screen: return "Screen time"
+        case .wander: return "Wander"
         case .breaks: return "Breaks"
         case .water: return "Water and stretch"
         case .decisions: return "Decisions"
@@ -30,6 +31,7 @@ public enum WellnessTopic: String, CaseIterable {
     var symbol: String {
         switch self {
         case .screen: return "display"
+        case .wander: return "lightbulb"
         case .breaks: return "figure.walk"
         case .water: return "drop"
         case .decisions: return "signpost.right"
@@ -55,6 +57,7 @@ public enum WellnessTopic: String, CaseIterable {
     var unit: String {
         switch self {
         case .screen, .breaks, .decisions, .switches, .commits: return "today"
+        case .wander: return "in the tank"
         case .water: return "refills today"
         case .run: return "in one go"
         case .alone: return "of hand-offs today"
@@ -70,6 +73,7 @@ public enum WellnessTopic: String, CaseIterable {
     private var counted: String {
         switch self {
         case .screen: return "Screen on and unlocked"
+        case .wander: return "Drains with screen time, fills while you are away"
         case .breaks: return "Completed breaks"
         case .water: return "Taps on Drink and Stretch"
         case .decisions: return "Prompts, approvals, answers and plans"
@@ -86,7 +90,7 @@ public enum WellnessTopic: String, CaseIterable {
     func text(_ v: Double) -> String {
         switch self {
         case .screen, .run: return WellnessText.duration(Int(v * 60_000))
-        case .alone: return "\(Int(v.rounded()))%"
+        case .wander, .alone: return "\(Int(v.rounded()))%"
         case .agentTime: return String(format: "%.1f min", v)
         case .output: return v < 1000 ? "\(Int(v.rounded()))" : String(format: "%.1fk", v / 1000)
         default: return "\(Int(v.rounded()))"
@@ -140,6 +144,10 @@ public enum WellnessPages {
         let facts: [WellnessFact] = WellnessTopic.allCases.compactMap { topic in
             switch topic {
             case .screen: return of(topic, "screen", now: Double(WellnessText.screenMs(w, nowMs: nowMs) / 60_000))
+            case .wander:
+                return body?.wander.map {
+                    WellnessFact(topic: topic, values: [Double(BodyMath.percent($0, nowMs: nowMs))], usual: nil, days: 0)
+                }
             case .breaks: return of(topic, "breaks")
             case .water: return body?.water != nil || body?.stretch != nil ? of(topic, "refills") : nil
             case .decisions: return of(topic, "decisions")
@@ -176,6 +184,11 @@ public enum WellnessPages {
 
     public static func say(_ f: WellnessFact, at part: Part) -> Takeaway {
         let n = f.today ?? 0
+        if f.topic == .wander {
+            let key: State = n >= 70 ? .up : n <= 20 ? .down : .usual
+            // As far from the middle as a count is from its usual.
+            return words(f, key, delta: nil, rank: abs(n / 50 - 1))
+        }
         // No agents today is no news, good or bad.
         if f.topic.isAgents && f.today == nil || f.topic == .decisions && n == 0 {
             return Takeaway(badge: "All quiet", line: "Nothing from your agents yet today.", tone: .calm, rank: 0)
@@ -218,6 +231,9 @@ public enum WellnessPages {
         case (.screen, .up): return ("Big screen day", "Your eyes earned a window with a view. Go find one.", .invite)
         case (.screen, .usual): return ("Right on rhythm", "Same groove as your week. Smooth.", .calm)
         case (.screen, _): return ("Hello, sunshine", "The outside world says hi back.", .cheer)
+        case (.wander, .up): return ("Head in the clouds", "Plenty of air up there. Ideas have room to land.", .cheer)
+        case (.wander, .usual): return ("Room to roam", "A short stroll tops this up nicely.", .calm)
+        case (.wander, _): return ("Wander o\u{2019}clock", "25 minutes away fills the whole tank. Shoes on?", .invite)
         case (.breaks, .up): return ("Break champion", "Your chair misses you. It will cope.", .cheer)
         case (.breaks, .usual): return ("Nice pacing", "Work, pause, repeat. You have the recipe.", .calm)
         case (.breaks, .down): return ("+{gap} for the set", "Fetching a snack counts. So does staring at a cloud.", .invite)
@@ -301,5 +317,40 @@ public enum WellnessText {
     public static func weekdayShort(_ dayMs: Int, calendar: Calendar = .current) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(dayMs) / 1000)
         return String(calendar.shortWeekdaySymbols[calendar.component(.weekday, from: date) - 1])
+    }
+}
+
+/// Wander's level through the wellness day, in quarters of an hour from
+/// 03:00, like the Battery chart.
+public enum WanderDay {
+    public static let bins = 96
+    static let binMs = 900_000
+
+    public struct Bin: Equatable {
+        /// 0...100; nil when nothing is known.
+        public var level: Double?
+        public var away = false
+    }
+
+    /// The bins up to now; the last one is always the live level.
+    public static func bins(_ points: [WellnessPresencePoint], live: Double, dayMs: Int, nowMs: Int) -> [Bin] {
+        let last = min(bins - 1, max(0, (nowMs - dayMs) / binMs))
+        return (0...last).map { i in
+            let start = dayMs + i * binMs
+            // A short break may miss the middle of its bar: any minute away counts.
+            let away = points.indices.contains { k in
+                let end = k + 1 < points.count ? points[k + 1].atMs : nowMs
+                return points[k].state == .away && min(end, start + binMs) - max(points[k].atMs, start) >= 60_000
+            }
+            if i == last { return Bin(level: live, away: away) }
+            let at = start + binMs / 2
+            guard let k = points.lastIndex(where: { $0.atMs <= at }), points[k].state != .unknown else { return Bin(away: away) }
+            let p = points[k]
+            let next = k + 1 < points.count ? points[k + 1] : nil
+            let end = next?.atMs ?? nowMs
+            guard let from = p.levelPct.map(Double.init), let to = next == nil ? live : next?.levelPct.map(Double.init), end > p.atMs
+            else { return Bin(level: p.levelPct.map(Double.init), away: away) }
+            return Bin(level: from + (to - from) * Double(at - p.atMs) / Double(end - p.atMs), away: away)
+        }
     }
 }

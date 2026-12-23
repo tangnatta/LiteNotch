@@ -268,7 +268,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   default, Settings › Day below day progress, on or off apart from it; only on and off, on being 90 min for water and 60 for stretch, `SettingsLimits`): two gauges that replaced the Move reminder
   (an old `peek.move_mins` loads into both, `BodyConfig::from_move`, and
   is never written back). Each runs from full to empty over
-  `water_mins` / `stretch_mins` of screen time (starting at half, `START_PCT`, when turned on or at launch) and stands still while
+  `water_mins` / `stretch_mins` of screen time (starting at half, `START_PCT`, when turned on) and stands still while
   `Core::is_away`. The view model carries `body: {water, stretch}`, each
   `span_ms`, `left_ms` and `empty_at_ms` (set while counting), so the shell
   draws the level itself; between events a gauge is left untouched, or the
@@ -312,9 +312,29 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   in its colour (`BodyIcon`, a drop or a stretching figure; a battery
   filled to the level read as the Mac's battery) and the percent right after
   it in the secondary text colour (`BodyPercent`), redrawn once per whole
-  percent (`BodySchedule`). Not yet: a button on the empty peek, keeping the levels across
-  a restart (they start at half), and a look at the wave in the running app
-  (snapshots draw the liquid flat).
+  percent (`BodySchedule`). Not yet: a button on the empty peek, and a look
+  at the wave in the running app (snapshots draw the liquid flat).
+  **Kept across a restart** (Dec 2026; they went back to half before):
+  `Persisted.gauges` (`body::SavedBody`) holds each level and its last fill.
+  The time LiteNotch was closed counts as neither use nor rest, so the level
+  stands still. Saved on a fill, at the 20 % and empty marks and on quit; a
+  crash loses what drained since.
+  **Wander** (`body.wander`, off by default, Settings › Day, Dec 2026): a
+  third gauge that runs the other way. It empties over `WANDER_MINS` (120)
+  of screen time, but nothing fills it by hand: time away (`Core::is_away`)
+  does, a full tank per `WANDER_FILL_MINS` (25), worked out once on return
+  (`Gauge::fill_for`), so nothing ticks while away and it adds no wake-up
+  beyond `Gauge::wake`. Peeks: an invitation at 20 % and empty
+  (`WANDER_LINES`; water or stretch falling at the same moment say theirs
+  instead), and "+N% while you were away" on a return that gave 5 % or
+  more. Home's card draws two tanks at most, water and stretch first since
+  they have a button (`BodyKind.shown`), so with all three on wander is in
+  the closed notch and its peeks only; a low
+  wander never brings the card up as water and stretch do. Its icon is a bulb that fills to the level, with rays over 50 %
+  (`WanderBulb`). Why: empty time as room for ideas. The evidence is thin
+  (small studies on boredom and creativity, some not replicated); short
+  breaks do help energy and fatigue. 120 and 25 minutes are a first guess to
+  tune. Blind spot: away from the Mac but on the phone fills it too.
 - **Sound** (`settings.sound`, on by default, "Glass"): one of the 14
   system alert sounds when the countdown timer, a focus session or a break
   ends (not on skip, reset or pause). The core emits `Effect::PlaySound`
@@ -929,6 +949,19 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   counts here only when steep (`SwipeTracker.Step.steep`), or a sideways one
   gone askew would change the page instead of the tab. Checked with
   off-screen renders and tests; the swipes and the motion not yet by hand.
+- **Wander in Wellness** (with both on): a topic of its own, drawn through
+  today like macOS's Battery chart (`WanderChart`, `WanderDay`: a bar per 15
+  min from 03:00, times away shaded), as both drain and refill. The core
+  keeps today's points only (`wellness/presence.rs`, in the wellness section
+  of the saved file, at most 200): one is written when the user leaves or
+  returns or the level reaches an end, never on a timer; the shell draws
+  straight lines between them. The saved copy always ends in `unknown` at the
+  last moment seen, since LiteNotch cannot know when it is killed; that time
+  is left empty in the chart. While wander is off nothing is recorded.
+  A bar is shaded with a minute or more away in it. Known gap: quitting
+  while the screen is locked, the gauge loses what that time would have
+  filled, so the line drops there. Checked with tests and off-screen
+  renders, not yet in the running app.
 - **Usage history**: the transcript scanner reads the last 7 days of
   session transcripts off the core thread and passes only compact
   `UsageRecord`s (a transcript line can be hundreds of kilobytes). The core

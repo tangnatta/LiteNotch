@@ -160,6 +160,14 @@ const WATER_TITLE: &str = "Water";
 const STRETCH_TITLE: &str = "Stretch";
 const BOTH_TITLE: &str = "Water and stretch";
 const BOTH_LINE: &str = "Drink some water, then stretch";
+/// Wander running low or empty: an invitation, never a warning.
+pub const WANDER_LINES: [&str; 2] = ["Room to wander", "A few minutes off-screen refills it"];
+const WANDER_TITLE: &str = "Wander";
+
+/// What a return from away says once wander gained `pct`.
+fn wander_back_line(pct: u32) -> String {
+    format!("+{pct}% while you were away")
+}
 
 /// One of `lines`, picked by the moment: the core reads no clock.
 fn pick(lines: &'static [&'static str], at_ms: u64) -> &'static str {
@@ -214,6 +222,9 @@ pub(super) struct Peek {
     /// A nudge's title and line; empty otherwise.
     pub title: &'static str,
     pub text: &'static str,
+    /// What wander gained while the user was away; `text` is then made
+    /// from it ("+N% while you were away").
+    pub gain_pct: u32,
     pub until_ms: u64,
 }
 
@@ -233,6 +244,7 @@ impl Peek {
             clock,
             title,
             text,
+            gain_pct: 0,
             until_ms: 0,
         }
     }
@@ -479,14 +491,22 @@ impl Core {
         }
         // After the eye break, so an empty gauge at the same moment wins.
         let counting = !self.is_away();
-        let emptied: Vec<Which> = self
-            .body
-            .sync(counting, now)
+        let fell = self.body.sync(counting, now);
+        // Saved at each mark, so a crash loses little of a gauge.
+        self.dirty |= !fell.is_empty();
+        let emptied: Vec<Which> = fell
             .into_iter()
             .filter(|&(_, at)| now - at <= LATE_MS)
             .map(|(which, _)| which)
             .collect();
-        let (title, line) = match emptied.as_slice() {
+        let others: Vec<Which> = emptied
+            .iter()
+            .copied()
+            .filter(|&w| w != Which::Wander)
+            .collect();
+        let (title, line) = match others.as_slice() {
+            // Water and stretch say more than wander when they fall together.
+            [] if emptied.contains(&Which::Wander) => (WANDER_TITLE, pick(&WANDER_LINES, now)),
             [] => ("", ""),
             [Which::Water] => (WATER_TITLE, pick(&WATER_LINES, now)),
             [Which::Stretch] => (STRETCH_TITLE, pick(&STRETCH_LINES, now)),
@@ -494,6 +514,15 @@ impl Core {
         };
         if !title.is_empty() {
             self.start_peek(Peek::nudge(PeekKind::Move, title, line), now);
+        }
+        let gain = self.body.take_wander_gain();
+        self.dirty |= gain.is_some();
+        if let Some(pct) = gain.filter(|&p| p >= crate::body::WANDER_SAY_PCT) {
+            let back = Peek {
+                gain_pct: pct,
+                ..Peek::nudge(PeekKind::Move, WANDER_TITLE, "")
+            };
+            self.start_peek(back, now);
         }
         if let Some(at) = self.quote_due {
             let covered = self.notify.current_banner().is_some()
@@ -556,7 +585,15 @@ impl Core {
         let peek = self.peek?;
         let shown = match (peek.kind, peek.clock) {
             (PeekKind::EyeBreak | PeekKind::Move | PeekKind::Quote | PeekKind::StillWorking, _) => {
-                view(ActivityKind::Nudge, peek.title, peek.text)
+                if peek.gain_pct > 0 {
+                    view(
+                        ActivityKind::Nudge,
+                        peek.title,
+                        &wander_back_line(peek.gain_pct),
+                    )
+                } else {
+                    view(ActivityKind::Nudge, peek.title, peek.text)
+                }
             }
             (_, None) => playing_view(media)?,
             (_, Some(Clock::Pomodoro)) => pomodoro_view(pomodoro)?,
@@ -1004,6 +1041,31 @@ mod tests {
         run_to(&mut c, T0 + 30 * MIN);
         let v = compact(&c, T0 + 30 * MIN);
         assert_eq!(v.title, "Water and stretch");
+    }
+
+    #[test]
+    fn wander_invites_when_low_and_says_what_time_away_gave() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.body.wander = true, T0);
+        // From half (60 min to empty), 20 % falls at 36 min.
+        run_to(&mut c, T0 + 36 * MIN);
+        let v = compact(&c, T0 + 36 * MIN);
+        assert_eq!((v.peek, v.title.as_str()), (Some(PeekKind::Move), "Wander"));
+        assert!(WANDER_LINES.contains(&v.value.as_str()));
+        // Away 12 minutes: about half a tank.
+        away(&mut c, true, T0 + 40 * MIN);
+        away(&mut c, false, T0 + 52 * MIN);
+        let v = compact(&c, T0 + 52 * MIN);
+        assert_eq!((v.peek, v.title.as_str()), (Some(PeekKind::Move), "Wander"));
+        assert_eq!(v.value, "+48% while you were away");
+        assert!(c.view(T0 + 52 * MIN).body.unwrap().wander.is_some());
+        // A minute away gives under 5 %: nothing said.
+        run_to(&mut c, T0 + 70 * MIN);
+        away(&mut c, true, T0 + 70 * MIN);
+        c.take_dirty();
+        away(&mut c, false, T0 + 71 * MIN);
+        assert!(c.take_dirty(), "what it gained is saved at once");
+        assert_eq!(compact(&c, T0 + 71 * MIN).peek, None);
     }
 
     #[test]

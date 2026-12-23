@@ -168,6 +168,8 @@ time: no quotas, no overtime warnings.
 - **Wellness** (Settings › Wellness): a tab with your day in numbers beside
   your usual: screen time, breaks, app switches, and how long your agents
   ran without you. Swipe down for all of them. Kept on this Mac only.
+- **Wander gauge** (Settings › Day): the other way round. It runs down at
+  the Mac and only time away fills it, so there is nothing to tap.
 - **Eye break** (Settings › Day): every few minutes of screen time a small
   face blinks in the notch with "Blink", "Relax" or "Look away".
 - **A line after a break** and **Still working?** (Settings › Timer): a

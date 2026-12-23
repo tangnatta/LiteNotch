@@ -1614,12 +1614,31 @@ public struct WellnessSeries: Codable, Equatable {
     public var values: [Double?]
 }
 
+public enum WellnessPresence: String, Codable, CaseIterable {
+    /// `unknown`: LiteNotch was not running.
+    case here, away, unknown
+    public init(from decoder: Decoder) throws {
+        self = WellnessPresence(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// From `atMs` until the next point the user was `state`. Wander's level is a
+/// straight line between two points; after the last one it is the live gauge.
+public struct WellnessPresencePoint: Codable, Equatable {
+    public var atMs: Int
+    public var state: WellnessPresence
+    /// 0 to 100.
+    public var levelPct: Int?
+}
+
 public struct WellnessView: Codable, Equatable {
     /// When today began (03:00).
     public var dayMs: Int
     /// Counted up to `screenSinceMs`; while that is set, the time since adds on.
     public var screenMs: Int
     public var screenSinceMs: Int?
+    /// Today's times here and away; empty while wander is off.
+    public var presence: [WellnessPresencePoint]
     public var series: [WellnessSeries]
 }
 

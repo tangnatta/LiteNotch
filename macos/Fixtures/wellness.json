@@ -1,10 +1,10 @@
 {
   "compact": {
     "kind": "body",
-    "title": "Stretch",
-    "value": "",
-    "ends_at_ms": 1794401800000,
-    "total_secs": 3600,
+    "title": "Water",
+    "value": "0%",
+    "ends_at_ms": null,
+    "total_secs": 5400,
     "count": 0,
     "peek": null
   },
@@ -205,23 +205,24 @@
   "body": {
     "water": {
       "span_ms": 5400000,
-      "left_ms": 2700000,
-      "empty_at_ms": 1794402700000,
+      "left_ms": 0,
+      "empty_at_ms": null,
       "last_ms": null,
       "last_label": null
     },
     "stretch": {
       "span_ms": 3600000,
-      "left_ms": 1800000,
-      "empty_at_ms": 1794401800000,
+      "left_ms": 0,
+      "empty_at_ms": null,
       "last_ms": null,
       "last_label": null
     }
   },
   "wellness": {
     "day_ms": 1794366000000,
-    "screen_ms": 15600000,
-    "screen_since_ms": 1794400000000,
+    "screen_ms": 11280000,
+    "screen_since_ms": 1794395320000,
+    "presence": [],
     "series": [
       {
         "metric": "screen",
@@ -239,7 +240,7 @@
           110.0,
           430.0,
           390.0,
-          260.0
+          188.0
         ]
       },
       {
@@ -544,7 +545,8 @@
     "body": {
       "water_mins": 90,
       "stretch_mins": 60,
-      "show": "both"
+      "show": "both",
+      "wander": false
     },
     "notes": {
       "enabled": false

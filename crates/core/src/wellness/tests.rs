@@ -247,3 +247,36 @@ fn a_history_with_fields_we_do_not_know_still_loads() {
     let day = &saved.wellness.unwrap().days[&20_000];
     assert_eq!((day.screen_ms, day.agents.commits), (60_000, 2));
 }
+
+#[test]
+fn wanders_day_has_the_times_away_and_ends_unknown_when_saved() {
+    let levels = |c: &Core, now: u64| -> Vec<(u64, Presence, Option<u8>)> {
+        let points = c.view(now).wellness.unwrap().presence;
+        (points.iter())
+            .map(|p| ((p.at_ms - T0) / MIN, p.state, p.level_pct))
+            .collect()
+    };
+    let mut c = on();
+    c.apply(Input::Tick, T0 + MIN);
+    assert_eq!(levels(&c, T0 + MIN), [], "wander is off");
+    set(&mut c, T0 + MIN, |s| s.body.wander = true);
+    cmd(&mut c, Command::ScreenAway { away: true }, T0 + 25 * MIN);
+    cmd(&mut c, Command::ScreenAway { away: false }, T0 + 30 * MIN);
+    let day = [
+        (1, Presence::Here, Some(50)),
+        (25, Presence::Away, Some(30)),
+        (30, Presence::Here, Some(50)),
+    ];
+    assert_eq!(levels(&c, T0 + 30 * MIN), day);
+    // Restarted an hour later: the time between is not known.
+    c.apply(Input::Tick, T0 + 42 * MIN);
+    let mut c = Core::new(c.persisted());
+    c.apply(Input::Tick, T0 + 102 * MIN);
+    assert_eq!(
+        levels(&c, T0 + 102 * MIN)[3..],
+        [
+            (42, Presence::Unknown, Some(40)),
+            (102, Presence::Here, Some(40))
+        ]
+    );
+}

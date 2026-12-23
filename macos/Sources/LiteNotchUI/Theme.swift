@@ -109,11 +109,15 @@ enum NT {
     /// invitation; darker on the light panel to read there (4.5:1).
     static let cheer = dynamic(dark: rgb(0x30D158), light: rgb(0x0B6B2B))
     static let invite = dynamic(dark: rgb(0x64B5FF), light: rgb(0x0055B8))
+    /// Wander's level: green, orange once it is low, as the Battery chart.
+    static let levelFull = Color(nsColor: rgb(0x30D158))
+    static let levelLow = Color(nsColor: rgb(0xFF9F0A))
     /// One hue per wellness topic, for its bars.
     static func topic(_ t: WellnessTopic) -> Color {
         let hex: Int
         switch t {
         case .screen: hex = 0x0A84FF
+        case .wander: return levelFull
         case .breaks: hex = 0x66D4CF
         case .water: hex = 0x40C8E0
         case .decisions: hex = 0xBF5AF2

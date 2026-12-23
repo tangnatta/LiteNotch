@@ -14,10 +14,10 @@ struct WellnessTab: View {
                 let part = WellnessPages.part(now, dayMs: w.dayMs)
                 ZStack {
                     if model.wellnessNumbers {
-                        AllNumbers(w: w, facts: facts, part: part, connected: connected, model: model)
+                        AllNumbers(w: w, facts: facts, part: part, wander: wander(w, facts, now), connected: connected, model: model)
                             .transition(.offset(y: Self.slide).combined(with: .opacity))
                     } else {
-                        overview(WellnessPages.pick(facts, at: part))
+                        overview(WellnessPages.pick(facts, at: part), wander(w, facts, now))
                             .transition(.offset(y: -Self.slide).combined(with: .opacity))
                     }
                 }
@@ -35,15 +35,20 @@ struct WellnessTab: View {
     /// How far a page travels as it fades in or out.
     private static let slide: CGFloat = 40
 
+    private func wander(_ w: WellnessView, _ facts: [WellnessFact], _ now: Int) -> [WanderDay.Bin] {
+        guard let live = facts.first(where: { $0.topic == .wander })?.today else { return [] }
+        return WanderDay.bins(w.presence, live: live, dayMs: w.dayMs, nowMs: now)
+    }
+
     // MARK: Overview
 
-    private func overview(_ p: WellnessPages.Pick) -> some View {
+    private func overview(_ p: WellnessPages.Pick, _ bins: [WanderDay.Bin]) -> some View {
         VStack(alignment: .leading, spacing: NPanel.leadCardGap) {
             HStack(spacing: NPanel.leadCardGap) {
-                ForEach(p.wide.prefix(2), id: \.fact.topic) { wide($0) }
+                ForEach(p.wide.prefix(2), id: \.fact.topic) { wide($0, bins) }
             }
             HStack(spacing: NPanel.leadCardGap) {
-                ForEach(p.wide.dropFirst(2), id: \.fact.topic) { wide($0) }
+                ForEach(p.wide.dropFirst(2), id: \.fact.topic) { wide($0, bins) }
                 if let s = p.small { small(s).frame(width: NPanel.smallCardWidth) }
                 if !p.rest.isEmpty { rest(p.rest).frame(width: NPanel.smallCardWidth) }
                 if p.wide.count == 3, p.small == nil { invite }
@@ -78,13 +83,16 @@ struct WellnessTab: View {
     private func open(_ t: WellnessTopic) { model.showWellness(numbers: true, topic: t) }
 
     /// The bars fill the card's foot; the numbers stand on them.
-    private func wide(_ i: WellnessPages.Item) -> some View {
+    private func wide(_ i: WellnessPages.Item, _ bins: [WanderDay.Bin]) -> some View {
         let f = i.fact
         return Button {
             open(f.topic)
         } label: {
             ZStack(alignment: .bottom) {
-                DayBars(fact: f).frame(height: NPanel.insightChartHeight)
+                Group {
+                    if f.topic == .wander { WanderChart(bins: bins) } else { DayBars(fact: f) }
+                }
+                .frame(height: NPanel.insightChartHeight)
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .top, spacing: NSpace.xs) {
                         TopicTitle(topic: f.topic)
@@ -93,10 +101,11 @@ struct WellnessTab: View {
                     }
                     Spacer(minLength: 0)
                     HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
+                        if f.topic == .wander { Text(verbatim: "fills while you are away") }
                         if let u = f.usual { Text(verbatim: "avg \(f.topic.shortText(u))") }
                         if let y = f.yesterday { Text(verbatim: "yesterday \(f.topic.shortText(y))") }
                         Spacer(minLength: 0)
-                        Text(verbatim: "today")
+                        Text(verbatim: f.topic == .wander ? "now" : "today")
                         Text(verbatim: f.today.map(f.topic.shortText) ?? "\u{2013}").nfont(.display).foregroundStyle(NT.text1)
                     }
                     .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.9)
@@ -164,11 +173,12 @@ struct WellnessTab: View {
 
 // MARK: - All numbers
 
-/// The list of topics and one topic's week.
+/// The list of topics and one topic's week (or wander's day).
 private struct AllNumbers: View {
     let w: WellnessView
     let facts: [WellnessFact]
     let part: WellnessPages.Part
+    let wander: [WanderDay.Bin]
     let connected: Bool
     @ObservedObject var model: PanelState
 
@@ -275,12 +285,16 @@ private struct AllNumbers: View {
                 Text(verbatim: t.unit).nfont(.body).foregroundStyle(NT.text2)
             }
             .lineLimit(1)
-            Text(verbatim: compared(f)).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
-            DayBars(fact: f, labels: days(f)).frame(maxHeight: .infinity)
+            if t == .wander {
+                WanderChart(bins: wander, axis: true).padding(.top, NSpace.xs)
+            } else {
+                Text(verbatim: compared(f)).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+                DayBars(fact: f, labels: days(f)).frame(maxHeight: .infinity)
+            }
             HStack {
                 Text(verbatim: t.how)
                 Spacer(minLength: NSpace.xs)
-                Text(verbatim: peak(f))
+                Text(verbatim: t == .wander ? "shaded = away" : peak(f))
             }
             .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
         }

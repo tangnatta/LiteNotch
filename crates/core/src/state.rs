@@ -13,7 +13,7 @@ use crate::agent::{
 use crate::analytics::{
     day_index, Analytics, AnalyticsConfig, Feature, FeatureCount, PersistedAnalytics,
 };
-use crate::body::{Body, BodyConfig, BodyView};
+use crate::body::{Body, BodyConfig, BodyView, SavedBody};
 use crate::caffeine::{AwakeMode, Caffeine, CaffeineConfig, CaffeineEffect, LidState, PowerStatus};
 use crate::calendar::{Calendar, CalendarAlert, CalendarConfig, CalendarView, EventInput};
 use crate::clipboard::{
@@ -404,6 +404,9 @@ pub struct Persisted {
     /// Wellness history by day number; its own section, never analytics.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wellness: Option<SavedWellness>,
+    /// The body gauges' levels, so a restart does not reset them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gauges: Option<SavedBody>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1048,6 +1051,7 @@ impl Core {
             colors,
             timer_secs,
             wellness,
+            gauges,
             ..
         } = saved;
         // A Move reminder saved by an earlier version becomes both gauges.
@@ -1072,6 +1076,9 @@ impl Core {
         // emptied the gauges at once. The first settle starts them at the
         // real time.
         body.set_config(&settings.body, false, 0);
+        if let Some(gauges) = gauges {
+            body.restore(gauges);
+        }
         let clipboard = match clipboard.filter(|_| settings.general.persist_clipboard) {
             Some(saved) => ClipboardHistory::from_persisted(settings.clipboard.clone(), saved),
             None => ClipboardHistory::new(settings.clipboard.clone()),
@@ -1145,6 +1152,7 @@ impl Core {
             colors: self.colors.clone(),
             timer_secs: Some(self.timer.duration_secs()),
             wellness: self.wellness.to_persisted(),
+            gauges: self.body.saved(),
         }
     }
 
@@ -1737,12 +1745,14 @@ impl Core {
             Command::ScreenAway { away } => self.away = away,
             Command::BodyDrink => {
                 if self.body.drink(!self.is_away(), now).is_some() {
-                    self.dirty |= self.wellness.refill(now, self.utc_offset_secs);
+                    self.dirty = true;
+                    self.wellness.refill(now, self.utc_offset_secs);
                 }
             }
             Command::BodyStretch => {
                 if self.body.stretch(!self.is_away(), now).is_some() {
-                    self.dirty |= self.wellness.refill(now, self.utc_offset_secs);
+                    self.dirty = true;
+                    self.wellness.refill(now, self.utc_offset_secs);
                 }
             }
             Command::PanelOpened => self.count(Feature::PanelOpen, now),
@@ -1862,7 +1872,10 @@ impl Core {
         let events = self.notify.tick(now);
         self.notify_events(events, now);
         self.settle_peeks(now);
-        self.dirty |= (self.wellness).settle(now, self.utc_offset_secs, !self.is_away());
+        let wander_pct = self.body.wander_pct(now);
+        self.dirty |= self
+            .wellness
+            .settle(now, self.utc_offset_secs, !self.is_away(), wander_pct);
         if self
             .update
             .auto_due(self.settings.general.check_updates, now)

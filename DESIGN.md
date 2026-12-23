@@ -15,7 +15,7 @@ first, with a one-line reason, then use it.
 | Kind | Use | Values |
 |---|---|---|
 | Type | `.nfont(NType.x)` | caption 10.5 · captionStrong 10.5 semibold · body 12 · bodyMedium 12 medium · emphasis 12 semibold · title 13.5 semibold · heading 17 semibold · display 26 semibold · badge 9 bold · wing 12 semibold (closed notch, peeks) · hero 52 light + heroUnit 26 · heroSmall 36 + heroSmallUnit 18 (half-width card) |
-| Colour | `NT.x` | text1 · text2 · text3 · fill · fillHi · hairline · panel · glassDarkTint (Liquid Glass in the dark scheme only) · accent (user's) · allow (green) · deny (red) · warning · grow · agent(claude/codex/antigravity) (the usage chart's series: orange, teal, blue) · topic(x) (one hue per wellness topic, its bars) · cheer / invite (a takeaway's tone) |
+| Colour | `NT.x` | text1 · text2 · text3 · fill · fillHi · hairline · panel · glassDarkTint (Liquid Glass in the dark scheme only) · accent (user's) · allow (green) · deny (red) · warning · grow · agent(claude/codex/antigravity) (the usage chart's series: orange, teal, blue) · topic(x) (one hue per wellness topic, its bars) · cheer / invite (a takeaway's tone) · levelFull / levelLow (wander's day) |
 | Glyph | `.glyph(NGlyph.x)` | tiny 9 · small 11 · regular 12 · large 20 · wing 11.5 semibold (closed notch, peeks) |
 | Radius | `NT.radiusX` | container 14 · control 8 |
 | Disabled | `.opacity(NT.disabledOpacity)` | 0.4 for anything that cannot be used right now |
@@ -53,7 +53,9 @@ Pick one; an eighth needs a reason.
 `DayBars` (a week as bars, today last): today in the topic's colour fading to
 38 % at its foot, earlier days 26 %; with `labels` the weekday under each, its
 value on hover and a dashed line at the usual. No data has no bar, zero a
-3 pt sliver. A page passes a topic, never a colour. A takeaway is a
+3 pt sliver. `WanderChart` is a level through one day, like the Battery chart: a
+bar per 15 min, green, orange at 20 % and under; times away shaded 16 %,
+unknown time empty. A page passes a topic, never a colour. A takeaway is a
 `StatusTag` of at most 18 characters: green good news, blue an invitation,
 never red; in a list it is a 6 pt dot, green or amber. Green there is not
 Allow; it is never on a button.

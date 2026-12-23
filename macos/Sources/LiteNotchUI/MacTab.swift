@@ -1,0 +1,154 @@
+import AppKit
+import SwiftUI
+
+// The Mac tab (template 2, a list): the startup disk and macOS updates on
+// top, then what can be cleaned and the large files in Downloads. Shown
+// only while Settings › General › Show Mac tab is on. Rules in `MacStore`.
+
+struct MacTab: View {
+    @ObservedObject var model: PanelState
+
+    var body: some View {
+        if model.view?.settings.mac.enabled != true {
+            EmptyState(symbol: "internaldrive", title: "The Mac tab is off", hint: "Turn it on to see free space, caches and updates.") {
+                TextPill(title: "Turn on", tint: NT.onAccent, background: NT.accent, weight: .semibold) {
+                    guard var s = model.view?.settings else { return }
+                    s.mac.enabled = true
+                    model.send(.setSettings(s))
+                }
+            }
+        } else if let store = model.app?.mac {
+            MacPane(store: store)
+        } else {
+            EmptyState(symbol: "internaldrive", title: "Not available", hint: "")
+        }
+    }
+}
+
+struct MacPane: View {
+    @ObservedObject var store: MacStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NSpace.m) {
+            header
+            NotchScroll { list }
+        }
+        .task { await store.refresh() }
+    }
+
+    var list: some View {
+        VStack(alignment: .leading, spacing: NSpace.m) {
+            if let p = store.problem {
+                Text(verbatim: p).nfont(.caption).foregroundStyle(NT.deny).fixedSize(horizontal: false, vertical: true)
+            }
+            cleanable
+            downloads
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    // MARK: Disk and updates
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: NSpace.xl) {
+            VStack(alignment: .leading, spacing: NSpace.xxs) {
+                HStack(spacing: NSpace.s) {
+                    Text(verbatim: "Startup disk").nfont(.emphasis).foregroundStyle(NT.text1)
+                    Spacer(minLength: NSpace.s)
+                    Text(verbatim: store.disk.map(MacText.free) ?? "\u{2013}").nfont(.caption).monospacedDigit()
+                        .foregroundStyle(NT.text2)
+                }
+                if let d = store.disk, d.total > 0 {
+                    ProgressBar(value: 1 - Double(d.free) / Double(d.total), tint: d.free < d.total / 10 ? NT.accent : NT.text1)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            HStack(spacing: NSpace.s) {
+                Text(verbatim: updateLine).nfont(.caption).foregroundStyle(NT.text2).lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                TextPill(title: "Software Update", height: NControl.small) {
+                    NSWorkspace.shared.open(MacText.softwareUpdateURL)
+                }
+            }
+        }
+    }
+
+    private var updateLine: String {
+        switch store.update {
+        case .unknown, .checking: return "Checking for macOS updates\u{2026}"
+        case .upToDate: return "macOS is up to date"
+        case .available(let t): return "Update: \(t.joined(separator: ", "))"
+        case .failed: return "Could not check for updates"
+        }
+    }
+
+    // MARK: Caches
+
+    @ViewBuilder private var cleanable: some View {
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            HStack {
+                SectionLabel(text: "Can be cleaned")
+                if store.measuring { ProgressView().controlSize(.mini) }
+            }
+            ForEach(CacheSpot.all.filter { (store.sizes[$0.id] ?? 0) > 0 }) { spot in
+                let size = store.sizes[spot.id] ?? 0
+                row(spot.title, spot.hint, size) {
+                    if let why = store.blocked(spot) {
+                        Text(verbatim: why).nfont(.caption).foregroundStyle(NT.text3)
+                    } else {
+                        ConfirmPill(
+                            title: "Move to Trash", question: "Move \(MacText.bytes(size))?",
+                            help: "Moves \(spot.title.lowercased()) to the Trash; you can put it back from there.",
+                            height: NControl.small
+                        ) { Task { await store.clean(spot) } }
+                    }
+                }
+            }
+            row("Trash", "Finder empties it and asks first.", nil) {
+                TextPill(title: "Open Trash", height: NControl.small) {
+                    NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash"))
+                }
+            }
+        }
+    }
+
+    // MARK: Downloads
+
+    @ViewBuilder private var downloads: some View {
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            SectionLabel(text: "Large files in Downloads")
+            if store.bigFiles.isEmpty {
+                Text(verbatim: store.measuring ? "Looking\u{2026}" : "Nothing over \(MacText.bytes(MacText.bigFileMin)).")
+                    .nfont(.caption).foregroundStyle(NT.text3)
+            }
+            ForEach(store.bigFiles) { f in
+                row(f.url.lastPathComponent, nil, f.bytes) {
+                    TextPill(title: "Show", height: NControl.small) {
+                        NSWorkspace.shared.activateFileViewerSelecting([f.url])
+                    }
+                    ConfirmPill(
+                        title: "Move to Trash", question: "Move \(MacText.bytes(f.bytes))?",
+                        help: "Moves it to the Trash; you can put it back from there.", height: NControl.small
+                    ) { Task { await store.trash(f) } }
+                }
+            }
+        }
+    }
+
+    private func row<B: View>(_ title: String, _ hint: String?, _ bytes: Int64?, @ViewBuilder buttons: () -> B)
+        -> some View
+    {
+        HStack(spacing: NSpace.m) {
+            VStack(alignment: .leading, spacing: 0) {
+                VText(title).nfont(.body).foregroundStyle(NT.text1).lineLimit(1).truncationMode(.middle)
+                if let hint { Text(verbatim: hint).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1) }
+            }
+            Spacer(minLength: NSpace.m)
+            if let bytes {
+                Text(verbatim: MacText.bytes(bytes)).nfont(.bodyMedium).monospacedDigit().foregroundStyle(NT.text1)
+            }
+            buttons()
+        }
+        .accessibilityElement(children: .contain)
+    }
+}

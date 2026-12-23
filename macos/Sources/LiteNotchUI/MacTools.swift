@@ -1,0 +1,270 @@
+import AppKit
+import Foundation
+
+// The Mac tab (persona review, Dec 2026: of eight candidates from other
+// notch and utility apps, these four were wanted by three or more and
+// opposed by none): free disk space, caches to clean, large downloads, and
+// whether macOS has an update. Nothing is ever deleted: cleaning moves to
+// the Trash, and only fixed places in the home folder or files found by
+// the scan of Downloads can be moved. Read when the tab opens, never on a
+// timer.
+
+public struct DiskSpace: Equatable {
+    public var free: Int64
+    public var total: Int64
+}
+
+/// A place whose contents can be rebuilt, and so moved to the Trash.
+public struct CacheSpot: Identifiable, Equatable {
+    public var id: String
+    public var title: String
+    /// Plain words on what goes and what happens after.
+    public var hint: String
+    /// Relative to the home folder.
+    public var path: String
+    /// Its children go, not the folder itself (a running app keeps its
+    /// own folder open).
+    public var contentsOnly = false
+    /// An app that must not be running while it is cleaned.
+    public var app: String? = nil
+
+    /// The places, fixed. `~/Library/Caches` covers pip, Homebrew and Yarn,
+    /// so they are not listed apart (they would be counted twice).
+    public static let all: [CacheSpot] = [
+        CacheSpot(
+            id: "caches", title: "App caches", hint: "Apps rebuild them as needed.", path: "Library/Caches",
+            contentsOnly: true),
+        CacheSpot(
+            id: "derived", title: "Xcode build data", hint: "Xcode rebuilds it on the next build.",
+            path: "Library/Developer/Xcode/DerivedData", contentsOnly: true, app: "com.apple.dt.Xcode"),
+        CacheSpot(id: "npm", title: "npm cache", hint: "npm downloads packages again.", path: ".npm/_cacache"),
+        CacheSpot(
+            id: "cargo", title: "Cargo downloads", hint: "Cargo downloads crates again.", path: ".cargo/registry/cache"),
+        CacheSpot(id: "gradle", title: "Gradle caches", hint: "Gradle downloads them again.", path: ".gradle/caches"),
+    ]
+}
+
+public struct BigFile: Identifiable, Equatable {
+    public var url: URL
+    public var bytes: Int64
+    public var id: String { url.path }
+}
+
+public enum UpdateState: Equatable {
+    case unknown, checking, upToDate
+    case available([String])
+    case failed
+}
+
+/// What the tab reads and does; the real one touches the disk.
+public protocol MacProbe: Sendable {
+    var home: URL { get }
+    func disk() -> DiskSpace?
+    /// Bytes on disk under `url`; nil when it is missing or unreadable.
+    func size(of url: URL) -> Int64?
+    /// Files at least `min` bytes under `dir`, largest first.
+    func bigFiles(in dir: URL, min: Int64, limit: Int) -> [BigFile]
+    func systemUpdates() async -> UpdateState
+    func trash(_ url: URL) throws
+    func isRunning(_ bundleId: String) -> Bool
+}
+
+public enum MacText {
+    public static let bigFileMin: Int64 = 100_000_000
+    public static let bigFileLimit = 5
+    /// Read again on opening the tab only after this long.
+    public static let staleSecs: TimeInterval = 300
+    /// macOS updates are asked for at most this often (it needs the network).
+    public static let updateSecs: TimeInterval = 6 * 3600
+
+    public static func bytes(_ n: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: n, countStyle: .file)
+    }
+
+    /// `38 GB free of 256 GB`.
+    public static func free(_ d: DiskSpace) -> String { "\(bytes(d.free)) free of \(bytes(d.total))" }
+
+    /// The titles in `softwareupdate -l`'s answer (`Title: …, Version: …`).
+    public static func parseUpdates(_ out: String) -> UpdateState {
+        if out.contains("No new software available") { return .upToDate }
+        let titles = out.split(separator: "\n").compactMap { line -> String? in
+            let t = line.trimmingCharacters(in: .whitespaces)
+            guard t.hasPrefix("Title: ") else { return nil }
+            let rest = t.dropFirst("Title: ".count)
+            let title = rest.components(separatedBy: ", Version:").first ?? String(rest)
+            let version = rest.components(separatedBy: "Version: ").dropFirst().first?.components(separatedBy: ",").first
+            return version.map { title.hasSuffix($0) ? title : "\(title) \($0)" } ?? title
+        }
+        return titles.isEmpty ? .failed : .available(titles)
+    }
+
+    /// The Software Update pane of System Settings.
+    public static let softwareUpdateURL = URL(string: "x-apple.systempreferences:com.apple.Software-Update-Settings.extension")!
+}
+
+@MainActor
+public final class MacStore: ObservableObject {
+    @Published public private(set) var disk: DiskSpace?
+    /// Measured size per spot id; a missing id is not on this Mac.
+    @Published public private(set) var sizes: [String: Int64] = [:]
+    @Published public private(set) var bigFiles: [BigFile] = []
+    @Published public private(set) var update: UpdateState = .unknown
+    @Published public private(set) var measuring = false
+    /// The last thing that could not be moved, in plain words.
+    @Published public private(set) var problem: String?
+
+    let probe: MacProbe
+    private var measuredAt: Date?
+    private var updateAt: Date?
+
+    public init(probe: MacProbe) { self.probe = probe }
+
+    public func url(_ spot: CacheSpot) -> URL { probe.home.appendingPathComponent(spot.path) }
+    public var downloads: URL { probe.home.appendingPathComponent("Downloads") }
+
+    /// Why a spot cannot be cleaned right now; nil when it can.
+    public func blocked(_ spot: CacheSpot) -> String? {
+        guard let app = spot.app, probe.isRunning(app) else { return nil }
+        return "Quit Xcode first"
+    }
+
+    /// On opening the tab: measure again when older than `staleSecs`, ask
+    /// for macOS updates when older than `updateSecs`.
+    public func refresh(force: Bool = false, now: Date = Date()) async {
+        if force || measuredAt.map({ now.timeIntervalSince($0) >= MacText.staleSecs }) ?? true {
+            measuredAt = now
+            await measure()
+        }
+        if force || updateAt.map({ now.timeIntervalSince($0) >= MacText.updateSecs }) ?? true {
+            updateAt = now
+            update = .checking
+            update = await probe.systemUpdates()
+        }
+    }
+
+    private func measure() async {
+        measuring = true
+        let probe = probe
+        let urls = CacheSpot.all.map { ($0.id, url($0)) }
+        let downloads = downloads
+        let (disk, sizes, files) = await Task.detached(priority: .utility) {
+            var sizes: [String: Int64] = [:]
+            for (id, u) in urls { sizes[id] = probe.size(of: u) }
+            return (
+                probe.disk(), sizes,
+                probe.bigFiles(in: downloads, min: MacText.bigFileMin, limit: MacText.bigFileLimit)
+            )
+        }.value
+        self.disk = disk
+        self.sizes = sizes
+        self.bigFiles = files
+        measuring = false
+    }
+
+    /// Moves a spot's contents (or the spot) to the Trash, then measures again.
+    public func clean(_ spot: CacheSpot) async {
+        guard CacheSpot.all.contains(spot), blocked(spot) == nil else { return }
+        let root = url(spot)
+        guard Self.isPlainFolder(root) else { return }
+        var failed = 0
+        let targets =
+            spot.contentsOnly
+            ? ((try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [])
+            : [root]
+        for t in targets {
+            do { try probe.trash(t) } catch { failed += 1 }
+        }
+        problem =
+            failed > 0 ? "\(failed) item\(failed == 1 ? "" : "s") in \(spot.title) could not be moved; an app may be using them." : nil
+        await refresh(force: true)
+    }
+
+    /// Moves one of the files the scan found to the Trash.
+    public func trash(_ file: BigFile) async {
+        guard bigFiles.contains(file), file.url.resolvingSymlinksInPath().path.hasPrefix(downloads.resolvingSymlinksInPath().path + "/"),
+            (try? file.url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) != true
+        else { return }
+        do {
+            try probe.trash(file.url)
+            problem = nil
+        } catch {
+            problem = "\(file.url.lastPathComponent) could not be moved to the Trash."
+        }
+        await refresh(force: true)
+    }
+
+    /// A real folder, not a link to somewhere else.
+    nonisolated static func isPlainFolder(_ url: URL) -> Bool {
+        guard let v = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]) else { return false }
+        return v.isDirectory == true && v.isSymbolicLink != true
+    }
+}
+
+/// The real disk and `softwareupdate`.
+public struct SystemMacProbe: MacProbe {
+    public let home = FileManager.default.homeDirectoryForCurrentUser
+    public init() {}
+
+    public func disk() -> DiskSpace? {
+        let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey]
+        guard let v = try? URL(fileURLWithPath: "/").resourceValues(forKeys: keys),
+            let free = v.volumeAvailableCapacityForImportantUsage, let total = v.volumeTotalCapacity
+        else { return nil }
+        return DiskSpace(free: free, total: Int64(total))
+    }
+
+    public func size(of url: URL) -> Int64? {
+        guard MacStore.isPlainFolder(url) else { return nil }
+        let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .isRegularFileKey]
+        guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true })
+        else { return nil }
+        var total: Int64 = 0
+        for case let f as URL in e {
+            if let v = try? f.resourceValues(forKeys: Set(keys)), v.isRegularFile == true {
+                total += Int64(v.totalFileAllocatedSize ?? 0)
+            }
+        }
+        return total
+    }
+
+    public func bigFiles(in dir: URL, min: Int64, limit: Int) -> [BigFile] {
+        let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .isRegularFileKey, .isSymbolicLinkKey]
+        guard
+            let e = FileManager.default.enumerator(
+                at: dir, includingPropertiesForKeys: keys, options: [.skipsPackageDescendants, .skipsHiddenFiles],
+                errorHandler: { _, _ in true })
+        else { return [] }
+        var found: [BigFile] = []
+        for case let f as URL in e {
+            guard let v = try? f.resourceValues(forKeys: Set(keys)), v.isRegularFile == true, v.isSymbolicLink != true,
+                let n = v.totalFileAllocatedSize, Int64(n) >= min
+            else { continue }
+            found.append(BigFile(url: f, bytes: Int64(n)))
+        }
+        return Array(found.sorted { $0.bytes > $1.bytes }.prefix(limit))
+    }
+
+    public func systemUpdates() async -> UpdateState {
+        await Task.detached(priority: .utility) { () -> UpdateState in
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/sbin/softwareupdate")
+            p.arguments = ["-l"]
+            let out = Pipe()
+            p.standardOutput = out
+            p.standardError = out
+            do { try p.run() } catch { return .failed }
+            // It can wait on the network for a long time; give up after a minute.
+            let deadline = DispatchTime.now() + 60
+            DispatchQueue.global().asyncAfter(deadline: deadline) { if p.isRunning { p.terminate() } }
+            let data = out.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            return MacText.parseUpdates(String(decoding: data.prefix(64_000), as: UTF8.self))
+        }.value
+    }
+
+    public func trash(_ url: URL) throws { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
+
+    public func isRunning(_ bundleId: String) -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).isEmpty
+    }
+}

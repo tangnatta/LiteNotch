@@ -308,6 +308,8 @@ public final class AppModel: ObservableObject {
     public weak var calendarEditor: CalendarEditing?
     /// The Notes tab's notes; set by the app, nil in tests and snapshots.
     public var notes: NotesStore?
+    /// The Mac tab's readings; set by the app, nil in tests and snapshots.
+    public var mac: MacStore?
     /// One per notch; the first always exists (tests and snapshots use it).
     @Published public private(set) var panels: [PanelState] = []
     /// Fires whenever any panel goes from closed to open.

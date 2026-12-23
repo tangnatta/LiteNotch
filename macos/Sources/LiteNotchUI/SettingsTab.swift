@@ -169,6 +169,9 @@ struct SettingsTab: View {
         toggle(
             "Show on every display", $draft.general.allScreens,
             caption: "When off, it shows on the built-in or main display only.")
+        toggle(
+            "Show Mac tab", $draft.mac.enabled,
+            caption: "Free space, caches to clean, large downloads and macOS updates.")
         Hairline().padding(.vertical, NSpace.xxs)
         row("Theme") {
             SegmentedPill(

@@ -51,6 +51,7 @@ final class OverflowTests: XCTestCase {
     static func everythingOn(_ vm: inout ViewModel, icons: DayIcons) {
         vm.settings.calendar.enabled = true
         vm.settings.notes.enabled = true
+        vm.settings.mac.enabled = true
         vm.settings.notify.system = true
         vm.settings.caffeine.lidClosed = true
         vm.settings.day.enabled = true

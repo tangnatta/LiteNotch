@@ -1076,6 +1076,9 @@
     },
     "notes": {
       "enabled": false
+    },
+    "mac": {
+      "enabled": false
     }
   }
 }

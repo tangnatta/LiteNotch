@@ -260,6 +260,17 @@ pub struct Settings {
     pub day: DayConfig,
     pub body: BodyConfig,
     pub notes: NotesConfig,
+    pub mac: MacConfig,
+}
+
+/// The Mac tab: free disk space, caches to clean, large downloads and
+/// whether macOS has an update. All of it is the shell's; the core only
+/// keeps the choice.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MacConfig {
+    /// Off by default: a tab most people do not need.
+    pub enabled: bool,
 }
 
 /// The Notes tab, which reads and writes Apple Notes. The shell does all of
@@ -413,6 +424,7 @@ pub enum Tab {
     Settings,
     Calendar,
     Notes,
+    Mac,
 }
 
 /// Everything the shell can ask for. Serialized as `{"cmd": "...", ...}`.
@@ -1724,6 +1736,7 @@ impl Core {
                     Tab::Settings => Feature::TabSettings,
                     Tab::Calendar => Feature::TabCalendar,
                     Tab::Notes => Feature::TabNotes,
+                    Tab::Mac => Feature::TabMac,
                 },
                 now,
             ),
@@ -4034,7 +4047,7 @@ mod tests {
         c.apply(text(&"word ".repeat(10_000)), T0);
         let json = serde_json::to_string(&c.view(T0)).unwrap();
         // The text is 50 000 bytes; the rest is settings, which grow a little.
-        assert!(json.len() < 5_000, "view model was {} bytes", json.len());
+        assert!(json.len() < 6_000, "view model was {} bytes", json.len());
     }
 
     #[test]
@@ -4709,11 +4722,12 @@ mod tests {
             Tab::Settings,
             Tab::Calendar,
             Tab::Notes,
+            Tab::Mac,
         ] {
             cmd(&mut c, Command::TabOpened { tab }, T0);
         }
         cmd(&mut c, Command::Refresh, T0);
-        assert_eq!(c.view(T0).analytics.len(), 10);
+        assert_eq!(c.view(T0).analytics.len(), 11);
         cmd(&mut c, Command::AnalyticsClear, T0);
         assert!(c.view(T0).analytics.is_empty());
         assert!(c.take_dirty());

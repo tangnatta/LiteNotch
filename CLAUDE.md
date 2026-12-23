@@ -805,6 +805,28 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   an edit made in Notes between the read and the write of one sync is
   overwritten (Notes has no compare-and-set). Not yet tried in the running
   app: typing, the toolbar, Delete.
+- **Mac tab** (`settings.mac.enabled`, off by default, Settings › General ›
+  Show Mac tab; the icon sits right, after Notes): the startup disk's free
+  space, whether macOS has an update (`softwareupdate -l`, at most every
+  6 h, 60 s cap; the button opens System Settings › Software Update), what
+  can be cleaned (`CacheSpot.all`: app caches, Xcode build data, npm, Cargo
+  and Gradle downloads; `~/Library/Caches` already holds pip's, Homebrew's
+  and Yarn's, so they are not listed apart) with the Trash opened in Finder,
+  and the five largest files over 100 MB in Downloads (Show in Finder).
+  Chosen by persona review (Dec 2026) from eight candidates seen in other
+  notch and utility apps (NotchNook, TopOff, ClearDisk, MacWrench): Homebrew
+  updates (one persona of five), App Store updates (needs `mas`), a live
+  CPU/memory monitor (all five against, and the CPU budget) and a file shelf
+  were left out. Nothing is deleted: Move to Trash (two clicks,
+  `ConfirmPill`) moves a cache's contents (the folder stays, an app may hold
+  it open) or the file found by the scan; a folder reached through a link is
+  never followed, Xcode's build data waits while Xcode runs, and a path not
+  from the fixed list or the scan is refused (`MacStore`, `MacTests` against
+  a temp home). Sizes are read off the main thread when the tab opens, again
+  only after 5 minutes; no timer. The Trash's own size is not shown (reading
+  `~/.Trash` needs Full Disk Access). The shell does it all; the core keeps
+  the choice. Unit tests and an off-screen render only; not yet used in the
+  running app.
 - **Clipboard files**: copied images (`img-*`) and the formatting of rich
   text (`rich-*`, RTF or HTML) are saved in `<data dir>/clips`, named by a
   hash of their content. The runtime deletes any such file the history no

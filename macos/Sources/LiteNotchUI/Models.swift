@@ -111,7 +111,7 @@ public enum MediaAction: String, Codable, Equatable {
 }
 
 public enum Tab: String, Codable, CaseIterable, Equatable {
-    case home, music, timer, clipboard, agents, inbox, settings, calendar, notes
+    case home, music, timer, clipboard, agents, inbox, settings, calendar, notes, mac
 }
 
 // MARK: - Settings (sent back whole, so every field is mirrored)
@@ -717,6 +717,13 @@ public struct Settings: Codable, Equatable {
     public var day: DayConfig = .default
     public var body: BodyConfig = .default
     public var notes: NotesConfig = .default
+    public var mac: MacConfig = .default
+}
+
+/// The Mac tab: disk space, caches, large downloads, macOS updates.
+public struct MacConfig: Codable, Equatable {
+    public var enabled: Bool
+    public static let `default` = MacConfig(enabled: false)
 }
 
 public struct NotesConfig: Codable, Equatable {
@@ -743,6 +750,7 @@ extension Settings {
         day = (try? c.decodeIfPresent(DayConfig.self, forKey: .day)) ?? .default
         body = (try? c.decodeIfPresent(BodyConfig.self, forKey: .body)) ?? .default
         notes = (try? c.decodeIfPresent(NotesConfig.self, forKey: .notes)) ?? .default
+        mac = (try? c.decodeIfPresent(MacConfig.self, forKey: .mac)) ?? .default
     }
 }
 

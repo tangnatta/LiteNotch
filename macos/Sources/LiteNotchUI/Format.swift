@@ -241,6 +241,29 @@ public enum Format {
         }
     }
 
+    /// The line under the pomodoro clock: what is running, paused or waiting.
+    public static func pomodoroCaption(_ phase: Phase, _ run: RunState) -> String {
+        let name = phase == .shortBreak ? "Short break" : phaseLabel(phase)
+        if run == .paused { return "Paused · \(name)" }
+        if phase == .idle { return "Ready" }
+        if run == .stopped { return phase == .focus ? "Ready to focus" : "Ready for break" }
+        return name
+    }
+
+    /// What the play button does, for VoiceOver.
+    public static func pomodoroPlayLabel(_ phase: Phase, _ run: RunState) -> String {
+        let what = phase == .shortBreak || phase == .longBreak ? "break" : "focus"
+        switch run {
+        case .running: return "Pause \(what)"
+        case .paused: return "Resume \(what)"
+        case .stopped, .unknown: return "Start \(what)"
+        }
+    }
+
+    public static func pomodoroSkipLabel(_ phase: Phase) -> String {
+        phase == .shortBreak || phase == .longBreak ? "End the break" : "End focus early (not counted)"
+    }
+
     /// A counter's name in plain words; unknown ones fall back to
     /// `agent_request` → `Agent request`.
     public static func featureName(_ raw: String) -> String {

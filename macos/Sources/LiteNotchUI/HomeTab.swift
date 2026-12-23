@@ -257,10 +257,10 @@ struct HomeTab: View {
                     .nfont(.heading).monospacedDigit()
                     .foregroundStyle(NT.text1)
             }
-            Text(verbatim: p.runState == .paused ? "Paused" : (p.phase == .idle ? "Timer ready" : Format.phaseLabel(p.phase)))
+            Text(verbatim: Format.pomodoroCaption(p.phase, p.runState))
                 .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
         } trailing: {
-            playPause(running: running, label: running ? "Pause timer" : "Start timer") { model.send(.pomodoroToggle) }
+            playPause(running: running, label: Format.pomodoroPlayLabel(p.phase, p.runState)) { model.send(.pomodoroToggle) }
         }
         .opens("Timer", model) { model.openTimer(.focus) }
     }

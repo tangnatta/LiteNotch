@@ -826,6 +826,28 @@ final class FormatTests: XCTestCase {
         XCTAssertEqual(Format.resetsIn(resetsAtMs: -1, nowMs: now), "resetting now")
     }
 
+    func testPomodoroCaptionsAndLabels() {
+        // phase, then the caption for stopped / running / paused.
+        let captions: [(Phase, String, String, String)] = [
+            (.idle, "Ready", "Ready", "Paused · Focus"),
+            (.focus, "Ready to focus", "Focus", "Paused · Focus"),
+            (.shortBreak, "Ready for break", "Short break", "Paused · Short break"),
+            (.longBreak, "Ready for break", "Long break", "Paused · Long break"),
+        ]
+        for (phase, stopped, running, paused) in captions {
+            XCTAssertEqual(Format.pomodoroCaption(phase, .stopped), stopped)
+            XCTAssertEqual(Format.pomodoroCaption(phase, .running), running)
+            XCTAssertEqual(Format.pomodoroCaption(phase, .paused), paused)
+            let isBreak = phase == .shortBreak || phase == .longBreak
+            let what = isBreak ? "break" : "focus"
+            XCTAssertEqual(Format.pomodoroPlayLabel(phase, .stopped), "Start \(what)")
+            XCTAssertEqual(Format.pomodoroPlayLabel(phase, .running), "Pause \(what)")
+            XCTAssertEqual(Format.pomodoroPlayLabel(phase, .paused), "Resume \(what)")
+            XCTAssertEqual(
+                Format.pomodoroSkipLabel(phase), isBreak ? "End the break" : "End focus early (not counted)")
+        }
+    }
+
     func testMisc() {
         XCTAssertEqual(Format.tokens(950), "950")
         XCTAssertEqual(Format.tokens(12_300), "12.3k")

@@ -133,13 +133,15 @@ struct PomodoroCard: View {
                     Text(verbatim: Format.countdown(seconds: left))
                         .nfont(.display)
                         .foregroundStyle(NT.text1)
-                    Text(verbatim: p.runState == .paused ? "Paused" : Format.phaseLabel(p.phase))
+                    Text(verbatim: Format.pomodoroCaption(p.phase, p.runState))
                         .nfont(.caption).foregroundStyle(NT.text2)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .padding(.horizontal, NSpace.s)
                 }
             }
             .frame(width: 100, height: 100)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: "\(Format.phaseLabel(p.phase)), \(Format.countdown(seconds: left)) left"))
+            .accessibilityLabel(Text(verbatim: "\(Format.pomodoroCaption(p.phase, p.runState)), \(Format.countdown(seconds: left)) left"))
         }
     }
 
@@ -157,19 +159,24 @@ struct PomodoroCard: View {
         .accessibilityLabel(Text(verbatim: "Round \(p.round) of \(p.roundsBeforeLong)"))
     }
 
+    /// Nothing to reset or skip: the core ignores both.
+    private var idle: Bool { p.phase == .idle }
+
     private var controls: some View {
         HStack(spacing: NSpace.m) {
             roundButton("arrow.counterclockwise", label: "Reset", size: 28, fill: NT.fill, tint: NT.text2) {
                 send(.pomodoroReset)
             }
+            .disabled(idle).opacity(idle ? NT.disabledOpacity : 1)
             roundButton(
                 p.runState == .running ? "pause.fill" : "play.fill",
                 label: p.runState == .running ? "Pause" : "Start",
                 size: 36, fill: NT.accent, tint: NT.onAccent
             ) { send(.pomodoroToggle) }
-            roundButton("forward.end.fill", label: "Skip to the next phase", size: 28, fill: NT.fill, tint: NT.text2) {
-                send(.pomodoroSkip)
-            }
+            roundButton(
+                "forward.end.fill", label: Format.pomodoroSkipLabel(p.phase), size: 28, fill: NT.fill, tint: NT.text2
+            ) { send(.pomodoroSkip) }
+            .disabled(idle).opacity(idle ? NT.disabledOpacity : 1)
         }
     }
 

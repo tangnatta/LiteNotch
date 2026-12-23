@@ -4,17 +4,30 @@ import Foundation
 /// Automation). The scripts are fixed text; note ids and bodies go in as
 /// arguments, never into a script. macOS asks once whether LiteNotch may
 /// control Notes. A deleted note keeps its id in Recently Deleted, so a
-/// note there counts as gone. shortcut: that folder is known by its English
-/// name only (scripting has no flag for it); on another system language a
-/// deleted note still reads as present.
+/// note there counts as gone. Scripting has no flag for that folder, so it is
+/// known by its name.
 public final class OsaNotesSource: NotesSource {
     public init() {}
+
+    // shortcut: localized names, replace with a language-independent check once verified on a real Mac.
+    static let recentlyDeleted = [
+        "Recently Deleted", "ที่ลบล่าสุด", "最近削除した項目", "Zuletzt gelöscht", "Suppressions récentes",
+        "Eliminados recientemente", "最近删除", "최근 삭제된 항목",
+    ]
+
+    /// `recentlyDeleted` as a JavaScript array, kept ASCII (`\u` escapes) so
+    /// `osascript`, run with no locale, cannot misread it.
+    static let deletedNames =
+        "["
+        + recentlyDeleted.map { name in
+            "'" + name.utf16.map { $0 < 128 ? String(UnicodeScalar(UInt8($0))) : String(format: "\\u%04x", $0) }.joined() + "'"
+        }.joined(separator: ", ") + "]"
 
     static let listScript = """
         function run() {
             const out = [];
             Application('Notes').folders().forEach(f => {
-                if (f.name() === 'Recently Deleted') return;
+                if (\(deletedNames).includes(f.name())) return;
                 const ns = f.notes, ids = ns.id();
                 if (!ids.length) return;
                 const names = ns.name(), mods = ns.modificationDate(), locked = ns.passwordProtected();
@@ -28,7 +41,7 @@ public final class OsaNotesSource: NotesSource {
     static let readScript = """
         function run(argv) {
             const n = Application('Notes').notes.byId(argv[0]);
-            if (!n.exists() || n.container().name() === 'Recently Deleted') return 'missing';
+            if (!n.exists() || \(deletedNames).includes(n.container().name())) return 'missing';
             const locked = n.passwordProtected();
             return JSON.stringify({ id: argv[0], locked,
                 text: locked ? '' : n.plaintext(), html: locked ? '' : n.body(),
@@ -39,7 +52,7 @@ public final class OsaNotesSource: NotesSource {
     static let writeScript = """
         function run(argv) {
             const n = Application('Notes').notes.byId(argv[0]);
-            if (!n.exists() || n.container().name() === 'Recently Deleted') return 'missing';
+            if (!n.exists() || \(deletedNames).includes(n.container().name())) return 'missing';
             n.body = argv[1];
             return 'ok';
         }
@@ -55,7 +68,7 @@ public final class OsaNotesSource: NotesSource {
         function run(argv) {
             const notes = Application('Notes');
             const n = notes.notes.byId(argv[0]);
-            if (!n.exists() || n.container().name() === 'Recently Deleted') return 'missing';
+            if (!n.exists() || \(deletedNames).includes(n.container().name())) return 'missing';
             notes.delete(n);
             return 'ok';
         }

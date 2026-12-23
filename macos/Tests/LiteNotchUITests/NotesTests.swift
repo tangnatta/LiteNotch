@@ -1,4 +1,5 @@
 import Combine
+import JavaScriptCore
 import XCTest
 
 @testable import LiteNotchUI
@@ -48,6 +49,20 @@ final class FakeNotes: NotesSource {
 
 @MainActor
 final class NotesTests: XCTestCase {
+    func testEveryScriptSkipsRecentlyDeletedInEachLanguage() {
+        let names = OsaNotesSource.deletedNames
+        XCTAssertTrue(names.allSatisfy(\.isASCII), names)
+        XCTAssertEqual(
+            JSContext().evaluateScript(names)?.toArray() as? [String], OsaNotesSource.recentlyDeleted)
+        XCTAssertTrue(OsaNotesSource.recentlyDeleted.contains("ที่ลบล่าสุด"))
+        for script in [
+            OsaNotesSource.listScript, OsaNotesSource.readScript, OsaNotesSource.writeScript, OsaNotesSource.deleteScript,
+        ] {
+            XCTAssertTrue(script.contains(names + ".includes("), script)
+            XCTAssertFalse(script.contains("=== 'Recently Deleted'"), script)
+        }
+    }
+
     func testCountAndRowDate() {
         XCTAssertEqual(NotesText.count(0), "0 notes")
         XCTAssertEqual(NotesText.count(1), "1 note")

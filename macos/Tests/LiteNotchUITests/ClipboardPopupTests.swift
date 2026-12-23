@@ -10,6 +10,23 @@ final class ClipboardPopupTests: XCTestCase {
             files: [], rich: false)
     }
 
+    /// The popup hosted in an off-screen window, so its search field can take keys.
+    @MainActor private func popup(_ app: AppModel, copied: @escaping () -> Void = {}) -> (NSWindow, NSView) {
+        let host = NSHostingView(
+            rootView: ClipboardPopupView(model: app, panel: PanelState(app: app), copied: copied, close: {}))
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: ClipboardPopupView.size), styleMask: .borderless,
+            backing: .buffered, defer: false)
+        window.contentView = host
+        return (window, host)
+    }
+
+    private func spin(_ seconds: Double = 0.05) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+
+    private func field(in view: NSView) -> NSTextField? {
+        view as? NSTextField ?? view.subviews.lazy.compactMap { self.field(in: $0) }.first
+    }
+
     func testArrowsStayInsideTheListAndReturnPicksTheSelection() {
         XCTAssertEqual(ClipPick.move(0, by: -1, count: 3), 0)
         XCTAssertEqual(ClipPick.move(1, by: 1, count: 3), 2)
@@ -41,16 +58,7 @@ final class ClipboardPopupTests: XCTestCase {
         vm.clipboard.items = [clip(1, "alpha"), clip(2, "beta")]
         app.apply(vm)
         var copied = false
-        let host = NSHostingView(
-            rootView: ClipboardPopupView(model: app, panel: PanelState(app: app), copied: { copied = true }, close: {}))
-        let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: ClipboardPopupView.size), styleMask: .borderless,
-            backing: .buffered, defer: false)
-        window.contentView = host
-        func spin(_ seconds: Double = 0.05) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
-        func field(in view: NSView) -> NSTextField? {
-            view as? NSTextField ?? view.subviews.lazy.compactMap { field(in: $0) }.first
-        }
+        let (window, host) = popup(app) { copied = true }
         spin()
         window.makeFirstResponder(try XCTUnwrap(field(in: host)))
         let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
@@ -76,16 +84,7 @@ final class ClipboardPopupTests: XCTestCase {
         let bridge = MockBridge()
         let app = AppModel(bridge: bridge)
         app.apply(try fixture("idle"))
-        let host = NSHostingView(
-            rootView: ClipboardPopupView(model: app, panel: PanelState(app: app), copied: {}, close: {}))
-        let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: ClipboardPopupView.size), styleMask: .borderless,
-            backing: .buffered, defer: false)
-        window.contentView = host
-        func spin(_ seconds: Double = 0.05) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
-        func field(in view: NSView) -> NSTextField? {
-            view as? NSTextField ?? view.subviews.lazy.compactMap { field(in: $0) }.first
-        }
+        let (window, host) = popup(app)
         spin()
         window.makeFirstResponder(try XCTUnwrap(field(in: host)))
         let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
@@ -105,16 +104,7 @@ final class ClipboardPopupTests: XCTestCase {
         var vm = try fixture("idle")
         vm.clipboard.items = (1...30).map { clip($0, "item \($0)") }
         app.apply(vm)
-        let host = NSHostingView(
-            rootView: ClipboardPopupView(model: app, panel: PanelState(app: app), copied: {}, close: {}))
-        let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: ClipboardPopupView.size), styleMask: .borderless,
-            backing: .buffered, defer: false)
-        window.contentView = host
-        func spin(_ seconds: Double = 0.05) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
-        func field(in view: NSView) -> NSTextField? {
-            view as? NSTextField ?? view.subviews.lazy.compactMap { field(in: $0) }.first
-        }
+        let (window, host) = popup(app)
         func scroll(in view: NSView) -> NSScrollView? {
             view as? NSScrollView ?? view.subviews.lazy.compactMap { scroll(in: $0) }.first
         }

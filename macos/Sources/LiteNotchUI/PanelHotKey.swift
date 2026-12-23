@@ -20,37 +20,81 @@ enum HotKeyID {
     }
 }
 
+/// One Carbon hot key that follows a setting, registered while the setting
+/// names keys.
+final class HotKey {
+    private let id: UInt32
+    private var cancellable: AnyCancellable?
+    private var hotKey: EventHotKeyRef?
+    private var handler: EventHandlerRef?
+    private var pressed: () -> Void = {}
+
+    init(id: UInt32) { self.id = id }
+
+    deinit { stop() }
+
+    /// `keys` is the shortcut's text, nil while off; `changed` runs as the
+    /// old keys are dropped.
+    func start(
+        _ model: AppModel, keys: @escaping (Settings) -> String?, changed: @escaping () -> Void = {},
+        pressed: @escaping () -> Void
+    ) {
+        guard cancellable == nil else { return }
+        self.pressed = pressed
+        cancellable = model.$view
+            .map { v in v.flatMap { keys($0.settings) } }
+            .removeDuplicates()
+            .sink { [weak self] key in
+                changed()
+                self?.unregister()
+                if let key, let parsed = ShortcutKey(key) { self?.register(parsed) }
+            }
+    }
+
+    func stop() {
+        cancellable = nil
+        unregister()
+    }
+
+    private func register(_ key: ShortcutKey) {
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(
+            GetApplicationEventTarget(),
+            { _, event, ctx in
+                guard let ctx else { return OSStatus(eventNotHandledErr) }
+                let me = Unmanaged<HotKey>.fromOpaque(ctx).takeUnretainedValue()
+                guard HotKeyID.of(event) == me.id else { return OSStatus(eventNotHandledErr) }
+                DispatchQueue.main.async { me.pressed() }
+                return noErr
+            }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &handler)
+        let hotKeyID = EventHotKeyID(signature: HotKeyID.signature, id: id)
+        RegisterEventHotKey(key.keyCode, key.carbonModifiers, hotKeyID, GetApplicationEventTarget(), 0, &hotKey)
+    }
+
+    private func unregister() {
+        if let hotKey { UnregisterEventHotKey(hotKey) }
+        if let handler { RemoveEventHandler(handler) }
+        hotKey = nil
+        handler = nil
+    }
+}
+
 /// `general.panel_shortcut`: the chosen keys (⌃⌥N by default) open the
 /// panel on the built-in (or main) display, or close it. No permission.
 public final class PanelHotKeyController {
     private weak var model: AppModel?
-    private var cancellables: Set<AnyCancellable> = []
-    private var hotKey: EventHotKeyRef?
-    private var handler: EventHandlerRef?
+    private let hotKey = HotKey(id: HotKeyID.panel)
 
     public init(model: AppModel) { self.model = model }
 
-    deinit { stop() }
-
     public func start() {
-        guard cancellables.isEmpty, let model else { return }
-        model.$view
-            .map { v -> String? in
-                guard let g = v?.settings.general, g.panelShortcut else { return nil }
-                return g.panelShortcutKey
-            }
-            .removeDuplicates()
-            .sink { [weak self] key in
-                self?.unregister()
-                if let key, let parsed = ShortcutKey(key) { self?.register(parsed) }
-            }
-            .store(in: &cancellables)
+        guard let model else { return }
+        hotKey.start(model, keys: { $0.general.panelShortcut ? $0.general.panelShortcutKey : nil }) { [weak self] in
+            self?.toggle()
+        }
     }
 
-    public func stop() {
-        cancellables.removeAll()
-        unregister()
-    }
+    public func stop() { hotKey.stop() }
 
     /// The first panel is the built-in (or main) display's, where the notch
     /// shows by default; with `all_screens` the others stay as they are.
@@ -60,26 +104,4 @@ public final class PanelHotKeyController {
     }
 
     func toggle() { if let model { Self.toggle(model.panels) } }
-
-    private func register(_ key: ShortcutKey) {
-        guard hotKey == nil else { return }
-        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(
-            GetApplicationEventTarget(),
-            { _, event, ctx in
-                guard let ctx, HotKeyID.of(event) == HotKeyID.panel else { return OSStatus(eventNotHandledErr) }
-                let me = Unmanaged<PanelHotKeyController>.fromOpaque(ctx).takeUnretainedValue()
-                DispatchQueue.main.async { me.toggle() }
-                return noErr
-            }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &handler)
-        let id = EventHotKeyID(signature: HotKeyID.signature, id: HotKeyID.panel)
-        RegisterEventHotKey(key.keyCode, key.carbonModifiers, id, GetApplicationEventTarget(), 0, &hotKey)
-    }
-
-    private func unregister() {
-        if let hotKey { UnregisterEventHotKey(hotKey) }
-        if let handler { RemoveEventHandler(handler) }
-        hotKey = nil
-        handler = nil
-    }
 }

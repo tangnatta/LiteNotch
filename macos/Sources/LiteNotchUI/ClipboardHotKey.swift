@@ -1,6 +1,5 @@
 import AppKit
 import Carbon.HIToolbox
-import Combine
 import SwiftUI
 
 /// The chosen shortcut (⇧⌘V by default) while `clipboard.shortcut` is on: the clipboard history in a window
@@ -11,9 +10,7 @@ import SwiftUI
 /// item is only copied.
 public final class ClipboardPopupController {
     private weak var model: AppModel?
-    private var cancellables: Set<AnyCancellable> = []
-    private var hotKey: EventHotKeyRef?
-    private var handler: EventHandlerRef?
+    private let hotKey = HotKey(id: HotKeyID.clipboard)
     private var panel: NSPanel?
     private var resign: NSObjectProtocol?
 
@@ -22,48 +19,16 @@ public final class ClipboardPopupController {
     deinit { stop() }
 
     public func start() {
-        guard cancellables.isEmpty, let model else { return }
-        model.$view
-            .map { v -> String? in
-                guard let c = v?.settings.clipboard, c.shortcut else { return nil }
-                return c.shortcutKey
-            }
-            .removeDuplicates()
-            .sink { [weak self] key in
-                self?.unregister()
-                if let key, let parsed = ShortcutKey(key) { self?.register(parsed) }
-            }
-            .store(in: &cancellables)
+        guard let model else { return }
+        hotKey.start(
+            model, keys: { $0.clipboard.shortcut ? $0.clipboard.shortcutKey : nil },
+            changed: { [weak self] in self?.close() }
+        ) { [weak self] in self?.toggle() }
     }
 
     public func stop() {
-        cancellables.removeAll()
-        unregister()
-    }
-
-    private func register(_ key: ShortcutKey) {
-        guard hotKey == nil else { return }
-        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(
-            GetApplicationEventTarget(),
-            { _, event, ctx in
-                guard let ctx, HotKeyID.of(event) == HotKeyID.clipboard else { return OSStatus(eventNotHandledErr) }
-                let me = Unmanaged<ClipboardPopupController>.fromOpaque(ctx).takeUnretainedValue()
-                DispatchQueue.main.async { me.toggle() }
-                return noErr
-            }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &handler)
-        // "LNCV": LiteNotch clipboard view.
-        let id = EventHotKeyID(signature: HotKeyID.signature, id: HotKeyID.clipboard)
-        RegisterEventHotKey(
-            key.keyCode, key.carbonModifiers, id, GetApplicationEventTarget(), 0, &hotKey)
-    }
-
-    private func unregister() {
+        hotKey.stop()
         close()
-        if let hotKey { UnregisterEventHotKey(hotKey) }
-        if let handler { RemoveEventHandler(handler) }
-        hotKey = nil
-        handler = nil
     }
 
     private func toggle() {

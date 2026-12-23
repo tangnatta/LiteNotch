@@ -2660,6 +2660,18 @@ final class CopyTests: XCTestCase {
         XCTAssertEqual(Format.statusLabel(.ended), "Done")
     }
 
+    func testCountdownResetIsOffOnlyWhenStoppedAtFullLength() {
+        var t = CountdownView.empty
+        XCTAssertTrue(t.resetDoesNothing)
+        t.remainingSecs = 10
+        XCTAssertFalse(t.resetDoesNothing)
+        t.remainingSecs = t.durationSecs
+        for state in [TimerRunState.running, .paused, .done] {
+            t.runState = state
+            XCTAssertFalse(t.resetDoesNothing, "\(state)")
+        }
+    }
+
     func testKeepAwakeTooltipSaysWhatHappensAndForHowLong() {
         XCTAssertEqual(KeepAwakeText.help(on: false, untilMs: nil, nowMs: 0), "Keep the Mac awake")
         XCTAssertEqual(

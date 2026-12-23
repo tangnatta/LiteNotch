@@ -184,6 +184,11 @@ struct PomodoroCard: View {
 
 // MARK: - Countdown
 
+extension CountdownView {
+    /// Stopped at its full set length, so Reset would change nothing.
+    var resetDoesNothing: Bool { runState == .stopped && remainingSecs == durationSecs }
+}
+
 struct CountdownPane: View {
     let t: CountdownView
     @ObservedObject var model: PanelState
@@ -267,6 +272,7 @@ struct CountdownPane: View {
                 }
                 HStack(spacing: NSpace.m) {
                     roundButton("arrow.counterclockwise", label: "Reset", size: 28, fill: NT.fill, tint: NT.text2) { send(.timerReset) }
+                        .dimmedWhenDisabled(t.resetDoesNothing)
                     roundButton(
                         t.runState == .running ? "pause.fill" : "play.fill",
                         label: t.runState == .running ? "Pause" : "Start", size: 36, fill: NT.accent, tint: NT.onAccent

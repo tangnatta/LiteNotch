@@ -39,6 +39,36 @@ final class DesignTokenTests: XCTestCase {
         }
     }
 
+    /// State and test hooks in the token enums, not tokens.
+    static let notTokens: Set<String> = ["accentHex", "systemAccent"]
+
+    func testDesignDocNamesEveryToken() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../..").standardized
+        let theme = try String(
+            contentsOf: root.appendingPathComponent("macos/Sources/LiteNotchUI/Theme.swift"), encoding: .utf8)
+        let doc = try String(contentsOf: root.appendingPathComponent("DESIGN.md"), encoding: .utf8)
+        let enums: Set<String> = ["NT", "NType", "NSpace", "NControl", "NMotion", "NPanel", "NGlyph"]
+        let declared = try NSRegularExpression(pattern: #"^    (?:private\(set\) )?static (?:let|var) (\w+)"#)
+        var inside = false
+        var names: [String] = []
+        for line in theme.components(separatedBy: "\n") {
+            if line.hasPrefix("enum ") { inside = enums.contains { line.hasPrefix("enum \($0) ") || line.hasPrefix("enum \($0):") } }
+            if line == "}" { inside = false }
+            let range = NSRange(line.startIndex..., in: line)
+            if inside, let m = declared.firstMatch(in: line, range: range), let r = Range(m.range(at: 1), in: line) {
+                names.append(String(line[r]))
+            }
+        }
+        XCTAssertGreaterThan(names.count, 30, "the scan is broken")
+        // shortcut: a whole word anywhere counts, so short names (`s`, `base`) are
+        // weakly checked; require `Enum.name` if one ever slips through.
+        let missing = names.filter {
+            !Self.notTokens.contains($0) && doc.range(of: "\\b\($0)\\b", options: .regularExpression) == nil
+        }
+        XCTAssertEqual(missing, [], "name these Theme.swift tokens in DESIGN.md")
+    }
+
     @MainActor func testTheGalleryDrawsInBothSchemes() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("gallery-\(UUID().uuidString)")
         let urls = try DesignGalleryRenderer.renderAll(outDir: dir)

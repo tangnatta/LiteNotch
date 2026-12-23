@@ -27,11 +27,11 @@ counted per file and may only go down.
 | Kind | Use | Values |
 |---|---|---|
 | Type | `.nfont(NType.x)` | caption 10.5 · captionStrong 10.5 semibold · body 12 · bodyMedium 12 medium · emphasis 12 semibold · title 13.5 semibold · heading 17 semibold · display 26 semibold · badge 9 bold · wing 12 semibold (closed notch, peeks) · hero 52 light + heroUnit 26 · heroSmall 36 + heroSmallUnit 18 (half-width card) |
-| Colour | `NT.x` | text1 · text2 · text3 · fill · fillHi · hairline · panel · glassDarkTint (Liquid Glass in the dark scheme only) · accent (user's) · allow (green) · deny (red) · warning · grow · agent(claude/codex/antigravity) (the usage chart's series: orange, teal, blue) |
+| Colour | `NT.x` | text1 · text2 · text3 · fill · fillHi · hairline · panel · glassDarkTint (Liquid Glass in the dark scheme only) · knob (a switched-off toggle) · accent (user's; accentText for text and icons, onAccent on it) · allow (green) · deny (red) · warning · denyRGB, warningRGB (the same two as numbers, for contrast tests) · grow · agent(claude/codex/antigravity) (the usage chart's series: orange, teal, blue) |
 | Glyph | `.glyph(NGlyph.x)` | tiny 9 · small 11 · regular 12 · large 20 · wing 11.5 semibold (closed notch, peeks) |
-| Radius | `NT.radiusX` | container 14 · control 8 |
+| Radius | `NT.x` | radiusContainer 14 · radiusControl 8 |
 | Disabled | `.dimmedWhenDisabled(x)`, or `.opacity(NT.disabledOpacity)` when the control stays usable | 0.4 for anything that cannot be used right now |
-| Motion | `withAnimation(NMotion.x)`, `.animation(NMotion.x, value:)` | fast 0.15 s ease-out (hover, toggles, tabs) · base 0.25 s snappy (slides, scrolls) · spring (the notch opening); all `nil` under Reduce Motion |
+| Motion | `withAnimation(NMotion.x)`, `.animation(NMotion.x, value:)` | fast 0.15 s ease-out (hover, toggles, tabs) · base 0.25 s snappy (slides, scrolls) · spring (the notch opening); all `nil` under Reduce Motion (`reduced`) |
 | Spacing | `NSpace.x` | xxs 2 · xs 4 · s 6 · m 8 · l 12 · xl 16 · xxl 24 |
 | Control height | `NControl.x` | small 22 (pills in rows, Settings controls) · regular 24 (segmented controls, toolbars; the pills' default) · decision 34 (approval and question buttons) |
 | Panel | `NotchGeometry`, `NPanel` | 600 × 280 · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 552 × 220 · lead card `NPanel.leadCardWidth` 226, gap `NPanel.leadCardGap` 12 |
@@ -55,7 +55,7 @@ Pick one; a seventh needs a reason.
 
 `BackButton` (the one way back from a page in a tab), `ApprovalDot` (the approval's dot, optionally with its countdown ring), `StatusTag` (a state word in a capsule; tones neutral, strong, accent, accentOutline, warning), `NotchToggle`, `IconButton`, `TextPill`, `ConfirmPill`, `SegmentedPill`,
 `SearchField`, `MiniStepper`, `ProgressBar`, `SectionLabel`, `Card`, `Hairline`,
-`EmptyState` (a whole tab) and `EmptyRowText` (a row with nothing to show), `WarningText`, `NotchScroll`, `.rowHover()`, `.controlHover()`.
+`EmptyState` (a whole tab) and `EmptyRowText` (a row with nothing to show), `WarningText`, `NotchScroll`, `.rowHover()`, `.controlHover()`, `Chevron`, `roundButton` (a filled round icon button: Timer, Meeting; Home's small `playPause` is private to `HomeTab.swift`).
 
 ## States
 

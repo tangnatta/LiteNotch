@@ -106,6 +106,8 @@ pub struct General {
 
 /// The panel shortcut's keys until the user picks others.
 pub const DEFAULT_PANEL_SHORTCUT: &str = "ctrl+opt+n";
+/// Used when the clipboard already took the default.
+pub const FALLBACK_PANEL_SHORTCUT: &str = "ctrl+opt+m";
 
 impl Default for General {
     fn default() -> Self {
@@ -1815,11 +1817,17 @@ impl Core {
         self.agents.set_config(settings.agent.clone());
         self.calendar.set_config(settings.calendar.clone());
         settings.notch = settings.notch.normalized();
+        // The clipboard's keys cannot be shared: one hot key would not register.
+        let clip = &self.clipboard.config().shortcut_key;
+        let fallback = if clip == DEFAULT_PANEL_SHORTCUT {
+            FALLBACK_PANEL_SHORTCUT
+        } else {
+            DEFAULT_PANEL_SHORTCUT
+        };
         settings.general.panel_shortcut_key =
             crate::clipboard::normalize_shortcut(&settings.general.panel_shortcut_key)
-                // The clipboard's keys cannot be shared: one hot key would not register.
-                .filter(|k| *k != self.clipboard.config().shortcut_key)
-                .unwrap_or_else(|| DEFAULT_PANEL_SHORTCUT.to_owned());
+                .filter(|k| k != clip)
+                .unwrap_or_else(|| fallback.to_owned());
         settings.sound = settings.sound.normalized();
         settings.day = settings.day.normalized();
         settings.body = settings.body.normalized();
@@ -3479,6 +3487,19 @@ mod tests {
             set(&mut c, "shift+cmd+v"),
             DEFAULT_PANEL_SHORTCUT,
             "the clipboard's keys"
+        );
+        let mut s = c.settings().clone();
+        s.clipboard.shortcut_key = DEFAULT_PANEL_SHORTCUT.into();
+        c.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            T0,
+        );
+        assert_eq!(
+            set(&mut c, DEFAULT_PANEL_SHORTCUT),
+            FALLBACK_PANEL_SHORTCUT,
+            "the clipboard took the default"
         );
     }
 

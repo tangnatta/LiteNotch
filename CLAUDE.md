@@ -1011,7 +1011,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   shared with the notch's tab. Type to filter, ↑ ↓, Return or a click picks:
   `clip_copy`, then, only with the Accessibility permission, a posted ⌘V
   after 0.2 s (the core writes the pasteboard on its own thread). Without
-  it the item is only copied. The core accepts a key only as modifiers out
+  it the item is only copied, and the window says so under the list
+  (`PasteHint`, its Open button goes to the Accessibility settings); the
+  permission is read once, each time the window is shown. The core accepts a key only as modifiers out
   of ctrl/opt/shift/cmd (one besides shift) plus a letter or digit
   (`clipboard::normalize_shortcut`), else the default. Unit tests and an
   off-screen render only; the hot key, the panel and the paste have not been

@@ -70,15 +70,18 @@ struct ClipboardPopupView: View {
     /// Its own panel state, so the notch's tab and preview are left alone.
     let panel: PanelState
     let copied: () -> Void
+    /// False without the Accessibility permission: a pick only copies.
+    var canPaste = true
     let close: () -> Void
 
     static let size = CGSize(width: 420, height: 380)
 
     var body: some View {
-        Group {
+        VStack(spacing: NSpace.m) {
             if let vm = model.view {
                 ClipboardTab(vm: vm, model: panel, afterCopy: copied)
             }
+            if !canPaste { PasteHint(open: model.onOpenAccessibilitySettings) }
         }
         .padding(NSpace.l)
         .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
@@ -86,6 +89,20 @@ struct ClipboardPopupView: View {
         .onKeyPress(.escape) {
             close()
             return .handled
+        }
+    }
+}
+
+/// Why the ⇧⌘V window did not paste, and where to allow it.
+struct PasteHint: View {
+    let open: () -> Void
+
+    var body: some View {
+        HStack(spacing: NSpace.m) {
+            Text(verbatim: "Copies only. Allow Accessibility to paste.")
+                .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+            Spacer(minLength: 0)
+            TextPill(title: "Open", height: NControl.small, action: open)
         }
     }
 }

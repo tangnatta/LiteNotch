@@ -45,6 +45,11 @@ final class ClipboardPopupTests: XCTestCase {
                 content: ClipboardPopupView(model: app, panel: PanelState(app: app), copied: {}, close: {})
                     .environment(\.isSnapshot, true))
             XCTAssertNotNil(r.nsImage)
+            let untrusted = ImageRenderer(
+                content: ClipboardPopupView(
+                    model: app, panel: PanelState(app: app), copied: {}, canPaste: false, close: {}
+                ).environment(\.isSnapshot, true))
+            XCTAssertNotNil(untrusted.nsImage)
         }
     }
 }

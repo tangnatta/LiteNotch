@@ -38,6 +38,7 @@ public final class ClipboardPopupController {
     private func show() {
         guard let model else { return }
         let size = ClipboardPopupView.size
+        let trusted = AXIsProcessTrusted()
         let p = KeyPanel(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
@@ -50,7 +51,8 @@ public final class ClipboardPopupController {
         p.appearance = NSApp.effectiveAppearance
         p.contentView = NSHostingView(
             rootView: ClipboardPopupView(
-                model: model, panel: PanelState(app: model), copied: { [weak self] in self?.copied() },
+                model: model, panel: PanelState(app: model), copied: { [weak self] in self?.copied(paste: trusted) },
+                canPaste: trusted,
                 close: { [weak self] in self?.close() }))
         p.setFrameOrigin(Self.origin(for: size, at: NSEvent.mouseLocation))
         p.makeKeyAndOrderFront(nil)
@@ -70,9 +72,9 @@ public final class ClipboardPopupController {
     }
 
     /// The tab has sent the copy already.
-    private func copied() {
+    private func copied(paste: Bool) {
         close()
-        guard AXIsProcessTrusted() else { return }
+        guard paste else { return }
         // The core writes the pasteboard on its own thread; give it a moment.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Self.pressPaste() }
     }

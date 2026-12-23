@@ -147,6 +147,12 @@ final class OverflowTests: XCTestCase {
             XCTAssertLessThanOrEqual(fit.width, size.width, name)
             XCTAssertLessThanOrEqual(fit.height, size.height, name)
         }
+        // Without Accessibility the window also carries the caption below the tab.
+        let hint = NSHostingController(rootView: PasteHint(open: {})).sizeThatFits(in: popup)
+        XCTAssertLessThanOrEqual(hint.width, popup.width)
+        let above = CGSize(width: popup.width, height: popup.height - hint.height - NSpace.m)
+        let tab = NSHostingController(rootView: ClipboardTab(vm: vm, model: p, afterCopy: {}))
+        XCTAssertLessThanOrEqual(tab.sizeThatFits(in: above).height, above.height)
     }
 
     func testARunningCountdownFitsThePanel() throws {

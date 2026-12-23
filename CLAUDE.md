@@ -150,8 +150,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   shows as done; it sends `timer_toggle`, which from done starts the same
   length over. Checked with rendered samples, not in the running app.
   Focus policy: only High passes a focus session. High are approvals'
-  own path, calendar notices, finished timers and pomodoro phases, and the
-  95 % usage warning; agent "needs input"/"finished" and the 80 % warning
+  own path, calendar notices, finished timers and pomodoro phases, meeting
+  and keep-awake notices, High `litenotch notify` messages, and the 95 %
+  usage warning (Settings › Notifications › Hold during focus says so); agent "needs input"/"finished" and the 80 % warning
   are Normal and arrive in the "While you were focusing" summary,
   which opens the Inbox tab.
   Peeks (`state/presentation.rs`): about 4 s on one of the user's own

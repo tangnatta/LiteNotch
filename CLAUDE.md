@@ -445,7 +445,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   once one is connected or a session was heard, inbox), Music, Timer, Clipboard, Agents (Sessions | Usage) on the left of
   the notch; keep-awake toggle (cup icon), Calendar (only while
   `settings.calendar.enabled`; the left has no room for a sixth icon beside
-  a hardware notch), Inbox, Settings on the right (`TabBar.right`).
+  a hardware notch), Notes and Mac (each only while on), Inbox, Settings on
+  the right (`TabBar.right`).
   Settings is a sidebar of feature categories (`AppModel.settingsSection`,
   so other tabs can deep-link), most used first since the last ones sit
   below the fold. A search field above the sidebar (`SearchField`, shared with
@@ -1021,8 +1022,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   capped as it is read, and a timeout or too much kills the child's whole
   process group, as for `softwareupdate` and `system_profiler`), when
   the tab opens and at most every 6 h; hidden when brew is not installed. It
-  is not listed under Privacy's "Sent out" because it reads brew's cache,
-  but it can reach the network: with that cache missing or empty, brew
+  reads brew's cache, but it can reach the network (so Privacy's "Sent
+  out" names formulae.brew.sh): with that cache missing or empty, brew
   downloads its package list from formulae.brew.sh even with auto-update off
   (`Homebrew::API.fetch_api_files!`). The list is only as new as the last
   `brew update`.

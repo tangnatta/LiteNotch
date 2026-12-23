@@ -1018,6 +1018,7 @@ struct SettingsTab: View {
                 claude.ai: usage limits, once Claude Desktop is connected.
                 api.anthropic.com: usage limits, once Claude Code is connected.
                 Apple software update: the Mac tab\u{2019}s update check.
+                formulae.brew.sh: only with the Homebrew list on, if Homebrew\u{2019}s own cache is missing.
                 """
         ) { EmptyView() }
         wideRow(

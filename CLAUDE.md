@@ -1598,7 +1598,7 @@ command after changing the core.
 - Tests must not write to the user's real pasteboard, `~/.claude`, or
   `~/Library/Application Support/LiteNotch`; use `store::temp_dir` and the
   `FakePorts` harness in `crates/app/src/runtime.rs`.
-- **Outgoing requests: the update check, claude.ai once Claude Desktop is connected, and api.anthropic.com once Claude Code is connected from Settings › Agents** (Connect is the consent; see the usage notes). The update check (`core::update`,
+- **Outgoing requests: the update check, claude.ai once Claude Desktop is connected, and api.anthropic.com once Claude Code is connected from Settings › Agents; Apple's software update and Homebrew (formulae.brew.sh, only when its cache is missing) from the Mac tab, each only when its switch is on** (Connect is the consent; see the usage notes). The update check (`core::update`,
   `platform::update`): `Effect::CheckUpdate` runs `/usr/bin/curl` (HTTPS only,
   10 s, size-limited, a generic user agent, no identifier or version sent) against
   GitHub's releases API for this repository only, from the "Check for updates"

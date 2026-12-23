@@ -483,13 +483,17 @@ public enum Format {
 /// The keep-awake button's tooltip; pure so it can be unit tested.
 public enum KeepAwakeText {
     /// `Keep the Mac awake`, or while on `Keeping the Mac awake, 42 min
-    /// left. Click to stop.` (rounded up to whole minutes).
-    public static func help(on: Bool, untilMs: Int?, nowMs: Int) -> String {
+    /// left. Click to stop.` (rounded up to whole minutes), with `lid closed
+    /// too` while lid mode is on.
+    public static func help(on: Bool, untilMs: Int?, nowMs: Int, lid: Bool = false) -> String {
         guard on else { return "Keep the Mac awake" }
-        guard let until = untilMs else { return "Keeping the Mac awake until you turn it off. Click to stop." }
+        let what = lid ? "Keeping the Mac awake, lid closed too" : "Keeping the Mac awake"
+        guard let until = untilMs else {
+            return "\(what)\(lid ? "," : "") until you turn it off. Click to stop."
+        }
         let mins = max(1, (Format.secondsLeft(until: until, nowMs: nowMs) + 59) / 60)
         let left = mins < 60 ? "\(mins) min" : Format.duration(secs: mins * 60)
-        return "Keeping the Mac awake, \(left) left. Click to stop."
+        return "\(what), \(left) left. Click to stop."
     }
 }
 

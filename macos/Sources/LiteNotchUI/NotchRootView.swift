@@ -1108,13 +1108,14 @@ struct TabBar: View {
     @ViewBuilder private var keepAwakeButton: some View {
         let c = model.view?.caffeine
         let on = c.map { $0.mode != .off && $0.mode != .unknown } ?? false
+        let lid = c?.lid == .on
         if on, let until = c?.untilMs {
             // Minutes are enough for a tooltip, so this redraws twice a minute.
             EverySecond(interval: 30) { now in
-                keepAwakeButton(on: true, help: KeepAwakeText.help(on: true, untilMs: until, nowMs: now))
+                keepAwakeButton(on: true, help: KeepAwakeText.help(on: true, untilMs: until, nowMs: now, lid: lid))
             }
         } else {
-            keepAwakeButton(on: on, help: KeepAwakeText.help(on: on, untilMs: nil, nowMs: 0))
+            keepAwakeButton(on: on, help: KeepAwakeText.help(on: on, untilMs: nil, nowMs: 0, lid: lid))
         }
     }
 

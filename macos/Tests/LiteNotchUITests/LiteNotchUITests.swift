@@ -2686,6 +2686,12 @@ final class CopyTests: XCTestCase {
         XCTAssertEqual(
             KeepAwakeText.help(on: true, untilMs: 1_000, nowMs: 5_000),
             "Keeping the Mac awake, 1 min left. Click to stop.")
+        XCTAssertEqual(
+            KeepAwakeText.help(on: true, untilMs: nil, nowMs: 0, lid: true),
+            "Keeping the Mac awake, lid closed too, until you turn it off. Click to stop.")
+        XCTAssertEqual(
+            KeepAwakeText.help(on: true, untilMs: 42 * 60_000, nowMs: 0, lid: true),
+            "Keeping the Mac awake, lid closed too, 42 min left. Click to stop.")
     }
 
     func testNoTrackedCapsLabelsInViews() throws {

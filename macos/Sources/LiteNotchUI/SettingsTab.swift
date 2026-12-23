@@ -930,7 +930,7 @@ struct SettingsTab: View {
         guard c.mode != .off && c.mode != .unknown else {
             return "Off. Pick one to start now, or click the cup in the tab bar."
         }
-        return KeepAwakeText.help(on: true, untilMs: c.untilMs, nowMs: nowMs)
+        return KeepAwakeText.help(on: true, untilMs: c.untilMs, nowMs: nowMs, lid: c.lid == .on)
             .replacingOccurrences(of: " Click to stop.", with: "")
     }
 

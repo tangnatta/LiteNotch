@@ -33,6 +33,7 @@ scripts/coverage.sh                         # tests under coverage, fails < 90 %
 swift test --package-path macos             # shell tests; needs target/release/liblitenotch_app.a (cargo build --release -p litenotch-app)
 scripts/swift-coverage.sh                   # shell tests under coverage, fails < 86 % of testable lines
 swift format --in-place --recursive macos/Sources macos/Tests   # style: macos/../.swift-format; CI lints with --strict
+swift run --package-path macos LiteNotchSnapshot --design docs   # the design-system picture in DESIGN.md (after a token or component change)
 scripts/build-app.sh                        # → dist/LiteNotch.app (release, ad-hoc signed)
 scripts/build-app.sh --bench                # → dist/LiteNotch-bench.app (the only build with the bench switches)
 scripts/smoke.sh                            # launch the --bench build on an empty data dir, `litenotch status`, SIGTERM, no helper left (CI job app)
@@ -1211,7 +1212,10 @@ command after changing the core.
 
 ## Rules that are easy to break
 
-- **UI follows `DESIGN.md`.** Before changing anything the user sees in the
+- **UI follows `DESIGN.md`** (its picture, `docs/design-system-*.png`, is
+  drawn from the tokens; `DesignTokenTests` fails on a hand-set font,
+  colour, spacing or radius outside `Theme.swift` and lets the Dec 2026
+  leftovers only go down; asked for by the user for contributors). Before changing anything the user sees in the
   SwiftUI shell, read `DESIGN.md`: the tokens in `Theme.swift` (`NType`,
   `NT`, `NGlyph`, `NSpace`, radii), the six panel templates and the
   components to reuse. Never set a font, size, colour, spacing or radius by

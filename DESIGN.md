@@ -10,6 +10,18 @@ Never invent a font, size, colour, spacing or radius. Use the tokens in
 `macos/Sources/LiteNotchUI/Theme.swift`. If none fits, add a token there
 first, with a one-line reason, then use it.
 
+## The picture
+
+![LiteNotch design system, dark](docs/design-system-dark.png)
+
+Light: [docs/design-system-light.png](docs/design-system-light.png).
+Drawn by the app's own tokens and components (`DesignGallery.swift`);
+after changing a token or a component, write it again with
+`swift run --package-path macos LiteNotchSnapshot --design docs`.
+`DesignTokenTests` fails on a font, colour, spacing or radius set by hand
+outside `Theme.swift`, naming the line; the few left from before it are
+counted per file and may only go down.
+
 ## Tokens
 
 | Kind | Use | Values |

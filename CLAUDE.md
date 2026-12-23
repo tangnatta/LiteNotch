@@ -193,6 +193,16 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   polling) as `screen_away`; reminders are skipped then, the eye break's
   count starts over and the gauges stand still. A mark seen over 60 s late was slept through and is
   skipped too, so it needs no word from the shell.
+  Battery (`peek.battery`, off by default, Settings › General › Battery in
+  the notch; all five persona reviewers wanted it, Dec 2026): a nudge
+  peek ("Charging", "On battery", "20% left", "10% left", 8 s) when the
+  charger goes in or out or the charge on battery falls past 20 % or 10 %.
+  The shell's `PowerObserver` reads IOKit's power sources only on its
+  change notice (`IOPSNotificationCreateRunLoopSource`, no polling) and
+  sends `power_status`; the first reading sets the baseline, a Mac without
+  a battery sends nothing, nobody at the Mac gets nothing. Checked with
+  `scripts/sample-sheet.py --only peek-battery` in all four layouts; not yet
+  seen with a real charger.
   Still working on a break (`peek.still_working`, on by default, Settings ›
   Timer): at 1:00, 2:30, 4:00 … into a running break the core sets
   `wants_idle`; the runtime then reads the keyboard and mouse idle time

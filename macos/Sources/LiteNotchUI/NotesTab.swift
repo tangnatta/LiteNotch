@@ -112,9 +112,13 @@ struct NotesPane: View {
                 onChange: { store.edit(lines: $0) }, onClick: { if open.editable { model.requestKeyboard(true) } })
         } else {
             NotchScroll {
-                VText(store.conflict ?? open.text).nfont(.body).foregroundStyle(NT.text2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
+                if let theirs = store.conflict {
+                    NoteDiffView(mine: open.text, notes: theirs)
+                } else {
+                    VText(open.text).nfont(.body).foregroundStyle(NT.text2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                }
             }
         }
     }
@@ -202,7 +206,7 @@ struct NotesPane: View {
                 TextPill(title: "Save as new note", height: NControl.small) { Task { await store.resolve(.mine) } }
             }
         } else if store.conflict != nil {
-            banner("Changed in Notes too. Below is Notes\u{2019} version.") {
+            banner("Changed in Notes too. + yours, \u{2212} Notes\u{2019}.") {
                 TextPill(title: "Keep mine", height: NControl.small) { Task { await store.resolve(.mine) } }
                 TextPill(title: "Keep Notes\u{2019}", height: NControl.small) { Task { await store.resolve(.theirs) } }
                 TextPill(title: "Keep both", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
@@ -226,5 +230,39 @@ struct NotesPane: View {
         .padding(.horizontal, NSpace.m)
         .frame(height: 30)
         .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+    }
+}
+
+/// A conflict as `git diff` shows it: `+` only in yours, `\u{2212}` only in Notes'.
+struct NoteDiffView: View {
+    let mine: String
+    let notes: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NSpace.xxs) {
+            ForEach(Array(NoteDiff.rows(mine: mine, notes: notes).enumerated()), id: \.offset) { _, row in
+                self.row(row)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .textSelection(.enabled)
+    }
+
+    @ViewBuilder private func row(_ row: NoteDiff.Row) -> some View {
+        switch row.kind {
+        case .skipped:
+            Text(verbatim: "\u{22EF} \(row.text) unchanged").nfont(.caption).foregroundStyle(NT.text3)
+        case .same, .mine, .notes:
+            let (sign, color): (String, Color) =
+                row.kind == .mine ? ("+", NT.allow) : row.kind == .notes ? ("\u{2212}", NT.deny) : (" ", NT.text3)
+            HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
+                Text(verbatim: sign).nfont(.bodyMedium).foregroundStyle(color)
+                VText(row.text.isEmpty ? " " : row.text).nfont(.body)
+                    .foregroundStyle(row.kind == .same ? NT.text3 : NT.text1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, NSpace.xs)
+            .background(row.kind == .same ? Color.clear : NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        }
     }
 }

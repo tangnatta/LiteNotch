@@ -47,6 +47,64 @@ public struct NotesError: Error, Equatable {
     public init(_ message: String) { self.message = message }
 }
 
+/// A line-by-line diff of a conflict, like `git diff`: Notes' version is
+/// the old side, the editor's the new.
+public enum NoteDiff {
+    public enum Kind: Equatable { case same, mine, notes, skipped }
+    public struct Row: Equatable {
+        public let kind: Kind
+        /// The line; for `skipped`, how many unchanged lines it stands for.
+        public let text: String
+    }
+
+    /// Unchanged runs longer than `context * 2 + 1` keep `context` lines on
+    /// each side of a change and fold the rest into one `skipped` row.
+    public static func rows(mine: String, notes: String, context: Int = 2) -> [Row] {
+        let a = notes.components(separatedBy: "\n"), b = mine.components(separatedBy: "\n")
+        let m = NoteDoc.matches(a, b)  // mine index -> Notes index
+        var out: [Row] = []
+        var added: [Row] = []
+        var i = 0
+        // As git: within a change, Notes' lines (removed) before yours (added).
+        func flush(to j: Int) {
+            while i < j { out.append(Row(kind: .notes, text: a[i])); i += 1 }
+            out += added
+            added = []
+        }
+        for k in b.indices {
+            if let j = m[k] {
+                flush(to: j)
+                out.append(Row(kind: .same, text: b[k]))
+                i = j + 1
+            } else {
+                added.append(Row(kind: .mine, text: b[k]))
+            }
+        }
+        flush(to: a.count)
+        return fold(out, context)
+    }
+
+    private static func fold(_ rows: [Row], _ context: Int) -> [Row] {
+        var out: [Row] = []
+        var r = 0
+        while r < rows.count {
+            guard rows[r].kind == .same else { out.append(rows[r]); r += 1; continue }
+            var e = r
+            while e < rows.count, rows[e].kind == .same { e += 1 }
+            let head = r == 0 ? 0 : context, tail = e == rows.count ? 0 : context
+            if e - r > head + tail + 1 {
+                out += rows[r..<r + head]
+                out.append(Row(kind: .skipped, text: "\(e - r - head - tail)"))
+                out += rows[e - tail..<e]
+            } else {
+                out += rows[r..<e]
+            }
+            r = e
+        }
+        return out
+    }
+}
+
 public enum NotesText {
     /// Whether the note can be edited here without losing anything: not
     /// locked (scripts get no text), no picture or file (writing the body

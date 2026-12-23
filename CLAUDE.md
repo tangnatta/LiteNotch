@@ -731,7 +731,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   runs of styled text, list kind and depth, table cells; `NoteSnapshot`),
   so a style-only change is saved too: one side changed, it wins; both, a
   conflict, and nothing is written until the user picks Keep mine, Keep
-  Notes' or Keep both (the editor's version becomes a new note). A note
+  Notes' or Keep both (the editor's version becomes a new note) with the difference shown as `git diff` does (`NoteDiff`, `NoteDiffView`: `−` Notes' lines, `+` the editor's, unchanged runs folded to two lines of context). A note
   deleted in Notes keeps the text and offers Save as new note. Delete (two
   steps) moves the open note to Recently Deleted. After each write the note
   is read back and Notes' own rewrite becomes the base (`settle`): Notes

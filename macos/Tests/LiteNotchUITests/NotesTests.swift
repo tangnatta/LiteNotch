@@ -66,6 +66,16 @@ final class NotesTests: XCTestCase {
         }
     }
 
+    func testSearchMatchesNamesIgnoringCaseAndAccents() {
+        let notes = ["Café list", "Plan", "ประชุม"].map { NoteSummary(id: $0, name: $0, modified: 0, locked: false) }
+        func ids(_ q: String) -> [String] { NotesText.matching(notes, q).map(\.id) }
+        XCTAssertEqual(ids(""), ["Café list", "Plan", "ประชุม"])
+        XCTAssertEqual(ids("  "), ["Café list", "Plan", "ประชุม"])
+        XCTAssertEqual(ids("CAFE"), ["Café list"])
+        XCTAssertEqual(ids("ประ"), ["ประชุม"])
+        XCTAssertEqual(ids("zzz"), [])
+    }
+
     func testCountAndRowDate() {
         XCTAssertEqual(NotesText.count(0), "0 notes")
         XCTAssertEqual(NotesText.count(1), "1 note")

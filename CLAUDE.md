@@ -889,7 +889,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Mac in those languages. "No notes" shows only when the list was read
   without an error. The editor's header says
   "Saving…" while a sync's write runs and "Saved" after it, until the next
-  key (`NotesStore.saving` / `saved`, no timer). After each write the note
+  key (`NotesStore.saving` / `saved`, no timer).
+  The list's search field filters the names already read, ignoring case and
+  accents (`NotesText.matching`, no new `osascript`); the query goes when
+  the tab closes. Not yet tried in the running app. After each write the note
   is read back and Notes' own rewrite becomes the base (`settle`): Notes
   adds a `/` to links, turns a subheading plain bold, so without it the next
   sync saw a change in Notes, and typing meanwhile a conflict.

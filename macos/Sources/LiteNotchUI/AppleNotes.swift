@@ -136,6 +136,12 @@ public enum NotesText {
         !note.locked && note.pictures == 0 && NoteDoc(html: note.html) != nil
     }
 
+    /// The list's search: names holding `query`, whatever the case or accents.
+    static func matching(_ notes: [NoteSummary], _ query: String) -> [NoteSummary] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty ? notes : notes.filter { $0.name.localizedStandardContains(q) }
+    }
+
     public static func count(_ n: Int) -> String { n == 1 ? "1 note" : "\(n) notes" }
 
     /// A list row's date: the time today, "Yesterday", else the short date.

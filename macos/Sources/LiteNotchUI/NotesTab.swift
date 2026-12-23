@@ -29,6 +29,8 @@ struct NotesPane: View {
     @ObservedObject var store: NotesStore
     @ObservedObject var model: PanelState
     @StateObject private var rich = RichNoteController()
+    @State private var search = ""
+    @FocusState private var searching: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: NSpace.m) {
@@ -37,6 +39,7 @@ struct NotesPane: View {
         .onAppear { store.active = true }
         .onDisappear {
             store.active = false
+            search = ""
             model.requestKeyboard(false)
             Task { await store.flush() }
         }
@@ -46,9 +49,18 @@ struct NotesPane: View {
 
     @ViewBuilder private var list: some View {
         HStack(spacing: NSpace.m) {
+            SearchField(
+                prompt: "Search notes", text: $search, focused: $searching, height: NControl.regular,
+                onTap: { model.requestKeyboard(true) }, onSubmit: { searching = false }
+            )
+            .onExitCommand {
+                search = ""
+                searching = false
+            }
+            .onChange(of: searching) { _, f in model.requestKeyboard(f) }
+            .onDisappear { if searching { model.requestKeyboard(false) } }
             Text(verbatim: store.loading && store.notes.isEmpty ? "Reading Notes\u{2026}" : NotesText.count(store.notes.count))
-                .nfont(.body).foregroundStyle(NT.text3)
-            Spacer(minLength: NSpace.xs)
+                .nfont(.body).foregroundStyle(NT.text3).fixedSize()
             TextPill(title: "New note", height: NControl.regular) { Task { await store.newNote() } }
         }
         .frame(height: NControl.regular)
@@ -60,12 +72,15 @@ struct NotesPane: View {
                     .disabled(store.loading)
             }
         }
+        let found = NotesText.matching(store.notes, search)
         if store.isEmpty {
             EmptyState(symbol: "note.text", title: "No notes", hint: "Notes you write in the Notes app appear here.")
+        } else if found.isEmpty && !store.notes.isEmpty {
+            EmptyState(symbol: "magnifyingglass", title: "No notes match")
         } else {
             NotchScroll {
                 LazyVStack(spacing: 0) {
-                    ForEach(store.notes) { n in
+                    ForEach(found) { n in
                         Button {
                             Task { await store.openNote(n.id) }
                         } label: {

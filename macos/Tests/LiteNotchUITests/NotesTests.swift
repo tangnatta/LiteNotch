@@ -8,6 +8,7 @@ final class FakeNotes: NotesSource {
     var bodies: [String: String] = [:]
     var writes = 0
     var created: [String] = []
+    var listFails = false
 
     static func plain(_ html: String) -> String {
         html.replacingOccurrences(of: "</div>", with: "\n").replacingOccurrences(of: "<br>", with: "")
@@ -19,7 +20,8 @@ final class FakeNotes: NotesSource {
     func set(_ id: String, _ text: String) { bodies[id] = NotesText.html(text, heading: false) }
 
     func list() async throws -> [NoteSummary] {
-        bodies.keys.sorted().map {
+        if listFails { throw NotesError("Notes did not answer.") }
+        return bodies.keys.sorted().map {
             NoteSummary(id: $0, name: String(Self.plain(bodies[$0]!).prefix(while: { $0 != "\n" })), modified: 0, locked: false)
         }
     }
@@ -62,6 +64,22 @@ final class NotesTests: XCTestCase {
         XCTAssertEqual(NotesText.rowDate(date(23, 0), now: now, calendar: cal), "Yesterday")
         let older = NotesText.rowDate(date(22, 23), now: now, calendar: cal)
         XCTAssertTrue(older.contains("22") && older.contains("2026"), older)
+    }
+
+    /// What the list's "Try again" does.
+    func testRefreshAfterAFailureReadsTheListAndClearsTheError() async {
+        let fake = FakeNotes()
+        fake.set("n", "Hello")
+        fake.listFails = true
+        let store = NotesStore(source: fake)
+        await store.refresh()
+        XCTAssertEqual(store.error, "Notes did not answer.")
+        XCTAssertTrue(store.notes.isEmpty)
+        fake.listFails = false
+        await store.refresh()
+        XCTAssertNil(store.error)
+        XCTAssertEqual(store.notes.map(\.id), ["n"])
+        XCTAssertFalse(store.loading)
     }
 
     func testDecide() {

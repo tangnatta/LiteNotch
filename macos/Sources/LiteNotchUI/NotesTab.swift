@@ -51,7 +51,14 @@ struct NotesPane: View {
             TextPill(title: "New note", height: NControl.regular) { Task { await store.newNote() } }
         }
         .frame(height: NControl.regular)
-        if let error = store.error { WarningText(text: error) }
+        if let error = store.error {
+            HStack(spacing: NSpace.m) {
+                WarningText(text: error)
+                Spacer(minLength: NSpace.xs)
+                TextPill(title: "Try again", height: NControl.small) { Task { await store.refresh() } }
+                    .disabled(store.loading)
+            }
+        }
         if store.notes.isEmpty && !store.loading {
             EmptyState(symbol: "note.text", title: "No notes", hint: "Notes you write in the Notes app appear here.")
         } else {

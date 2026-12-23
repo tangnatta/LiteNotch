@@ -850,7 +850,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
 - **Notes** (`settings.notes.enabled`, off by default, Settings › Notes,
   which also lists the editor's shortcuts and what stays read-only; the tab sits right, after Calendar): every Apple Note, one open
   in a rich editor. A list row shows the time today, "Yesterday", else the
-  short date (`NotesText.rowDate`). The shell does it all (`AppleNotes.swift`, `NoteRich.swift`,
+  short date (`NotesText.rowDate`); a failed read shows why with Try
+  again. The shell does it all (`AppleNotes.swift`, `NoteRich.swift`,
   `RichNoteEditor.swift`, `NotesStore`); the core keeps only the choice.
   Notes has no public API and no change notification, so `OsaNotesSource`
   runs fixed JavaScript for Automation scripts through `osascript` (ids and

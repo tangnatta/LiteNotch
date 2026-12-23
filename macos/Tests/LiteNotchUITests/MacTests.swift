@@ -79,15 +79,27 @@ final class MacTests: XCTestCase {
         XCTAssertEqual(store.sizes["caches"], 0)
     }
 
-    func testXcodeBuildDataWaitsWhileXcodeRuns() async throws {
-        let probe = FakeMacProbe()
-        probe.file("Library/Developer/Xcode/DerivedData/App-abc/x", bytes: 100)
-        probe.running = ["com.apple.dt.Xcode"]
-        let store = MacStore(probe: probe)
-        let derived = try XCTUnwrap(CacheSpot.all.first { $0.id == "derived" })
-        XCTAssertEqual(store.blocked(derived), "Quit Xcode first")
-        await store.clean(derived)
-        XCTAssertTrue(probe.trashed.isEmpty)
+    func testXcodesFoldersWaitWhileXcodeRunsThenOnlyTheirContentsGo() async throws {
+        let spots = CacheSpot.all.filter { $0.app != nil }
+        XCTAssertEqual(
+            spots.map(\.path),
+            [
+                "Library/Developer/Xcode/DerivedData", "Library/Developer/CoreSimulator/Caches",
+                "Library/Developer/Xcode/iOS DeviceSupport",
+            ])
+        for spot in spots {
+            let probe = FakeMacProbe()
+            probe.file("\(spot.path)/item/x", bytes: 100)
+            probe.running = ["com.apple.dt.Xcode"]
+            let store = MacStore(probe: probe)
+            XCTAssertEqual(store.blocked(spot), "Quit Xcode first", spot.id)
+            await store.clean(spot)
+            XCTAssertTrue(probe.trashed.isEmpty, spot.id)
+            probe.running = []
+            await store.clean(spot)
+            XCTAssertEqual(probe.trashed.map(\.lastPathComponent), ["item"], spot.id)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: store.url(spot).path), "the folder stays")
+        }
     }
 
     func testALinkedCacheFolderIsNeverFollowed() async throws {

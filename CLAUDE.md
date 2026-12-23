@@ -989,8 +989,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Refresh button (hidden while reading) or Try again after a failure;
   `parseUpdates` matches `softwareupdate`'s English lines, which are fixed
   C strings in the binary and not in its localisation tables), what
-  can be cleaned (`CacheSpot.all`: app caches, Xcode build data, npm, Cargo
-  and Gradle downloads; `~/Library/Caches` already holds pip's, Homebrew's
+  can be cleaned (`CacheSpot.all`: app caches, Xcode build data, Simulator
+  caches, iOS device support, npm, Cargo and Gradle downloads; `~/Library/Caches` already holds pip's, Homebrew's
   and Yarn's, so they are not listed apart) with the Trash opened in Finder,
   and the five largest files over 100 MB in Downloads (Show in Finder; bidi and invisible
   characters in a name show as U+FFFD, `MacText.name`).
@@ -1002,7 +1002,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `ConfirmPill`) moves a cache's contents (the folder stays, an app may hold
   it open) or the file found by the scan; a folder reached through a link (itself or any
   folder under home on the way, checked right before listing) is never
-  followed, links inside a cache are left, Xcode's build data waits while Xcode runs, and a path not
+  followed, links inside a cache are left, Xcode's three folders (build data, Simulator caches, device support) wait
+  while Xcode runs, and a path not
   from the fixed list or the scan is refused (`MacStore`, `MacTests` against
   a temp home). Sizes are read off the main thread when the tab opens, again
   only after 5 minutes; no timer. The Trash's own size is not shown (reading

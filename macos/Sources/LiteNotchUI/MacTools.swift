@@ -37,6 +37,12 @@ public struct CacheSpot: Identifiable, Equatable {
         CacheSpot(
             id: "derived", title: "Xcode build data", hint: "Xcode rebuilds it on the next build.",
             path: "Library/Developer/Xcode/DerivedData", contentsOnly: true, app: "com.apple.dt.Xcode"),
+        CacheSpot(
+            id: "simulator", title: "Simulator caches", hint: "The Simulator rebuilds them.",
+            path: "Library/Developer/CoreSimulator/Caches", contentsOnly: true, app: "com.apple.dt.Xcode"),
+        CacheSpot(
+            id: "devicesupport", title: "iOS device support", hint: "Xcode copies it from a device again.",
+            path: "Library/Developer/Xcode/iOS DeviceSupport", contentsOnly: true, app: "com.apple.dt.Xcode"),
         CacheSpot(id: "npm", title: "npm cache", hint: "npm downloads packages again.", path: ".npm/_cacache"),
         CacheSpot(
             id: "cargo", title: "Cargo downloads", hint: "Cargo downloads crates again.", path: ".cargo/registry/cache"),

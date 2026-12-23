@@ -91,7 +91,7 @@ enum SettingsSearch {
                 "What stays awake", "With the lid closed", "Lid mode ends after", "Stop keeping awake below", "Battery",
                 "Keep awake now for",
             ]
-        case .privacy: return ["Usage statistics (stays on this Mac)", "Stored counts"]
+        case .privacy: return ["Usage statistics (stays on this Mac)", "Stored counts", "Sent out", "Kept on this Mac"]
         }
     }
 
@@ -991,6 +991,25 @@ struct SettingsTab: View {
         row("Stored counts") {
             TextPill(title: "Clear counts", tint: NT.text2, height: NControl.small) { send(.analyticsClear) }
         }
+        Hairline().padding(.vertical, NSpace.xxs)
+        wideRow(
+            "Sent out",
+            caption: """
+                GitHub: update checks, from the button or Check automatically.
+                claude.ai: usage limits, once Claude Desktop is connected.
+                api.anthropic.com: usage limits, once Claude Code is connected.
+                Apple software update: the Mac tab\u{2019}s update check.
+                """
+        ) { EmptyView() }
+        wideRow(
+            "Kept on this Mac",
+            caption: """
+                Settings, daily counts, picked colours, the meeting agenda and water and stretch levels.
+                Clipboard history, only with Keep after restart.
+                Images and formatting of copies, cleared on quit without Keep after restart.
+                Album artwork.
+                """
+        ) { EmptyView() }
     }
 
     // MARK: Rows

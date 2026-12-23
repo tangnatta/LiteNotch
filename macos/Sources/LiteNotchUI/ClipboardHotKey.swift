@@ -68,6 +68,7 @@ public final class ClipboardPopupController {
         // The search is the tab's own (`clip_query`); do not leave it filtered.
         if panel != nil { model?.send(.clipQuery("")) }
         panel?.orderOut(nil)
+        panel?.contentView = nil  // the rows' `onDisappear` gives the pointer back
         panel = nil
     }
 

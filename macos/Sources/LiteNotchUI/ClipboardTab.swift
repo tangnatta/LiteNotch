@@ -40,6 +40,8 @@ struct ClipboardTab: View {
     @State private var copiedId: Int?
     /// The row whose copy area the pointer is on.
     @State private var hoverCopyId: Int?
+    /// Rows that pushed the pointing hand and have not popped it.
+    @State private var handRows: Set<Int> = []
     /// The row ↑ ↓ point at; only with `afterCopy`.
     @State private var selection = 0
     @FocusState private var focused: Bool
@@ -191,6 +193,11 @@ struct ClipboardTab: View {
         return .handled
     }
 
+    private func leave(_ id: Int) {
+        if hoverCopyId == id { hoverCopyId = nil }
+        if handRows.remove(id) != nil { NSCursor.pop() }
+    }
+
     private func flashCopied(_ item: ClipView) {
         copiedId = item.id
         let id = item.id
@@ -290,12 +297,13 @@ struct ClipboardTab: View {
             .onHover { inside in
                 if inside {
                     hoverCopyId = item.id
-                    NSCursor.pointingHand.push()
+                    if handRows.insert(item.id).inserted { NSCursor.pointingHand.push() }
                 } else {
-                    if hoverCopyId == item.id { hoverCopyId = nil }
-                    NSCursor.pop()
+                    leave(item.id)
                 }
             }
+            // A row deleted or filtered away under the pointer gets no hover exit.
+            .onDisappear { leave(item.id) }
             .help("Click to copy")
             .accessibilityLabel(Text(verbatim: "Copy: \(item.preview)"))
             let actions = ClipActions.of(item, hasPreview: source != nil)

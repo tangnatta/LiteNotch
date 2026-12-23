@@ -1017,7 +1017,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   nothing is ever upgraded. brew is run directly from `/opt/homebrew/bin` or
   `/usr/local/bin` (no `PATH` lookup, no shell of ours) with an environment
   built from scratch (system `PATH`, `HOME`, `HOMEBREW_NO_AUTO_UPDATE`,
-  `_NO_ANALYTICS`, `_NO_ENV_HINTS`; nothing inherited), 20 s, when
+  `_NO_ANALYTICS`, `_NO_ENV_HINTS`; nothing inherited), 20 s (output is
+  capped as it is read, and a timeout or too much kills the child's whole
+  process group, as for `softwareupdate` and `system_profiler`), when
   the tab opens and at most every 6 h; hidden when brew is not installed. It
   is not listed under Privacy's "Sent out" because it reads brew's cache,
   but it can reach the network: with that cache missing or empty, brew

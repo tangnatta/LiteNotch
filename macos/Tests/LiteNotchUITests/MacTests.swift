@@ -326,6 +326,33 @@ final class MacTests: XCTestCase {
             ])
     }
 
+    func testAChildThatTalksForeverOrLeavesItsOutputOpenIsKilledInTime() throws {
+        let probe = FakeMacProbe()
+        let pidFile = probe.home.appendingPathComponent("pid").path
+        func run(_ script: String, seconds: Double = 1) -> Data? {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/sh")
+            p.arguments = ["-c", script, "sh", pidFile]
+            let out = Pipe()
+            p.standardOutput = out
+            let start = Date()
+            let data = SystemMacProbe.output(of: p, out, seconds: seconds, cap: 10_000)
+            XCTAssertLessThan(Date().timeIntervalSince(start), seconds + 1, script)
+            return data
+        }
+        XCTAssertEqual(run("echo hi").map { String(decoding: $0, as: UTF8.self) }, "hi\n")
+        XCTAssertNil(run("yes", seconds: 5), "over the cap")
+        XCTAssertNil(run("exec >&-; sleep 30"), "closed its output, still running")
+        // A grandchild holding stdout, with the child gone and with it waiting.
+        for script in ["sleep 30 & echo $! > \"$1\"", "sleep 30 & echo $! > \"$1\"; wait"] {
+            XCTAssertNil(run(script), script)
+            let pid = try XCTUnwrap(pid_t(String(contentsOfFile: pidFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+            let end = Date().addingTimeInterval(1)
+            while kill(pid, 0) == 0, Date() < end { usleep(10_000) }
+            XCTAssertNotEqual(kill(pid, 0), 0, "the whole group is killed")
+        }
+    }
+
     func testThePaneDrawsAndFitsThePanel() async {
         let probe = FakeMacProbe()
         probe.file("Library/Caches/x/y", bytes: 5000)

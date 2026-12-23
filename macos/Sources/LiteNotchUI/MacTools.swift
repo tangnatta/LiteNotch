@@ -446,7 +446,7 @@ public struct SystemMacProbe: MacProbe {
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
-        let reported = Self.output(of: p, out, seconds: 5).flatMap(MacText.reportedCapacity)
+        let reported = Self.output(of: p, out, seconds: 5, cap: 1_000_000).flatMap(MacText.reportedCapacity)
         return MacText.batteryHealth(dictionary, reported: reported)
     }
 
@@ -511,8 +511,8 @@ public struct SystemMacProbe: MacProbe {
             let out = Pipe()
             p.standardOutput = out
             p.standardError = out
-            guard let data = Self.output(of: p, out, seconds: 60) else { return .failed }
-            return MacText.parseUpdates(String(decoding: data.prefix(64_000), as: UTF8.self))
+            guard let data = Self.output(of: p, out, seconds: 60, cap: 64_000) else { return .failed }
+            return MacText.parseUpdates(String(decoding: data, as: UTF8.self))
         }.value
     }
 
@@ -538,20 +538,37 @@ public struct SystemMacProbe: MacProbe {
             p.standardOutput = out
             p.standardError = FileHandle.nullDevice
             // Cut-off JSON cannot be read, so the cap is wider than softwareupdate's.
-            guard let data = Self.output(of: p, out, seconds: 20), p.terminationStatus == 0, data.count <= 512_000 else {
+            guard let data = Self.output(of: p, out, seconds: 20, cap: 512_000), p.terminationStatus == 0 else {
                 return .failed
             }
             return MacText.parseBrew(data)
         }.value
     }
 
-    /// Runs `p` to its end, stopping it after `seconds`; nil when it cannot start.
-    private static func output(of p: Process, _ out: Pipe, seconds: Double) -> Data? {
+    /// Runs `p` to its end; nil when it cannot start, takes over `seconds`
+    /// (something else holding its output counts) or says more than `cap`
+    /// bytes. Its whole process group is killed then: `Process` starts each
+    /// child in a group of its own.
+    static func output(of p: Process, _ out: Pipe, seconds: Double, cap: Int) -> Data? {
         do { try p.run() } catch { return nil }
-        DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { if p.isRunning { p.terminate() } }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
+        let fd = out.fileHandleForReading.fileDescriptor
+        let end = DispatchTime.now() + seconds
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 65_536)
+        var closed = false
+        while !closed, data.count <= cap, DispatchTime.now() < end {
+            var waiting = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+            guard poll(&waiting, 1, 100) > 0 else { continue }
+            let n = read(fd, &buffer, buffer.count)
+            if n > 0 { data.append(contentsOf: buffer[0..<n]) }
+            closed = n == 0
+        }
+        // It may close its output and keep running.
+        while closed, p.isRunning, DispatchTime.now() < end { usleep(10_000) }
+        let done = closed && data.count <= cap && !p.isRunning
+        if !done { killpg(p.processIdentifier, SIGKILL) }
         p.waitUntilExit()
-        return data
+        return done ? data : nil
     }
 
     public func trash(_ url: URL) throws { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }

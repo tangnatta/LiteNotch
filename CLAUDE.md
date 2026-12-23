@@ -42,6 +42,7 @@ open dist/LiteNotch.app
 ```
 
 Run one Rust test: `cargo test -p litenotch-core state::tests::<name>`.
+`litenotch --version` (`-V`) prints the CLI's version without contacting the app.
 Regenerate the shell's fixtures after changing the view model:
 `cargo run -p litenotch-core --example fixtures -- macos/Fixtures`.
 Before/after PNG sheets of the closed notch (any fixture, the four layouts,

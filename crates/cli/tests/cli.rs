@@ -287,6 +287,7 @@ fn statusline_wraps_an_existing_command_and_survives_without_the_app() {
     );
     let output = run(&fx, &["statusline"], "{}");
     assert_eq!((output.status.code(), out(&output).as_str()), (Some(0), ""));
+    assert_eq!(err(&output), "");
     let output = run(
         &fx,
         &["statusline", "--", "/nonexistent/statusline"],
@@ -394,10 +395,14 @@ fn notify_and_status_report_when_the_app_is_not_running_or_misbehaves() {
     let fx = offline("cli-down");
     let output = run(&fx, &["notify", "t"], "");
     assert_eq!(output.status.code(), Some(1));
-    assert!(err(&output).contains("LiteNotch is not running"));
+    let down = format!(
+        "LiteNotch is not running (no socket at {}). Start it with: open -a LiteNotch",
+        fx.socket.display()
+    );
+    assert!(err(&output).contains(&down), "{}", err(&output));
     let output = run(&fx, &["status"], "");
     assert_eq!(output.status.code(), Some(1));
-    assert!(err(&output).contains("LiteNotch is not running"));
+    assert!(err(&output).contains(&down), "{}", err(&output));
 
     let fx = serve("cli-weird", |request| match request {
         Request::Notify { title, .. } if title == "err" => Some(Response::Error {
@@ -441,6 +446,10 @@ fn hooks_install_status_and_uninstall_edit_the_claude_settings() {
     assert_eq!(
         (output.status.code(), out(&output).as_str()),
         (Some(1), "not installed\n")
+    );
+    assert_eq!(
+        err(&output),
+        "litenotch hooks: run 'litenotch hooks install' to register\n"
     );
 
     let output = run(&fx, &["hooks", "install"], "");
@@ -492,6 +501,20 @@ fn hooks_errors_are_reported() {
     let output = run(&fx, &["hooks", "status"], "");
     assert_eq!(output.status.code(), Some(1));
     assert!(err(&output).contains("cannot read"));
+}
+
+#[test]
+fn version_prints_without_the_app() {
+    let fx = offline("cli-version");
+    for flag in ["--version", "-V"] {
+        let output = run(&fx, &[flag], "");
+        assert_eq!(output.status.code(), Some(0));
+        assert_eq!(
+            out(&output),
+            format!("litenotch {}\n", env!("CARGO_PKG_VERSION"))
+        );
+        assert_eq!(err(&output), "");
+    }
 }
 
 #[test]
@@ -781,7 +804,11 @@ fn hooks_install_status_and_uninstall_for_each_agent() {
     for (agent, path) in &paths {
         let output = run(&fx, &["hooks", "status", "--agent", agent], "");
         assert_eq!(output.status.code(), Some(1), "{agent}");
-        assert!(out(&output).contains("not installed"));
+        assert!(out(&output).ends_with(": not installed\n"));
+        assert_eq!(
+            err(&output),
+            format!("litenotch hooks: run 'litenotch hooks install --agent {agent}' to register\n")
+        );
 
         let output = run(&fx, &["hooks", "install", "--agent", agent], "");
         assert_eq!(output.status.code(), Some(0), "{agent}: {}", err(&output));

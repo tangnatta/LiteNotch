@@ -34,6 +34,7 @@ USAGE:
   litenotch hook [--agent A [--event E]]
                                    Hook entry point (reads stdin); Claude Code
                                    unless --agent says which agent is calling
+  litenotch --version, -V          Print the version
 ";
 
 /// Longest wait for an approval: just under the 130 s hook timeout, after
@@ -102,8 +103,12 @@ impl Env {
 
 /// Sends one request and waits up to `wait` for the reply.
 fn exchange(env: &Env, request: &Request, wait: Duration) -> Result<Response, String> {
-    let mut stream = UnixStream::connect(env.socket_path())
-        .map_err(|_| "LiteNotch is not running".to_string())?;
+    let mut stream = UnixStream::connect(env.socket_path()).map_err(|_| {
+        format!(
+            "LiteNotch is not running (no socket at {}). Start it with: open -a LiteNotch",
+            env.socket_path()
+        )
+    })?;
     // An Allow must come from the user's own LiteNotch, not from whoever
     // owns the socket a stray LITENOTCH_SOCKET points at.
     if !peer_is_current_user(&stream) {
@@ -198,6 +203,10 @@ pub fn run(
         Some("notify") => notify(env, &rest, stdout, stderr),
         Some("status") => status(env, stdout, stderr),
         Some("hooks") => hooks(env, &rest, stdout, stderr),
+        Some("--version" | "-V") => {
+            let _ = writeln!(stdout, "litenotch {}", env!("CARGO_PKG_VERSION"));
+            0
+        }
         Some("help" | "--help" | "-h") | None => {
             let _ = stdout.write_all(USAGE.as_bytes());
             0
@@ -563,6 +572,7 @@ fn hooks(env: &Env, rest: &[&str], stdout: &mut dyn Write, stderr: &mut dyn Writ
     // Without --agent the messages are the ones Claude Code's alone had.
     let plain = option(&rest[1..], "--agent").is_none();
     let mut code = 0;
+    let mut missing = false;
     for agent in agents {
         let path = dirs.config_path(agent).display().to_string();
         let name = agent.name();
@@ -614,6 +624,7 @@ fn hooks(env: &Env, rest: &[&str], stdout: &mut dyn Write, stderr: &mut dyn Writ
                         writeln!(stdout, "{name}: not installed")
                     };
                     code = 1;
+                    missing = true;
                 }
                 None => {
                     let _ = writeln!(stderr, "litenotch hooks: cannot read {path}");
@@ -621,6 +632,14 @@ fn hooks(env: &Env, rest: &[&str], stdout: &mut dyn Write, stderr: &mut dyn Writ
                 }
             },
         }
+    }
+    if missing {
+        let agent = option(&rest[1..], "--agent").map(|a| format!(" --agent {a}"));
+        let _ = writeln!(
+            stderr,
+            "litenotch hooks: run 'litenotch hooks install{}' to register",
+            agent.unwrap_or_default()
+        );
     }
     code
 }

@@ -265,8 +265,7 @@ struct NotchPriorityPane: View {
                 .controlHover(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
         }
         .buttonStyle(.plain)
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : NT.disabledOpacity)
+        .dimmedWhenDisabled(!enabled)
         .help(label)
         .accessibilityLabel(Text(verbatim: label))
     }

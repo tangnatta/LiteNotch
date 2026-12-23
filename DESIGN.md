@@ -30,7 +30,7 @@ counted per file and may only go down.
 | Colour | `NT.x` | text1 · text2 · text3 · fill · fillHi · hairline · panel · glassDarkTint (Liquid Glass in the dark scheme only) · accent (user's) · allow (green) · deny (red) · warning · grow · agent(claude/codex/antigravity) (the usage chart's series: orange, teal, blue) |
 | Glyph | `.glyph(NGlyph.x)` | tiny 9 · small 11 · regular 12 · large 20 · wing 11.5 semibold (closed notch, peeks) |
 | Radius | `NT.radiusX` | container 14 · control 8 |
-| Disabled | `.opacity(NT.disabledOpacity)` | 0.4 for anything that cannot be used right now |
+| Disabled | `.dimmedWhenDisabled(x)`, or `.opacity(NT.disabledOpacity)` when the control stays usable | 0.4 for anything that cannot be used right now |
 | Motion | `withAnimation(NMotion.x)`, `.animation(NMotion.x, value:)` | fast 0.15 s ease-out (hover, toggles, tabs) · base 0.25 s snappy (slides, scrolls) · spring (the notch opening); all `nil` under Reduce Motion |
 | Spacing | `NSpace.x` | xxs 2 · xs 4 · s 6 · m 8 · l 12 · xl 16 · xxl 24 |
 | Control height | `NControl.x` | small 22 (pills in rows, Settings controls) · regular 24 (segmented controls, toolbars; the pills' default) · decision 34 (approval and question buttons) |

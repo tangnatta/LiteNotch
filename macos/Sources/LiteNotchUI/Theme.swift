@@ -568,6 +568,11 @@ enum NGlyph {
 extension View {
     func nfont(_ t: NType) -> some View { font(t.font) }
 
+    /// Disabled, and dimmed to say so.
+    func dimmedWhenDisabled(_ off: Bool) -> some View {
+        disabled(off).opacity(off ? NT.disabledOpacity : 1)
+    }
+
     /// A symbol's size and weight.
     func glyph(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> some View {
         font(.system(size: size, weight: weight))

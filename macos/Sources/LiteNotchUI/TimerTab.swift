@@ -167,7 +167,7 @@ struct PomodoroCard: View {
             roundButton("arrow.counterclockwise", label: "Reset", size: 28, fill: NT.fill, tint: NT.text2) {
                 send(.pomodoroReset)
             }
-            .disabled(idle).opacity(idle ? NT.disabledOpacity : 1)
+            .dimmedWhenDisabled(idle)
             roundButton(
                 p.runState == .running ? "pause.fill" : "play.fill",
                 label: p.runState == .running ? "Pause" : "Start",
@@ -176,7 +176,7 @@ struct PomodoroCard: View {
             roundButton(
                 "forward.end.fill", label: Format.pomodoroSkipLabel(p.phase), size: 28, fill: NT.fill, tint: NT.text2
             ) { send(.pomodoroSkip) }
-            .disabled(idle).opacity(idle ? NT.disabledOpacity : 1)
+            .dimmedWhenDisabled(idle)
         }
     }
 

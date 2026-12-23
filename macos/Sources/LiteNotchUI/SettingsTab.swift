@@ -444,8 +444,7 @@ struct SettingsTab: View {
                     set: { draft.appearance.material = $0 }),
                 label: "Panel material", height: NControl.small
             )
-            .disabled(reason != nil)
-            .opacity(reason == nil ? 1 : NT.disabledOpacity)
+            .dimmedWhenDisabled(reason != nil)
             .help(reason ?? "Liquid Glass lets the desktop show through the open panel")
         }
     }
@@ -724,8 +723,7 @@ struct SettingsTab: View {
             }
             toggle("Tell me when it starts", $draft.calendar.alertAtStart)
         }
-        .disabled(!draft.calendar.enabled)
-        .opacity(draft.calendar.enabled ? 1 : NT.disabledOpacity)
+        .dimmedWhenDisabled(!draft.calendar.enabled)
     }
 
     @ViewBuilder private var notes: some View {
@@ -769,8 +767,7 @@ struct SettingsTab: View {
                 "Skip passwords", $draft.clipboard.ignoreConcealed,
                 caption: "Ignores what password managers copy.")
         }
-        .disabled(!draft.clipboard.enabled)
-        .opacity(draft.clipboard.enabled ? 1 : NT.disabledOpacity)
+        .dimmedWhenDisabled(!draft.clipboard.enabled)
         // A shortcut left on still takes its keys from every app, so it stays
         // switchable with history off.
         let shortcutUsable = draft.clipboard.enabled || draft.clipboard.shortcut
@@ -780,12 +777,10 @@ struct SettingsTab: View {
                 "Open history with a shortcut", $draft.clipboard.shortcut,
                 caption: "A small list at the pointer; Return pastes into the app you were in.")
             if draft.clipboard.shortcut {
-                keysRow(\.clipboard.shortcutKey).disabled(!draft.clipboard.enabled)
-                    .opacity(draft.clipboard.enabled ? 1 : NT.disabledOpacity)
+                keysRow(\.clipboard.shortcutKey).dimmedWhenDisabled(!draft.clipboard.enabled)
             }
         }
-        .disabled(!shortcutUsable)
-        .opacity(shortcutUsable ? 1 : NT.disabledOpacity)
+        .dimmedWhenDisabled(!shortcutUsable)
     }
 
     /// A shortcut's keys: click, then press new ones.

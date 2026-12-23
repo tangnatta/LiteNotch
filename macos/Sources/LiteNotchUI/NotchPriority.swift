@@ -188,9 +188,7 @@ struct NotchPriorityPane: View {
             option(
                 "Dot when an agent is waiting", "A small dot until you open the session or its notice, or its terminal comes to the front.",
                 $config.waitingDot)
-            if !hasNotch {
-                option("Count the waiting agents", "A number after the dot when more than one waits.", $config.waitingCount)
-            }
+            option("Count the waiting agents", "Only on displays without a notch.", $config.waitingCount)
             Hairline().padding(.vertical, NSpace.xxs)
             HStack {
                 VStack(alignment: .leading, spacing: NSpace.xxs) {

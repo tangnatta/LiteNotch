@@ -128,7 +128,8 @@ public struct NotchRootView: View {
                         .frame(height: NotchGeometry.minimizedSize.height)
                         .environment(\.colorScheme, closedScheme)
                         .accessibilityLabel(
-                            Text(verbatim: ClosedActivityView.spoken(ClosedContent(primary: nil, waiting: true))))
+                            Text(verbatim: ClosedActivityView.spoken(ClosedContent(primary: nil, waiting: true)))
+                        )
                         .transition(.opacity)
                 }
             case .toast:

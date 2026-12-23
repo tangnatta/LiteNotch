@@ -116,12 +116,15 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   checked without ever raising the permission question) the app being in
   front counts for all its waiting sessions. Switching tabs inside a
   terminal that is already in front is not noticed.
-  `notch.waiting_count` (off by default, Settings › Notch, shown only
-  without a camera notch) draws how many sessions wait after the dot when
-  more than one does: the core sends `waiting_count` (sessions waiting for
-  input and not attended, plus those waiting for approval; unread notices
-  alone do not count, 0 without the dot), and only the no-notch layouts draw it (`NotchGeometry.rowWidth`, or
-  both wings for the dot alone), so layouts beside a camera are unchanged.
+  `notch.waiting_count` (off by default, Settings › Notch, shown on every
+  Mac with the caption "Only on displays without a notch.": the switch was
+  hidden on a notched Mac, so it could not be set for an external display)
+  draws how many sessions wait when more than one does: the core sends
+  `waiting_count` (sessions waiting for input and not attended, plus those
+  waiting for approval; unread notices alone do not count, 0 without the
+  dot), and only the no-notch layouts draw it, as an accent badge in place
+  of the dot (the approval's `CountBadge`; a bare number after the dot read
+  as part of the value beside it), so layouts beside a camera are unchanged.
   Checked with `ClosedSpaceTests` and sample sheets; not yet tried in the
   running app.
   The shell draws one activity exactly as before (icon left, value right);
@@ -534,14 +537,19 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   shrunk shape there is the bare notch, full height, because an empty
   notch already is just the notch and a strip thinner than the camera
   housing could not be found with the pointer. Peeks, banners and
-  approvals still show.
+  approvals still show. Without a notch the strip still shows the waiting
+  dot, centred, while an agent waits (Shrink Always hid it entirely).
   Four layouts exist (camera housing or not, Attached or Island) and
   the user can choose either style on either machine. In each, what the
   closed notch draws must fit the shape `NotchLayout.size(for:content:)`
   gives it; `ClosedSpaceTests` measures the drawn content for every
   activity, pair and the dot in all four, and for the Settings preview.
   The preview once sized the shape by one rule and laid the content out
-  by another, which put the icons outside the capsule.
+  by another, which put the icons outside the capsule. Without a notch the
+  approval row's tool name is measured, not estimated per letter (the
+  Island row ran about 4 pt past its shape). Beside a camera the approval
+  wing is still estimated and `ClosedSpaceTests` does not cover long tool
+  names there.
   `appearance.material` (Settings → General → Panel): Solid (default) or
   Glass, macOS 26 Liquid Glass for the open panel. The closed notch and
   the toast are glass too whenever there is no hardware notch

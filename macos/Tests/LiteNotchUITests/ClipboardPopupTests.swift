@@ -33,6 +33,43 @@ final class ClipboardPopupTests: XCTestCase {
         XCTAssertNil(ShortcutKey.text(modifiers: [.command], characters: ";"))
     }
 
+    /// Return inside the search's 150 ms debounce picked from the old list.
+    @MainActor func testReturnBeforeTheSearchRanPicksFromTheNewResults() throws {
+        let bridge = MockBridge()
+        let app = AppModel(bridge: bridge)
+        var vm = try fixture("idle")
+        vm.clipboard.items = [clip(1, "alpha"), clip(2, "beta")]
+        app.apply(vm)
+        var copied = false
+        let host = NSHostingView(
+            rootView: ClipboardPopupView(model: app, panel: PanelState(app: app), copied: { copied = true }, close: {}))
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: ClipboardPopupView.size), styleMask: .borderless,
+            backing: .buffered, defer: false)
+        window.contentView = host
+        func spin(_ seconds: Double = 0.05) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        func field(in view: NSView) -> NSTextField? {
+            view as? NSTextField ?? view.subviews.lazy.compactMap { field(in: $0) }.first
+        }
+        spin()
+        window.makeFirstResponder(try XCTUnwrap(field(in: host)))
+        let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+        editor.insertText("bet", replacementRange: editor.selectedRange())
+        spin(0.02)  // the debounce is pending
+        XCTAssertTrue(bridge.sentObjects.isEmpty)
+        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        func commands(_ name: String) -> [[String: Any]] { bridge.sentObjects.filter { $0["cmd"] as? String == name } }
+        XCTAssertEqual(commands("clip_query").last?["query"] as? String, "bet", "the search goes at once")
+        XCTAssertTrue(commands("clip_copy").isEmpty, "nothing is picked from the old list")
+        vm.clipboard.items = [clip(2, "beta")]
+        vm.clipboard.query = "bet"
+        app.apply(vm)
+        spin(0.3)
+        XCTAssertEqual(commands("clip_copy").map { $0["id"] as? Int }, [2])
+        XCTAssertEqual(commands("clip_query").count, 1, "the debounce was cancelled")
+        XCTAssertTrue(copied)
+    }
+
     @MainActor func testThePopupDrawsWithAndWithoutHistory() throws {
         let app = AppModel(bridge: MockBridge())
         for empty in [true, false] {

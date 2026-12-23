@@ -35,6 +35,8 @@ struct ClipboardTab: View {
     @Environment(\.clock) private var clock
     @State private var query = ""
     @State private var queryWork: DispatchWorkItem?
+    /// The search Return was pressed on before its results came.
+    @State private var pendingPick: String?
     @State private var copiedId: Int?
     /// The row whose copy area the pointer is on.
     @State private var hoverCopyId: Int?
@@ -100,7 +102,12 @@ struct ClipboardTab: View {
             query = vm.clipboard.query
             if afterCopy != nil { focused = true }
         }
-        .onChange(of: vm.clipboard.query) { _, _ in selection = 0 }
+        .onChange(of: vm.clipboard.query) { _, q in
+            selection = 0
+            guard q == pendingPick else { return }
+            pendingPick = nil
+            if let item = shown.first { copy(item) }
+        }
         .onChange(of: filter) { _, _ in selection = 0 }
         .onKeyPress(.downArrow) { step(1, proxy) }
         .onKeyPress(.upArrow) { step(-1, proxy) }
@@ -113,7 +120,12 @@ struct ClipboardTab: View {
             prompt: "Search clipboard", text: $query, focused: $focused,
             onTap: { model.requestKeyboard(true) },
             onSubmit: {
-                if afterCopy != nil, let item = ClipPick.picked(shown, selection) {
+                if afterCopy != nil, query != vm.clipboard.query {
+                    // The list is still the old search's: ask now, pick when it comes.
+                    queryWork?.cancel()
+                    pendingPick = query
+                    model.send(.clipQuery(query))
+                } else if afterCopy != nil, let item = ClipPick.picked(shown, selection) {
                     copy(item)
                 } else {
                     focused = false
@@ -187,6 +199,7 @@ struct ClipboardTab: View {
 
     private func debounce(_ q: String) {
         queryWork?.cancel()
+        if q != pendingPick { pendingPick = nil }
         let work = DispatchWorkItem { model.send(.clipQuery(q)) }
         queryWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)

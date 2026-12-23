@@ -38,6 +38,24 @@ final class UsageSpendTests: XCTestCase {
         XCTAssertFalse(Format.usageDay(dayStartMs: 0).isEmpty)
     }
 
+    func testTodayIsNotYesterdaysFigure() {
+        let start = 1_700_000_000_000
+        let week = [UsageDay(dayStartMs: start, tokens: 90, messages: 1, costMicros: 7)]
+        XCTAssertEqual(UsagePane.today(week, nowMs: start + 86_399_999).tokens, 90)
+        XCTAssertEqual(UsagePane.today(week, nowMs: start + 86_400_000).tokens, 0, "a new day with no use yet")
+        XCTAssertEqual(UsagePane.today(week, nowMs: start + 86_400_000).costMicros, 0)
+    }
+
+    func testThirtyDaysSaysWhenOnlyAWeekIsThere() throws {
+        var u = try loadFixtureUsage()
+        XCTAssertFalse(UsagePane.shown(.month, usage: u).fallback)
+        u.month = []
+        let s = UsagePane.shown(.month, usage: u)
+        XCTAssertTrue(s.fallback && !s.month && s.days == u.week)
+        u.week = u.week.map { UsageDay(dayStartMs: $0.dayStartMs, tokens: 0, messages: 0) }
+        XCTAssertFalse(UsagePane.shown(.month, usage: u).fallback, "nothing recorded at all")
+    }
+
     func testHistoryRowsAreMostExpensiveFirst() throws {
         var u = try loadFixtureUsage()
         u.monthProjects = [

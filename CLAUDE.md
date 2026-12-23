@@ -1080,7 +1080,11 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   names each). Costs show in dollars or baht (`agent.currency`,
   `agent.thb_per_usd`, the user's own rate, 10 to 100, default 33; no rate
   is fetched, Settings › Agents › Show cost in). Per-session lists were not
-  built: the project and model lists already say where the use went.
+  built: the project and model lists already say where the use went. Now's
+  "Today" is zero once the last listed day is 24 h old (`UsagePane.today`),
+  so an idle core cannot show yesterday's figure as today's. If `month`
+  were missing while the week has use, 30 days shows the week and says so
+  (`UsagePane.shown`; this core always sends both together).
   Checked with snapshots only, not yet in the running app with real
   Codex/Antigravity logs.
   Codex's limits (`usage.codex`, `AgentLimits`) come from its own session

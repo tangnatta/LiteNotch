@@ -155,6 +155,7 @@ enum UsageText {
         "What this use would cost at API list prices, from the agents\u{2019} own logs. A plan bills differently; Gemini has no price here."
     static let codexWaiting = "Limits reset. They update after Codex\u{2019}s next reply."
     static let estimated = "estimated cost, not your bill"
+    static let weekOnly = "Only the last 7 days are recorded yet"
     static let costFoot = "Estimated at API list prices, not your bill. Gemini has no known price, so it shows a dash."
 }
 
@@ -209,8 +210,23 @@ struct UsagePane: View {
         } else if period == .now {
             current
         } else {
-            history(days: period == .month && !usage.month.isEmpty ? usage.month : usage.week)
+            history(days: Self.shown(period, usage: usage).days)
         }
+    }
+
+    /// The days and names a history period draws. `fallback`: 30 days was
+    /// asked for and only a week of them is there.
+    static func shown(_ period: UsagePeriod, usage: UsageSnapshot) -> (days: [UsageDay], month: Bool, fallback: Bool) {
+        if period == .month && !usage.month.isEmpty { return (usage.month, true, false) }
+        return (usage.week, false, period == .month && usage.week.contains { $0.tokens > 0 })
+    }
+
+    /// Today's tokens and cost. The last day listed is yesterday until the
+    /// core has heard of the new one, and then today has no use yet.
+    static func today(_ week: [UsageDay], nowMs: Int) -> (tokens: Int, costMicros: Int) {
+        // A day is 24 h from its start, as the core counts it.
+        guard let d = week.last, nowMs < d.dayStartMs + 86_400_000 else { return (0, 0) }
+        return (d.tokens, d.costMicros)
     }
 
     // MARK: Now
@@ -218,7 +234,8 @@ struct UsagePane: View {
     private var current: some View {
         let now = nowMs(Date(), offset: offset)
         return VStack(alignment: .leading, spacing: NSpace.m) {
-            if Format.hasTokenData(usage), let today = usage.week.last {
+            if Format.hasTokenData(usage), !usage.week.isEmpty {
+                let today = Self.today(usage.week, nowMs: now)
                 HStack(alignment: .firstTextBaseline, spacing: NSpace.xs) {
                     Text(verbatim: "Today").nfont(.captionStrong).foregroundStyle(NT.text2)
                     Text(verbatim: Format.tokens(today.tokens)).nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1)
@@ -351,6 +368,9 @@ struct UsagePane: View {
                 Text(verbatim: group.wrappedValue == .days ? "Bars show cost per day" : "Most expensive first")
                     .nfont(.caption).foregroundStyle(NT.text2)
             }
+            if Self.shown(period, usage: usage).fallback {
+                Text(verbatim: UsageText.weekOnly).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+            }
             if group.wrappedValue == .days {
                 dayChart(days)
             } else {
@@ -376,7 +396,7 @@ struct UsagePane: View {
     }
 
     private func table(_ days: [UsageDay]) -> some View {
-        let rows = Self.rows(group.wrappedValue, usage: usage, days: days, month: period == .month)
+        let rows = Self.rows(group.wrappedValue, usage: usage, days: days, month: Self.shown(period, usage: usage).month)
         let tokens = days.reduce(0) { $0 + $1.tokens }
         let cost = days.reduce(0) { $0 + $1.costMicros }
         return VStack(spacing: NSpace.xxs) {
@@ -386,7 +406,7 @@ struct UsagePane: View {
             NotchScroll {
                 VStack(spacing: NSpace.xxs) {
                     if rows.isEmpty {
-                        Text(verbatim: "Nothing in \(period.rawValue) days").nfont(.caption).foregroundStyle(NT.text3)
+                        Text(verbatim: "Nothing in \(days.count) days").nfont(.caption).foregroundStyle(NT.text3)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, r in

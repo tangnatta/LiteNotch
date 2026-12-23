@@ -1953,6 +1953,14 @@ impl Core {
         for alert in self.calendar.tick(now) {
             self.calendar_alert(alert, now);
         }
+        // A notice goes with its event: ended, moved or deleted. Ends are
+        // calendar deadlines already, so this needs no wake-up of its own.
+        let calendar = &self.calendar;
+        let events = self.notify.remove_where(
+            |n| n.source == "calendar" && !n.group.as_deref().is_some_and(|g| calendar.keeps(g)),
+            now,
+        );
+        self.notify_events(events, now);
         let offset = self.settings.pomodoro.utc_offset_secs;
         self.usage.set_day(local_day_start_ms(now, offset));
         self.sync_dnd(now);
@@ -2000,13 +2008,14 @@ impl Core {
             format!("{when} \u{b7} {}", event.location)
         };
         self.count(Feature::CalendarAlert, now);
+        let group = Some(crate::calendar::notice_group(&event));
         self.post(
             NotificationInput {
                 source: "calendar".into(),
                 title: event.title,
                 body,
                 priority: Priority::High,
-                group: Some(format!("calendar-{}-{}", event.start_ms, event.id)),
+                group,
                 ttl_secs: None,
             },
             now,
@@ -3451,6 +3460,37 @@ mod tests {
         assert_eq!(c.view(start + 2).pomodoro.run_state, RunState::Paused);
         cmd(&mut c, Command::NotifyDismissBanner, start + 3);
         assert_eq!(kinds(&c.view(start + 3)), (ActivityKind::Pomodoro, None));
+    }
+
+    #[test]
+    fn a_reminder_leaves_the_inbox_when_its_event_ends() {
+        let mut c = with_calendar();
+        set(&mut c, |s| s.calendar.alert_at_start = false);
+        let start = T0 + 10 * 60_000;
+        let events = vec![event("e1", "Stand-up", start, 15)];
+        cmd(&mut c, Command::CalendarEvents { events }, T0);
+        c.apply(Input::Tick, start - 5 * 60_000);
+        assert_eq!(c.view(start).inbox.history.len(), 1);
+        let end = start + 15 * 60_000;
+        c.apply(Input::Tick, end);
+        let v = c.view(end);
+        assert!(v.inbox.history.is_empty());
+        assert_eq!(v.inbox.banner, None);
+    }
+
+    #[test]
+    fn a_moved_event_takes_its_old_reminder_with_it() {
+        let mut c = with_calendar();
+        let start = T0 + 4 * 60_000;
+        let events = vec![event("e1", "Stand-up", start, 15)];
+        cmd(&mut c, Command::CalendarEvents { events }, T0);
+        c.apply(Input::Tick, T0);
+        assert!(c.view(T0).inbox.banner.is_some());
+        let events = vec![event("e1", "Stand-up", start + 3_600_000, 15)];
+        cmd(&mut c, Command::CalendarEvents { events }, T0 + 1);
+        let v = c.view(T0 + 1);
+        assert!(v.inbox.history.is_empty());
+        assert_eq!(v.inbox.banner, None);
     }
 
     #[test]

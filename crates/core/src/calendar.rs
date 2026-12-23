@@ -289,6 +289,12 @@ impl EventDetail {
 }
 
 /// Sanitized, on one line (an address is often several), capped.
+/// The notification group of an event's notices; the pane a click opens is
+/// what follows `calendar-`.
+pub fn notice_group(e: &CalendarEvent) -> String {
+    format!("calendar-{}-{}", e.start_ms, e.id)
+}
+
 fn one_line(text: &str, max: usize) -> String {
     let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
     truncate_chars(&sanitize(&joined), max)
@@ -479,6 +485,11 @@ impl Calendar {
 
     /// When `tick` next has something to do: a reminder, a start, or an
     /// event ending (so the view model stops listing it).
+    /// Whether a notice's group still names an event that has not ended.
+    pub fn keeps(&self, group: &str) -> bool {
+        self.events.iter().any(|e| notice_group(e) == group)
+    }
+
     pub fn next_deadline(&self) -> Option<u64> {
         if !self.config.enabled {
             return None;

@@ -736,7 +736,13 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   after it, so nothing stale follows a long sleep), both High priority so
   they pass a focus session, the second replacing the first. Which notices
   were given is kept per event id and start time, so a re-read repeats
-  nothing and a moved event is announced again. From the reminder to the
+  nothing and a moved event is announced again. A notice stays only
+  while its event is kept and not ended: after every settle the core removes
+  the others (inbox, banner and queue, `calendar::notice_group`,
+  `NotificationCenter::remove_where`), so an ended, moved, deleted or
+  switched-off event leaves none; before, a reminder stayed in the Inbox
+  when `alert_at_start` was off, and after a move. Event ends are calendar
+  deadlines already, so this added no wake-up. From the reminder to the
   start the closed notch shows `ActivityKind::Calendar` with the start as
   `ends_at_ms`. The view model lists up to 12 events with absolute times;
   the shell works out "in 5m" and skips ended ones itself. Cancelled and

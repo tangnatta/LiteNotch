@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var screenPresence = ScreenPresenceObserver(model: model)
     private lazy var power = PowerObserver(model: model)
     private lazy var thermal = ThermalObserver(model: model)
+    private lazy var camera = CameraUse(system: CoreMediaIOSystem()) { [weak model] in model?.send(.cameraInUse($0)) }
     private lazy var clipboardPopup = ClipboardPopupController(model: model)
     private lazy var panelHotKey = PanelHotKeyController(model: model)
     private var started = false
@@ -65,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 model.audio = audio
                 audio.start()
             }
+            camera.start()
         }
         screenPresence.start()
         power.start()
@@ -96,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         screenPresence.stop()
         power.stop()
         thermal.stop()
+        camera.stop()
         MainActor.assumeIsolated { model.audio?.stop() }
         clipboardPopup.stop()
         panelHotKey.stop()

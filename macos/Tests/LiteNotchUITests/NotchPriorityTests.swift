@@ -59,7 +59,7 @@ final class NotchPriorityTests: XCTestCase {
             notch as NSDictionary,
             [
                 "order": ["pomodoro", "media"], "hidden": ["agent"],
-                "two_places": false, "waiting_dot": false, "mic_in_use": false,
+                "two_places": false, "waiting_dot": false, "mic_in_use": false, "camera_in_use": false,
             ] as NSDictionary)
         XCTAssertEqual(ShellCommand.pomodoroPause.encode(), #"{"cmd":"pomodoro_pause"}"#)
     }
@@ -185,7 +185,7 @@ final class NotchPriorityTests: XCTestCase {
         XCTAssertEqual(NotchPriority.move(.calendar, by: -1, in: all).prefix(2), [.calendar, .meeting])
         XCTAssertEqual(NotchPriority.move(.meeting, by: -1, in: all), all, "already first")
         XCTAssertEqual(NotchPriority.move(.body, by: 1, in: all), all, "already last")
-        XCTAssertEqual(NotchPriority.move(.pomodoro, by: 1, in: all)[4...5], [.media, .pomodoro])
+        XCTAssertEqual(NotchPriority.move(.pomodoro, by: 1, in: all)[5...6], [.media, .pomodoro])
         // A short or untidy saved order is filled out first.
         let moved = NotchPriority.move(.media, by: 1, in: [.media, .media, .banner])
         XCTAssertEqual(moved.count, all.count)

@@ -56,6 +56,7 @@ final class OverflowTests: XCTestCase {
         vm.settings.clipboard.shortcut = true
         vm.settings.clipboard.screenshots = true
         vm.settings.notch.micInUse = true
+        vm.settings.notch.cameraInUse = true
         vm.settings.peek.battery = true
         vm.settings.peek.soundOutput = true
         vm.settings.peek.thermal = true

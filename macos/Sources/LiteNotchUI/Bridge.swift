@@ -117,6 +117,8 @@ public enum ShellCommand: Equatable {
     case audioOutput(name: String)
     /// Some input device is running (`AudioDevices`).
     case micInUse(Bool)
+    /// Some camera is running (`CameraUse`).
+    case cameraInUse(Bool)
     case meetingLoad(preset: String)
     /// The whole agenda; the core honours it only while no meeting runs.
     case meetingSet(title: String, items: [AgendaLine])
@@ -209,6 +211,7 @@ public enum ShellCommand: Equatable {
         case .thermal(let level): return c("thermal", ["level": level])
         case .audioOutput(let name): return c("audio_output", ["name": name])
         case .micInUse(let on): return c("mic_in_use", ["on": on])
+        case .cameraInUse(let on): return c("camera_in_use", ["on": on])
         case .meetingLoad(let id): return c("meeting_load", ["preset": id])
         case .meetingSet(let title, let items):
             return c(

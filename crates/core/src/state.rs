@@ -349,10 +349,11 @@ impl SoundConfig {
 /// The running activities the closed notch can show, in the default order:
 /// what other people are waiting on, then what the user timed, then what
 /// merely is on.
-pub const LIVE_ORDER: [ActivityKind; 10] = [
+pub const LIVE_ORDER: [ActivityKind; 11] = [
     ActivityKind::Meeting,
     ActivityKind::Calendar,
     ActivityKind::Mic,
+    ActivityKind::Camera,
     ActivityKind::Timer,
     ActivityKind::Pomodoro,
     ActivityKind::Media,
@@ -377,6 +378,8 @@ pub struct NotchConfig {
     pub waiting_dot: bool,
     /// Show `ActivityKind::Mic` while a microphone is in use. Off by default.
     pub mic_in_use: bool,
+    /// Show `ActivityKind::Camera` while a camera is in use. Off by default.
+    pub camera_in_use: bool,
 }
 
 impl Default for NotchConfig {
@@ -387,6 +390,7 @@ impl Default for NotchConfig {
             two_places: true,
             waiting_dot: true,
             mic_in_use: false,
+            camera_in_use: false,
         }
     }
 }
@@ -636,6 +640,10 @@ pub enum Command {
     MicInUse {
         on: bool,
     },
+    /// Whether any camera is running, on CoreMediaIO's change notice.
+    CameraInUse {
+        on: bool,
+    },
     /// A cup of water: fills the water gauge, less if the last cup was
     /// recent (`body::water_gain`).
     BodyDrink,
@@ -763,6 +771,8 @@ pub enum ActivityKind {
     Usage,
     /// A microphone is in use by some app (`notch.mic_in_use`); no text.
     Mic,
+    /// A camera is in use by some app (`notch.camera_in_use`); no text.
+    Camera,
     /// Not one this version knows (settings written by a newer one).
     #[serde(other)]
     Unknown,
@@ -1034,6 +1044,8 @@ pub struct Core {
     heat: Option<ThermalLevel>,
     /// A microphone is running, as the shell last said.
     mic_in_use: bool,
+    /// A camera is running, as the shell last said.
+    camera_in_use: bool,
     /// The screen is locked or asleep (from the shell).
     away: bool,
     /// Start of the current eye-break interval (screen time).
@@ -1170,6 +1182,7 @@ impl Core {
             audio_output: None,
             heat: None,
             mic_in_use: false,
+            camera_in_use: false,
             away: false,
             eye_since: None,
             body,
@@ -1775,6 +1788,7 @@ impl Core {
             Command::AudioOutput { name } => self.audio_output(&name, now),
             Command::Thermal { level } => self.thermal(level, now),
             Command::MicInUse { on } => self.mic_in_use = on,
+            Command::CameraInUse { on } => self.camera_in_use = on,
             Command::BodyDrink => {
                 self.body.drink(!self.is_away(), now);
             }
@@ -2561,6 +2575,9 @@ impl Core {
         }
         if self.mic_in_use && self.settings.notch.mic_in_use {
             live.push(view(ActivityKind::Mic, "Microphone", ""));
+        }
+        if self.camera_in_use && self.settings.notch.camera_in_use {
+            live.push(view(ActivityKind::Camera, "Camera", ""));
         }
         if let Some(m) = media.as_ref().filter(|m| m.playing) {
             live.push(view(ActivityKind::Media, &m.title, &m.artist));
@@ -3541,6 +3558,36 @@ mod tests {
     }
 
     #[test]
+    fn the_camera_shows_only_when_asked_for_and_in_use_after_the_microphone() {
+        let mut c = Core::default();
+        c.apply(Input::Command(Command::CameraInUse { on: true }), T0);
+        assert_eq!(
+            c.view(T0).compact.kind,
+            ActivityKind::Idle,
+            "off by default"
+        );
+        let mut s = c.settings().clone();
+        s.notch.camera_in_use = true;
+        s.notch.mic_in_use = true;
+        c.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            T0,
+        );
+        assert_eq!(c.view(T0).compact.kind, ActivityKind::Camera);
+        c.apply(Input::Command(Command::MicInUse { on: true }), T0);
+        let v = c.view(T0);
+        assert_eq!(v.compact.kind, ActivityKind::Mic);
+        assert_eq!(
+            v.compact_secondary.map(|s| s.kind),
+            Some(ActivityKind::Camera)
+        );
+        c.apply(Input::Command(Command::CameraInUse { on: false }), T0 + 1);
+        assert_eq!(c.view(T0 + 1).compact_secondary, None);
+    }
+
+    #[test]
     fn notch_settings_are_cleaned_up_and_old_settings_get_the_defaults() {
         let messy = NotchConfig {
             order: vec![
@@ -3558,6 +3605,7 @@ mod tests {
             two_places: false,
             waiting_dot: false,
             mic_in_use: false,
+            camera_in_use: false,
         }
         .normalized();
         assert_eq!(
@@ -3568,6 +3616,7 @@ mod tests {
                 ActivityKind::Meeting,
                 ActivityKind::Calendar,
                 ActivityKind::Mic,
+                ActivityKind::Camera,
                 ActivityKind::Timer,
                 ActivityKind::Pomodoro,
                 ActivityKind::Caffeine,
@@ -3594,8 +3643,8 @@ mod tests {
         assert!(c.settings().notch.hidden.is_empty());
         assert_eq!(
             serde_json::to_value(NotchConfig::default()).expect("serializes"),
-            json!({"order": ["meeting", "calendar", "mic", "timer", "pomodoro", "media", "caffeine", "agent", "day", "body"],
-                   "hidden": [], "two_places": true, "waiting_dot": true, "mic_in_use": false})
+            json!({"order": ["meeting", "calendar", "mic", "camera", "timer", "pomodoro", "media", "caffeine", "agent", "day", "body"],
+                   "hidden": [], "two_places": true, "waiting_dot": true, "mic_in_use": false, "camera_in_use": false})
         );
     }
 

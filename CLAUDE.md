@@ -230,6 +230,15 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Which app records is not shown (macOS 14 process objects could; not
   built). Siri or dictation also count. Mic mute was rejected (2 of 5). Unit-tested with a fake; not tried with real
   AirPods.
+  The camera in use (`notch.camera_in_use`, off by default, Settings ›
+  Music): `ActivityKind::Camera`, a green `video.fill` alone, right after
+  the microphone in `LIVE_ORDER`, so a video call shows both side by side.
+  The shell's `CameraUse` listens to CoreMediaIO's
+  `kCMIODevicePropertyDeviceIsRunningSomewhere` on each video device
+  (renewed when the device list changes) and sends `camera_in_use` on a
+  change; it never opens a camera, so there is no permission question.
+  Checked with a fake and `scripts/sample-sheet.py --only 'camera*'`; not
+  tried in the running app with a real camera.
   Still working on a break (`peek.still_working`, on by default, Settings ›
   Timer): at 1:00, 2:30, 4:00 … into a running break the core sets
   `wants_idle`; the runtime then reads the keyboard and mouse idle time

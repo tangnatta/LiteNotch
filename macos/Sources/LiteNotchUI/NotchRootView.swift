@@ -304,6 +304,9 @@ struct ClosedActivityView: View {
         case .mic:
             Image(systemName: "mic.fill").glyph(NGlyph.wing, .semibold).foregroundStyle(NT.warning)
                 .accessibilityLabel(Text(verbatim: "Microphone in use"))
+        case .camera:
+            Image(systemName: "video.fill").glyph(NGlyph.wing, .semibold).foregroundStyle(NT.allow)
+                .accessibilityLabel(Text(verbatim: "Camera in use"))
         case .caffeine:
             Image(systemName: "cup.and.heat.waves.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.text1)
         case .agent:
@@ -388,7 +391,7 @@ struct ClosedActivityView: View {
             countdown(compact, mono: true)
         case .media:
             MediaBars(active: true)
-        case .mic:
+        case .mic, .camera:
             EmptyView()
         case .caffeine:
             if compact.endsAtMs != nil {

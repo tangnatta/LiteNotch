@@ -17,7 +17,7 @@ private func decodeLenient<E: LenientEnum>(_ decoder: Decoder) throws -> E {
 }
 
 public enum ActivityKind: String, LenientEnum, CaseIterable {
-    case idle, approval, banner, pomodoro, media, caffeine, agent, meeting, timer, calendar, nudge, day, body, usage, mic, unknown
+    case idle, approval, banner, pomodoro, media, caffeine, agent, meeting, timer, calendar, nudge, day, body, usage, mic, camera, unknown
     static var unknownCase: ActivityKind { .unknown }
     public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
 }
@@ -572,10 +572,12 @@ public struct NotchConfig: Codable, Equatable {
     public var waitingDot: Bool
     /// Show the microphone while one is in use.
     public var micInUse: Bool = false
+    /// Show the camera while one is in use.
+    public var cameraInUse: Bool = false
 
     /// The default order; mirrors `state::LIVE_ORDER`.
     public static let liveOrder: [ActivityKind] = [
-        .meeting, .calendar, .mic, .timer, .pomodoro, .media, .caffeine, .agent, .day, .body,
+        .meeting, .calendar, .mic, .camera, .timer, .pomodoro, .media, .caffeine, .agent, .day, .body,
     ]
     public static let `default` = NotchConfig(order: liveOrder, hidden: [], twoPlaces: true, waitingDot: true)
 
@@ -586,7 +588,7 @@ public struct NotchConfig: Codable, Equatable {
         self.waitingDot = waitingDot
     }
 
-    enum CodingKeys: String, CodingKey { case order, hidden, twoPlaces, waitingDot, micInUse }
+    enum CodingKeys: String, CodingKey { case order, hidden, twoPlaces, waitingDot, micInUse, cameraInUse }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -595,6 +597,7 @@ public struct NotchConfig: Codable, Equatable {
         twoPlaces = try c.decode(Bool.self, forKey: .twoPlaces)
         waitingDot = try c.decode(Bool.self, forKey: .waitingDot)
         micInUse = (try? c.decodeIfPresent(Bool.self, forKey: .micInUse)) ?? false
+        cameraInUse = (try? c.decodeIfPresent(Bool.self, forKey: .cameraInUse)) ?? false
     }
 }
 

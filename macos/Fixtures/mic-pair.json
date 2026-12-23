@@ -323,6 +323,7 @@
         "meeting",
         "calendar",
         "mic",
+        "camera",
         "timer",
         "pomodoro",
         "media",
@@ -334,7 +335,8 @@
       "hidden": [],
       "two_places": true,
       "waiting_dot": true,
-      "mic_in_use": true
+      "mic_in_use": true,
+      "camera_in_use": false
     },
     "sound": {
       "enabled": true,

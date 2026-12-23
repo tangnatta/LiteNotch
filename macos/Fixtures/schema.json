@@ -17,7 +17,8 @@
       "day",
       "body",
       "usage",
-      "mic"
+      "mic",
+      "camera"
     ],
     "agent_status": [
       "working",

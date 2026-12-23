@@ -831,8 +831,8 @@ final class FormatTests: XCTestCase {
         let captions: [(Phase, String, String, String)] = [
             (.idle, "Ready", "Ready", "Paused · Focus"),
             (.focus, "Ready to focus", "Focus", "Paused · Focus"),
-            (.shortBreak, "Ready for break", "Short break", "Paused · Short break"),
-            (.longBreak, "Ready for break", "Long break", "Paused · Long break"),
+            (.shortBreak, "Ready for break", "Short break", "Paused · Break"),
+            (.longBreak, "Ready for break", "Long break", "Paused · Break"),
         ]
         for (phase, stopped, running, paused) in captions {
             XCTAssertEqual(Format.pomodoroCaption(phase, .stopped), stopped)

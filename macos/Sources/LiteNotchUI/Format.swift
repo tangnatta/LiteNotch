@@ -244,7 +244,8 @@ public enum Format {
     /// The line under the pomodoro clock: what is running, paused or waiting.
     public static func pomodoroCaption(_ phase: Phase, _ run: RunState) -> String {
         let name = phase == .shortBreak ? "Short break" : phaseLabel(phase)
-        if run == .paused { return "Paused · \(name)" }
+        // Short, so it fits inside the Timer ring unscaled.
+        if run == .paused { return phase == .shortBreak || phase == .longBreak ? "Paused · Break" : "Paused · Focus" }
         if phase == .idle { return "Ready" }
         if run == .stopped { return phase == .focus ? "Ready to focus" : "Ready for break" }
         return name

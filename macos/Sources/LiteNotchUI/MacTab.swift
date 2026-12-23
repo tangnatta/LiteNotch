@@ -18,7 +18,7 @@ struct MacTab: View {
                 }
             }
         } else if let store = model.app?.mac {
-            MacPane(store: store)
+            MacPane(store: store, brew: model.view?.settings.mac.brew == true)
         } else {
             EmptyState(symbol: "internaldrive", title: "Not available", hint: "")
         }
@@ -28,13 +28,14 @@ struct MacTab: View {
 struct MacPane: View {
     @Environment(\.clock) private var clock
     @ObservedObject var store: MacStore
+    var brew = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: NSpace.m) {
             header
             NotchScroll { list }
         }
-        .task { await store.refresh() }
+        .task { await store.refresh(brew: brew) }
     }
 
     var list: some View {
@@ -44,6 +45,7 @@ struct MacPane: View {
             }
             cleanable
             downloads
+            if brew { homebrew }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
@@ -78,7 +80,7 @@ struct MacPane: View {
                         TextPill(title: "Try again", height: NControl.small) { Task { await store.checkUpdates() } }
                     } else {
                         IconButton(symbol: "arrow.clockwise", label: "Refresh", size: NGlyph.small) {
-                            Task { await store.refresh(force: true) }
+                            Task { await store.refresh(force: true, brew: brew) }
                         }
                     }
                 }
@@ -149,6 +151,53 @@ struct MacPane: View {
                 }
             }
         }
+    }
+
+    // MARK: Homebrew
+
+    @ViewBuilder private var homebrew: some View {
+        if store.brew != .absent {
+            VStack(alignment: .leading, spacing: NSpace.s) {
+                HStack(spacing: NSpace.m) {
+                    SectionLabel(text: "Homebrew")
+                    if store.brew == .checking { ProgressView().controlSize(.mini) }
+                    Spacer(minLength: NSpace.m)
+                    if let at = store.brewCheckedAt, store.brew != .checking {
+                        Text(verbatim: MacText.checked(at, now: Date(ms: clock.ms()))).nfont(.caption).foregroundStyle(NT.text3)
+                    }
+                    if case .outdated(let p) = store.brew, !p.isEmpty {
+                        TextPill(title: "Copy", height: NControl.small) {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(MacText.brewUpgradeCommand, forType: .string)
+                        }
+                        .help("Copies \u{201C}\(MacText.brewUpgradeCommand)\u{201D} to run in a terminal.")
+                    }
+                }
+                switch store.brew {
+                case .absent: EmptyView()
+                case .checking: note("Checking Homebrew\u{2026}")
+                case .failed: note("Could not check Homebrew.")
+                case .outdated(let p):
+                    if p.isEmpty { note("Nothing to upgrade.") }
+                    ForEach(p.prefix(MacText.brewRows)) { brewRow($0) }
+                    if p.count > MacText.brewRows { note("And \(p.count - MacText.brewRows) more.") }
+                }
+            }
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(verbatim: text).nfont(.caption).foregroundStyle(NT.text3)
+    }
+
+    private func brewRow(_ p: BrewPackage) -> some View {
+        HStack(spacing: NSpace.m) {
+            Text(verbatim: p.name).nfont(.body).foregroundStyle(NT.text1).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: NSpace.m)
+            Text(verbatim: "\(p.installed) \u{2192} \(p.current)").nfont(.caption).monospacedDigit().foregroundStyle(NT.text2)
+                .lineLimit(1)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func row<B: View>(_ title: String, _ hint: String?, _ bytes: Int64?, @ViewBuilder buttons: () -> B)

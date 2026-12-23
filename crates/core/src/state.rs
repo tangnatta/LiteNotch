@@ -287,6 +287,8 @@ pub struct Settings {
 pub struct MacConfig {
     /// Off by default: a tab most people do not need.
     pub enabled: bool,
+    /// Off by default: list what `brew outdated` reports.
+    pub brew: bool,
 }
 
 /// The Notes tab, which reads and writes Apple Notes. The shell does all of

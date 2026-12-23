@@ -996,7 +996,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   characters in a name show as U+FFFD, `MacText.name`).
   Chosen by persona review (Dec 2026) from eight candidates seen in other
   notch and utility apps (NotchNook, TopOff, ClearDisk, MacWrench): Homebrew
-  updates (one persona of five), App Store updates (needs `mas`), a live
+  updates (one persona of five, left out then and added later behind a
+  switch), App Store updates (needs `mas`), a live
   CPU/memory monitor (all five against, and the CPU budget) and a file shelf
   were left out. Nothing is deleted: Move to Trash (two clicks,
   `ConfirmPill`) moves a cache's contents (the folder stays, an app may hold
@@ -1010,6 +1011,18 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `~/.Trash` needs Full Disk Access). The shell does it all; the core keeps
   the choice. Unit tests and an off-screen render only; not yet used in the
   running app.
+  **Homebrew** (`mac.brew`, off by default): the last section lists what
+  `brew outdated --json=v2` reports (pinned formulae left out; names and
+  versions sanitized, 50 rows), with Copy for the fixed text `brew upgrade`;
+  nothing is ever upgraded. brew is run directly from `/opt/homebrew/bin` or
+  `/usr/local/bin` (no `PATH` lookup, no shell of ours) with
+  `HOMEBREW_NO_AUTO_UPDATE`, `_NO_ANALYTICS` and `_NO_ENV_HINTS`, 20 s, when
+  the tab opens and at most every 6 h; hidden when brew is not installed. It
+  is not listed under Privacy's "Sent out" because it reads brew's cache,
+  but it can reach the network: with that cache missing or empty, brew
+  downloads its package list from formulae.brew.sh even with auto-update off
+  (`Homebrew::API.fetch_api_files!`). The list is only as new as the last
+  `brew update`.
 - **Screenshot shelf** (`clipboard.screenshots`, off by default, Settings ›
   General; 3 of 5 personas, Dec 2026): the newest screenshot or recording
   of the last 10 minutes sits at the top of the Clipboard tab (not the ⇧⌘V

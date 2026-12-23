@@ -803,7 +803,8 @@ public struct Settings: Codable, Equatable {
 /// The Mac tab: disk space, caches, large downloads, macOS updates.
 public struct MacConfig: Codable, Equatable {
     public var enabled: Bool
-    public static let `default` = MacConfig(enabled: false)
+    public var brew: Bool
+    public static let `default` = MacConfig(enabled: false, brew: false)
 }
 
 public struct NotesConfig: Codable, Equatable {

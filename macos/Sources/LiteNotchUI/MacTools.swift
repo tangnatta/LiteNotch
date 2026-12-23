@@ -62,6 +62,21 @@ public enum UpdateState: Equatable {
     case failed
 }
 
+public struct BrewPackage: Equatable, Identifiable {
+    public var name: String
+    public var installed: String
+    public var current: String
+    /// A formula and a cask may share a name.
+    public var id: String { "\(name) \(installed) \(current)" }
+}
+
+public enum BrewState: Equatable {
+    /// Also before the first answer: nothing is shown.
+    case absent
+    case checking, failed
+    case outdated([BrewPackage])
+}
+
 /// What the tab reads and does; the real one touches the disk.
 public protocol MacProbe: Sendable {
     var home: URL { get }
@@ -71,6 +86,8 @@ public protocol MacProbe: Sendable {
     /// Files at least `min` bytes under `dir`, largest first.
     func bigFiles(in dir: URL, min: Int64, limit: Int) -> [BigFile]
     func systemUpdates() async -> UpdateState
+    /// `.absent` when Homebrew is not installed.
+    func brewOutdated() async -> BrewState
     func trash(_ url: URL) throws
     func isRunning(_ bundleId: String) -> Bool
 }
@@ -89,12 +106,34 @@ public enum MacText {
 
     /// A file names itself (any download), so the name shown beside Move to
     /// Trash has bidi and invisible marks as U+FFFD and control characters as spaces.
-    public static func name(_ url: URL) -> String {
+    public static func name(_ url: URL) -> String { visible(url.lastPathComponent) }
+
+    static func visible(_ s: String) -> String {
         String(
             String.UnicodeScalarView(
-                ApprovalPresentation.visible(url.lastPathComponent).unicodeScalars.map {
+                ApprovalPresentation.visible(s).unicodeScalars.map {
                     CharacterSet.controlCharacters.contains($0) ? " " : $0
                 }))
+    }
+
+    /// What Copy puts on the pasteboard: fixed text, never anything brew said.
+    public static let brewUpgradeCommand = "brew upgrade"
+    public static let brewRows = 50
+
+    /// `brew outdated --json=v2`. Pinned formulae are left out, since
+    /// `brew upgrade` leaves them too. A third-party tap names its packages.
+    public static func parseBrew(_ data: Data) -> BrewState {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let formulae = root["formulae"] as? [[String: Any]], let casks = root["casks"] as? [[String: Any]]
+        else { return .failed }
+        func text(_ v: Any?) -> String { String(visible(v as? String ?? "").prefix(80)) }
+        return .outdated(
+            (formulae + casks).compactMap { p in
+                let name = text(p["name"])
+                guard !name.isEmpty, p["pinned"] as? Bool != true else { return nil }
+                let installed = (p["installed_versions"] as? [String])?.last ?? p["installed_versions"] as? String
+                return BrewPackage(name: name, installed: text(installed), current: text(p["current_version"]))
+            })
     }
 
     /// `38 GB free of 256 GB`.
@@ -132,6 +171,8 @@ public final class MacStore: ObservableObject {
     @Published public private(set) var update: UpdateState = .unknown
     /// When `update` was last answered.
     @Published public private(set) var checkedAt: Date?
+    @Published public private(set) var brew: BrewState = .absent
+    @Published public private(set) var brewCheckedAt: Date?
     @Published public private(set) var measuring = false
     /// The last thing that could not be moved, in plain words.
     @Published public private(set) var problem: String?
@@ -139,6 +180,7 @@ public final class MacStore: ObservableObject {
     let probe: MacProbe
     private var measuredAt: Date?
     private var updateAt: Date?
+    private var brewAt: Date?
 
     public init(probe: MacProbe) { self.probe = probe }
 
@@ -152,15 +194,28 @@ public final class MacStore: ObservableObject {
     }
 
     /// On opening the tab: measure again when older than `staleSecs`, ask
-    /// for macOS updates when older than `updateSecs`.
-    public func refresh(force: Bool = false, now: Date = Date()) async {
+    /// for macOS updates (and Homebrew's, when on) when older than `updateSecs`.
+    public func refresh(force: Bool = false, brew: Bool = false, now: Date = Date()) async {
         if force || measuredAt.map({ now.timeIntervalSince($0) >= MacText.staleSecs }) ?? true {
             measuredAt = now
             await measure()
         }
+        // Beside the macOS check, not after it: that one can take a minute.
+        async let homebrew: Void = checkBrew(wanted: brew, force: force, now: now)
         if force || updateAt.map({ now.timeIntervalSince($0) >= MacText.updateSecs }) ?? true {
             await checkUpdates(now: now)
         }
+        await homebrew
+    }
+
+    private func checkBrew(wanted: Bool, force: Bool, now: Date) async {
+        guard wanted, brew != .checking,
+            force || brewAt.map({ now.timeIntervalSince($0) >= MacText.updateSecs }) ?? true
+        else { return }
+        brewAt = now
+        brew = .checking
+        brew = await probe.brewOutdated()
+        brewCheckedAt = now
     }
 
     /// The update check alone: a failed check is tried again without
@@ -285,20 +340,48 @@ public struct SystemMacProbe: MacProbe {
 
     public func systemUpdates() async -> UpdateState {
         await Task.detached(priority: .utility) { () -> UpdateState in
+            // It can wait on the network for a long time; give up after a minute.
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/sbin/softwareupdate")
             p.arguments = ["-l"]
             let out = Pipe()
             p.standardOutput = out
             p.standardError = out
-            do { try p.run() } catch { return .failed }
-            // It can wait on the network for a long time; give up after a minute.
-            let deadline = DispatchTime.now() + 60
-            DispatchQueue.global().asyncAfter(deadline: deadline) { if p.isRunning { p.terminate() } }
-            let data = out.fileHandleForReading.readDataToEndOfFile()
-            p.waitUntilExit()
+            guard let data = Self.output(of: p, out, seconds: 60) else { return .failed }
             return MacText.parseUpdates(String(decoding: data.prefix(64_000), as: UTF8.self))
         }.value
+    }
+
+    /// Fixed places only: no `PATH` lookup.
+    static let brewPaths = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
+
+    public func brewOutdated() async -> BrewState {
+        guard let path = Self.brewPaths.first(where: FileManager.default.isExecutableFile(atPath:)) else { return .absent }
+        return await Task.detached(priority: .utility) { () -> BrewState in
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: path)
+            p.arguments = ["outdated", "--json=v2"]
+            p.environment = ProcessInfo.processInfo.environment.merging([
+                "HOMEBREW_NO_AUTO_UPDATE": "1", "HOMEBREW_NO_ANALYTICS": "1", "HOMEBREW_NO_ENV_HINTS": "1",
+            ]) { $1 }
+            let out = Pipe()
+            p.standardOutput = out
+            p.standardError = FileHandle.nullDevice
+            // Cut-off JSON cannot be read, so the cap is wider than softwareupdate's.
+            guard let data = Self.output(of: p, out, seconds: 20), p.terminationStatus == 0, data.count <= 512_000 else {
+                return .failed
+            }
+            return MacText.parseBrew(data)
+        }.value
+    }
+
+    /// Runs `p` to its end, stopping it after `seconds`; nil when it cannot start.
+    private static func output(of p: Process, _ out: Pipe, seconds: Double) -> Data? {
+        do { try p.run() } catch { return nil }
+        DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { if p.isRunning { p.terminate() } }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return data
     }
 
     public func trash(_ url: URL) throws { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }

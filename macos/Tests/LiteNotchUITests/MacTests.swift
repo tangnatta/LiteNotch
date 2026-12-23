@@ -11,6 +11,8 @@ final class FakeMacProbe: MacProbe, @unchecked Sendable {
     var measures = 0
     var updateAnswer: UpdateState = .upToDate
     var updateCalls = 0
+    var brewAnswer: BrewState = .absent
+    var brewCalls = 0
     private let real = SystemMacProbe()
 
     init() {
@@ -27,6 +29,10 @@ final class FakeMacProbe: MacProbe, @unchecked Sendable {
     func systemUpdates() async -> UpdateState {
         updateCalls += 1
         return updateAnswer
+    }
+    func brewOutdated() async -> BrewState {
+        brewCalls += 1
+        return brewAnswer
     }
     func trash(_ url: URL) throws {
         trashed.append(url)
@@ -56,6 +62,41 @@ final class MacTests: XCTestCase {
             """
         XCTAssertEqual(MacText.parseUpdates(two), .available(["macOS Tahoe 27.3", "Safari 20.1"]))
         XCTAssertEqual(MacText.parseUpdates("Can\u{2019}t connect to the Apple Software Update server."), .failed)
+    }
+
+    func testBrewsAnswerIsReadAndItsNamesCannotDisguiseThemselves() {
+        let json = """
+            {"formulae": [
+              {"name": "cmake", "installed_versions": ["4.4.0", "4.4.5"], "current_version": "4.5.2", "pinned": false},
+              {"name": "node", "installed_versions": ["1"], "current_version": "2", "pinned": true}],
+             "casks": [{"name": "evil\\u202Eppa\\n", "installed_versions": "1.0", "current_version": "1.1"}]}
+            """
+        XCTAssertEqual(
+            MacText.parseBrew(Data(json.utf8)),
+            .outdated([
+                BrewPackage(name: "cmake", installed: "4.4.5", current: "4.5.2"),
+                BrewPackage(name: "evil\u{FFFD}ppa ", installed: "1.0", current: "1.1"),
+            ]))
+        XCTAssertEqual(MacText.parseBrew(Data(#"{"formulae": [], "casks": []}"#.utf8)), .outdated([]))
+        XCTAssertEqual(MacText.parseBrew(Data("Error: nope".utf8)), .failed)
+        XCTAssertEqual(MacText.brewUpgradeCommand, "brew upgrade")
+    }
+
+    func testBrewIsAskedOnlyWhenOnAndAsOftenAsMacOS() async {
+        let probe = FakeMacProbe()
+        probe.brewAnswer = .outdated([])
+        let store = MacStore(probe: probe)
+        let t0 = Date()
+        await store.refresh(now: t0)
+        XCTAssertEqual(probe.brewCalls, 0)
+        // Turned on later: asked at once, whenever macOS was last asked.
+        await store.refresh(brew: true, now: t0.addingTimeInterval(60))
+        await store.refresh(brew: true, now: t0.addingTimeInterval(120))
+        XCTAssertEqual(probe.brewCalls, 1)
+        XCTAssertEqual(store.brew, .outdated([]))
+        XCTAssertEqual(store.brewCheckedAt, t0.addingTimeInterval(60))
+        await store.refresh(brew: true, now: t0.addingTimeInterval(60 + MacText.updateSecs))
+        XCTAssertEqual(probe.brewCalls, 2)
     }
 
     func testADownloadsNameCannotDisguiseItself() {
@@ -180,10 +221,12 @@ final class MacTests: XCTestCase {
         probe.file(".cargo/registry/cache/z", bytes: 5000)
         probe.file("Downloads/a.dmg", bytes: Int(MacText.bigFileMin) + 5)
         probe.updateAnswer = .available(["macOS Tahoe 27.3"])
+        probe.brewAnswer = .outdated([BrewPackage(name: "oven-sh/bun/bun", installed: "1.4.4", current: "1.5.0")])
         let store = MacStore(probe: probe)
-        await store.refresh()
+        await store.refresh(brew: true)
+        let shown = MacPane(store: store, brew: true)
         let pane = VStack {
-            MacPane(store: store).frame(height: 40, alignment: .top).clipped(); MacPane(store: store).list
+            shown.frame(height: 40, alignment: .top).clipped(); shown.list
         }
         .frame(width: 540).padding(NSpace.l).background(Color.black)
         .environment(\.colorScheme, .dark)
@@ -195,7 +238,7 @@ final class MacTests: XCTestCase {
         {
             try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("mac-tab.png"))
         }
-        let host = NSHostingController(rootView: MacPane(store: store).frame(width: 540))
+        let host = NSHostingController(rootView: shown.frame(width: 540))
         XCTAssertLessThanOrEqual(host.sizeThatFits(in: CGSize(width: 540, height: 188)).height, 188)
         XCTAssertEqual(MacText.free(DiskSpace(free: 1_000_000_000, total: 2_000_000_000)), "1 GB free of 2 GB")
     }

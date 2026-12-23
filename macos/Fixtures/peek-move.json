@@ -1065,7 +1065,8 @@
       "enabled": false
     },
     "mac": {
-      "enabled": false
+      "enabled": false,
+      "brew": false
     }
   }
 }

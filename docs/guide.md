@@ -183,6 +183,15 @@ the gauges stand still.
 
 ---
 
+### The Mac tab
+
+Off by default: **Settings > General > Show Mac tab**. It shows free disk
+space, whether macOS has an update, caches you can move to the Trash and the
+largest files in Downloads.
+
+**Homebrew updates** (under it, also off) lists what `brew outdated` reports
+and copies `brew upgrade` for you to run. LiteNotch never upgrades anything.
+
 ## 5. Appearance
 
 All in **Settings › General**. The defaults are the original look.

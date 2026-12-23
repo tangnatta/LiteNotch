@@ -44,7 +44,7 @@ enum SettingsSearch {
         switch s {
         case .general:
             return [
-                "Launch at login", "Open on hover", "Show on every display", "Show Mac tab",
+                "Launch at login", "Open on hover", "Show on every display", "Show Mac tab", "Homebrew updates",
                 "Open the panel with a shortcut", "Latest screenshot in Clipboard", "Battery in the notch",
                 "Warn when the Mac is hot", "Announce for VoiceOver", "Theme", "Accent", "Notch style", "Attached", "Island",
                 "Notch", "Closed notch", "Shrink", "Custom", "Keys", "Check automatically",
@@ -273,6 +273,11 @@ struct SettingsTab: View {
         toggle(
             "Show Mac tab", $draft.mac.enabled,
             caption: "Free space, caches to clean, large downloads and macOS updates.")
+        if draft.mac.enabled {
+            toggle(
+                "Homebrew updates", $draft.mac.brew,
+                caption: "The Mac tab lists what Homebrew could upgrade. LiteNotch never upgrades anything.")
+        }
         toggle(
             "Open the panel with a shortcut", $draft.general.panelShortcut,
             caption: "From any app; the same keys close it.")

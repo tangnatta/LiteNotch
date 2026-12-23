@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 
 @testable import LiteNotchUI
@@ -336,5 +337,23 @@ final class NotesTests: XCTestCase {
         XCTAssertNil(fake.bodies["a"])
         XCTAssertEqual(fake.writes, 0)
         XCTAssertTrue(store.notes.isEmpty)
+    }
+
+    /// Bench `notestyping`: publishing on every key rebuilt the whole Notes
+    /// pane. Typing below the title is silent; the title (the header) is not.
+    func testTypingPublishesOnlyWhenTheTitleChanges() async {
+        let fake = FakeNotes()
+        fake.set("a", "Title\nbody")
+        let store = NotesStore(source: fake)
+        await store.refresh()
+        await store.openNote("a")
+        var published = 0
+        let sub = store.objectWillChange.sink { published += 1 }
+        store.edit("Title\nbody typed")
+        XCTAssertEqual(published, 0)
+        XCTAssertEqual(store.open?.text, "Title\nbody typed")
+        store.edit("Title2\nbody typed")
+        XCTAssertEqual(published, 1)
+        sub.cancel()
     }
 }

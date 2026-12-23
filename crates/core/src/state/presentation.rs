@@ -137,12 +137,7 @@ impl PeekKind {
     fn duration_ms(self) -> u64 {
         match self {
             PeekKind::EyeBreak => EYE_MS,
-            PeekKind::Move
-            | PeekKind::Quote
-            | PeekKind::StillWorking
-            | PeekKind::Battery
-            | PeekKind::Sound
-            | PeekKind::Thermal => NUDGE_MS,
+            kind if kind.is_nudge() => NUDGE_MS,
             _ => PEEK_MS,
         }
     }
@@ -703,20 +698,12 @@ impl Core {
     ) -> Option<CompactView> {
         let peek = self.peek?;
         let shown = match (peek.kind, peek.clock) {
-            (
-                PeekKind::EyeBreak
-                | PeekKind::Move
-                | PeekKind::Quote
-                | PeekKind::StillWorking
-                | PeekKind::Battery
-                | PeekKind::Thermal,
-                _,
-            ) => view(ActivityKind::Nudge, peek.title, peek.text),
             (PeekKind::Sound, _) => view(
                 ActivityKind::Nudge,
                 SOUND_TITLE,
                 self.audio_output.as_deref()?,
             ),
+            (kind, _) if kind.is_nudge() => view(ActivityKind::Nudge, peek.title, peek.text),
             (_, None) => playing_view(media)?,
             (_, Some(Clock::Pomodoro)) => pomodoro_view(pomodoro)?,
             (_, Some(Clock::Timer)) => self.timer_view()?,

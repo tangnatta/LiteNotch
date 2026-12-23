@@ -73,7 +73,7 @@ struct MacPane: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !store.measuring && store.update != .checking {
                     if store.update == .failed {
-                        TextPill(title: "Try again", height: NControl.small) { Task { await store.refresh(force: true) } }
+                        TextPill(title: "Try again", height: NControl.small) { Task { await store.checkUpdates() } }
                     } else {
                         IconButton(symbol: "arrow.clockwise", label: "Refresh", size: NGlyph.small) {
                             Task { await store.refresh(force: true) }

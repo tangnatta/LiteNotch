@@ -143,11 +143,17 @@ public final class MacStore: ObservableObject {
             await measure()
         }
         if force || updateAt.map({ now.timeIntervalSince($0) >= MacText.updateSecs }) ?? true {
-            updateAt = now
-            update = .checking
-            update = await probe.systemUpdates()
-            checkedAt = now
+            await checkUpdates(now: now)
         }
+    }
+
+    /// The update check alone: a failed check is tried again without
+    /// walking the disk once more.
+    public func checkUpdates(now: Date = Date()) async {
+        updateAt = now
+        update = .checking
+        update = await probe.systemUpdates()
+        checkedAt = now
     }
 
     private func measure() async {

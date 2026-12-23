@@ -53,11 +53,11 @@ struct ClipboardTab: View {
         {
             ClipPreview(item: item, source: source, copy: { copy(item) }, close: { model.clipPreview = nil })
         } else {
-            list
+            ScrollViewReader { list($0) }
         }
     }
 
-    private var list: some View {
+    private func list(_ proxy: ScrollViewProxy) -> some View {
         VStack(spacing: NSpace.m) {
             HStack(spacing: NSpace.m) {
                 searchField
@@ -102,8 +102,8 @@ struct ClipboardTab: View {
         }
         .onChange(of: vm.clipboard.query) { _, _ in selection = 0 }
         .onChange(of: filter) { _, _ in selection = 0 }
-        .onKeyPress(.downArrow) { step(1) }
-        .onKeyPress(.upArrow) { step(-1) }
+        .onKeyPress(.downArrow) { step(1, proxy) }
+        .onKeyPress(.upArrow) { step(-1, proxy) }
         .onChange(of: focused) { _, f in model.requestKeyboard(f) }
         .onDisappear { model.requestKeyboard(false) }
     }
@@ -172,9 +172,10 @@ struct ClipboardTab: View {
         afterCopy?()
     }
 
-    private func step(_ by: Int) -> KeyPress.Result {
+    private func step(_ by: Int, _ proxy: ScrollViewProxy) -> KeyPress.Result {
         guard afterCopy != nil else { return .ignored }
         selection = ClipPick.move(selection, by: by, count: shown.count)
+        if let item = ClipPick.picked(shown, selection) { proxy.scrollTo(item.id, anchor: nil) }
         return .handled
     }
 
@@ -319,6 +320,7 @@ struct ClipboardTab: View {
             in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous)
         )
         .rowHover()
+        .id(item.id)
     }
 }
 

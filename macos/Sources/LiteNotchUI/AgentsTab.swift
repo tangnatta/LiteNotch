@@ -365,7 +365,7 @@ struct UsagePane: View {
                     options: UsageGroup.allCases.map { ($0, $0.title) }, selection: group, label: "Group by",
                     height: NControl.small)
                 Spacer(minLength: NSpace.m)
-                Text(verbatim: group.wrappedValue == .days ? "Bars show cost per day" : "Most expensive first")
+                Text(verbatim: Self.orderNote(group.wrappedValue, usage: usage, days: days, month: Self.shown(period, usage: usage).month))
                     .nfont(.caption).foregroundStyle(NT.text2)
             }
             if Self.shown(period, usage: usage).fallback {
@@ -378,6 +378,13 @@ struct UsagePane: View {
             }
             Text(verbatim: UsageText.costFoot).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
         }
+    }
+
+    /// What the history's order is: with no price known, rows rank by tokens.
+    static func orderNote(_ group: UsageGroup, usage: UsageSnapshot, days: [UsageDay], month: Bool) -> String {
+        if group == .days { return "Bars show cost per day" }
+        let priced = rows(group, usage: usage, days: days, month: month).contains { $0.costMicros > 0 }
+        return priced ? "Most expensive first" : "Most used first"
     }
 
     /// The rows of the chosen grouping, most expensive first.

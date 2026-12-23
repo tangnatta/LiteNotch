@@ -43,6 +43,14 @@ final class UsageSpendTests: XCTestCase {
         XCTAssertTrue(WeekChart.spoken(d, thbPerUsd: 33).contains("about \u{0E3F}33"))
     }
 
+    @MainActor func testTheOrderNoteSaysUsedWhenNothingHasAPrice() throws {
+        var u = try loadFixtureUsage()
+        u.weekProjects = [UsageShare(name: "p", tokens: 5, costMicros: 0)]
+        XCTAssertEqual(UsagePane.orderNote(.projects, usage: u, days: u.week, month: false), "Most used first")
+        u.weekProjects = [UsageShare(name: "p", tokens: 5, costMicros: 1)]
+        XCTAssertEqual(UsagePane.orderNote(.projects, usage: u, days: u.week, month: false), "Most expensive first")
+    }
+
     func testTodayIsNotYesterdaysFigure() {
         let start = 1_700_000_000_000
         let week = [UsageDay(dayStartMs: start, tokens: 90, messages: 1, costMicros: 7)]

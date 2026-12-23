@@ -114,7 +114,10 @@ struct ClipboardTab: View {
         .onKeyPress(.downArrow) { step(1, proxy) }
         .onKeyPress(.upArrow) { step(-1, proxy) }
         .onChange(of: focused) { _, f in model.requestKeyboard(f) }
-        .onDisappear { model.requestKeyboard(false) }
+        .onDisappear {
+            queryWork?.cancel()  // or it undoes the popup's `close()` clearing the search
+            model.requestKeyboard(false)
+        }
     }
 
     private var searchField: some View {

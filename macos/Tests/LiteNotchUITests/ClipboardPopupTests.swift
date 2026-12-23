@@ -70,6 +70,35 @@ final class ClipboardPopupTests: XCTestCase {
         XCTAssertTrue(copied)
     }
 
+    /// The pending search went out after `close()` had cleared it, leaving
+    /// the notch's Clipboard tab filtered.
+    @MainActor func testClosingBeforeTheSearchRanLeavesNoFilter() throws {
+        let bridge = MockBridge()
+        let app = AppModel(bridge: bridge)
+        app.apply(try fixture("idle"))
+        let host = NSHostingView(
+            rootView: ClipboardPopupView(model: app, panel: PanelState(app: app), copied: {}, close: {}))
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: ClipboardPopupView.size), styleMask: .borderless,
+            backing: .buffered, defer: false)
+        window.contentView = host
+        func spin(_ seconds: Double = 0.05) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+        func field(in view: NSView) -> NSTextField? {
+            view as? NSTextField ?? view.subviews.lazy.compactMap { field(in: $0) }.first
+        }
+        spin()
+        window.makeFirstResponder(try XCTUnwrap(field(in: host)))
+        let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+        editor.insertText("bet", replacementRange: editor.selectedRange())
+        spin(0.02)  // the debounce is pending
+        // What `ClipboardPopupController.close()` does.
+        app.send(.clipQuery(""))
+        window.contentView = nil
+        spin(0.3)
+        let queries = bridge.sentObjects.filter { $0["cmd"] as? String == "clip_query" }
+        XCTAssertEqual(queries.last?["query"] as? String, "")
+    }
+
     @MainActor func testThePopupDrawsWithAndWithoutHistory() throws {
         let app = AppModel(bridge: MockBridge())
         for empty in [true, false] {

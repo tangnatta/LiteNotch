@@ -1463,6 +1463,8 @@ command after changing the core.
   beside it then cannot reach its last rows: the Settings section list
   did this once it had ten entries. `OverflowTests` checks every tab,
   pane and Settings section; add new ones there.
+  It checks width too (too wide, a tab is clipped on both sides: a label
+  beside a pill in Settings › Notch did that, Dec 2026).
 - Anything that moves continuously in the shell (the equaliser bars, the
   scrolling title of a track-change peek, `MarqueeText`, the eye-break
   face's blink, `BlinkingFaceNSView`) must be

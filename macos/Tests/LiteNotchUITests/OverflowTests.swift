@@ -15,8 +15,9 @@ private func fixture(_ name: String) throws -> ViewModel {
 /// view. The list of sections had grown taller than the panel, which pushed
 /// the whole tab, scroll view included, past the bottom edge.
 ///
-/// Every tab must fit the space the open panel gives it; whatever is longer
-/// has to scroll inside that space.
+/// Every tab must fit the space the open panel gives it, in height and width;
+/// whatever is longer has to scroll inside that space. (Too wide, once: a
+/// label beside a pill pushed the whole Settings tab out on both sides.)
 @MainActor
 final class OverflowTests: XCTestCase {
     /// The space a tab gets inside the open panel (see `ExpandedView`).
@@ -31,6 +32,16 @@ final class OverflowTests: XCTestCase {
     private func height<V: View>(_ view: V) -> CGFloat {
         let host = NSHostingController(rootView: view.frame(width: room.width))
         return host.sizeThatFits(in: room).height
+    }
+
+    /// Neither taller nor wider than `room`. The width is asked without a
+    /// frame, which would report its own width however wide the content is.
+    private func assertFits<V: View>(
+        _ view: V, _ message: String, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        XCTAssertLessThanOrEqual(height(view), room.height, message, file: file, line: line)
+        let width = NSHostingController(rootView: view).sizeThatFits(in: room).width
+        XCTAssertLessThanOrEqual(width, room.width + 0.5, "too wide: " + message, file: file, line: line)
     }
 
     private func panel(_ name: String, _ change: (inout ViewModel) -> Void = { _ in }) throws -> (ViewModel, PanelState) {
@@ -81,8 +92,8 @@ final class OverflowTests: XCTestCase {
                     p.hasNotch = notch
                     p.app?.accessibilityNeeded = true
                     p.app?.calendarAccess = .denied
-                    XCTAssertLessThanOrEqual(
-                        height(SettingsTab(vm: vm, model: p)), room.height,
+                    assertFits(
+                        SettingsTab(vm: vm, model: p),
                         "Settings › \(section.title) with the \(name) fixture, \(icons) icons, notch \(notch)")
                 }
             }
@@ -96,14 +107,14 @@ final class OverflowTests: XCTestCase {
         let store = NotesStore(source: fake)
         p.app?.notes = store
         await store.refresh()
-        XCTAssertLessThanOrEqual(height(NotesTab(model: p)), room.height, "Notes list")
+        assertFits(NotesTab(model: p), "Notes list")
         await store.openNote("n0")
-        XCTAssertLessThanOrEqual(height(NotesTab(model: p)), room.height, "Notes editor")
+        assertFits(NotesTab(model: p), "Notes editor")
         store.edit("Mine")
         fake.set("n0", "Theirs")
         await store.flush()
         XCTAssertNotNil(store.conflict)
-        XCTAssertLessThanOrEqual(height(NotesTab(model: p)), room.height, "Notes conflict")
+        assertFits(NotesTab(model: p), "Notes conflict")
     }
 
     /// The kind filter must not push the row past either window's width.
@@ -124,28 +135,30 @@ final class OverflowTests: XCTestCase {
     func testEveryOtherTabFitsThePanel() throws {
         for name in ["idle", "media", "pomodoro", "pair", "banner", "caffeine", "calendar", "day", "body", "body-water"] {
             let (vm, p) = try panel(name)
-            XCTAssertLessThanOrEqual(height(HomeTab(vm: vm, model: p)), room.height, "Home, \(name)")
-            XCTAssertLessThanOrEqual(height(MusicTab(vm: vm, model: p)), room.height, "Music, \(name)")
-            XCTAssertLessThanOrEqual(height(ClipboardTab(vm: vm, model: p)), room.height, "Clipboard, \(name)")
-            XCTAssertLessThanOrEqual(height(InboxTab(vm: vm, model: p)), room.height, "Inbox, \(name)")
+            assertFits(HomeTab(vm: vm, model: p), "Home, \(name)")
+            assertFits(MusicTab(vm: vm, model: p), "Music, \(name)")
+            assertFits(ClipboardTab(vm: vm, model: p), "Clipboard, \(name)")
+            assertFits(InboxTab(vm: vm, model: p), "Inbox, \(name)")
             for pane in TimerPane.allCases {
                 p.timerPane = pane
-                XCTAssertLessThanOrEqual(height(TimerTab(vm: vm, model: p)), room.height, "Timer › \(pane), \(name)")
+                assertFits(TimerTab(vm: vm, model: p), "Timer › \(pane), \(name)")
             }
             for pane in AgentsPane.allCases {
                 p.agentsPane = pane
-                XCTAssertLessThanOrEqual(height(AgentsTab(vm: vm, model: p)), room.height, "Agents › \(pane), \(name)")
+                assertFits(AgentsTab(vm: vm, model: p), "Agents › \(pane), \(name)")
             }
             p.agentsPane = .usage
             for period in UsagePeriod.allCases {
                 p.usagePeriod = period
-                XCTAssertLessThanOrEqual(height(AgentsTab(vm: vm, model: p)), room.height, "Usage › \(period), \(name)")
+                assertFits(AgentsTab(vm: vm, model: p), "Usage › \(period), \(name)")
                 for group in UsageGroup.allCases where period != .now {
                     let pane = UsagePane(usage: vm.usage, period: period, thbPerUsd: 33, group: .constant(group))
                     // Below the tab's 24 pt header row and its 8 pt gap.
                     let below = CGSize(width: room.width, height: room.height - 32)
                     let h = NSHostingController(rootView: pane.frame(width: room.width)).sizeThatFits(in: below).height
                     XCTAssertLessThanOrEqual(h, below.height, "Usage › \(period) › \(group), \(name)")
+                    let w = NSHostingController(rootView: pane).sizeThatFits(in: below).width
+                    XCTAssertLessThanOrEqual(w, below.width + 0.5, "too wide: Usage › \(period) › \(group), \(name)")
                 }
             }
         }
@@ -157,10 +170,10 @@ final class OverflowTests: XCTestCase {
             let key = vm.calendar.events.first?.key ?? "0-none"
             for page in [CalendarPage.list, .event(key), .edit(key), .new] {
                 p.calendarPage = page
-                XCTAssertLessThanOrEqual(height(CalendarTab(vm: vm, model: p)), room.height, "Calendar › \(page), \(name)")
+                assertFits(CalendarTab(vm: vm, model: p), "Calendar › \(page), \(name)")
             }
             p.app?.calendarAccess = .denied
-            XCTAssertLessThanOrEqual(height(CalendarTab(vm: vm, model: p)), room.height, "Calendar, no permission")
+            assertFits(CalendarTab(vm: vm, model: p), "Calendar, no permission")
         }
         // A detail with as much as the core lets through.
         let (vm, p) = try panel("calendar-detail") {
@@ -173,7 +186,7 @@ final class OverflowTests: XCTestCase {
             $0.calendar.detail?.url = "https://" + String(repeating: "a", count: 290)
         }
         p.calendarPage = .event(vm.calendar.detail!.key)
-        XCTAssertLessThanOrEqual(height(CalendarTab(vm: vm, model: p)), room.height, "Calendar, the longest detail")
+        assertFits(CalendarTab(vm: vm, model: p), "Calendar, the longest detail")
     }
 
     func testTheWelcomeFitsThePanel() {
@@ -181,7 +194,7 @@ final class OverflowTests: XCTestCase {
         // The longest text: no notch, with the shortcut.
         for (hasNotch, shortcut) in [(true, nil), (false, "\u{2303}\u{2325}\u{21E7}\u{2318}N")] as [(Bool, String?)] {
             let card = WelcomeCard(hasNotch: hasNotch, shortcut: shortcut) {}.frame(width: room.width)
-            XCTAssertLessThanOrEqual(height(card.fixedSize(horizontal: false, vertical: true)), room.height, "\(hasNotch)")
+            assertFits(card.fixedSize(horizontal: false, vertical: true), "\(hasNotch)")
         }
     }
 
@@ -191,5 +204,7 @@ final class OverflowTests: XCTestCase {
         let tall = VStack(spacing: 0) { ForEach(0..<20, id: \.self) { _ in Color.clear.frame(height: 26) } }
         XCTAssertGreaterThan(height(tall), room.height)
         XCTAssertLessThanOrEqual(height(NotchScroll { tall }), room.height)
+        let wide = Color.clear.frame(width: room.width + 1, height: 26)
+        XCTAssertGreaterThan(NSHostingController(rootView: wide).sizeThatFits(in: room).width, room.width)
     }
 }

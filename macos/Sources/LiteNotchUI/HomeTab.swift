@@ -481,13 +481,13 @@ struct WelcomeCard: View {
             ("cursorarrow.motionlines", "Move the pointer onto \(shape), or click it\(keys), to open this panel. Move away to close it."),
             (
                 "square.grid.2x2",
-                "Home, Music, Timer, Clipboard and Agents are on the left. Keep awake, Inbox and Settings are on the right."
+                "Home, Music, Timer, Clipboard and Agents on the left; Keep awake, Inbox and Settings on the right. No Dock icon: quit from Settings \u{203A} General."
             ),
             (
                 "rectangle.topthird.inset.filled",
-                "While closed, \(hasNotch ? "the notch" : "it") shows what is running: a timer, music, a meeting."
+                "While closed, \(hasNotch ? "the notch" : "it") shows what is running: a timer, music, a meeting. When nothing runs it stays empty; it still opens."
             ),
-            ("power", "LiteNotch has no Dock icon. Quit it from Settings \u{203A} General."),
+            ("terminal", "Using Claude Code, Codex or Antigravity? Settings \u{203A} Agents \u{203A} Connect shows its requests here."),
         ]
     }
 

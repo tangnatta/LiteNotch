@@ -462,7 +462,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   the Clipboard tab, where picked colours land. The first launch opens the
   panel once on a welcome card on Home (`AppModel.welcomeIfFirstRun`,
   remembered in `UserDefaults` as soon as it shows; never in a benchmark
-  run). Its text says "the black shape at the top of the screen" without a
+  run). The card says that the
+  closed notch is empty when nothing runs and where to connect an agent;
+  it does not scroll, so its lines are merged to stay within 220 pt
+  (`testTheWelcomeFitsThePanel`; seen in off-screen renders only). Its text says "the black shape at the top of the screen" without a
   notch and names the panel shortcut when on; Settings › General › Show
   welcome again brings it back on the panel clicked (not tried in the running
   app or with VoiceOver). Hover opens after a delay, a click opens at

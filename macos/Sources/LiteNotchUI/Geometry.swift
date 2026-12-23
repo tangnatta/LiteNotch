@@ -79,7 +79,7 @@ public enum NotchGeometry {
         case .timeWarning: return 82
         // A symbol on one side, the scrolling line on the other. The eye
         // break's short line takes the `.nudge` width below.
-        case .move, .quote, .stillWorking, .eyeBreak: return 130
+        case .move, .quote, .stillWorking, .eyeBreak, .battery: return 130
         case .unknown, nil: break
         }
         switch compact.kind {
@@ -174,7 +174,7 @@ extension NotchGeometry {
         case .trackChanged: return 80
         // `10:00 left` with the capsule's padding.
         case .timeWarning: return 72
-        case .move, .quote, .stillWorking, .eyeBreak: return 80
+        case .move, .quote, .stillWorking, .eyeBreak, .battery: return 80
         case .unknown, nil: break
         }
         switch compact.kind {
@@ -346,7 +346,7 @@ extension NotchGeometry {
         case .timeWarning: return 66
         // A line that scrolls past 200, as wide as it is below that, so
         // "Blink" does not sit in a row made for a song title.
-        case .trackChanged, .move, .quote, .stillWorking, .eyeBreak:
+        case .trackChanged, .move, .quote, .stillWorking, .eyeBreak, .battery:
             return min(peekTextWidth(peekText(c)) + 2, rowPeekTextMax)
         case .unknown, nil: break
         }

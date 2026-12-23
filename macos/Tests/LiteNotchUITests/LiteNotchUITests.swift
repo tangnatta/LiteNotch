@@ -265,7 +265,7 @@ final class CommandTests: XCTestCase {
             [
                 "track_change": true, "time_warning_secs": 300,
                 "eye_break_mins": 0, "break_quote": true,
-                "still_working": true,
+                "still_working": true, "battery": false,
             ])
         XCTAssertEqual(
             inner["appearance"] as? NSDictionary,

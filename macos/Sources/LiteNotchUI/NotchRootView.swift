@@ -338,7 +338,7 @@ struct ClosedActivityView: View {
         switch compact.peek {
         case .trackChanged where compact.kind == .media:
             MarqueeText(text: compact.value.isEmpty ? compact.title : "\(compact.title) — \(compact.value)")
-        case .move, .quote, .stillWorking:
+        case .move, .quote, .stillWorking, .battery:
             MarqueeText(text: compact.value)
         case .eyeBreak:
             MarqueeText(text: compact.value, tint: NT.accentText)
@@ -352,10 +352,20 @@ struct ClosedActivityView: View {
         }
     }
 
+    /// The bolt while charging, a low battery otherwise.
+    static func batterySymbol(_ line: String) -> String {
+        switch line {
+        case "Charging": return "battery.100percent.bolt"
+        case "On battery": return "battery.75percent"
+        default: return "battery.25percent"
+        }
+    }
+
     /// The Move reminder's kind is its title; a quote gets sparkles, a
     /// break the user is working through a cup.
     static func nudgeSymbol(_ compact: CompactView) -> String {
         if compact.peek == .stillWorking { return "cup.and.saucer.fill" }
+        if compact.peek == .battery { return batterySymbol(compact.value) }
         guard compact.peek == .move else { return "sparkles" }
         switch compact.title {
         case "Stretch": return "figure.flexibility"

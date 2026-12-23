@@ -90,7 +90,8 @@
       "eye_break",
       "move",
       "quote",
-      "still_working"
+      "still_working",
+      "battery"
     ],
     "phase": [
       "idle",

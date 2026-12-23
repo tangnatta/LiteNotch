@@ -572,6 +572,32 @@ fn main() {
     let first = T0 + 26 * 60_000;
     nag(&mut w, first);
     views.push(("peek-still-working", w.view(first + 20)));
+
+    // On battery and down to 20 %.
+    let mut b = Core::default();
+    let mut s = b.settings().clone();
+    s.peek.battery = true;
+    b.apply(
+        Input::Command(Command::SetSettings {
+            settings: Box::new(s),
+        }),
+        T0,
+    );
+    b.apply(
+        Input::Command(Command::PowerStatus {
+            percent: 21,
+            plugged: false,
+        }),
+        T0,
+    );
+    b.apply(
+        Input::Command(Command::PowerStatus {
+            percent: 20,
+            plugged: false,
+        }),
+        T0 + 60_000,
+    );
+    views.push(("peek-battery", b.view(T0 + 60_020)));
     nag(&mut w, first + 90_000);
     nag(&mut w, first + 180_000);
     views.push(("banner-skip-break", w.view(first + 180_020)));

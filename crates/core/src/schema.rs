@@ -135,7 +135,7 @@ pub fn schema() -> Value {
             "update_channel": variants!(Channel: Stable, Beta),
             "tab": variants!(Tab: Home, Music, Timer, Clipboard, Agents, Inbox, Settings, Calendar, Notes, Mac),
             "attendee_status": variants!(AttendeeStatus: Accepted, Declined, Tentative, Pending, Unknown),
-            "peek_kind": variants!(PeekKind: TrackChanged, TimeWarning, EyeBreak, Move, Quote, StillWorking),
+            "peek_kind": variants!(PeekKind: TrackChanged, TimeWarning, EyeBreak, Move, Quote, StillWorking, Battery),
             "activity_kind": variants!(ActivityKind: Idle, Approval, Banner, Pomodoro, Media, Caffeine, Agent,
                 Meeting, Timer, Calendar, Nudge, Day, Body, Usage, Unknown),
         },

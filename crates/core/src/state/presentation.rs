@@ -42,6 +42,9 @@ pub struct PeekConfig {
     /// break (`BREAK_CHECK_*`): twice as a peek, then as a banner that offers
     /// to skip the break.
     pub still_working: bool,
+    /// A peek when the charger goes in or out, and at 20 % and 10 % left
+    /// on battery. Off by default.
+    pub battery: bool,
 }
 
 impl Default for PeekConfig {
@@ -53,6 +56,7 @@ impl Default for PeekConfig {
             move_mins: 0,
             break_quote: true,
             still_working: true,
+            battery: false,
         }
     }
 }
@@ -84,6 +88,9 @@ pub enum PeekKind {
     /// The user is still at the keyboard during a break
     /// (`ActivityKind::Nudge`).
     StillWorking,
+    /// The charger went in or out, or the battery is low
+    /// (`ActivityKind::Nudge`, `text` says which).
+    Battery,
 }
 
 impl PeekKind {
@@ -91,14 +98,20 @@ impl PeekKind {
     fn is_nudge(self) -> bool {
         matches!(
             self,
-            PeekKind::EyeBreak | PeekKind::Move | PeekKind::Quote | PeekKind::StillWorking
+            PeekKind::EyeBreak
+                | PeekKind::Move
+                | PeekKind::Quote
+                | PeekKind::StillWorking
+                | PeekKind::Battery
         )
     }
 
     fn duration_ms(self) -> u64 {
         match self {
             PeekKind::EyeBreak => EYE_MS,
-            PeekKind::Move | PeekKind::Quote | PeekKind::StillWorking => NUDGE_MS,
+            PeekKind::Move | PeekKind::Quote | PeekKind::StillWorking | PeekKind::Battery => {
+                NUDGE_MS
+            }
             _ => PEEK_MS,
         }
     }
@@ -121,6 +134,7 @@ const EYE_BREAK_TITLE: &str = "Eye break";
 /// The eye break's word, one per break (picked from the minute).
 pub const EYE_LINES: [&str; 3] = ["Blink", "Relax", "Look away"];
 const QUOTE_TITLE: &str = "Break over";
+const BATTERY_TITLE: &str = "Battery";
 
 /// The first check whether the user is still working, this long into a
 /// running break, then every `BREAK_CHECK_STEP_MS`: a 5-minute break gets
@@ -390,6 +404,31 @@ impl Core {
         }
     }
 
+    /// A battery reading: a peek when the charger goes in or out, and when
+    /// the charge on battery falls to 20 % or to 10 %. The first reading
+    /// only sets the baseline.
+    pub(super) fn power_status(&mut self, percent: u8, plugged: bool, now: u64) {
+        let before = self.power.replace((percent, plugged));
+        let Some((was, was_plugged)) = before else {
+            return;
+        };
+        if !self.settings.peek.battery || self.is_away() {
+            return;
+        }
+        let line = if plugged != was_plugged {
+            Some(if plugged { "Charging" } else { "On battery" })
+        } else if !plugged && was > 10 && percent <= 10 {
+            Some("10% left")
+        } else if !plugged && was > 20 && percent <= 20 {
+            Some("20% left")
+        } else {
+            None
+        };
+        if let Some(line) = line {
+            self.start_peek(Peek::nudge(PeekKind::Battery, BATTERY_TITLE, line), now);
+        }
+    }
+
     /// Records a track change from the media module.
     pub(super) fn track_changed(&mut self, now: u64) {
         if self.settings.peek.track_change {
@@ -555,9 +594,14 @@ impl Core {
     ) -> Option<CompactView> {
         let peek = self.peek?;
         let shown = match (peek.kind, peek.clock) {
-            (PeekKind::EyeBreak | PeekKind::Move | PeekKind::Quote | PeekKind::StillWorking, _) => {
-                view(ActivityKind::Nudge, peek.title, peek.text)
-            }
+            (
+                PeekKind::EyeBreak
+                | PeekKind::Move
+                | PeekKind::Quote
+                | PeekKind::StillWorking
+                | PeekKind::Battery,
+                _,
+            ) => view(ActivityKind::Nudge, peek.title, peek.text),
             (_, None) => playing_view(media)?,
             (_, Some(Clock::Pomodoro)) => pomodoro_view(pomodoro)?,
             (_, Some(Clock::Timer)) => self.timer_view()?,
@@ -671,6 +715,47 @@ mod tests {
 
     fn compact(c: &Core, now: u64) -> CompactView {
         c.view(now).compact
+    }
+
+    #[test]
+    fn battery_peeks_on_the_charger_and_at_twenty_and_ten_percent() {
+        let mut c = Core::default();
+        let power = |c: &mut Core, percent: u8, plugged: bool, now: u64| {
+            cmd(c, Command::PowerStatus { percent, plugged }, now);
+            let v = compact(c, now);
+            (v.peek == Some(PeekKind::Battery)).then_some(v.value)
+        };
+        assert_eq!(power(&mut c, 50, true, T0), None, "off by default");
+        assert_eq!(power(&mut c, 50, false, T0 + 1), None);
+        with(&mut c, |s| s.peek.battery = true, T0 + 2);
+        let mut t = T0 + MIN;
+        assert_eq!(power(&mut c, 50, true, t), Some("Charging".into()));
+        t += MIN;
+        assert_eq!(power(&mut c, 50, false, t), Some("On battery".into()));
+        t += MIN;
+        assert_eq!(power(&mut c, 21, false, t), None);
+        t += MIN;
+        assert_eq!(power(&mut c, 20, false, t), Some("20% left".into()));
+        t += MIN;
+        assert_eq!(power(&mut c, 19, false, t), None, "said once");
+        t += MIN;
+        assert_eq!(
+            power(&mut c, 9, false, t),
+            Some("10% left".into()),
+            "a jump past both says the lower"
+        );
+        t += MIN;
+        assert_eq!(power(&mut c, 9, true, t), Some("Charging".into()));
+        t += MIN;
+        assert_eq!(
+            power(&mut c, 15, true, t),
+            None,
+            "charging past 20 % is not news"
+        );
+        cmd(&mut c, Command::ScreenAway { away: true }, t + 1);
+        t += MIN;
+        assert_eq!(power(&mut c, 15, false, t), None, "nobody there");
+        assert_eq!(compact(&c, t).kind, ActivityKind::Idle);
     }
 
     #[test]

@@ -109,6 +109,8 @@ public enum ShellCommand: Equatable {
     case refresh
     /// The screen locked or slept, or the user is back (`ScreenPresence`).
     case screenAway(Bool)
+    /// The battery's charge and whether the charger is in (`PowerObserver`).
+    case powerStatus(percent: Int, plugged: Bool)
     case meetingLoad(preset: String)
     /// The whole agenda; the core honours it only while no meeting runs.
     case meetingSet(title: String, items: [AgendaLine])
@@ -197,6 +199,7 @@ public enum ShellCommand: Equatable {
         case .setUtcOffset(let s): return c("set_utc_offset", ["secs": s])
         case .refresh: return c("refresh")
         case .screenAway(let away): return c("screen_away", ["away": away])
+        case .powerStatus(let p, let plugged): return c("power_status", ["percent": p, "plugged": plugged])
         case .meetingLoad(let id): return c("meeting_load", ["preset": id])
         case .meetingSet(let title, let items):
             return c(

@@ -599,6 +599,12 @@ pub enum Command {
     ScreenAway {
         away: bool,
     },
+    /// The battery's charge and whether the charger is in, sent by the
+    /// shell on the system's power-source change notice (no polling).
+    PowerStatus {
+        percent: u8,
+        plugged: bool,
+    },
     /// A cup of water: fills the water gauge, less if the last cup was
     /// recent (`body::water_gain`).
     BodyDrink,
@@ -987,6 +993,8 @@ pub struct Core {
     clock_seen: [Option<u64>; 2],
     /// A peek waiting for a wellbeing peek to finish.
     peek_next: Option<Peek>,
+    /// The last battery reading: (percent, plugged in).
+    power: Option<(u8, bool)>,
     /// The screen is locked or asleep (from the shell).
     away: bool,
     /// Start of the current eye-break interval (screen time).
@@ -1119,6 +1127,7 @@ impl Core {
             peek: None,
             clock_seen: [None; 2],
             peek_next: None,
+            power: None,
             away: false,
             eye_since: None,
             body,
@@ -1718,6 +1727,9 @@ impl Core {
             }
             Command::SetSettings { settings } => self.set_settings(*settings, now, fx),
             Command::ScreenAway { away } => self.away = away,
+            Command::PowerStatus { percent, plugged } => {
+                self.power_status(percent.min(100), plugged, now)
+            }
             Command::BodyDrink => {
                 self.body.drink(!self.is_away(), now);
             }

@@ -34,12 +34,16 @@ public enum PeekKind: String, LenientEnum, CaseIterable {
     case quote
     /// Still at the keyboard during a break; `compact.kind` is `.nudge`.
     case stillWorking = "still_working"
+    /// The charger went in or out, or the battery is low; `compact.value` says which.
+    case battery
     case unknown
     static var unknownCase: PeekKind { .unknown }
     public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
 
     /// A wellbeing peek: a face or symbol and a short line.
-    public var isNudge: Bool { self == .eyeBreak || self == .move || self == .quote || self == .stillWorking }
+    public var isNudge: Bool {
+        self == .eyeBreak || self == .move || self == .quote || self == .stillWorking || self == .battery
+    }
 }
 
 /// Something a banner offers to do in one click.
@@ -153,11 +157,12 @@ public struct PeekConfig: Codable, Equatable {
     public var breakQuote: Bool = true
     /// Remind the user who keeps working during a break.
     public var stillWorking: Bool = true
+    public var battery: Bool = false
 
     public static let `default` = PeekConfig(trackChange: true, timeWarningSecs: 300)
 
     enum CodingKeys: String, CodingKey {
-        case trackChange, timeWarningSecs, eyeBreakMins, breakQuote, stillWorking
+        case trackChange, timeWarningSecs, eyeBreakMins, breakQuote, stillWorking, battery
     }
 }
 
@@ -170,6 +175,7 @@ extension PeekConfig {
         eyeBreakMins = (try? c.decodeIfPresent(Int.self, forKey: .eyeBreakMins)) ?? 0
         breakQuote = (try? c.decodeIfPresent(Bool.self, forKey: .breakQuote)) ?? true
         stillWorking = (try? c.decodeIfPresent(Bool.self, forKey: .stillWorking)) ?? true
+        battery = (try? c.decodeIfPresent(Bool.self, forKey: .battery)) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -179,6 +185,7 @@ extension PeekConfig {
         try c.encode(eyeBreakMins, forKey: .eyeBreakMins)
         try c.encode(breakQuote, forKey: .breakQuote)
         try c.encode(stillWorking, forKey: .stillWorking)
+        try c.encode(battery, forKey: .battery)
     }
 }
 

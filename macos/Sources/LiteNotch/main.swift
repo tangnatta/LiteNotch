@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var calendar = CalendarObserver(model: model)
     private lazy var attention = AgentAttentionObserver(model: model)
     private lazy var screenPresence = ScreenPresenceObserver(model: model)
+    private lazy var power = PowerObserver(model: model)
     private lazy var clipboardPopup = ClipboardPopupController(model: model)
     private var started = false
     private var dstWork: DispatchWorkItem?
@@ -54,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !Bench.scripted { model.notes = MainActor.assumeIsolated { NotesStore(source: OsaNotesSource()) } }
         if !Bench.scripted { model.mac = MainActor.assumeIsolated { MacStore(probe: SystemMacProbe()) } }
         screenPresence.start()
+        power.start()
         clipboardPopup.start()
         Bench.run(model: model)
         // A benchmark measures the closed notch; it must not open by itself.
@@ -78,6 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         attention.stop()
         calendar.stop()
         screenPresence.stop()
+        power.stop()
         clipboardPopup.stop()
         ln_stop()
     }

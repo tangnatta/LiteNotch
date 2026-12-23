@@ -172,6 +172,9 @@ struct SettingsTab: View {
         toggle(
             "Show Mac tab", $draft.mac.enabled,
             caption: "Free space, caches to clean, large downloads and macOS updates.")
+        toggle(
+            "Battery in the notch", $draft.peek.battery,
+            caption: "A moment\u{2019}s note when the charger goes in or out, and at 20% and 10% left.")
         Hairline().padding(.vertical, NSpace.xxs)
         row("Theme") {
             SegmentedPill(

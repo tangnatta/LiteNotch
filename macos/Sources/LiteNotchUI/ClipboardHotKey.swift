@@ -46,14 +46,14 @@ public final class ClipboardPopupController {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(
             GetApplicationEventTarget(),
-            { _, _, ctx in
-                guard let ctx else { return noErr }
+            { _, event, ctx in
+                guard let ctx, HotKeyID.of(event) == HotKeyID.clipboard else { return OSStatus(eventNotHandledErr) }
                 let me = Unmanaged<ClipboardPopupController>.fromOpaque(ctx).takeUnretainedValue()
                 DispatchQueue.main.async { me.toggle() }
                 return noErr
             }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &handler)
         // "LNCV": LiteNotch clipboard view.
-        let id = EventHotKeyID(signature: OSType(0x4C4E_4356), id: 1)
+        let id = EventHotKeyID(signature: HotKeyID.signature, id: HotKeyID.clipboard)
         RegisterEventHotKey(
             key.keyCode, key.carbonModifiers, id, GetApplicationEventTarget(), 0, &hotKey)
     }

@@ -886,6 +886,15 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (`clipboard::normalize_shortcut`), else the default. Unit tests and an
   off-screen render only; the hot key, the panel and the paste have not been
   tried in the running app.
+- **Panel shortcut** (`general.panel_shortcut`, off by default, Settings ›
+  General; `panel_shortcut_key`, default `ctrl+opt+n`; 5 of 5 personas, Dec
+  2026, the PM on a no-notch Air had no hover target): a Carbon hot key
+  (`PanelHotKeyController`, no permission) opens or closes the first panel
+  (built-in or main display). Both LiteNotch hot keys share one signature
+  and each handler answers only its own id (`HotKeyID`); before, the
+  clipboard handler took every hot-key event. The core cleans the keys like
+  the clipboard's and refuses the clipboard's own keys (one of the two
+  would not register). Unit tests only; not pressed in the running app.
 - **Click targets**: each notification in the view carries `open`
   (`notify::OpenTarget`): another app by bundle id or name, or a tab and
   pane. The core picks it from the source (`Core::open_target`). Agent

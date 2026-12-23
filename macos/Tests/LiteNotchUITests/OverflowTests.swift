@@ -52,6 +52,12 @@ final class OverflowTests: XCTestCase {
         vm.settings.calendar.enabled = true
         vm.settings.notes.enabled = true
         vm.settings.mac.enabled = true
+        vm.settings.general.panelShortcut = true
+        vm.settings.clipboard.shortcut = true
+        vm.settings.clipboard.screenshots = true
+        vm.settings.notch.micInUse = true
+        vm.settings.peek.battery = true
+        vm.settings.peek.soundOutput = true
         vm.settings.notify.system = true
         vm.settings.caffeine.lidClosed = true
         vm.settings.day.enabled = true

@@ -49,6 +49,7 @@ struct SettingsTab: View {
     @State private var customAccent = false
     /// The clipboard shortcut's keys are being recorded.
     @State private var recording = false
+    @State private var recordingKey: WritableKeyPath<Settings, String> = \.clipboard.shortcutKey
     @State private var recorder: Any?
 
     init(vm: ViewModel, model: PanelState) {
@@ -172,6 +173,19 @@ struct SettingsTab: View {
         toggle(
             "Show Mac tab", $draft.mac.enabled,
             caption: "Free space, caches to clean, large downloads and macOS updates.")
+        toggle(
+            "Open the panel with a shortcut", $draft.general.panelShortcut,
+            caption: "From any app; the same keys close it.")
+        if draft.general.panelShortcut {
+            row("Keys", caption: recording ? "Press the new keys, or Escape." : "Needs \u{2303}, \u{2325} or \u{2318}.") {
+                TextPill(
+                    title: recording && recordingKey == \.general.panelShortcutKey
+                        ? "Press keys\u{2026}" : ShortcutKey(draft.general.panelShortcutKey)?.display ?? "\u{2014}",
+                    height: NControl.small
+                ) { recording ? stopRecording() : startRecording(\.general.panelShortcutKey) }
+                .help("Click, then press the keys to use")
+            }
+        }
         toggle(
             "Latest screenshot in Clipboard", $draft.clipboard.screenshots,
             caption: "The newest screenshot from the last 10 minutes, to copy or drag into another app.")
@@ -657,7 +671,8 @@ struct SettingsTab: View {
         if draft.clipboard.shortcut {
             row("Keys", caption: recording ? "Press the new keys, or Escape." : "Needs \u{2303}, \u{2325} or \u{2318}.") {
                 TextPill(
-                    title: recording ? "Press keys\u{2026}" : ShortcutKey(draft.clipboard.shortcutKey)?.display ?? "\u{2014}",
+                    title: recording && recordingKey == \.clipboard.shortcutKey
+                        ? "Press keys\u{2026}" : ShortcutKey(draft.clipboard.shortcutKey)?.display ?? "\u{2014}",
                     height: NControl.small
                 ) { recording ? stopRecording() : startRecording() }
                 .help("Click, then press the keys to use")
@@ -665,14 +680,15 @@ struct SettingsTab: View {
         }
     }
 
-    private func startRecording() {
+    private func startRecording(_ key: WritableKeyPath<Settings, String> = \.clipboard.shortcutKey) {
         recording = true
+        recordingKey = key
         model.requestKeyboard(true)
         recorder = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
             if e.keyCode == UInt16(kVK_Escape) {
                 stopRecording()
             } else if let text = ShortcutKey.text(modifiers: e.modifierFlags, characters: e.charactersIgnoringModifiers) {
-                draft.clipboard.shortcutKey = text
+                draft[keyPath: recordingKey] = text
                 stopRecording()
             }
             return nil

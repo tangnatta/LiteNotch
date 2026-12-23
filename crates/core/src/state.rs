@@ -96,7 +96,16 @@ pub struct General {
     /// GitHub. Off by default: the "Check for updates" button is the way
     /// to ask without it.
     pub check_updates: bool,
+    /// A system-wide shortcut opens and closes the panel (a Carbon hot key in
+    /// the shell, no permission). Off by default, since it takes the keys
+    /// from every app.
+    pub panel_shortcut: bool,
+    /// Its keys, in the clipboard shortcut's form (`clipboard::normalize_shortcut`).
+    pub panel_shortcut_key: String,
 }
+
+/// The panel shortcut's keys until the user picks others.
+pub const DEFAULT_PANEL_SHORTCUT: &str = "ctrl+opt+n";
 
 impl Default for General {
     fn default() -> Self {
@@ -107,6 +116,8 @@ impl Default for General {
             all_screens: false,
             shrink_full_screen: false,
             check_updates: false,
+            panel_shortcut: false,
+            panel_shortcut_key: DEFAULT_PANEL_SHORTCUT.to_owned(),
         }
     }
 }
@@ -1804,6 +1815,11 @@ impl Core {
         self.agents.set_config(settings.agent.clone());
         self.calendar.set_config(settings.calendar.clone());
         settings.notch = settings.notch.normalized();
+        settings.general.panel_shortcut_key =
+            crate::clipboard::normalize_shortcut(&settings.general.panel_shortcut_key)
+                // The clipboard's keys cannot be shared: one hot key would not register.
+                .filter(|k| *k != self.clipboard.config().shortcut_key)
+                .unwrap_or_else(|| DEFAULT_PANEL_SHORTCUT.to_owned());
         settings.sound = settings.sound.normalized();
         settings.day = settings.day.normalized();
         settings.body = settings.body.normalized();
@@ -3440,6 +3456,30 @@ mod tests {
         // Saturday: nothing.
         let saturday = monday_1pm + 5 * 86_400_000;
         assert_eq!(Core::default().view(saturday).day, None);
+    }
+
+    #[test]
+    fn the_panel_shortcut_is_cleaned_and_never_the_clipboards() {
+        let mut c = Core::default();
+        let set = |c: &mut Core, key: &str| {
+            let mut s = c.settings().clone();
+            s.general.panel_shortcut_key = key.into();
+            c.apply(
+                Input::Command(Command::SetSettings {
+                    settings: Box::new(s),
+                }),
+                T0,
+            );
+            c.settings().general.panel_shortcut_key.clone()
+        };
+        assert!(!c.settings().general.panel_shortcut, "off by default");
+        assert_eq!(set(&mut c, "cmd+opt+K"), "opt+cmd+k");
+        assert_eq!(set(&mut c, "k"), DEFAULT_PANEL_SHORTCUT, "needs a modifier");
+        assert_eq!(
+            set(&mut c, "shift+cmd+v"),
+            DEFAULT_PANEL_SHORTCUT,
+            "the clipboard's keys"
+        );
     }
 
     #[test]

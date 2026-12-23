@@ -327,7 +327,9 @@
       "usage_alerts": true,
       "all_screens": false,
       "shrink_full_screen": false,
-      "check_updates": false
+      "check_updates": false,
+      "panel_shortcut": false,
+      "panel_shortcut_key": "ctrl+opt+n"
     },
     "appearance": {
       "theme": "system",

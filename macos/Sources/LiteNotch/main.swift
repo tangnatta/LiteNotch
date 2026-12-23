@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var screenPresence = ScreenPresenceObserver(model: model)
     private lazy var power = PowerObserver(model: model)
     private lazy var clipboardPopup = ClipboardPopupController(model: model)
+    private lazy var panelHotKey = PanelHotKeyController(model: model)
     private var started = false
     private var dstWork: DispatchWorkItem?
     private var signalSources: [DispatchSourceSignal] = []
@@ -67,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         screenPresence.start()
         power.start()
         clipboardPopup.start()
+        panelHotKey.start()
         Bench.run(model: model)
         // A benchmark measures the closed notch; it must not open by itself.
         if !Bench.enabled { model.welcomeIfFirstRun() }
@@ -93,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         power.stop()
         MainActor.assumeIsolated { model.audio?.stop() }
         clipboardPopup.stop()
+        panelHotKey.stop()
         ln_stop()
     }
 

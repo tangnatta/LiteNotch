@@ -132,6 +132,12 @@ public struct GeneralSettings: Codable, Equatable {
     public var shrinkFullScreen: Bool
     /// Look for a newer version at start and once a day (contacts GitHub).
     public var checkUpdates: Bool
+    /// A system-wide shortcut opens and closes the panel.
+    public var panelShortcut: Bool = false
+    /// Its keys, `ctrl+opt+n` (`ShortcutKey`).
+    public var panelShortcutKey: String = GeneralSettings.defaultPanelKey
+    /// Mirrors `state::DEFAULT_PANEL_SHORTCUT`.
+    public static let defaultPanelKey = "ctrl+opt+n"
 }
 
 extension GeneralSettings {
@@ -144,6 +150,8 @@ extension GeneralSettings {
         allScreens = (try? c.decodeIfPresent(Bool.self, forKey: .allScreens)) ?? false
         shrinkFullScreen = (try? c.decodeIfPresent(Bool.self, forKey: .shrinkFullScreen)) ?? false
         checkUpdates = (try? c.decodeIfPresent(Bool.self, forKey: .checkUpdates)) ?? false
+        panelShortcut = (try? c.decodeIfPresent(Bool.self, forKey: .panelShortcut)) ?? false
+        panelShortcutKey = (try? c.decodeIfPresent(String.self, forKey: .panelShortcutKey)) ?? Self.defaultPanelKey
     }
 }
 

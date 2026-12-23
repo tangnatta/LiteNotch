@@ -506,6 +506,27 @@ enum NMotion {
     static var spring: Animation? { reduced ? nil : NotchPresentation.spring }
 }
 
+/// `NMotion.reduced`, published: the Core Animation views stop or start as
+/// soon as the user changes Reduce Motion, from the system's notification.
+final class ReduceMotion: ObservableObject {
+    static let shared = ReduceMotion()
+    @Published private(set) var on: Bool
+    private var observer: NSObjectProtocol?
+
+    init(
+        center: NotificationCenter = NSWorkspace.shared.notificationCenter,
+        read: @escaping () -> Bool = { NMotion.reduced }
+    ) {
+        on = read()
+        observer = center.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            let now = read()
+            if now != self?.on { self?.on = now }
+        }
+    }
+}
+
 /// Panel measures shared by several tabs.
 enum NPanel {
     /// Width of a tab's lead card (Home, Timer, Meeting, Usage limits);

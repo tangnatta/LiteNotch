@@ -494,6 +494,7 @@ struct ClosedActivityView: View {
 /// SwiftUI does not redraw the notch on every frame. It is only on screen
 /// for the few seconds of a peek.
 struct MarqueeText: View {
+    @ObservedObject private var motion = ReduceMotion.shared
     let text: String
     var tint: Color = NT.text1
     @Environment(\.isSnapshot) private var snapshot
@@ -506,7 +507,7 @@ struct MarqueeText: View {
             // starting a few words in.
             VText(text.split(separator: " ").dropFirst(shift).joined(separator: " ")).wingText(mono: false, tint: tint)
                 .font(Font(MarqueeNSView.font))
-        } else if snapshot || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        } else if snapshot || motion.on {
             // The scrolling layer's font, which the peek's width is measured in.
             VText(text).wingText(mono: false, tint: tint).font(Font(MarqueeNSView.font))
         } else {
@@ -651,6 +652,7 @@ extension Text {
 /// window server runs: a SwiftUI animation here re-rendered the notch on
 /// every frame and cost about 9 % CPU for as long as music played.
 struct MediaBars: View {
+    @ObservedObject private var motion = ReduceMotion.shared
     var active: Bool
     @Environment(\.isSnapshot) private var snapshot
     @Environment(\.colorScheme) private var scheme
@@ -659,7 +661,7 @@ struct MediaBars: View {
     var body: some View {
         // `accentText`: the accent, darkened on a light surface until it
         // reads (a pale accent on white would all but vanish).
-        if active && !snapshot {
+        if active && !snapshot && !motion.on {
             AnimatedBars(color: NSColor(NT.accentText).resolved(dark: scheme == .dark))
                 .frame(width: 16, height: 14)
         } else {
@@ -681,8 +683,6 @@ private struct AnimatedBars: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 16, height: 14))
         view.wantsLayer = true
-        // With Reduce Motion on, the bars stay still at their resting heights.
-        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let durations: [CFTimeInterval] = [0.42, 0.34, 0.50, 0.38]
         for i in 0..<4 {
             let bar = CALayer()
@@ -691,7 +691,6 @@ private struct AnimatedBars: NSViewRepresentable {
             bar.bounds = CGRect(x: 0, y: 0, width: 2.5, height: MediaBars.base[i])
             bar.position = CGPoint(x: 1.25 + CGFloat(i) * 4.5, y: 7)
             view.layer?.addSublayer(bar)
-            if still { continue }
             let pulse = CABasicAnimation(keyPath: "bounds.size.height")
             pulse.fromValue = 4
             pulse.toValue = 13
@@ -719,13 +718,14 @@ private struct AnimatedBars: NSViewRepresentable {
 /// Animation keyframe animation the window server runs, never a SwiftUI
 /// animation, and it is on screen only for the seconds of the peek.
 struct BlinkingFace: View {
+    @ObservedObject private var motion = ReduceMotion.shared
     static let face = "O-O"
     static let shut = ">-<"
     @Environment(\.isSnapshot) private var snapshot
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if snapshot || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if snapshot || motion.on {
             VText(Self.face).wingText(mono: false, tint: NT.accentText)
         } else {
             BlinkingFaceLayer(color: NSColor(NT.accentText).resolved(dark: scheme == .dark))

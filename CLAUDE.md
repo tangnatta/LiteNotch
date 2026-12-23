@@ -1463,6 +1463,11 @@ command after changing the core.
   version re-rendered the notch every frame and cost 9 % CPU while music
   played. `scripts/bench.sh` only measures idle, so check by hand with
   something playing after touching the closed-notch views.
+- Reduce Motion: the scrolling title, the equaliser and the eye-break face
+  observe `ReduceMotion.shared` (the system's change notification, no
+  polling) and draw still while it is on; a long title is cut with an
+  ellipsis. Unit tested with a stand-in notification; not tried in the
+  running app with the system setting.
 - Read only pasteboard types the copying app declared (its first item's
   `types`). Asking for another type (PNG when it copied TIFF, RTF when it
   copied HTML) makes the system convert the data, which cost seconds of CPU

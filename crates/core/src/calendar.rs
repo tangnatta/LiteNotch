@@ -496,6 +496,13 @@ impl Calendar {
             .min()
     }
 
+    /// A timed event is on (all-day ones are not kept here).
+    pub fn in_event(&self, now: u64) -> bool {
+        self.events
+            .iter()
+            .any(|e| e.start_ms <= now && now < e.end_ms)
+    }
+
     /// The event the closed notch counts down to: the next one to start,
     /// once its reminder time has come.
     pub fn imminent(&self, now: u64) -> Option<&CalendarEvent> {

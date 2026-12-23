@@ -60,6 +60,7 @@ final class OverflowTests: XCTestCase {
         vm.settings.peek.battery = true
         vm.settings.peek.soundOutput = true
         vm.settings.peek.thermal = true
+        vm.settings.peek.quietInMeetings = true
         vm.settings.notify.system = true
         vm.settings.caffeine.lidClosed = true
         vm.settings.day.enabled = true

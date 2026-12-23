@@ -242,6 +242,15 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   change; it never opens a camera, so there is no permission question.
   Checked with a fake and `scripts/sample-sheet.py --only 'camera*'`; not
   tried in the running app with a real camera.
+  Quiet during meetings (`peek.quiet_in_meetings`, off by default, Settings ›
+  Timer; needs Calendar): while a timed event the core holds spans now
+  (`Calendar::in_event`; all-day ones are never in that list, a timed event
+  of several days is), no eye break, gauge peek, line after a break or
+  still-working check. The eye break's count goes on, so one that falls in
+  the meeting is dropped, not moved. The gauges still drain, and a mark
+  passed in the meeting is not said later. The break line waits its usual
+  60 s. No new wake-ups; closed-lid mode's hourly check is unaffected.
+  Unit-tested only, not tried in the running app.
   Still working on a break (`peek.still_working`, on by default, Settings ›
   Timer): at 1:00, 2:30, 4:00 … into a running break the core sets
   `wants_idle`; the runtime then reads the keyboard and mouse idle time

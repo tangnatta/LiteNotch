@@ -451,6 +451,9 @@ struct SettingsTab: View {
         toggle(
             "Remind me if I keep working on a break", $draft.peek.stillWorking,
             caption: "Checks a few times during a break whether the keyboard or mouse is in use.")
+        toggle(
+            "Quiet during meetings", $draft.peek.quietInMeetings,
+            caption: "No eye, water, stretch or break reminders while a calendar event is on. Needs Calendar.")
     }
 
     @ViewBuilder private var day: some View {

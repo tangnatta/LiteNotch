@@ -51,6 +51,9 @@ pub struct PeekConfig {
     /// A peek when macOS reports the Mac running warm or hot. Off by
     /// default.
     pub thermal: bool,
+    /// Skip the eye break, gauge peeks, the line after a break and the
+    /// still-working check while a calendar event is on. Off by default.
+    pub quiet_in_meetings: bool,
 }
 
 impl Default for PeekConfig {
@@ -65,6 +68,7 @@ impl Default for PeekConfig {
             battery: false,
             sound_output: false,
             thermal: false,
+            quiet_in_meetings: false,
         }
     }
 }
@@ -350,6 +354,11 @@ impl Core {
         self.away || self.lid_shut
     }
 
+    /// Wellbeing nudges are held back: an event is on and the user asked.
+    fn meeting_quiet(&self, now: u64) -> bool {
+        self.settings.peek.quiet_in_meetings && self.calendar.in_event(now)
+    }
+
     /// A pomodoro break is running.
     pub(super) fn break_running(&self, now: u64) -> bool {
         let s = self.pomodoro.snapshot(now);
@@ -361,6 +370,7 @@ impl Core {
     fn break_check(&self, prev_left: u64, cur: &Left, now: u64) -> bool {
         if !self.settings.peek.still_working
             || self.is_away()
+            || self.meeting_quiet(now)
             || !self.break_running(now)
             || prev_left <= cur.left_ms
         {
@@ -591,7 +601,9 @@ impl Core {
                 self.start_peek(Peek::about(PeekKind::TimeWarning, clock), now);
             }
         }
-        if self.eye_due(now) {
+        let quiet = self.meeting_quiet(now);
+        // Asked first, so the interval keeps its cadence through a meeting.
+        if self.eye_due(now) && !quiet {
             let eye = Peek::nudge(
                 PeekKind::EyeBreak,
                 EYE_BREAK_TITLE,
@@ -614,13 +626,14 @@ impl Core {
             [Which::Stretch] => (STRETCH_TITLE, pick(&STRETCH_LINES, now)),
             _ => (BOTH_TITLE, BOTH_LINE),
         };
-        if !title.is_empty() {
+        if !title.is_empty() && !quiet {
             self.start_peek(Peek::nudge(PeekKind::Move, title, line), now);
         }
         if let Some(at) = self.quote_due {
             let covered = self.notify.current_banner().is_some()
                 || !self.agents.pending().is_empty()
-                || self.is_away();
+                || self.is_away()
+                || quiet;
             if now.saturating_sub(at) > QUOTE_WAIT_MS {
                 self.quote_due = None;
             } else if !covered {
@@ -1183,6 +1196,72 @@ mod tests {
         assert_eq!(w.empty_at_ms, Some(T0 + 45 * MIN), "half of 90 min");
         assert_eq!(b.stretch.and_then(|s| s.empty_at_ms), Some(T0 + 30 * MIN));
         assert_eq!(compact(&c, T0).peek, None, "not announced as empty");
+    }
+
+    fn meeting(c: &mut Core, from: u64, to: u64) {
+        let events = vec![crate::calendar::EventInput {
+            id: "m".into(),
+            title: "Standup".into(),
+            start_ms: from,
+            end_ms: to,
+            ..Default::default()
+        }];
+        cmd(c, Command::CalendarEvents { events }, T0);
+    }
+
+    #[test]
+    fn a_meeting_quiets_the_eye_break_and_gauges_when_asked() {
+        for on in [true, false] {
+            let mut c = Core::default();
+            with(
+                &mut c,
+                |s| {
+                    s.calendar.enabled = true;
+                    s.calendar.alert_at_start = false;
+                    s.calendar.alert_minutes = 0;
+                    s.peek.quiet_in_meetings = on;
+                    s.peek.eye_break_mins = 20;
+                    s.body.water_mins = 60;
+                },
+                T0,
+            );
+            meeting(&mut c, T0 + MIN, T0 + 35 * MIN);
+            // The eye break at 20 minutes, the water gauge empty at 30.
+            for (at, kind) in [(20, PeekKind::EyeBreak), (30, PeekKind::Move)] {
+                run_to(&mut c, T0 + at * MIN);
+                let seen = compact(&c, T0 + at * MIN).peek;
+                assert_eq!(seen, (!on).then_some(kind), "at {at}, quiet {on}");
+            }
+            // The count went on: the next eye break, after the meeting.
+            run_to(&mut c, T0 + 40 * MIN);
+            assert_eq!(compact(&c, T0 + 40 * MIN).peek, Some(PeekKind::EyeBreak));
+        }
+    }
+
+    #[test]
+    fn a_meeting_quiets_the_break_check_and_line() {
+        let mut c = Core::default();
+        with(
+            &mut c,
+            |s| {
+                s.calendar.enabled = true;
+                s.calendar.alert_at_start = false;
+                s.calendar.alert_minutes = 0;
+                s.peek.quiet_in_meetings = true;
+            },
+            T0,
+        );
+        meeting(&mut c, T0, T0 + 60 * MIN);
+        cmd(&mut c, Command::PomodoroToggle, T0);
+        let mut at = T0;
+        while let Some(t) = c.next_deadline().filter(|&t| t <= T0 + 32 * MIN) {
+            at = t;
+            c.apply(Input::Tick, t);
+            assert!(!c.wants_idle(), "no idle check in a meeting");
+            let peek = compact(&c, t).peek;
+            assert!(peek != Some(PeekKind::Quote), "no line after the break");
+        }
+        assert!(at > T0 + 25 * MIN, "the break was reached");
     }
 
     #[test]

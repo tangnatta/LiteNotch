@@ -175,11 +175,13 @@ public struct PeekConfig: Codable, Equatable {
     public var battery: Bool = false
     public var soundOutput: Bool = false
     public var thermal: Bool = false
+    /// No wellbeing nudges while a calendar event is on.
+    public var quietInMeetings: Bool = false
 
     public static let `default` = PeekConfig(trackChange: true, timeWarningSecs: 300)
 
     enum CodingKeys: String, CodingKey {
-        case trackChange, timeWarningSecs, eyeBreakMins, breakQuote, stillWorking, battery, soundOutput, thermal
+        case trackChange, timeWarningSecs, eyeBreakMins, breakQuote, stillWorking, battery, soundOutput, thermal, quietInMeetings
     }
 }
 
@@ -195,6 +197,7 @@ extension PeekConfig {
         battery = (try? c.decodeIfPresent(Bool.self, forKey: .battery)) ?? false
         soundOutput = (try? c.decodeIfPresent(Bool.self, forKey: .soundOutput)) ?? false
         thermal = (try? c.decodeIfPresent(Bool.self, forKey: .thermal)) ?? false
+        quietInMeetings = (try? c.decodeIfPresent(Bool.self, forKey: .quietInMeetings)) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -207,6 +210,7 @@ extension PeekConfig {
         try c.encode(battery, forKey: .battery)
         try c.encode(soundOutput, forKey: .soundOutput)
         try c.encode(thermal, forKey: .thermal)
+        try c.encode(quietInMeetings, forKey: .quietInMeetings)
     }
 }
 

@@ -266,6 +266,7 @@ final class CommandTests: XCTestCase {
                 "track_change": true, "time_warning_secs": 300,
                 "eye_break_mins": 0, "break_quote": true,
                 "still_working": true, "battery": false, "sound_output": false,
+                "quiet_in_meetings": false,
                 "thermal": false,
             ])
         XCTAssertEqual(

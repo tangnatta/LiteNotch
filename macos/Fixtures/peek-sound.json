@@ -338,7 +338,8 @@
       "still_working": true,
       "battery": false,
       "sound_output": true,
-      "thermal": false
+      "thermal": false,
+      "quiet_in_meetings": false
     },
     "day": {
       "enabled": false,

@@ -169,6 +169,13 @@ final class CardSwipeTests: XCTestCase {
         XCTAssertEqual(shown, Array(pages[1..<6]), "the same towards the start")
         p.swiped(left, from: nil)
         XCTAssertEqual(shown, Array(pages[0..<5]))
+        // A click moves nothing under the pointer until it leaves.
+        p.tabIconsHeld = true
+        p.selectTab(.agents)
+        XCTAssertEqual(shown, Array(pages[0..<5]))
+        p.tabIconsHeld = false
+        XCTAssertEqual(shown, Array(pages[1..<6]))
+        p.selectTab(.home)
         // Every page can be reached by clicks alone.
         for t in pages {
             XCTAssertTrue(shown.contains(t), "\(t)")

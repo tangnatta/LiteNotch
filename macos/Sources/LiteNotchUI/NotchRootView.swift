@@ -981,6 +981,7 @@ struct TabBar: View {
     let ear: CGFloat
     /// The selected tab's pill slides from tab to tab.
     @Namespace private var pill
+    @State private var overPages = false
 
     static let maxPages = 5
     static let right: [Tab] = [.inbox, .settings]
@@ -1018,9 +1019,14 @@ struct TabBar: View {
                     fade(shown.last != pages.last, from: .trailing)
                 }
                 // Room for a badge past the last icon.
-                .padding(.horizontal, -NSpace.xs)
+                // With nothing to hide, the pill slides out to the right side.
+                .padding(.horizontal, pages.count > Self.maxPages ? -NSpace.xs : -1000)
             }
             .animation(NMotion.fast, value: shown)
+            .onHover { over in
+                overPages = over
+                if !over { model.tabIconsHeld = false }
+            }
             Spacer(minLength: model.layout.island ? 0 : model.notch.width + 24)
             keepAwakeButton
             ForEach(Self.right, id: \.self) { tabButton($0) }
@@ -1085,6 +1091,7 @@ struct TabBar: View {
         let selected = model.tab == t
         let count = badge(for: t)
         return Button {
+            model.tabIconsHeld = overPages
             model.selectTab(t)
         } label: {
             Image(systemName: t.symbol).glyph(NGlyph.regular)

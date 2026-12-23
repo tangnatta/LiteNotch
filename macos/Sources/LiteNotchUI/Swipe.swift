@@ -114,6 +114,7 @@ extension PanelState {
             let tabs = swipeTabs
             guard let i = tabs.firstIndex(of: tab) else { return }
             let j = (i + (step.forward ? 1 : -1) + tabs.count) % tabs.count
+            tabIconsHeld = false
             selectTab(tabs[j], forward: step.forward)
         case .vertical:
             guard tab == .home, let vm = view, let start, homeCardFrame.contains(start) else { return }

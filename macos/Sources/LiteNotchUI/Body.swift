@@ -74,9 +74,9 @@ public enum BodyMath {
         max(10, Double(g.spanMs) / 100 / 1000)
     }
 
-    /// "Drank 20m ago", "Drank just now", or "Not yet" before the first time.
-    public static func since(_ lastMs: Int?, nowMs: Int, verb: String) -> String {
-        guard let last = lastMs else { return "Not yet" }
+    /// "Drank 20m ago", "Drank just now", or `none` before the first time.
+    public static func since(_ lastMs: Int?, nowMs: Int, verb: String, none: String) -> String {
+        guard let last = lastMs else { return none }
         let mins = max(0, nowMs - last) / 60_000
         if mins < 1 { return "\(verb) just now" }
         if mins < 60 { return "\(verb) \(mins)m ago" }
@@ -92,6 +92,7 @@ enum BodyKind {
     var title: String { self == .water ? "Water" : "Stretch" }
     var symbol: String { self == .water ? "drop" : "figure.flexibility" }
     var verb: String { self == .water ? "Drank" : "Stretched" }
+    var none: String { self == .water ? "No cup yet" : "No stretch yet" }
     var button: String { self == .water ? "Drank" : "Stretch" }
     var command: ShellCommand { self == .water ? .bodyDrink : .bodyStretch }
     /// Blue water, orange stretch; the same at every level, never a warning.
@@ -158,7 +159,7 @@ private struct GaugeColumn: View {
                         + Text(verbatim: "%").font((wide ? NType.heroUnit : .heroSmallUnit).font))
                         .foregroundStyle(NT.text1).lineLimit(1).minimumScaleFactor(0.6)
                         .accessibilityLabel(Text(verbatim: "\(kind.title) \(p)%"))
-                    Text(verbatim: BodyMath.since(gauge.lastMs, nowMs: now, verb: kind.verb))
+                    Text(verbatim: BodyMath.since(gauge.lastMs, nowMs: now, verb: kind.verb, none: kind.none))
                         .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
                     // The button sits at the bottom, the reading centred above it.

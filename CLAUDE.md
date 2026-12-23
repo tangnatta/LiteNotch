@@ -967,8 +967,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   CPU/memory monitor (all five against, and the CPU budget) and a file shelf
   were left out. Nothing is deleted: Move to Trash (two clicks,
   `ConfirmPill`) moves a cache's contents (the folder stays, an app may hold
-  it open) or the file found by the scan; a folder reached through a link is
-  never followed, Xcode's build data waits while Xcode runs, and a path not
+  it open) or the file found by the scan; a folder reached through a link (itself or any
+  folder under home on the way, checked right before listing) is never
+  followed, links inside a cache are left, Xcode's build data waits while Xcode runs, and a path not
   from the fixed list or the scan is refused (`MacStore`, `MacTests` against
   a temp home). Sizes are read off the main thread when the tab opens, again
   only after 5 minutes; no timer. The Trash's own size is not shown (reading

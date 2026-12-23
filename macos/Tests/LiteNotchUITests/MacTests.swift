@@ -105,6 +105,24 @@ final class MacTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: elsewhere.appendingPathComponent("precious").path))
     }
 
+    func testNothingIsCleanedThroughALinkedParentOrChild() async throws {
+        let probe = FakeMacProbe()
+        let precious = probe.file("Documents/_cacache/precious", bytes: 10)
+        try FileManager.default.createSymbolicLink(
+            at: probe.home.appendingPathComponent(".npm"),
+            withDestinationURL: probe.home.appendingPathComponent("Documents"))
+        probe.file("Library/Caches/blob", bytes: 10)
+        let link = probe.home.appendingPathComponent("Library/Caches/link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: precious)
+        let store = MacStore(probe: probe)
+        await store.clean(try XCTUnwrap(CacheSpot.all.first { $0.id == "npm" }))
+        XCTAssertTrue(probe.trashed.isEmpty)
+        XCTAssertNotNil(store.problem)
+        await store.clean(try XCTUnwrap(CacheSpot.all.first { $0.id == "caches" }))
+        XCTAssertEqual(probe.trashed.map(\.lastPathComponent), ["blob"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: precious.path))
+    }
+
     func testOnlyFilesTheScanFoundInDownloadsCanBeMoved() async throws {
         let probe = FakeMacProbe()
         let big = probe.file("Downloads/movie.mov", bytes: Int(MacText.bigFileMin) + 1)

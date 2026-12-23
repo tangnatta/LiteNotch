@@ -190,10 +190,19 @@ public final class MacStore: ObservableObject {
         guard CacheSpot.all.contains(spot), blocked(spot) == nil else { return }
         let root = url(spot)
         guard Self.isPlainFolder(root) else { return }
+        // Right before listing: no part of the path under home may be a link either.
+        // shortcut: a swap between this and the listing is not caught; open the folder with O_NOFOLLOW if it ever matters.
+        guard root.resolvingSymlinksInPath().path == probe.home.resolvingSymlinksInPath().appendingPathComponent(spot.path).path
+        else {
+            problem = "\(spot.title) is reached through a link, so it was left alone."
+            return
+        }
         var failed = 0
+        let keys: [URLResourceKey] = [.isSymbolicLinkKey]
         let targets =
             spot.contentsOnly
-            ? ((try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [])
+            ? ((try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: keys)) ?? [])
+                .filter { (try? $0.resourceValues(forKeys: Set(keys)).isSymbolicLink) != true }
             : [root]
         for t in targets {
             do { try probe.trash(t) } catch { failed += 1 }

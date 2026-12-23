@@ -177,14 +177,7 @@ struct SettingsTab: View {
             "Open the panel with a shortcut", $draft.general.panelShortcut,
             caption: "From any app; the same keys close it.")
         if draft.general.panelShortcut {
-            row("Keys", caption: recording ? "Press the new keys, or Escape." : "Needs \u{2303}, \u{2325} or \u{2318}.") {
-                TextPill(
-                    title: recording && recordingKey == \.general.panelShortcutKey
-                        ? "Press keys\u{2026}" : ShortcutKey(draft.general.panelShortcutKey)?.display ?? "\u{2014}",
-                    height: NControl.small
-                ) { recording ? stopRecording() : startRecording(\.general.panelShortcutKey) }
-                .help("Click, then press the keys to use")
-            }
+            keysRow(\.general.panelShortcutKey)
         }
         toggle(
             "Latest screenshot in Clipboard", $draft.clipboard.screenshots,
@@ -678,18 +671,23 @@ struct SettingsTab: View {
             "Open history with a shortcut", $draft.clipboard.shortcut,
             caption: "A small list at the pointer; Return pastes into the app you were in.")
         if draft.clipboard.shortcut {
-            row("Keys", caption: recording ? "Press the new keys, or Escape." : "Needs \u{2303}, \u{2325} or \u{2318}.") {
-                TextPill(
-                    title: recording && recordingKey == \.clipboard.shortcutKey
-                        ? "Press keys\u{2026}" : ShortcutKey(draft.clipboard.shortcutKey)?.display ?? "\u{2014}",
-                    height: NControl.small
-                ) { recording ? stopRecording() : startRecording() }
-                .help("Click, then press the keys to use")
-            }
+            keysRow(\.clipboard.shortcutKey)
         }
     }
 
-    private func startRecording(_ key: WritableKeyPath<Settings, String> = \.clipboard.shortcutKey) {
+    /// A shortcut's keys: click, then press new ones.
+    private func keysRow(_ key: WritableKeyPath<Settings, String>) -> some View {
+        row("Keys", caption: recording ? "Press the new keys, or Escape." : "Needs \u{2303}, \u{2325} or \u{2318}.") {
+            TextPill(
+                title: recording && recordingKey == key
+                    ? "Press keys\u{2026}" : ShortcutKey(draft[keyPath: key])?.display ?? "\u{2014}",
+                height: NControl.small
+            ) { recording ? stopRecording() : startRecording(key) }
+            .help("Click, then press the keys to use")
+        }
+    }
+
+    private func startRecording(_ key: WritableKeyPath<Settings, String>) {
         recording = true
         recordingKey = key
         model.requestKeyboard(true)

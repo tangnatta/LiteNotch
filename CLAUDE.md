@@ -118,8 +118,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `notch.waiting_count` (off by default, Settings › Notch, shown only
   without a camera notch) draws how many sessions wait after the dot when
   more than one does: the core sends `waiting_count` (sessions waiting for
-  input and not attended; unread notices alone do not count, 0 with the dot
-  off), and only the no-notch layouts draw it (`NotchGeometry.rowWidth`, or
+  input and not attended, plus those waiting for approval; unread notices
+  alone do not count, 0 without the dot), and only the no-notch layouts draw it (`NotchGeometry.rowWidth`, or
   both wings for the dot alone), so layouts beside a camera are unchanged.
   Checked with `ClosedSpaceTests` and sample sheets; not yet tried in the
   running app.
@@ -532,8 +532,11 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   **Countdown ring** (`agent.approval_ring`, off by default, Settings ›
   Agents): the approval dot wears a thin ring draining to the request's
   expiry (`ApprovalDot` in `Artwork.swift`, one Core Animation `strokeEnd`
-  on `ProgressRingNSView`, started again only when the expiry changes, e.g.
-  `agent_hold`; an overlay, so no width changes). A pending approval always
+  on `ProgressRingNSView`, started again only when the expiry changes). Its
+  total is the configured approval wait, not expiry minus creation, and a
+  later expiry drains on from the level drawn (`countDown`), so anything
+  that extends a request never refills the ring. With the ring on, the dot
+  takes a 15 pt frame (`ClosedSpaceTests` checks it fits); off, unchanged. A pending approval always
   forces the panel open (`NotchPresentation.mode`), so what the user sees is
   the dot beside "Approval needed" in the header; the closed notch's
   approval dot has the ring too (the core sends `total_secs` for it) but is

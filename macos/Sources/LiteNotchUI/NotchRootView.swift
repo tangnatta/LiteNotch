@@ -162,6 +162,19 @@ public struct NotchRootView: View {
 
 // MARK: - Closed with an activity
 
+/// Reads the setting in its own body, so it also reaches `left` and `row`
+/// when a test measures them on their own.
+private struct ClosedApprovalDot: View {
+    let compact: CompactView
+    @Environment(\.approvalRing) private var ring
+
+    var body: some View {
+        ApprovalDot(
+            size: 9, color: NT.accentText,
+            countdown: ring ? compact.endsAtMs.map { ($0, compact.totalSecs ?? 0) } : nil)
+    }
+}
+
 struct ClosedActivityView: View {
     let content: ClosedContent
     let notchWidth: CGFloat
@@ -184,8 +197,6 @@ struct ClosedActivityView: View {
     /// Attached beside a notch: padding at the outer ends while music plays
     /// (`NotchLayout.mediaEdge`).
     var mediaEdge: CGFloat?
-
-    @Environment(\.approvalRing) private var approvalRing
 
     private var paired: Bool { content.secondary != nil }
     /// A peek whose sides were fitted to their content: its text starts
@@ -346,9 +357,7 @@ struct ClosedActivityView: View {
         case .usage:
             if let g = UsageGauge.sides(compact.gauges).left { UsageGauge(gauge: g) }
         case .approval:
-            ApprovalDot(
-                size: 9, color: NT.accentText,
-                countdown: approvalRing ? compact.endsAtMs.map { ($0, compact.totalSecs ?? 0) } : nil)
+            ClosedApprovalDot(compact: compact)
         case .banner:
             Image(systemName: "bell.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
         case .nudge:
@@ -913,11 +922,13 @@ struct ExpandedView: View {
                 let ring = vm?.settings.agent.approvalRing ?? false
                 ApprovalHeader(
                     index: i + 1, total: pending.count, gap: headerGap, ear: ear,
-                    countdown: ring ? (request.expiresMs, (request.expiresMs - request.createdMs) / 1000) : nil
+                    countdown: ring ? (request.expiresMs, vm?.settings.agent.approvalTimeoutSecs ?? 0) : nil
                 ) { d in
                     let j = min(max(i + d, 0), pending.count - 1)
                     shownApproval = pending[j].id
                 }
+                // Each request's ring starts from its own level.
+                .id(request.id)
                 .frame(height: headerHeight)
                 // A new id re-arms Allow (see ApprovalView.armDelay).
                 ApprovalView(request: request, send: model.send, keyboard: model.requestKeyboard)

@@ -300,6 +300,28 @@ final class ProgressRingNSView: NSView {
             radius: radius, line: line, fill: fill, track: track)
     }
 
+    /// The countdown drawn last: its level then, and when it ends.
+    private var drained: (level: Double, atMs: Int, endsAtMs: Int)?
+
+    /// Drains to empty at `endsAtMs`. A later expiry slows the drain from
+    /// where it is; the ring never refills.
+    func countDown(
+        endsAtMs: Int, totalSecs: Int, nowMs: Int, radius: CGFloat, line: CGFloat, fill: CGColor, track: CGColor
+    ) {
+        let key = [endsAtMs, totalSecs]
+        var from = countdownFraction(endsAtMs: endsAtMs, totalSecs: totalSecs, nowMs: nowMs)
+        if key != anchor {
+            if let d = drained {
+                let left = Double(max(0, d.endsAtMs - nowMs)) / Double(max(1, d.endsAtMs - d.atMs))
+                from = min(from, d.level * left)
+            }
+            drained = (from, nowMs, endsAtMs)
+        }
+        configure(
+            key: key, from: from, to: 0, seconds: Double(endsAtMs - nowMs) / 1000,
+            radius: radius, line: line, fill: fill, track: track)
+    }
+
     /// Fills (or drains) the ring from `from` to `to` over `seconds`, once
     /// per `key`; under 0.05 s it stands still at `from`.
     func configure(
@@ -355,8 +377,7 @@ final class ProgressRingNSView: NSView {
 // MARK: - Approval countdown ring
 
 /// The approval's dot, with `agent.approval_ring` wearing a ring that drains
-/// to the request's expiry. The ring is an overlay: the dot keeps its size in
-/// every layout.
+/// to the request's expiry. With the ring the dot takes the ring's frame.
 struct ApprovalDot: View {
     let size: CGFloat
     let color: Color
@@ -367,10 +388,12 @@ struct ApprovalDot: View {
     static let line: CGFloat = 1.5
 
     var body: some View {
+        let frame = countdown == nil ? size : Self.ring
         Circle().fill(color).frame(width: size, height: size)
+            .frame(width: frame, height: frame)
             .overlay {
                 if let countdown {
-                    CountdownRing(endsAtMs: countdown.endsAtMs, totalSecs: countdown.totalSecs)
+                    CountdownRing(endsAtMs: countdown.endsAtMs, totalSecs: countdown.totalSecs, color: color)
                         .frame(width: Self.ring, height: Self.ring)
                 }
             }
@@ -384,10 +407,11 @@ func countdownFraction(endsAtMs: Int, totalSecs: Int, nowMs: Int) -> Double {
 }
 
 /// Core Animation like `ProgressRing`, started again only when the expiry
-/// changes (a hold pushes it out).
+/// changes.
 private struct CountdownRing: View {
     let endsAtMs: Int
     let totalSecs: Int
+    let color: Color
     @Environment(\.isSnapshot) private var snapshot
     @Environment(\.clockOffsetMs) private var offset
     @Environment(\.colorScheme) private var scheme
@@ -398,14 +422,14 @@ private struct CountdownRing: View {
             ZStack {
                 Circle().stroke(NT.text1.opacity(0.2), lineWidth: ApprovalDot.line)
                 Circle().trim(from: 0, to: countdownFraction(endsAtMs: endsAtMs, totalSecs: totalSecs, nowMs: now))
-                    .stroke(NT.accentText, lineWidth: ApprovalDot.line)
+                    .stroke(color, lineWidth: ApprovalDot.line)
                     .rotationEffect(.degrees(-90))
             }
             .padding(ApprovalDot.line / 2)
         } else {
             CountdownRingLayer(
                 endsAtMs: endsAtMs, totalSecs: totalSecs, nowMs: now,
-                fill: NSColor(NT.accentText).resolved(dark: scheme == .dark),
+                fill: NSColor(color).resolved(dark: scheme == .dark),
                 track: NSColor(NT.text1).resolved(dark: scheme == .dark).copy(alpha: 0.2) ?? .clear)
         }
     }
@@ -421,10 +445,8 @@ private struct CountdownRingLayer: NSViewRepresentable {
     func makeNSView(context: Context) -> ProgressRingNSView { ProgressRingNSView(frame: .zero) }
 
     func updateNSView(_ view: ProgressRingNSView, context: Context) {
-        view.configure(
-            key: [endsAtMs, totalSecs],
-            from: countdownFraction(endsAtMs: endsAtMs, totalSecs: totalSecs, nowMs: nowMs), to: 0,
-            seconds: Double(endsAtMs - nowMs) / 1000,
+        view.countDown(
+            endsAtMs: endsAtMs, totalSecs: totalSecs, nowMs: nowMs,
             radius: ApprovalDot.ring / 2, line: ApprovalDot.line, fill: fill, track: track)
     }
 }

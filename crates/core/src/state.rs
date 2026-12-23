@@ -2418,21 +2418,29 @@ impl Core {
         let sessions_waiting = agents
             .sessions
             .iter()
-            .filter(|s| s.status == AgentStatus::WaitingInput && !self.attended.contains(&s.id))
+            .filter(|s| match s.status {
+                AgentStatus::WaitingInput => !self.attended.contains(&s.id),
+                status => status == AgentStatus::WaitingApproval,
+            })
             .count() as u32;
+        // The dot is for input and notices: an approval has the notch itself.
+        let input_waiting = agents
+            .sessions
+            .iter()
+            .any(|s| s.status == AgentStatus::WaitingInput && !self.attended.contains(&s.id));
         let waiting = shows_dot
-            && (sessions_waiting > 0
+            && (input_waiting
                 || self
                     .notify
                     .history()
                     .iter()
                     .any(|n| n.source == "agent" && !n.read));
-        let waiting_count =
-            if shows_dot && self.settings.notch.waiting_count && sessions_waiting > 1 {
-                sessions_waiting
-            } else {
-                0
-            };
+        let waiting_count = if waiting && self.settings.notch.waiting_count && sessions_waiting > 1
+        {
+            sessions_waiting
+        } else {
+            0
+        };
         ViewModel {
             attention: matches!(compact.kind, ActivityKind::Approval | ActivityKind::Banner),
             compact,
@@ -2547,9 +2555,7 @@ impl Core {
             let approval = CompactView {
                 count: agents.pending.len() as u32,
                 ends_at_ms: Some(request.expires_ms),
-                total_secs: Some(
-                    (request.expires_ms.saturating_sub(request.created_ms) / 1000) as u32,
-                ),
+                total_secs: Some(self.settings.agent.approval_timeout_secs as u32),
                 ..view(ActivityKind::Approval, &request.project, &request.tool_name)
             };
             return (approval, None, None);
@@ -3712,6 +3718,17 @@ mod tests {
             T0 + 1,
         );
         assert_eq!(c.view(T0 + 1).waiting_count, 0, "one waits: the dot alone");
+        wait(&mut c, "s3");
+        hook(
+            &mut c,
+            json!({"hook_event_name":"PermissionRequest","session_id":"s4","cwd":"/work/api","tool_name":"Bash","tool_input":{"command":"ls"}}),
+            T0 + 2,
+        );
+        assert_eq!(
+            c.view(T0 + 2).waiting_count,
+            3,
+            "s1 and s3 for input, s4 for approval"
+        );
     }
 
     #[test]

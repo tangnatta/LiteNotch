@@ -77,10 +77,13 @@ final class ClosedSpaceTests: XCTestCase {
     }
 
     /// The wider of the two day icon styles (sun or plant).
-    private func width<V: View>(_ view: V) -> CGFloat {
+    private func width<V: View>(_ view: V, ring: Bool = false) -> CGFloat {
         DayIcons.allCases.map { icons in
-            NSHostingController(rootView: view.fixedSize().environment(\.colorScheme, .dark).environment(\.dayIcons, icons))
-                .sizeThatFits(in: CGSize(width: 2000, height: 100)).width
+            NSHostingController(
+                rootView: view.fixedSize().environment(\.colorScheme, .dark).environment(\.dayIcons, icons)
+                    .environment(\.approvalRing, ring)
+            )
+            .sizeThatFits(in: CGSize(width: 2000, height: 100)).width
         }.max() ?? 0
     }
 
@@ -113,6 +116,22 @@ final class ClosedSpaceTests: XCTestCase {
             XCTAssertEqual(
                 shape, m.layout.centerWidth + w.left + w.right, accuracy: 0.5,
                 "\(m.name): the shape is the middle plus both sides for \(what)")
+        }
+    }
+
+    /// The dot with its countdown ring takes a wider frame than the dot
+    /// alone, and still fits: a row's icon slot and a wing both hold it.
+    func testTheApprovalRingFitsInEveryLayout() {
+        let ends = Int(Date().timeIntervalSince1970 * 1000) + 90_000
+        let approval = CompactView(kind: .approval, title: "api", value: "Bash", endsAtMs: ends, totalSecs: 120, count: 1)
+        for m in machines {
+            let v = view(ClosedContent(primary: approval), m.layout)
+            if m.layout.oneRow {
+                XCTAssertEqual(width(v.row, ring: true), width(v.row), accuracy: 0.5, m.name)
+            } else {
+                XCTAssertGreaterThan(width(v.left, ring: true), width(v.left), m.name)
+                XCTAssertLessThanOrEqual(width(v.left, ring: true), m.layout.wings(for: v.content).left + 0.5, m.name)
+            }
         }
     }
 

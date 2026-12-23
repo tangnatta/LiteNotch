@@ -325,10 +325,17 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   The pomodoro's icon is a timer while focusing and a leaf during a break
   (`ClosedActivityView.pomodoroSymbol`, from the core's phase label).
 - **Shell layout.** Tabs: Home (dashboard: now playing, timer, agents,
-  inbox), Music, Timer, Clipboard, Agents (Sessions | Usage) on the left of
-  the notch; keep-awake toggle (cup icon), Calendar (only while
-  `settings.calendar.enabled`; the left has no room for a sixth icon beside
-  a hardware notch), Inbox, Settings on the right (`TabBar.right`).
+  inbox), Music, Timer, Clipboard, Agents (Sessions | Usage), then Calendar
+  and Notes while they are on (`TabBar.pages`), on the left of the notch;
+  keep-awake toggle (cup icon), Inbox, Settings on the right. The left has
+  room for five icons beside a hardware notch, so five show at a time
+  (`TabBar.visible`), the first five on opening; they move along just enough
+  to keep the page shown and its next neighbour in sight, by swipe or click,
+  the same at both ends, and an end with more past it fades. Calendar and
+  Notes sat on the right before: a third optional page there would have put
+  a button under the camera (Dec 2026). A bar that goes round in a ring was
+  tried in a fork and is more to explain. Checked by unit tests and
+  off-screen renders; not yet seen in the running app.
   Settings is a sidebar of feature categories (`AppModel.settingsSection`,
   so other tabs can deep-link), most used first since the last ones sit
   below the fold. General starts with Quit (there is no Dock icon) and

@@ -55,7 +55,7 @@ final class CardSwipeTests: XCTestCase {
     /// The panel holds its app weakly.
     private var models: [AppModel] = []
 
-    private func panel(day: Bool = true, body: Bool = true, calendar: Bool = false) throws -> PanelState {
+    private func panel(day: Bool = true, body: Bool = true, calendar: Bool = false, notes: Bool = false) throws -> PanelState {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Fixtures/body.json")
@@ -64,6 +64,7 @@ final class CardSwipeTests: XCTestCase {
         v.day = day ? DayView(startMs: 0, endMs: 1, line: "") : nil
         if !body { v.body = nil }
         v.settings.calendar.enabled = calendar
+        v.settings.notes.enabled = notes
         let model = AppModel(bridge: MockBridge())
         models.append(model)
         model.apply(v)
@@ -139,10 +140,42 @@ final class CardSwipeTests: XCTestCase {
         XCTAssertEqual(p.tab, .music)
         p.selectTab(.agents)
         p.swiped(right, from: nil)
-        XCTAssertEqual(p.tab, p.swipeTabs[TabBar.left.count], "past the notch to the right side")
+        XCTAssertEqual(p.tab, .inbox, "past the notch to the right side")
         p.selectTab(.settings)
         p.swiped(right, from: nil)
         XCTAssertEqual(p.tab, .home, "and on from Settings is Home")
+    }
+
+    func testTheFiveIconsMoveAlongWithThePage() throws {
+        let p = try panel(calendar: true, notes: true)
+        let pages = TabBar.pages(p.view?.settings)
+        XCTAssertEqual(pages.count, 7)
+        var shown: [Tab] { TabBar.visible(pages, start: p.tabStart) }
+        let right = SwipeTracker.Step(axis: .horizontal, forward: true)
+        let left = SwipeTracker.Step(axis: .horizontal, forward: false)
+        p.selectTab(.clipboard)
+        XCTAssertEqual(shown, Array(pages[0..<5]), "the first five stay while the page is well inside")
+        p.swiped(right, from: nil)
+        XCTAssertEqual(shown, Array(pages[1..<6]), "the last icon brings in the next page")
+        p.swiped(right, from: nil)
+        XCTAssertEqual(shown, Array(pages[2..<7]))
+        p.swiped(right, from: nil)
+        XCTAssertEqual(p.tab, .notes)
+        XCTAssertEqual(shown, Array(pages[2..<7]), "nothing past the end")
+        p.swiped(right, from: nil)
+        XCTAssertEqual(p.tab, .inbox)
+        XCTAssertEqual(shown, Array(pages[2..<7]), "Inbox and Settings leave them alone")
+        p.selectTab(.timer)
+        XCTAssertEqual(shown, Array(pages[1..<6]), "the same towards the start")
+        p.swiped(left, from: nil)
+        XCTAssertEqual(shown, Array(pages[0..<5]))
+        // Every page can be reached by clicks alone.
+        for t in pages {
+            XCTAssertTrue(shown.contains(t), "\(t)")
+            p.selectTab(t)
+        }
+        // Turning pages off never leaves a hole.
+        XCTAssertEqual(TabBar.visible(Array(pages.prefix(5)), start: 2).count, 5)
     }
 
     func testASidewaysSwipeOverTheCalendarsScrollingDateStripScrollsItInstead() throws {

@@ -558,7 +558,11 @@ public final class AppModel: ObservableObject {
 /// need to observe this.
 public final class PanelState: ObservableObject {
     @Published public var expanded = false
-    @Published public var tab: Tab = .home
+    @Published public var tab: Tab = .home {
+        didSet { tabStart = TabBar.start(tabStart, showing: tab, of: TabBar.pages(view?.settings)) }
+    }
+    /// The first page icon the tab bar shows (`TabBar.visible`).
+    @Published private(set) var tabStart = 0
     /// Home shows the first-run welcome instead of the dashboard.
     @Published public var welcome = false
     /// Which Settings category is showing; other tabs deep-link through
@@ -968,7 +972,11 @@ public final class PanelState: ObservableObject {
 
     private func setExpanded(_ value: Bool, landing land: Bool = true) {
         guard expanded != value else { return }
-        if value && land { landing() }
+        if value {
+            tabStart = 0
+            if land { landing() }
+            tabStart = TabBar.start(tabStart, showing: tab, of: TabBar.pages(view?.settings))
+        }
         withAnimation(NMotion.spring) { expanded = value }
         if !value {
             keyboardRequested = false

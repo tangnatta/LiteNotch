@@ -96,9 +96,9 @@ public struct SwipeTracker {
 }
 
 extension PanelState {
-    /// Every tab in the bar's order, left to right.
+    /// Every tab in the bar's order, left to right, pages past the edge too.
     public var swipeTabs: [Tab] {
-        TabBar.left + TabBar.right(view?.settings)
+        TabBar.pages(view?.settings) + TabBar.right
     }
 
     /// A finished step from `SwipeTracker`: left/right anywhere in the open

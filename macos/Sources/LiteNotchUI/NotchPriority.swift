@@ -139,14 +139,19 @@ struct NotchPriorityPane: View {
             NotchPreview(
                 content: NotchPriority.content(for: situation, config: config), island: island,
                 hasNotch: hasNotch)
-            SegmentedPill(
-                options: NotchPriority.situations.map { (value: $0.id, title: $0.title) },
-                selection: Binding(
-                    get: { situation.id },
-                    set: { id in situation = NotchPriority.situations.first { $0.id == id } ?? situation }),
-                label: "Situation to preview", height: NControl.small
-            )
-            .frame(maxWidth: .infinity)
+            // Labelled: alone, three of five persona reviewers took the
+            // examples for a setting (Dec 2026).
+            HStack(spacing: NSpace.s) {
+                Text(verbatim: "Preview").nfont(.captionStrong).foregroundStyle(NT.text2).fixedSize()
+                SegmentedPill(
+                    options: NotchPriority.situations.map { (value: $0.id, title: $0.title) },
+                    selection: Binding(
+                        get: { situation.id },
+                        set: { id in situation = NotchPriority.situations.first { $0.id == id } ?? situation }),
+                    label: "Situation to preview", height: NControl.small
+                )
+                .frame(maxWidth: .infinity)
+            }
             Text(verbatim: NotchPriority.explanation(for: situation, config: config))
                 .nfont(.caption).foregroundStyle(NT.text2)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)

@@ -90,6 +90,7 @@ final class NotesTests: XCTestCase {
         await store.refresh()
         XCTAssertEqual(store.error, "Notes did not answer.")
         XCTAssertTrue(store.notes.isEmpty)
+        XCTAssertFalse(store.isEmpty, "a failed read is not \"No notes\"")
         fake.listFails = false
         await store.refresh()
         XCTAssertNil(store.error)

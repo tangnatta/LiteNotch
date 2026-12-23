@@ -623,6 +623,8 @@ public final class NotesStore: ObservableObject {
     @Published public private(set) var missing = false
     @Published public private(set) var error: String?
     @Published public private(set) var loading = false
+    /// Truly no notes: a failed read says why instead.
+    var isEmpty: Bool { notes.isEmpty && !loading && error == nil }
 
     let source: NotesSource
     /// Whether the tab is showing; Notes is only asked while it is.

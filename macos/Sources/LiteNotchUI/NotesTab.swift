@@ -60,7 +60,7 @@ struct NotesPane: View {
                     .disabled(store.loading)
             }
         }
-        if store.notes.isEmpty && !store.loading {
+        if store.isEmpty {
             EmptyState(symbol: "note.text", title: "No notes", hint: "Notes you write in the Notes app appear here.")
         } else {
             NotchScroll {

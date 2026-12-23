@@ -886,7 +886,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   that folder, so the scripts skip it by name in eight languages
   (`OsaNotesSource.recentlyDeleted`, sent as ASCII `\u` escapes because
   `osascript` runs with no locale); the localized names are not checked on a
-  Mac in those languages. After each write the note
+  Mac in those languages. "No notes" shows only when the list was read
+  without an error. After each write the note
   is read back and Notes' own rewrite becomes the base (`settle`): Notes
   adds a `/` to links, turns a subheading plain bold, so without it the next
   sync saw a change in Notes, and typing meanwhile a conflict.

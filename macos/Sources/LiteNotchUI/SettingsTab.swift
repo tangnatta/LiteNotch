@@ -714,14 +714,18 @@ struct SettingsTab: View {
                 .help("Opens Privacy & Security \u{203A} Calendars. Choose Full Access.")
             }
         }
-        row("Remind before it starts", caption: draft.calendar.alertMinutes == 0 ? "No reminder." : "0 turns the reminder off.") {
-            HStack(spacing: NSpace.s) {
-                MiniStepper(value: $draft.calendar.alertMinutes, range: SettingsLimits.alertMinutes, label: "Remind before it starts")
-                Text(verbatim: "min").nfont(.caption).foregroundStyle(NT.text3)
-                    .frame(minWidth: 24, alignment: .leading)
+        Group {
+            row("Remind before it starts", caption: draft.calendar.alertMinutes == 0 ? "No reminder." : "0 turns the reminder off.") {
+                HStack(spacing: NSpace.s) {
+                    MiniStepper(value: $draft.calendar.alertMinutes, range: SettingsLimits.alertMinutes, label: "Remind before it starts")
+                    Text(verbatim: "min").nfont(.caption).foregroundStyle(NT.text3)
+                        .frame(minWidth: 24, alignment: .leading)
+                }
             }
+            toggle("Tell me when it starts", $draft.calendar.alertAtStart)
         }
-        toggle("Tell me when it starts", $draft.calendar.alertAtStart)
+        .disabled(!draft.calendar.enabled)
+        .opacity(draft.calendar.enabled ? 1 : NT.disabledOpacity)
     }
 
     @ViewBuilder private var notes: some View {
@@ -748,7 +752,7 @@ struct SettingsTab: View {
         }
         switch model.calendarAccess {
         case .granted:
-            return "Events from the calendars in the Calendar app; add or change them in the Calendar tab. All-day events are left out."
+            return "Events from the calendars in the Calendar app; add or change them in the Calendar tab. All-day events get no reminder."
         case .denied: return "Waiting for permission."
         case .unknown: return "Asking for permission\u{2026}"
         }
@@ -756,20 +760,32 @@ struct SettingsTab: View {
 
     @ViewBuilder private var clipboard: some View {
         toggle("Clipboard history", $draft.clipboard.enabled)
-        toggle(
-            "Keep after restart", $draft.general.persistClipboard,
-            caption: "When off, history is forgotten when LiteNotch quits.")
-        stepper("History size", $draft.clipboard.maxItems, SettingsLimits.clipboardItems, step: 10, unit: "items")
-        toggle(
-            "Skip passwords", $draft.clipboard.ignoreConcealed,
-            caption: "Ignores what password managers copy.")
-        SectionLabel(text: "Shortcut")
-        toggle(
-            "Open history with a shortcut", $draft.clipboard.shortcut,
-            caption: "A small list at the pointer; Return pastes into the app you were in.")
-        if draft.clipboard.shortcut {
-            keysRow(\.clipboard.shortcutKey)
+        Group {
+            toggle(
+                "Keep after restart", $draft.general.persistClipboard,
+                caption: "Saved on this Mac; when off, history is gone when LiteNotch quits.")
+            stepper("History size", $draft.clipboard.maxItems, SettingsLimits.clipboardItems, step: 10, unit: "items")
+            toggle(
+                "Skip passwords", $draft.clipboard.ignoreConcealed,
+                caption: "Ignores what password managers copy.")
         }
+        .disabled(!draft.clipboard.enabled)
+        .opacity(draft.clipboard.enabled ? 1 : NT.disabledOpacity)
+        // A shortcut left on still takes its keys from every app, so it stays
+        // switchable with history off.
+        let shortcutUsable = draft.clipboard.enabled || draft.clipboard.shortcut
+        Group {
+            SectionLabel(text: "Shortcut")
+            toggle(
+                "Open history with a shortcut", $draft.clipboard.shortcut,
+                caption: "A small list at the pointer; Return pastes into the app you were in.")
+            if draft.clipboard.shortcut {
+                keysRow(\.clipboard.shortcutKey).disabled(!draft.clipboard.enabled)
+                    .opacity(draft.clipboard.enabled ? 1 : NT.disabledOpacity)
+            }
+        }
+        .disabled(!shortcutUsable)
+        .opacity(shortcutUsable ? 1 : NT.disabledOpacity)
     }
 
     /// A shortcut's keys: click, then press new ones.

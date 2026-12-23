@@ -166,7 +166,9 @@ struct NotchPriorityPane: View {
                 .frame(maxWidth: .infinity, minHeight: 26, alignment: .topLeading)
             Hairline().padding(.vertical, NSpace.xxs)
             option("Show two at once", "The second activity sits beside the first.", $config.twoPlaces)
-            option("Dot when an agent is waiting", "A small dot until you answer it or open the inbox.", $config.waitingDot)
+            option(
+                "Dot when an agent is waiting", "A small dot until you open the session or its notice, or its terminal comes to the front.",
+                $config.waitingDot)
             if !hasNotch {
                 option("Count the waiting agents", "A number after the dot when more than one waits.", $config.waitingCount)
             }

@@ -2266,6 +2266,8 @@ impl Core {
             "meeting" => tab("timer", Some("meeting")),
             "timer" => tab("timer", Some("countdown")),
             "usage" => tab("agents", Some("usage")),
+            // The focus summary points at the held items, which are in the inbox.
+            "litenotch" if n.group.as_deref() == Some("held") => tab("inbox", None),
             "litenotch" => tab("agents", Some("sessions")),
             "caffeine" => tab("settings", Some("keep_awake")),
             "color" => tab("clipboard", None),
@@ -4179,6 +4181,13 @@ mod tests {
             .find(|n| n.source == "litenotch")
             .unwrap();
         assert_eq!(held.body, "2 notifications waiting in the inbox.");
+        assert_eq!(
+            held.open,
+            Some(OpenTarget::Tab {
+                tab: "inbox".into(),
+                pane: None
+            })
+        );
     }
 
     #[test]

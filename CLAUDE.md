@@ -149,7 +149,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Focus policy: only High passes a focus session. High are approvals'
   own path, calendar notices, finished timers and pomodoro phases, and the
   95 % usage warning; agent "needs input"/"finished" and the 80 % warning
-  are Normal and arrive in the "While you were focusing" summary.
+  are Normal and arrive in the "While you were focusing" summary,
+  which opens the Inbox tab.
   Peeks (`state/presentation.rs`): about 4 s on one of the user's own
   activities, then gone: the track changed (`peek.track_change`) or a
   running countdown has `peek.time_warning_secs` left. Never in the inbox,

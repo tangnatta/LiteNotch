@@ -959,7 +959,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   can be cleaned (`CacheSpot.all`: app caches, Xcode build data, npm, Cargo
   and Gradle downloads; `~/Library/Caches` already holds pip's, Homebrew's
   and Yarn's, so they are not listed apart) with the Trash opened in Finder,
-  and the five largest files over 100 MB in Downloads (Show in Finder).
+  and the five largest files over 100 MB in Downloads (Show in Finder; bidi and invisible
+  characters in a name show as U+FFFD, `MacText.name`).
   Chosen by persona review (Dec 2026) from eight candidates seen in other
   notch and utility apps (NotchNook, TopOff, ClearDisk, MacWrench): Homebrew
   updates (one persona of five), App Store updates (needs `mas`), a live

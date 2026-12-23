@@ -138,7 +138,7 @@ struct MacPane: View {
                     .nfont(.caption).foregroundStyle(NT.text3)
             }
             ForEach(store.bigFiles) { f in
-                row(f.url.lastPathComponent, nil, f.bytes) {
+                row(MacText.name(f.url), nil, f.bytes) {
                     TextPill(title: "Show", height: NControl.small) {
                         NSWorkspace.shared.activateFileViewerSelecting([f.url])
                     }

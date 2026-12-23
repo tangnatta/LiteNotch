@@ -81,6 +81,16 @@ public enum MacText {
         ByteCountFormatter.string(fromByteCount: n, countStyle: .file)
     }
 
+    /// A file names itself (any download), so the name shown beside Move to
+    /// Trash has bidi and invisible marks as U+FFFD and control characters as spaces.
+    public static func name(_ url: URL) -> String {
+        String(
+            String.UnicodeScalarView(
+                ApprovalPresentation.visible(url.lastPathComponent).unicodeScalars.map {
+                    CharacterSet.controlCharacters.contains($0) ? " " : $0
+                }))
+    }
+
     /// `38 GB free of 256 GB`.
     public static func free(_ d: DiskSpace) -> String { "\(bytes(d.free)) free of \(bytes(d.total))" }
 
@@ -202,7 +212,7 @@ public final class MacStore: ObservableObject {
             try probe.trash(file.url)
             problem = nil
         } catch {
-            problem = "\(file.url.lastPathComponent) could not be moved to the Trash."
+            problem = "\(MacText.name(file.url)) could not be moved to the Trash."
         }
         await refresh(force: true)
     }

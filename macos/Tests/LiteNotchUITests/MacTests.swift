@@ -58,6 +58,11 @@ final class MacTests: XCTestCase {
         XCTAssertEqual(MacText.parseUpdates("Can\u{2019}t connect to the Apple Software Update server."), .failed)
     }
 
+    func testADownloadsNameCannotDisguiseItself() {
+        let url = URL(fileURLWithPath: "/d/photo\u{202E}gpj.app\u{200B}\nx")
+        XCTAssertEqual(MacText.name(url), "photo\u{FFFD}gpj.app\u{FFFD} x")
+    }
+
     func testCleaningMovesTheContentsOfACacheToTheTrash() async throws {
         let probe = FakeMacProbe()
         let a = probe.file("Library/Caches/com.example.a/blob", bytes: 2000)

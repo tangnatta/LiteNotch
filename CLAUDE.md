@@ -319,7 +319,13 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `span_ms`, `left_ms` and `empty_at_ms` (set while counting), so the shell
   draws the level itself; between events a gauge is left untouched, or the
   view model would change on every settle (the pasteboard poll) and the
-  panel would redraw twice a second (measured: 1.3 % CPU, now 0.05–0.45 %). It
+  panel would redraw twice a second (measured: 1.3 % CPU, now 0.05–0.45 %).
+  The levels survive a restart: `state.json` keeps each gauge's time left
+  (`SavedBody`, taken at the last settle; the runtime ticks once before the
+  save on quit, and a drink or stretch saves at once), and the time
+  LiteNotch was not running counts as away. A file without it starts at
+  half. The time of the last cup is not kept. Unit-tested, not seen across a
+  real restart of the app. It
   says so twice, as the Move peek above: once when it falls past
   `LOW_PCT` (20 %) and once when empty (`Gauge::wake` puts both in
   `next_deadline`; the gauge is rebased at each, so each is said once,
@@ -358,8 +364,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   in its colour (`BodyIcon`, a drop or a stretching figure; a battery
   filled to the level read as the Mac's battery) and the percent right after
   it in the secondary text colour (`BodyPercent`), redrawn once per whole
-  percent (`BodySchedule`). Not yet: a button on the empty peek, keeping the levels across
-  a restart (they start at half), and a look at the wave in the running app
+  percent (`BodySchedule`). Not yet: a button on the empty peek, and a look at the wave in the running app
   (snapshots draw the liquid flat).
 - **Sound** (`settings.sound`, on by default, "Glass"): one of the 14
   system alert sounds when the countdown timer, a focus session or a break

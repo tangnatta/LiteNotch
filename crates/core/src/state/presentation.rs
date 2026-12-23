@@ -1186,6 +1186,20 @@ mod tests {
     }
 
     #[test]
+    fn gauge_levels_survive_a_restart() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.body.water_mins = 60, T0);
+        // Half of 60 minutes, then 10 of screen time.
+        c.apply(Input::Tick, T0 + 10 * MIN);
+        let json = serde_json::to_string(&c.persisted()).expect("json");
+        let mut back = Core::new(serde_json::from_str(&json).expect("saved"));
+        let later = T0 + 600 * MIN;
+        back.apply(Input::Tick, later);
+        let w = back.view(later).body.and_then(|b| b.water).expect("water");
+        assert_eq!(w.empty_at_ms, Some(later + 20 * MIN), "closed is away");
+    }
+
+    #[test]
     fn the_closed_notch_shows_the_gauge_that_empties_first() {
         let mut c = Core::default();
         // Water 90 min from half: empty in 45. Stretch 60 from half: in 30.

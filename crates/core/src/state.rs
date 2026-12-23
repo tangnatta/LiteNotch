@@ -13,7 +13,7 @@ use crate::agent::{
 use crate::analytics::{
     day_index, Analytics, AnalyticsConfig, Feature, FeatureCount, PersistedAnalytics,
 };
-use crate::body::{Body, BodyConfig, BodyView};
+use crate::body::{Body, BodyConfig, BodyView, SavedBody};
 use crate::caffeine::{AwakeMode, Caffeine, CaffeineConfig, CaffeineEffect, LidState, PowerStatus};
 use crate::calendar::{Calendar, CalendarAlert, CalendarConfig, CalendarView, EventInput};
 use crate::clipboard::{
@@ -431,6 +431,8 @@ pub struct Persisted {
     pub colors: Vec<String>,
     /// The countdown timer's last length.
     pub timer_secs: Option<u32>,
+    /// The water and stretch levels.
+    pub body: SavedBody,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1052,6 +1054,8 @@ pub struct Core {
     eye_since: Option<u64>,
     /// The water and stretch gauges.
     body: Body,
+    /// The last time seen, for the levels in `persisted`.
+    settled_ms: u64,
     /// When the playing track last changed (`MediaView::changed_at_ms`).
     track_at: Option<u64>,
     /// When a break completed, while its line waits for the banner to go.
@@ -1111,6 +1115,7 @@ impl Core {
             meeting,
             colors,
             timer_secs,
+            body: levels,
             ..
         } = saved;
         // A Move reminder saved by an earlier version becomes both gauges.
@@ -1134,6 +1139,7 @@ impl Core {
         // emptied the gauges at once. The first settle starts them at the
         // real time.
         body.set_config(&settings.body, false, 0);
+        body.restore(levels);
         let clipboard = match clipboard.filter(|_| settings.general.persist_clipboard) {
             Some(saved) => ClipboardHistory::from_persisted(settings.clipboard.clone(), saved),
             None => ClipboardHistory::new(settings.clipboard.clone()),
@@ -1186,6 +1192,7 @@ impl Core {
             away: false,
             eye_since: None,
             body,
+            settled_ms: 0,
             track_at: None,
             quote_due: None,
             day_wake: None,
@@ -1210,6 +1217,7 @@ impl Core {
             meeting: Some(self.meeting.saved()),
             colors: self.colors.clone(),
             timer_secs: Some(self.timer.duration_secs()),
+            body: self.body.saved(self.settled_ms),
         }
     }
 
@@ -1790,10 +1798,10 @@ impl Core {
             Command::MicInUse { on } => self.mic_in_use = on,
             Command::CameraInUse { on } => self.camera_in_use = on,
             Command::BodyDrink => {
-                self.body.drink(!self.is_away(), now);
+                self.dirty |= self.body.drink(!self.is_away(), now).is_some();
             }
             Command::BodyStretch => {
-                self.body.stretch(!self.is_away(), now);
+                self.dirty |= self.body.stretch(!self.is_away(), now).is_some();
             }
             Command::PanelOpened => self.count(Feature::PanelOpen, now),
             Command::TabOpened { tab } => self.count(
@@ -1880,6 +1888,7 @@ impl Core {
 
     /// Runs every timer and derived rule until nothing more changes at `now`.
     fn settle(&mut self, now: u64, fx: &mut Vec<Effect>) {
+        self.settled_ms = now;
         self.day_wake = day::next_deadline(&self.settings.day, now, self.utc_offset_secs);
         // The gauges list only resets still to come, so this is never past.
         self.usage_wake = self

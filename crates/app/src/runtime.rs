@@ -293,6 +293,9 @@ impl Loop {
                 decision: Decision::Pass,
             });
         }
+        // Brings the water and stretch levels to now before saving them.
+        let now = self.now();
+        self.apply(Input::Tick, now);
         let _ = store::save(&self.config.dir, &self.core.persisted());
         // History that is not kept across restarts leaves no files behind.
         if !self.core.settings().general.persist_clipboard {

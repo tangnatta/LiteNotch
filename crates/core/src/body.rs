@@ -288,6 +288,15 @@ pub struct BodyView {
     pub stretch: Option<GaugeView>,
 }
 
+/// The levels kept across a restart: screen time left in each gauge. The
+/// time LiteNotch was not running counts as away.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedBody {
+    pub water_left_ms: Option<u64>,
+    pub stretch_left_ms: Option<u64>,
+}
+
 /// Both gauges.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Body {
@@ -318,6 +327,27 @@ impl Body {
             };
             if let Some(g) = gauge {
                 g.sync(counting, now);
+            }
+        }
+    }
+
+    /// The levels at `now`.
+    pub fn saved(&self, now: u64) -> SavedBody {
+        SavedBody {
+            water_left_ms: self.water.map(|g| g.left(now)),
+            stretch_left_ms: self.stretch.map(|g| g.left(now)),
+        }
+    }
+
+    /// Puts saved levels into gauges that are not counting yet. A gauge
+    /// with nothing saved keeps its starting level.
+    pub fn restore(&mut self, saved: SavedBody) {
+        for (gauge, left) in [
+            (&mut self.water, saved.water_left_ms),
+            (&mut self.stretch, saved.stretch_left_ms),
+        ] {
+            if let (Some(g), Some(left)) = (gauge, left) {
+                g.left_ms = left.min(g.span_ms);
             }
         }
     }

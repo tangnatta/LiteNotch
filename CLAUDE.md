@@ -211,8 +211,15 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   by default) peeks the new speaker's name when the output changes
   (`audio_output`; the first report is the baseline, the same name again is
   no news, names sanitized and cut to 60). Read on CoreAudio's change
-  listeners only. Not yet: the mic-in-use dot (accepted, 3 of 5) and mic
-  mute (rejected, 2 of 5). Unit-tested with a fake; not tried with real
+  listeners only. The microphone in use (`notch.mic_in_use`, off by
+  default; 3 of 5): `ActivityKind::Mic`, an orange `mic.fill` alone, third
+  in `LIVE_ORDER` after an event about to start (privacy before
+  countdowns; movable in Settings › Notch). The shell listens to
+  `kAudioDevicePropertyDeviceIsRunningSomewhere` on each input device
+  (renewed when the device list changes) and sends `mic_in_use` on a
+  change; no permission, it reads whether a device runs, not the sound.
+  Which app records is not shown (macOS 14 process objects could; not
+  built). Siri or dictation also count. Mic mute was rejected (2 of 5). Unit-tested with a fake; not tried with real
   AirPods.
   Still working on a break (`peek.still_working`, on by default, Settings ›
   Timer): at 1:00, 2:30, 4:00 … into a running break the core sets

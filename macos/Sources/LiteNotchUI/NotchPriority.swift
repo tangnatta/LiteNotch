@@ -59,6 +59,7 @@ public enum NotchPriority {
         case .pomodoro: return "Focus session"
         case .media: return "Music"
         case .caffeine: return "Keep awake"
+        case .mic: return "Microphone in use"
         case .agent: return "Agent working"
         case .day: return "Day progress"
         case .body: return "Water and stretch"
@@ -74,6 +75,7 @@ public enum NotchPriority {
         case .pomodoro: return "timer"
         case .media: return "music.note"
         case .caffeine: return "cup.and.heat.waves.fill"
+        case .mic: return "mic.fill"
         case .agent: return "terminal.fill"
         case .day: return "sun.max.fill"
         case .body: return "drop.fill"
@@ -93,6 +95,7 @@ public enum NotchPriority {
         case .pomodoro: return view("Focus", "9:59")
         case .media: return view("Weightless", "Marconi Union")
         case .caffeine: return view("Awake", "")
+        case .mic: return view("Microphone", "")
         case .agent: return view("api", "working")
         case .day: return view("Day", "37%")
         case .body: return view("Water", "48%")

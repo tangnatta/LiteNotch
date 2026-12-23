@@ -46,6 +46,8 @@ public protocol AudioSystem: AnyObject {
     func devices() -> [AudioDevice]
     func current(output: Bool) -> AudioObjectID?
     func setCurrent(_ id: AudioObjectID, output: Bool)
+    /// Some input device is running (any app recording).
+    func micInUse() -> Bool
     /// Calls `changed` on the main queue when the list or a default changes.
     func watch(_ changed: @escaping () -> Void)
     func unwatch()
@@ -58,13 +60,16 @@ public final class AudioDevices: ObservableObject {
     @Published public private(set) var input: AudioObjectID?
     private let system: AudioSystem
     private let report: (String) -> Void
+    private let reportMic: (Bool) -> Void
+    private var mic: Bool?
     private var started = false
 
     /// `report` gets the output device's name whenever it may have changed
     /// (the core ignores the same name again).
-    public init(system: AudioSystem, report: @escaping (String) -> Void) {
+    public init(system: AudioSystem, report: @escaping (String) -> Void, reportMic: @escaping (Bool) -> Void = { _ in }) {
         self.system = system
         self.report = report
+        self.reportMic = reportMic
     }
 
     public func start() {
@@ -95,12 +100,20 @@ public final class AudioDevices: ObservableObject {
         output = system.current(output: true)
         input = system.current(output: false)
         if let n = name(output) { report(n) }
+        let on = system.micInUse()
+        if on != mic {
+            mic = on
+            reportMic(on)
+        }
     }
 }
 
 /// CoreAudio itself.
 public final class CoreAudioSystem: AudioSystem {
     private var listeners: [(AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
+    /// One per input device, on whether it is running; renewed when the list changes.
+    private var running: [(AudioObjectID, AudioObjectPropertyListenerBlock)] = []
+    private static let runningAddress = address(kAudioDevicePropertyDeviceIsRunningSomewhere)
 
     public init() {}
 
@@ -163,14 +176,39 @@ public final class CoreAudioSystem: AudioSystem {
             AudioObjectID(kAudioObjectSystemObject), &a, 0, nil, UInt32(MemoryLayout<AudioObjectID>.size), &v)
     }
 
+    public func micInUse() -> Bool {
+        devices().contains { $0.input && Self.value($0.id, Self.runningAddress, UInt32(0)) == 1 }
+    }
+
+    private func watchRunning(_ changed: @escaping () -> Void) {
+        unwatchRunning()
+        for d in devices() where d.input {
+            var a = Self.runningAddress
+            let block: AudioObjectPropertyListenerBlock = { _, _ in changed() }
+            if AudioObjectAddPropertyListenerBlock(d.id, &a, .main, block) == noErr { running.append((d.id, block)) }
+        }
+    }
+
+    private func unwatchRunning() {
+        for (id, block) in running {
+            var a = Self.runningAddress
+            AudioObjectRemovePropertyListenerBlock(id, &a, .main, block)
+        }
+        running = []
+    }
+
     public func watch(_ changed: @escaping () -> Void) {
         unwatch()
+        watchRunning(changed)
         for sel in [
             kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultOutputDevice,
             kAudioHardwarePropertyDefaultInputDevice,
         ] {
             var a = Self.address(sel)
-            let block: AudioObjectPropertyListenerBlock = { _, _ in changed() }
+            let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+                if sel == kAudioHardwarePropertyDevices { self?.watchRunning(changed) }
+                changed()
+            }
             if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &a, .main, block) == noErr {
                 listeners.append((a, block))
             }
@@ -178,6 +216,7 @@ public final class CoreAudioSystem: AudioSystem {
     }
 
     public func unwatch() {
+        unwatchRunning()
         for (addr, block) in listeners {
             var a = addr
             AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &a, .main, block)

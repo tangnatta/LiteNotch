@@ -57,7 +57,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated {
                 model.mac = MacStore(probe: SystemMacProbe())
                 model.screenshots = ScreenshotWatcher()
-                let audio = AudioDevices(system: CoreAudioSystem()) { [weak model] in model?.send(.audioOutput(name: $0)) }
+                let audio = AudioDevices(
+                    system: CoreAudioSystem(), report: { [weak model] in model?.send(.audioOutput(name: $0)) },
+                    reportMic: { [weak model] in model?.send(.micInUse($0)) })
                 model.audio = audio
                 audio.start()
             }

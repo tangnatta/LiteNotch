@@ -622,6 +622,22 @@ fn main() {
         T0 + 60_000,
     );
     views.push(("peek-sound", a.view(T0 + 60_020)));
+
+    // A microphone in use, alone and beside a countdown.
+    let mut m = Core::default();
+    let mut s = m.settings().clone();
+    s.notch.mic_in_use = true;
+    m.apply(
+        Input::Command(Command::SetSettings {
+            settings: Box::new(s),
+        }),
+        T0,
+    );
+    m.apply(Input::Command(Command::MicInUse { on: true }), T0);
+    views.push(("mic", m.view(T0 + 20)));
+    m.apply(Input::Command(Command::TimerSet { secs: 600 }), T0);
+    m.apply(Input::Command(Command::TimerToggle), T0);
+    views.push(("mic-pair", m.view(T0 + 20)));
     nag(&mut w, first + 90_000);
     nag(&mut w, first + 180_000);
     views.push(("banner-skip-break", w.view(first + 180_020)));

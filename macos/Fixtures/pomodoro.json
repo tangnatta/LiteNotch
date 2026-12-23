@@ -1009,6 +1009,7 @@
       "order": [
         "meeting",
         "calendar",
+        "mic",
         "timer",
         "pomodoro",
         "media",
@@ -1019,7 +1020,8 @@
       ],
       "hidden": [],
       "two_places": true,
-      "waiting_dot": true
+      "waiting_dot": true,
+      "mic_in_use": false
     },
     "sound": {
       "enabled": true,

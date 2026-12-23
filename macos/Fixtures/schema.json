@@ -16,7 +16,8 @@
       "nudge",
       "day",
       "body",
-      "usage"
+      "usage",
+      "mic"
     ],
     "agent_status": [
       "working",

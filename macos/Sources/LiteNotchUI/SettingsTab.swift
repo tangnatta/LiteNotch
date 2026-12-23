@@ -555,6 +555,9 @@ struct SettingsTab: View {
             row("Microphone") { AudioDevicePicker(devices: audio, output: false) }
         }
         toggle(
+            "Show when the microphone is on", $draft.notch.micInUse,
+            caption: "An orange microphone in the closed notch while any app is using one.")
+        toggle(
             "Show a new speaker for a moment", $draft.peek.soundOutput,
             caption: "The closed notch names the speaker or headphones when they change, as when AirPods connect.")
     }

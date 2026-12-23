@@ -113,6 +113,8 @@ public enum ShellCommand: Equatable {
     case powerStatus(percent: Int, plugged: Bool)
     /// The default output device's name (`AudioDevices`).
     case audioOutput(name: String)
+    /// Some input device is running (`AudioDevices`).
+    case micInUse(Bool)
     case meetingLoad(preset: String)
     /// The whole agenda; the core honours it only while no meeting runs.
     case meetingSet(title: String, items: [AgendaLine])
@@ -203,6 +205,7 @@ public enum ShellCommand: Equatable {
         case .screenAway(let away): return c("screen_away", ["away": away])
         case .powerStatus(let p, let plugged): return c("power_status", ["percent": p, "plugged": plugged])
         case .audioOutput(let name): return c("audio_output", ["name": name])
+        case .micInUse(let on): return c("mic_in_use", ["on": on])
         case .meetingLoad(let id): return c("meeting_load", ["preset": id])
         case .meetingSet(let title, let items):
             return c(

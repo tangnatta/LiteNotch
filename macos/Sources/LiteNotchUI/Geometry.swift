@@ -87,6 +87,7 @@ public enum NotchGeometry {
         case .nudge: value = textWidth(compact.value) + 18
         case .pomodoro: value = 62
         case .caffeine: value = 62
+        case .mic: value = 0
         // `+12:34` over time, or `Paused`.
         case .meeting: value = 66
         case .timer: value = 62
@@ -182,6 +183,7 @@ extension NotchGeometry {
         case .nudge: value = textWidth(compact.value) + 12
         // `24:59` in 12 pt semibold digits is about 36 pt.
         case .pomodoro, .caffeine, .timer, .calendar: value = 46
+        case .mic: value = 0
         // Icon and `−125%` side by side on the left.
         case .day, .body: value = 72
         case .usage: value = 59
@@ -245,6 +247,7 @@ extension NotchGeometry {
         // `+12:34` over time; a pause mark when paused.
         case .meeting: return c.endsAtMs != nil ? 46 : 12
         case .caffeine: return c.endsAtMs != nil ? 38 : 0
+        case .mic: return 0
         case .media: return 18
         case .agent: return c.count > 1 ? 12 : 0
         // A peek (a nudge too) always has the notch to itself.
@@ -354,6 +357,7 @@ extension NotchGeometry {
         case .idle, .unknown: return 0
         // `1:24:59` in semibold digits.
         case .pomodoro, .caffeine, .timer, .calendar: return 48
+        case .mic: return 0
         case .day, .body: return 50
         case .usage: return 84
         case .meeting: return 54

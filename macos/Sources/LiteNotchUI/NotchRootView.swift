@@ -301,6 +301,9 @@ struct ClosedActivityView: View {
                 .font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
         case .media:
             ClosedArtwork(path: artworkPath, size: artworkSize, round: artworkInset != nil, media: ring)
+        case .mic:
+            Image(systemName: "mic.fill").glyph(NGlyph.wing, .semibold).foregroundStyle(NT.warning)
+                .accessibilityLabel(Text(verbatim: "Microphone in use"))
         case .caffeine:
             Image(systemName: "cup.and.heat.waves.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.text1)
         case .agent:
@@ -383,6 +386,8 @@ struct ClosedActivityView: View {
             countdown(compact, mono: true)
         case .media:
             MediaBars(active: true)
+        case .mic:
+            EmptyView()
         case .caffeine:
             if compact.endsAtMs != nil {
                 countdown(compact, mono: true)

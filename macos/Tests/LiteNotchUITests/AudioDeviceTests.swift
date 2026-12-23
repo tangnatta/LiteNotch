@@ -11,6 +11,8 @@ final class FakeAudio: AudioSystem {
     func devices() -> [AudioDevice] { list }
     func current(output: Bool) -> AudioObjectID? { output ? out : inp }
     func setCurrent(_ id: AudioObjectID, output: Bool) { if output { out = id } else { inp = id } }
+    var recording = false
+    func micInUse() -> Bool { recording }
     func watch(_ changed: @escaping () -> Void) { self.changed = changed }
     func unwatch() { changed = nil }
 }
@@ -68,6 +70,28 @@ final class AudioDeviceTests: XCTestCase {
         let all = s.devices()
         if let out = s.current(output: true) { XCTAssertTrue(all.contains { $0.id == out }) }
     }
+}
+
+final class MicInUseTests: XCTestCase {
+    @MainActor func testTheMicIsReportedOnceEachTimeItChanges() throws {
+        let fake = FakeAudio()
+        var said: [Bool] = []
+        let d = AudioDevices(system: fake, report: { _ in }, reportMic: { said.append($0) })
+        d.start()
+        fake.changed?()
+        fake.recording = true
+        fake.changed?()
+        fake.changed?()
+        fake.recording = false
+        fake.changed?()
+        XCTAssertEqual(said, [false, true, false])
+        let json = ShellCommand.micInUse(true).encode()
+        let o = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        XCTAssertEqual(o["cmd"] as? String, "mic_in_use")
+        XCTAssertEqual(o["on"] as? Bool, true)
+    }
+
+    func testTheRealMicAnswers() { _ = CoreAudioSystem().micInUse() }
 }
 
 final class AudioNameTests: XCTestCase {

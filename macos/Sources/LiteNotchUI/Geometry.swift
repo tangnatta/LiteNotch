@@ -382,7 +382,9 @@ extension NotchGeometry {
         case .meeting: return 54
         case .media: return 24
         // Measured: an estimate per letter left the Island row ~4 pt short.
-        case .approval: return measuredWidth(c.value, .emphasis) + (c.count > 1 ? 5 + badgeWidth(c.count) : 0)
+        case .approval:
+            let name = min(measuredWidth(c.value, .emphasis), approvalNameMax)
+            return name + (c.count > 1 ? 5 + badgeWidth(c.count) : 0)
         case .banner, .agent: return textWidth(c.title, chars: 32)
         case .nudge: return textWidth(c.value, chars: 32)
         }
@@ -394,9 +396,15 @@ extension NotchGeometry {
         return ceil(NSAttributedString(string: s, attributes: [.font: font]).size().width)
     }
 
-    /// A count badge (`CountBadge`): at least 15 pt across.
+    /// Widest a tool's name is in a row (32 estimated characters); past it
+    /// the name is cut with an ellipsis. MCP names have no length limit.
+    static let approvalNameMax: CGFloat = 32 * 6.4
+
+    /// The smallest a count badge (`CountBadge`) is across.
+    static let countBadgeMin: CGFloat = 15
+
     static func badgeWidth(_ count: Int) -> CGFloat {
-        max(15, measuredWidth("\(count)", .badge, weight: .bold))
+        max(countBadgeMin, measuredWidth("\(count)", .badge, weight: .bold))
     }
 
     /// Without a notch there is no camera to keep clear: what the closed

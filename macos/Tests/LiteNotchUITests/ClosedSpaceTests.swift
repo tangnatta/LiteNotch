@@ -129,7 +129,10 @@ final class ClosedSpaceTests: XCTestCase {
     func testTheApprovalRowFitsItsShapeForAnyToolName() {
         // Beside a camera housing the wings are another rule, and stay as they are.
         for m in machines where m.layout.oneRow {
-            for tool in ["Bash", "Write", "WebFetch", "WebSearch", "AskUserQuestion", "mcp__Gmail__WWWW"] {
+            for tool in [
+                "Bash", "Write", "WebFetch", "WebSearch", "AskUserQuestion", "mcp__Gmail__WWWW",
+                "mcp__claude_ai_Google_Drive__get_shared_drive_metadata_and_every_file_permission",
+            ] {
                 for count in [1, 2, 12] {
                     let a = CompactView(kind: .approval, title: "api", value: tool, endsAtMs: nil, totalSecs: nil, count: count)
                     check(ClosedContent(primary: a), on: m, "approval \(tool) x\(count)")
@@ -137,6 +140,15 @@ final class ClosedSpaceTests: XCTestCase {
                 }
             }
         }
+    }
+
+    func testALongToolNamesWidthIsCapped() {
+        func row(_ tool: String) -> CGFloat {
+            NotchGeometry.rowValueWidth(
+                CompactView(kind: .approval, title: "api", value: tool, endsAtMs: nil, totalSecs: nil, count: 1))
+        }
+        XCTAssertLessThan(row("Bash"), NotchGeometry.approvalNameMax)
+        XCTAssertEqual(row(String(repeating: "mcp__tool", count: 20)), NotchGeometry.approvalNameMax)
     }
 
     /// The dot with its countdown ring takes a wider frame than the dot

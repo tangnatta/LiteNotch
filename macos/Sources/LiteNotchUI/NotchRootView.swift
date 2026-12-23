@@ -180,7 +180,7 @@ private struct CountBadge: View {
         Text(verbatim: "\(count)")
             .font(NType.badge.font)
             .foregroundStyle(NT.onAccent)
-            .frame(minWidth: 15, minHeight: 15)
+            .frame(minWidth: NotchGeometry.countBadgeMin, minHeight: NotchGeometry.countBadgeMin)
             .background(NT.accent, in: Capsule())
             .fixedSize()
     }
@@ -489,7 +489,11 @@ struct ClosedActivityView: View {
             }
         case .approval:
             HStack(spacing: 5) {
+                // A row is as wide as its name, up to the cap; a wing cuts it by itself.
                 VText(compact.value).wingText(mono: false)
+                    .frame(
+                        width: oneRow && NotchGeometry.measuredWidth(compact.value, .emphasis) > NotchGeometry.approvalNameMax
+                            ? NotchGeometry.approvalNameMax : nil)
                 if compact.count > 1 {
                     CountBadge(count: compact.count)
                 }

@@ -352,6 +352,15 @@ impl Body {
         }
     }
 
+    /// At or below `LOW_PCT`; false when the gauge is off.
+    pub fn is_low(&self, which: Which, now: u64) -> bool {
+        let g = match which {
+            Which::Water => self.water,
+            Which::Stretch => self.stretch,
+        };
+        g.is_some_and(|g| g.left(now) <= g.low_ms())
+    }
+
     /// Brings both to `now`. Returns the gauges that fell past `LOW_PCT` or
     /// ran empty since the last call, with when.
     pub fn sync(&mut self, counting: bool, now: u64) -> Vec<(Which, u64)> {

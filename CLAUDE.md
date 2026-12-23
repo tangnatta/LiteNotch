@@ -247,9 +247,13 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (`Calendar::in_event`; all-day ones are never in that list, a timed event
   of several days is), no eye break, gauge peek, line after a break or
   still-working check. The eye break's count goes on, so one that falls in
-  the meeting is dropped, not moved. The gauges still drain, and a mark
-  passed in the meeting is not said later. The break line waits its usual
-  60 s. No new wake-ups; closed-lid mode's hourly check is unaffected.
+  the meeting is dropped, not moved. The gauges still drain; a mark passed
+  in the meeting is held and said when it ends (and someone is at the
+  screen), unless the gauge was filled above the mark or turned off
+  meanwhile: each mark is said once, so dropping it lost the reminder for
+  good. The break line waits its usual 60 s. No new wake-ups (the
+  calendar already wakes at every event's end); closed-lid mode's hourly
+  check is unaffected.
   Unit-tested only, not tried in the running app.
   Still working on a break (`peek.still_working`, on by default, Settings ›
   Timer): at 1:00, 2:30, 4:00 … into a running break the core sets
@@ -376,7 +380,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   in its colour (`BodyIcon`, a drop or a stretching figure; a battery
   filled to the level read as the Mac's battery) and the percent right after
   it in the secondary text colour (`BodyPercent`), redrawn once per whole
-  percent (`BodySchedule`). Not yet: a button on the empty peek, and a look at the wave in the running app
+  percent (`BodySchedule`). The levels are saved when a gauge is filled or
+  passes a mark, so after a crash they are at most one mark behind (they
+  were only saved when something else changed, hours stale).
+  Not yet: a button on the empty peek, and a look at the wave in the running app
   (snapshots draw the liquid flat).
 - **Sound** (`settings.sound`, on by default, "Glass"): one of the 14
   system alert sounds when the countdown timer, a focus session or a break

@@ -613,20 +613,33 @@ impl Core {
         }
         // After the eye break, so an empty gauge at the same moment wins.
         let counting = !self.is_away();
-        let emptied: Vec<Which> = self
-            .body
-            .sync(counting, now)
-            .into_iter()
-            .filter(|&(_, at)| now - at <= LATE_MS)
-            .map(|(which, _)| which)
-            .collect();
+        let crossed = self.body.sync(counting, now);
+        // Saved at each mark, so a crash loses at most one mark's worth.
+        self.dirty |= !crossed.is_empty();
+        let mut fresh = false;
+        for (which, at) in crossed {
+            if now - at <= LATE_MS {
+                fresh = true;
+                if !self.held_gauges.contains(&which) {
+                    self.held_gauges.push(which);
+                }
+            }
+        }
+        // Filled or turned off while held: nothing left to say.
+        self.held_gauges.retain(|&w| self.body.is_low(w, now));
+        // A meeting's end is already a calendar deadline, so no wake-up here.
+        let emptied = if quiet || (!counting && !fresh) {
+            Vec::new()
+        } else {
+            std::mem::take(&mut self.held_gauges)
+        };
         let (title, line) = match emptied.as_slice() {
             [] => ("", ""),
             [Which::Water] => (WATER_TITLE, pick(&WATER_LINES, now)),
             [Which::Stretch] => (STRETCH_TITLE, pick(&STRETCH_LINES, now)),
             _ => (BOTH_TITLE, BOTH_LINE),
         };
-        if !title.is_empty() && !quiet {
+        if !title.is_empty() {
             self.start_peek(Peek::nudge(PeekKind::Move, title, line), now);
         }
         if let Some(at) = self.quote_due {
@@ -1232,9 +1245,49 @@ mod tests {
                 let seen = compact(&c, T0 + at * MIN).peek;
                 assert_eq!(seen, (!on).then_some(kind), "at {at}, quiet {on}");
             }
+            // The gauge's peek waited for the meeting to end; the eye
+            // break did not.
+            run_to(&mut c, T0 + 35 * MIN);
+            let seen = compact(&c, T0 + 35 * MIN).peek;
+            assert_eq!(seen, on.then_some(PeekKind::Move), "after, quiet {on}");
             // The count went on: the next eye break, after the meeting.
             run_to(&mut c, T0 + 40 * MIN);
             assert_eq!(compact(&c, T0 + 40 * MIN).peek, Some(PeekKind::EyeBreak));
+        }
+    }
+
+    #[test]
+    fn a_gauge_filled_during_a_meeting_is_not_said_after_it() {
+        let mut c = Core::default();
+        with(
+            &mut c,
+            |s| {
+                s.calendar.enabled = true;
+                s.calendar.alert_at_start = false;
+                s.calendar.alert_minutes = 0;
+                s.peek.quiet_in_meetings = true;
+                s.body.water_mins = 60;
+            },
+            T0,
+        );
+        meeting(&mut c, T0 + MIN, T0 + 35 * MIN);
+        run_to(&mut c, T0 + 31 * MIN);
+        cmd(&mut c, Command::BodyDrink, T0 + 31 * MIN);
+        run_to(&mut c, T0 + 35 * MIN);
+        assert_eq!(compact(&c, T0 + 35 * MIN).peek, None);
+    }
+
+    #[test]
+    fn a_gauge_passing_a_mark_is_saved() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.body.water_mins = 60, T0);
+        c.take_dirty();
+        // From half, the low mark is at 18 minutes and empty at 30.
+        for at in [18, 30] {
+            run_to(&mut c, T0 + (at - 1) * MIN);
+            assert!(!c.take_dirty(), "nothing between marks");
+            run_to(&mut c, T0 + at * MIN);
+            assert!(c.take_dirty(), "at {at}");
         }
     }
 

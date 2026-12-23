@@ -13,7 +13,7 @@ use crate::agent::{
 use crate::analytics::{
     day_index, Analytics, AnalyticsConfig, Feature, FeatureCount, PersistedAnalytics,
 };
-use crate::body::{Body, BodyConfig, BodyView, SavedBody};
+use crate::body::{Body, BodyConfig, BodyView, SavedBody, Which};
 use crate::caffeine::{AwakeMode, Caffeine, CaffeineConfig, CaffeineEffect, LidState, PowerStatus};
 use crate::calendar::{Calendar, CalendarAlert, CalendarConfig, CalendarView, EventInput};
 use crate::clipboard::{
@@ -1060,6 +1060,8 @@ pub struct Core {
     track_at: Option<u64>,
     /// When a break completed, while its line waits for the banner to go.
     quote_due: Option<u64>,
+    /// Gauge marks passed in a quiet meeting, still to be said.
+    held_gauges: Vec<Which>,
     /// The next local midnight while day progress is on, when today's
     /// office hours change.
     day_wake: Option<u64>,
@@ -1195,6 +1197,7 @@ impl Core {
             settled_ms: 0,
             track_at: None,
             quote_due: None,
+            held_gauges: Vec::new(),
             day_wake: None,
             usage_wake: None,
             update: Update::default(),

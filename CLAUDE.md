@@ -1043,7 +1043,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `Cargo.toml`, `.build` beside a `Package.swift`, with sizes, the 20
   largest. Walked off the main thread when the tab opens (again after 5
   minutes, or at once for a new folder) and on Refresh; no timer. No links,
-  no packages, no other hidden folders, at most 6 levels, and nothing inside
+  no packages, no other hidden folders, nothing in `~/Library`, `/System`,
+  `/Library` or `/Applications`, at most 6 levels, and nothing inside
   a found folder. Show and Move to Trash (two clicks), checked again at the
   click: still one of those folders, no link on the way down, and no agent
   session that has not ended working in it, above it or below it (compared

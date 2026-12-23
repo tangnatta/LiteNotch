@@ -422,8 +422,15 @@ public final class MacStore: ObservableObject {
 
 /// The real disk and `softwareupdate`.
 public struct SystemMacProbe: MacProbe {
-    public let home = FileManager.default.homeDirectoryForCurrentUser
-    public init() {}
+    public let home: URL
+    public init(home: URL = FileManager.default.homeDirectoryForCurrentUser) { self.home = home }
+
+    /// The system's and apps' own places, where no project of the user's is.
+    func isOffLimits(_ url: URL) -> Bool {
+        let path = url.resolvingSymlinksInPath().path.lowercased() + "/"
+        return [home.appendingPathComponent("Library").resolvingSymlinksInPath().path, "/System", "/Library", "/Applications"]
+            .contains { path.hasPrefix($0.lowercased() + "/") }
+    }
 
     public func disk() -> DiskSpace? {
         let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey]
@@ -484,7 +491,7 @@ public struct SystemMacProbe: MacProbe {
 
     public func buildFolders(in root: URL, limit: Int) -> [BigFile] {
         let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
-        guard MacStore.isPlainFolder(root),
+        guard MacStore.isPlainFolder(root), !isOffLimits(root),
             let e = FileManager.default.enumerator(
                 at: root, includingPropertiesForKeys: keys, options: [.skipsPackageDescendants],
                 errorHandler: { _, _ in true })
@@ -492,7 +499,9 @@ public struct SystemMacProbe: MacProbe {
         var found: [BigFile] = []
         for case let f as URL in e {
             guard let v = try? f.resourceValues(forKeys: Set(keys)), v.isDirectory == true, v.isSymbolicLink != true else { continue }
-            if MacText.isBuildFolder(f) {
+            if isOffLimits(f) {
+                e.skipDescendants()
+            } else if MacText.isBuildFolder(f) {
                 e.skipDescendants()
                 if let n = size(of: f) { found.append(BigFile(url: f, bytes: n)) }
             } else if f.lastPathComponent.hasPrefix(".") || e.level >= MacText.buildDepth {

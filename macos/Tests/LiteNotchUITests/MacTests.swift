@@ -28,7 +28,7 @@ final class FakeMacProbe: MacProbe, @unchecked Sendable {
         return real.size(of: url)
     }
     func bigFiles(in dir: URL, min: Int64, limit: Int) -> [BigFile] { real.bigFiles(in: dir, min: min, limit: limit) }
-    func buildFolders(in root: URL, limit: Int) -> [BigFile] { real.buildFolders(in: root, limit: limit) }
+    func buildFolders(in root: URL, limit: Int) -> [BigFile] { SystemMacProbe(home: home).buildFolders(in: root, limit: limit) }
     func systemUpdates() async -> UpdateState {
         updateCalls += 1
         return updateAnswer
@@ -351,6 +351,23 @@ final class MacTests: XCTestCase {
             while kill(pid, 0) == 0, Date() < end { usleep(10_000) }
             XCTAssertNotEqual(kill(pid, 0), 0, "the whole group is killed")
         }
+    }
+
+    func testTheBuildWalkStaysOutOfTheSystemsAndAppsFolders() {
+        let probe = FakeMacProbe()
+        for dir in ["Library/p", "code/p", "code/Library"] {
+            probe.file("\(dir)/Cargo.toml", bytes: 1)
+            probe.file("\(dir)/target/x", bytes: 1)
+        }
+        let real = SystemMacProbe(home: probe.home)
+        let found = real.buildFolders(in: probe.home, limit: 9).map { $0.url.deletingLastPathComponent().lastPathComponent }
+        XCTAssertEqual(Set(found), ["p", "Library"], "only ~/Library itself is left out, not any folder of that name")
+        XCTAssertEqual(found.count, 2)
+        XCTAssertTrue(real.buildFolders(in: probe.home.appendingPathComponent("Library"), limit: 9).isEmpty)
+        for path in ["/System", "/Library/Developer", "/Applications/A.app"] {
+            XCTAssertTrue(real.isOffLimits(URL(fileURLWithPath: path)), path)
+        }
+        XCTAssertFalse(real.isOffLimits(URL(fileURLWithPath: "/Users/Shared/Library")))
     }
 
     func testThePaneDrawsAndFitsThePanel() async {

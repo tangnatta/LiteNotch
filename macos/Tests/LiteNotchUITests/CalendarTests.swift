@@ -334,13 +334,12 @@ final class CalendarTests: XCTestCase {
 
     func testTheCalendarAndNotesTabsAreInTheBarOnlyWhileOn() throws {
         var s = try fixture("idle").settings
-        XCTAssertEqual(TabBar.right(nil), [.inbox, .settings])
-        XCTAssertEqual(TabBar.right(s), [.inbox, .settings])
+        XCTAssertEqual(TabBar.pages(nil), TabBar.pages(s))
+        XCTAssertEqual(TabBar.pages(s).last, .agents)
         s.calendar.enabled = true
-        XCTAssertEqual(TabBar.right(s), [.calendar, .inbox, .settings])
+        XCTAssertEqual(TabBar.pages(s).last, .calendar)
         s.notes.enabled = true
-        XCTAssertEqual(TabBar.right(s), [.calendar, .notes, .inbox, .settings])
-        XCTAssertFalse(TabBar.left.contains(.calendar), "no room for a sixth icon left of a hardware notch")
+        XCTAssertEqual(TabBar.pages(s).suffix(2), [.calendar, .notes])
     }
 
     func testOpeningAnEventSendsItsDetailBoundedAndClosingSaysSo() throws {

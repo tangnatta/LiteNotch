@@ -560,7 +560,21 @@ public final class AppModel: ObservableObject {
 /// need to observe this.
 public final class PanelState: ObservableObject {
     @Published public var expanded = false
-    @Published public var tab: Tab = .home
+    @Published public var tab: Tab = .home {
+        didSet { if !tabIconsHeld { followTab() } }
+    }
+    /// The first page icon the tab bar shows (`TabBar.visible`).
+    @Published private(set) var tabStart = 0
+    /// After a click the icons wait for the pointer to leave them: moving at
+    /// once would put another page under it, and a double click would open it.
+    var tabIconsHeld = false {
+        didSet { if !tabIconsHeld { followTab() } }
+    }
+
+    private func followTab() {
+        let start = TabBar.start(tabStart, showing: tab, of: TabBar.pages(view?.settings))
+        if start != tabStart { tabStart = start }
+    }
     /// Home shows the first-run welcome instead of the dashboard.
     @Published public var welcome = false
     /// Which Settings category is showing; other tabs deep-link through
@@ -970,7 +984,11 @@ public final class PanelState: ObservableObject {
 
     private func setExpanded(_ value: Bool, landing land: Bool = true) {
         guard expanded != value else { return }
-        if value && land { landing() }
+        if value {
+            tabStart = 0
+            if land { landing() }
+            tabIconsHeld = false
+        }
         withAnimation(NMotion.spring) { expanded = value }
         if !value {
             keyboardRequested = false

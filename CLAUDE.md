@@ -325,10 +325,19 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   The pomodoro's icon is a timer while focusing and a leaf during a break
   (`ClosedActivityView.pomodoroSymbol`, from the core's phase label).
 - **Shell layout.** Tabs: Home (dashboard: now playing, timer, agents,
-  inbox), Music, Timer, Clipboard, Agents (Sessions | Usage) on the left of
-  the notch; keep-awake toggle (cup icon), Calendar (only while
-  `settings.calendar.enabled`; the left has no room for a sixth icon beside
-  a hardware notch), Inbox, Settings on the right (`TabBar.right`).
+  inbox), Music, Timer, Clipboard, Agents (Sessions | Usage), then Calendar
+  and Notes while they are on (`TabBar.pages`), on the left of the notch;
+  keep-awake toggle (cup icon), Inbox, Settings on the right. The left has
+  room for five icons beside a hardware notch, so five show at a time
+  (`TabBar.visible`), the first five on opening; they move along just enough
+  to keep the page shown and its next neighbour in sight, the same at both
+  ends, at once on a swipe and after a click once the pointer leaves them
+  (or a double click would open the page that moved under it). An end with
+  more past it fades. Calendar and
+  Notes sat on the right before: a third optional page there would have put
+  a button under the camera (Dec 2026). It does not
+  go round in a ring: that takes more explaining. Checked by unit tests and
+  off-screen renders; not yet seen in the running app.
   Settings is a sidebar of feature categories (`AppModel.settingsSection`,
   so other tabs can deep-link), most used first since the last ones sit
   below the fold. General starts with Quit (there is no Dock icon) and
@@ -718,7 +727,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Calendar asks about that properly. An occurrence that two events match
   is not touched. An event's link is shown with Copy, never opened.
 - **Notes** (`settings.notes.enabled`, off by default, Settings › Notes,
-  which also lists the editor's shortcuts and what stays read-only; the tab sits right, after Calendar): every Apple Note, one open
+  which also lists the editor's shortcuts and what stays read-only; the tab is the last page, after Calendar): every Apple Note, one open
   in a rich editor. The shell does it all (`AppleNotes.swift`, `NoteRich.swift`,
   `RichNoteEditor.swift`, `NotesStore`); the core keeps only the choice.
   Notes has no public API and no change notification, so `OsaNotesSource`

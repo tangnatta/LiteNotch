@@ -97,6 +97,10 @@ public enum SnapshotRenderer {
             if name == "calendar" {
                 try add("calendar-expanded-settings-calendar", vm, tab: .settings, section: .calendar)
                 try add("calendar-expanded-calendar", vm, tab: .calendar)
+                // Seven pages: five icons, moved along with the page.
+                var seven = vm
+                seven.settings.notes.enabled = true
+                for t: Tab in [.home, .agents, .calendar] { try add("seven-pages-expanded-\(t.rawValue)", seven, tab: t) }
                 try add("calendar-expanded-calendar-new", vm, tab: .calendar, calendarPage: .new)
                 var light = vm
                 light.settings.appearance.theme = .light

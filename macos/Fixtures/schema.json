@@ -155,6 +155,10 @@
       0,
       100
     ],
+    "caffeine.lid_limit_hours": [
+      1,
+      24
+    ],
     "calendar.alert_minutes": [
       0,
       60

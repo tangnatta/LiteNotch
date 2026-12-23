@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Liquid Glass (macOS 26) for the open panel, and for the closed notch and
-/// the toast where those follow the theme.
+/// the toast on a display without a notch.
 ///
 /// Two gates: the build must use the macOS 26 SDK (Swift 6.2 or later, which
 /// ships with it), and the system must be macOS 26 or later. A build made
@@ -9,7 +9,7 @@ import SwiftUI
 /// kept, so the same saved file shows glass once a newer build runs.
 ///
 /// The closed notch and the toast use it only on a display without a notch
-/// and with "Closed notch: Match theme" (`closedDrawsGlass`). With a camera
+/// (`closedDrawsGlass`); "Closed notch: Always dark" makes it dark glass. With a camera
 /// housing they stay black to blend with it (glass there would show a black
 /// cut-out in a translucent band, and its edge highlight would outline the
 /// housing).
@@ -40,10 +40,11 @@ public enum GlassSupport {
 }
 
 /// The open panel's background: the theme's solid colour, or Liquid Glass
-/// (Frosted, untinted).
+/// (Frosted; untinted in the light scheme, darkened in the dark one).
 struct PanelFill<S: Shape>: View {
     let shape: S
     let glass: Bool
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         #if compiler(>=6.2)
@@ -52,14 +53,16 @@ struct PanelFill<S: Shape>: View {
                 // what is behind it, and SwiftUI does not re-render when that
                 // changes. Glass over moving content (video) still costs GPU
                 // compositing; not measured yet.
-                // Frosted (`regular`) and untinted: the system adapts it to what is
-                // behind, and applies the user's own system-wide glass setting.
+                // Frosted (`regular`): the system adapts it to what is behind,
+                // and applies the user's own system-wide glass setting. In the
+                // dark scheme it is darkened a little (`NT.glassDarkTint`) so
+                // light text stays readable over a bright window behind.
                 // The window server hands events over fully transparent pixels to
                 // the window behind, and the glass leaves the window's own pixels
                 // at alpha 0, so a scroll on an empty part of the panel scrolled
                 // the app underneath. A fill too faint to see keeps them.
                 shape.fill(Color.black.opacity(0.01))
-                    .glassEffect(.regular, in: shape)
+                    .glassEffect(scheme == .dark ? .regular.tint(NT.glassDarkTint) : .regular, in: shape)
             } else {
                 shape.fill(NT.panel)
             }

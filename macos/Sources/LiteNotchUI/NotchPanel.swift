@@ -16,7 +16,7 @@ final class NotchPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = false
         level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
-        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        collectionBehavior = Self.behavior
         isMovable = false
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
@@ -24,7 +24,37 @@ final class NotchPanel: NSPanel {
         titleVisibility = .hidden
     }
 
+    /// `.transient`: macOS hides it in Mission Control (it covered the Spaces
+    /// bar; `.stationary` kept it on top there). Dropping `.fullScreenAuxiliary`
+    /// does not keep a non-activating panel out of full-screen apps; "Shrink
+    /// in full screen" finds them with `FullScreenSpaces` instead.
+    static let behavior: NSWindow.CollectionBehavior = [
+        .canJoinAllSpaces, .transient, .fullScreenAuxiliary, .ignoresCycle,
+    ]
+
     override var canBecomeKey: Bool { allowsKey }
+
+    /// True while the panel is open or showing a toast (`NotchPanelController`).
+    var looksActive = false {
+        didSet {
+            guard looksActive != oldValue else { return }
+            // AppKit asks the hook below when it redraws; nothing else
+            // tells it the answer changed.
+            contentView?.needsDisplay = true
+            contentView?.viewDidChangeEffectiveAppearance()
+        }
+    }
+
+    /// Private AppKit hook (undocumented): Liquid Glass draws its active
+    /// look (full blur) only in a window with the active appearance,
+    /// normally the key window, and grey frost otherwise. The panel is
+    /// rarely key (making it key while open took the keyboard from the
+    /// app the user was typing in), so it claims the active appearance
+    /// while open or showing a toast; the closed notch stays inactive.
+    /// Checked on macOS 27.2: the same pixels as a key window. If a macOS
+    /// update renames it, nothing breaks; the glass is grey again.
+    @objc func _hasActiveAppearance() -> Bool { looksActive || isKeyWindow }
+    @objc func _hasActiveAppearanceIgnoringKeyFocus() -> Bool { looksActive }
     override var canBecomeMain: Bool { false }
 }
 
@@ -80,6 +110,7 @@ public final class NotchPanelController {
     private let model: AppModel
     private var entries: [CGDirectDisplayID: PanelEntry] = [:]
     private var observers: [NSObjectProtocol] = []
+    private var spaceObserver: NSObjectProtocol?
     private var cancellables: Set<AnyCancellable> = []
     private var outsideClicks: Any?
     private var insideClicks: Any?
@@ -92,6 +123,7 @@ public final class NotchPanelController {
 
     deinit {
         observers.forEach { NotificationCenter.default.removeObserver($0) }
+        if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
         if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
         if let insideClicks { NSEvent.removeMonitor(insideClicks) }
         if let scrolls { NSEvent.removeMonitor(scrolls) }
@@ -154,11 +186,23 @@ public final class NotchPanelController {
                 forName: NSApplication.didChangeScreenParametersNotification,
                 object: nil, queue: .main
             ) { [weak self] _ in self?.rebuild() })
+        // Entering or leaving a full-screen app is a Space change. Only the
+        // shrink is updated: re-placing the panels there could read a menu
+        // bar of 0 in a full-screen Space.
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.updateFullScreen() }
         model.$view
             .map { $0?.settings.general.allScreens ?? false }
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.rebuild() }
+            .store(in: &cancellables)
+        model.$view
+            .map { $0?.settings.general.shrinkFullScreen ?? false }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateFullScreen() }
             .store(in: &cancellables)
     }
 
@@ -172,6 +216,12 @@ public final class NotchPanelController {
         guard let first = chooseScreen() else { return [] }
         guard allScreens else { return [first] }
         return [first] + NSScreen.screens.filter { $0 != first }
+    }
+
+    /// The display's UUID as `CGSCopyManagedDisplaySpaces` names it.
+    private static func displayUUID(_ id: CGDirectDisplayID) -> String? {
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() else { return nil }
+        return CFUUIDCreateString(nil, uuid) as String?
     }
 
     private static func displayID(_ s: NSScreen) -> CGDirectDisplayID? {
@@ -207,6 +257,20 @@ public final class NotchPanelController {
             remove(e)
             entries[id] = nil
         }
+        updateFullScreen()
+    }
+
+    /// Shrinks the notch on each display without one whose current Space is
+    /// a full-screen app, while "Shrink in full screen" is on. The private
+    /// Spaces list is read only then.
+    private func updateFullScreen() {
+        let on = model.view?.settings.general.shrinkFullScreen ?? false
+        let fullScreen = on ? FullScreenSpaces.current() : []
+        for (id, e) in entries {
+            // Only without a notch; beside one the notch stays as it is.
+            let shrink = !e.state.hasNotch && FullScreenSpaces.covers(fullScreen, displayUUID: Self.displayUUID(id))
+            if e.state.fullScreen != shrink { e.state.fullScreen = shrink }
+        }
     }
 
     private func make(state: PanelState) -> PanelEntry {
@@ -218,6 +282,30 @@ public final class NotchPanelController {
         host.autoresizingMask = [.width, .height]
         window.contentView = host
         let entry = PanelEntry(window: window, state: state)
+        // Active glass while open or showing a toast, never closed.
+        // `receive(on:)` hops to the next turn, so `mode` is read after
+        // the change `objectWillChange` announced.
+        state.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .map { [weak state] in state.map { $0.mode != .closed } ?? false }
+            .removeDuplicates()
+            .sink { [weak window] on in window?.looksActive = on }
+            .store(in: &entry.cancellables)
+        // The window's appearance follows the theme: Liquid Glass reads the
+        // window's NSAppearance, not SwiftUI's colorScheme, so a Light theme
+        // on a Dark system still drew dark glass. System leaves it to macOS.
+        model.$view
+            .map { $0?.settings.appearance.theme ?? .system }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak window] theme in
+                switch theme {
+                case .dark: window?.appearance = NSAppearance(named: .darkAqua)
+                case .light: window?.appearance = NSAppearance(named: .aqua)
+                case .system, .unknown: window?.appearance = nil
+                }
+            }
+            .store(in: &entry.cancellables)
         state.$keyboardRequested
             .removeDuplicates()
             .receive(on: DispatchQueue.main)

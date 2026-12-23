@@ -61,6 +61,14 @@ pub struct CaffeineConfig {
     /// Keep awake with the lid closed: a saved choice, applied whenever
     /// keep awake is turned on, until the user changes it.
     pub lid_closed: bool,
+    /// Closed-lid mode ends after this many hours with the lid shut or
+    /// nobody at the Mac (1 to `LID_MAX_HOURS`).
+    #[serde(default = "default_lid_limit")]
+    pub lid_limit_hours: u8,
+}
+
+fn default_lid_limit() -> u8 {
+    12
 }
 
 impl Default for CaffeineConfig {
@@ -69,6 +77,7 @@ impl Default for CaffeineConfig {
             default_mode: AwakeMode::Display,
             battery_floor_pct: 10,
             lid_closed: false,
+            lid_limit_hours: default_lid_limit(),
         }
     }
 }
@@ -107,10 +116,16 @@ pub struct CaffeineSnapshot {
     pub guard: Option<String>,
 }
 
-/// Closed-lid mode turns itself off after this long in one stretch, so a
-/// Mac left in a bag does not stay awake until its battery is flat. The
-/// platform's root helper has its own, slightly longer cap as a backstop.
-pub const LID_MAX_HOURS: u64 = 12;
+/// The longest closed-lid limit a user can choose. The platform's root
+/// helper caps one stretch at this plus 1 h 10 min as a backstop, counted
+/// from the last off-to-on, which the core sends at most an hour apart
+/// while someone uses the Mac (`lid_opened`, `on_idle`).
+pub const LID_MAX_HOURS: u64 = 24;
+const HOUR_MS: u64 = 3_600_000;
+/// The core ends the mode before the helper's backstop can (10 min margin).
+const HELPER_SPAN_MS: u64 = (LID_MAX_HOURS + 1) * HOUR_MS;
+/// While the lid is open, how often to ask whether someone used the Mac.
+const ACTIVITY_CHECK_MS: u64 = HOUR_MS;
 
 /// The keep-awake state machine.
 #[derive(Debug, Clone)]
@@ -118,8 +133,17 @@ pub struct Caffeine {
     cfg: CaffeineConfig,
     mode: AwakeMode,
     lid: LidState,
-    /// When closed-lid mode last came on; meaningful only while it is on.
-    lid_since_ms: u64,
+    /// The limit counts from here: the mode coming on, the lid closing or
+    /// opening, the last keyboard or mouse use seen with the lid open.
+    count_from_ms: u64,
+    /// When the root helper's backstop last restarted (an off-to-on).
+    helper_reset_ms: u64,
+    /// The lid is shut (no external display) while the mode is on.
+    shut: bool,
+    /// Next activity check while the lid is open.
+    next_check_ms: Option<u64>,
+    /// A check is due: the runtime should read the input idle time.
+    check_wanted: bool,
     until_ms: Option<u64>,
     guard: Option<String>,
     power: PowerStatus,
@@ -139,7 +163,11 @@ impl Caffeine {
             cfg: Self::clamp(cfg),
             mode: AwakeMode::Off,
             lid: LidState::Off,
-            lid_since_ms: 0,
+            count_from_ms: 0,
+            helper_reset_ms: 0,
+            shut: false,
+            next_check_ms: None,
+            check_wanted: false,
             until_ms: None,
             guard: None,
             power: PowerStatus::default(),
@@ -148,6 +176,7 @@ impl Caffeine {
 
     fn clamp(mut cfg: CaffeineConfig) -> CaffeineConfig {
         cfg.battery_floor_pct = cfg.battery_floor_pct.min(100);
+        cfg.lid_limit_hours = cfg.lid_limit_hours.clamp(1, LID_MAX_HOURS as u8);
         cfg
     }
 
@@ -257,7 +286,10 @@ impl Caffeine {
         }
         if ok {
             self.lid = LidState::On;
-            self.lid_since_ms = now_ms;
+            self.count_from_ms = now_ms;
+            self.helper_reset_ms = now_ms;
+            self.shut = false;
+            self.next_check_ms = Some(now_ms.saturating_add(ACTIVITY_CHECK_MS));
             Vec::new()
         } else {
             self.lid = LidState::Off;
@@ -304,10 +336,64 @@ impl Caffeine {
         ]
     }
 
-    /// When closed-lid mode turns itself off, while it is on.
+    /// The lid shut in closed-lid mode: closing it was someone at the Mac,
+    /// so the count starts over. The helper is not restarted here: off then
+    /// on with the lid shut could let the Mac sleep in between.
+    pub fn lid_closed(&mut self, now_ms: u64) {
+        if self.lid == LidState::On {
+            self.shut = true;
+            self.count_from_ms = now_ms;
+            self.next_check_ms = None;
+            self.check_wanted = false;
+        }
+    }
+
+    /// The lid opened: the count starts over, and off then on restarts the
+    /// root helper's backstop (repeating `1` alone deliberately does not).
+    pub fn lid_opened(&mut self, now_ms: u64) -> Vec<CaffeineEffect> {
+        if self.lid != LidState::On {
+            return Vec::new();
+        }
+        self.shut = false;
+        self.next_check_ms = Some(now_ms.saturating_add(ACTIVITY_CHECK_MS));
+        self.restart(now_ms, now_ms)
+    }
+
+    fn restart(&mut self, from_ms: u64, now_ms: u64) -> Vec<CaffeineEffect> {
+        self.count_from_ms = self.count_from_ms.max(from_ms);
+        self.helper_reset_ms = now_ms;
+        vec![CaffeineEffect::DisableLid, CaffeineEffect::EnableLid]
+    }
+
+    /// The runtime should read the input idle time and call `on_idle`.
+    pub fn wants_activity_check(&self) -> bool {
+        self.check_wanted
+    }
+
+    /// The answer to `wants_activity_check`. Used within the last hour: the
+    /// count starts from that use. Otherwise nothing changes, so a Mac left
+    /// open with nobody at it still reaches the limit.
+    pub fn on_idle(&mut self, idle_secs: u32, now_ms: u64) -> Vec<CaffeineEffect> {
+        if !std::mem::take(&mut self.check_wanted) || self.lid != LidState::On || self.shut {
+            return Vec::new();
+        }
+        self.next_check_ms = Some(now_ms.saturating_add(ACTIVITY_CHECK_MS));
+        let idle_ms = u64::from(idle_secs).saturating_mul(1000);
+        if idle_ms >= ACTIVITY_CHECK_MS {
+            return Vec::new();
+        }
+        self.restart(now_ms - idle_ms.min(now_ms), now_ms)
+    }
+
+    /// When closed-lid mode turns itself off, while it is on: the user's
+    /// limit, or before the helper's backstop, whichever is first.
     fn lid_deadline(&self) -> Option<u64> {
-        (self.lid == LidState::On)
-            .then(|| self.lid_since_ms.saturating_add(LID_MAX_HOURS * 3_600_000))
+        (self.lid == LidState::On).then(|| {
+            let limit = u64::from(self.cfg.lid_limit_hours) * HOUR_MS;
+            self.count_from_ms
+                .saturating_add(limit)
+                .min(self.helper_reset_ms.saturating_add(HELPER_SPAN_MS))
+        })
     }
 
     /// Feed a power reading and apply the battery limit.
@@ -335,11 +421,17 @@ impl Caffeine {
         };
         if self.lid_deadline().is_some_and(|d| now_ms >= d) {
             self.lid = LidState::Off;
+            self.next_check_ms = None;
+            self.check_wanted = false;
             fx.push(CaffeineEffect::DisableLid);
+            let h = self.cfg.lid_limit_hours;
             fx.push(notice(
                 "Lid mode turned off",
-                format!("It had been on for {LID_MAX_HOURS} hours. It starts again the next time keep awake is turned on."),
+                format!("{h} hours with the lid closed or nobody at the Mac. It starts again the next time keep awake is turned on."),
             ));
+        } else if self.lid == LidState::On && self.next_check_ms.is_some_and(|c| now_ms >= c) {
+            self.next_check_ms = None;
+            self.check_wanted = true;
         }
         fx
     }
@@ -362,7 +454,8 @@ impl Caffeine {
 
     /// When `tick` next needs to run.
     pub fn next_deadline(&self) -> Option<u64> {
-        [self.until_ms, self.lid_deadline()]
+        let check = self.next_check_ms.filter(|_| self.lid == LidState::On);
+        [self.until_ms, self.lid_deadline(), check]
             .into_iter()
             .flatten()
             .min()
@@ -641,10 +734,17 @@ mod tests {
             "not while the password prompt is open"
         );
         k.lid_result(true, 1_000);
+        assert_eq!(
+            k.next_deadline(),
+            Some(1_000 + H),
+            "the first activity check"
+        );
+        k.lid_closed(1_000);
         assert_eq!(k.next_deadline(), Some(1_000 + 12 * H));
         assert!(k.tick(1_000 + 12 * H - 1).is_empty());
         let fx = k.tick(1_000 + 12 * H);
         assert_eq!(fx[0], CaffeineEffect::DisableLid);
+        assert!(!k.wants_activity_check());
         assert!(is_notice(&fx[1]));
         assert_eq!(k.snapshot(0).lid, LidState::Off);
         // Keep-awake itself stays on; only the lid part ended.
@@ -655,7 +755,31 @@ mod tests {
         // Turning it off and on again starts a new stretch.
         k.set_lid(true, 20 * H);
         k.lid_result(true, 20 * H);
+        k.lid_closed(20 * H);
         assert_eq!(k.next_deadline(), Some(32 * H));
+        // Open and idle past the helper's backstop: the core ends it first.
+        let mut k = c();
+        k.set_config(CaffeineConfig {
+            lid_limit_hours: 99,
+            ..CaffeineConfig::default()
+        });
+        assert_eq!(k.config().lid_limit_hours, 24, "clamped");
+        k.activate(AwakeMode::System, None, 0);
+        k.set_lid(true, 0);
+        k.lid_result(true, 0);
+        k.tick(H);
+        assert!(k.wants_activity_check());
+        assert_eq!(
+            k.on_idle(30, H),
+            vec![CaffeineEffect::DisableLid, CaffeineEffect::EnableLid]
+        );
+        k.lid_closed(2 * H);
+        // Shut 24 h from 2 h, but the helper was last restarted at 1 h.
+        assert_eq!(k.next_deadline(), Some(H + 25 * H));
+        let mut k = c();
+        k.set_lid(true, 20 * H);
+        k.lid_result(true, 20 * H);
+        k.lid_closed(20 * H);
         k.set_lid(false, 21 * H);
         assert_eq!(k.next_deadline(), None);
         assert!(k.tick(40 * H).is_empty());
@@ -665,6 +789,7 @@ mod tests {
         k.activate(AwakeMode::System, Some(3600), 0);
         k.set_lid(true, 0);
         k.lid_result(true, 0);
+        k.lid_closed(0);
         assert_eq!(k.next_deadline(), Some(H));
         let fx = k.tick(H);
         assert!(fx.contains(&CaffeineEffect::DisableLid));

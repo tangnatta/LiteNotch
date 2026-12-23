@@ -53,6 +53,8 @@ done
 WINDOW=20
 case "${1:-}" in ''|*[!0-9]*) ;; *) WINDOW=$1; shift ;; esac
 ALL="idle timer music panel island glass glassisland calendar pair body bodyclosed closedglass day dayanim treeanim daypanel daypanelanim dayover notes notestyping"
+# By name only (`scripts/bench.sh tabs`), not in CI: its panel is sometimes
+# not open while measuring, and switching tabs is not steady work.
 SCENARIOS=${*:-$ALL}
 
 # The benchmark build: only it reads the switches below. The bundle size
@@ -173,6 +175,7 @@ launch() {
         notes) start notes 1.5 40 '{"notes":{"enabled":true}}' LITENOTCH_BENCH_OPEN=1 LITENOTCH_BENCH_NOTES=1 ;;
         notestyping) start notestyping 8.0 40 '{"notes":{"enabled":true}}' LITENOTCH_BENCH_OPEN=1 \
             LITENOTCH_BENCH_NOTES=1 LITENOTCH_BENCH_NOTES_TYPE=0.15 ;;
+        tabs) start tabs 10.0 40 "$QUIET" LITENOTCH_BENCH_OPEN=1 LITENOTCH_BENCH_TABS=1 ;;
         island) start island 1.0 30 '{"appearance":{"notch_style":"island"}}' \
             LITENOTCH_BENCH_COMMANDS="$TIMER" ;;
         glass) start glass 1.5 40 '{"appearance":{"material":"glass"}}' LITENOTCH_BENCH_OPEN=1 ;;

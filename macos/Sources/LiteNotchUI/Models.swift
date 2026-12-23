@@ -122,18 +122,21 @@ public struct GeneralSettings: Codable, Equatable {
     public var usageAlerts: Bool
     /// One notch per display instead of only the built-in (or main) one.
     public var allScreens: Bool
+    /// Without a notch, shrink to the thin strip while an app is full screen.
+    public var shrinkFullScreen: Bool
     /// Look for a newer version at start and once a day (contacts GitHub).
     public var checkUpdates: Bool
 }
 
 extension GeneralSettings {
-    // `all_screens` is newer than the rest.
+    // `all_screens` and `shrink_full_screen` are newer than the rest.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         persistClipboard = try c.decode(Bool.self, forKey: .persistClipboard)
         hoverToExpand = try c.decode(Bool.self, forKey: .hoverToExpand)
         usageAlerts = try c.decode(Bool.self, forKey: .usageAlerts)
         allScreens = (try? c.decodeIfPresent(Bool.self, forKey: .allScreens)) ?? false
+        shrinkFullScreen = (try? c.decodeIfPresent(Bool.self, forKey: .shrinkFullScreen)) ?? false
         checkUpdates = (try? c.decodeIfPresent(Bool.self, forKey: .checkUpdates)) ?? false
     }
 }
@@ -371,12 +374,15 @@ public struct CaffeineConfig: Codable, Equatable {
     public var batteryFloorPct: Int
     /// Keep awake with the lid closed: saved, and applied whenever keep awake is turned on.
     public var lidClosed: Bool
+    /// Closed-lid mode ends after this many hours with the lid shut or nobody at the Mac.
+    public var lidLimitHours: Int
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         if defaultMode != .unknown { try c.encode(defaultMode, forKey: .defaultMode) }
         try c.encode(batteryFloorPct, forKey: .batteryFloorPct)
         try c.encode(lidClosed, forKey: .lidClosed)
+        try c.encode(lidLimitHours, forKey: .lidLimitHours)
     }
 }
 

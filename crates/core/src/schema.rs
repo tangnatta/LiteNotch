@@ -77,7 +77,7 @@ fn kept(path: &str, value: u64) -> u64 {
 fn limits() -> Value {
     // (setting, a value below any limit, a value above any limit that still
     // fits the setting's type)
-    let paths: [(&str, u64, u64); 16] = [
+    let paths: [(&str, u64, u64); 17] = [
         ("pomodoro.focus_secs", 0, HUGE),
         ("pomodoro.short_break_secs", 0, HUGE),
         ("pomodoro.long_break_secs", 0, HUGE),
@@ -88,6 +88,7 @@ fn limits() -> Value {
         ("agent.approval_timeout_secs", 0, HUGE),
         ("calendar.alert_minutes", 0, HUGE),
         ("caffeine.battery_floor_pct", 0, 255),
+        ("caffeine.lid_limit_hours", 0, 255),
         ("peek.time_warning_secs", 0, HUGE),
         ("peek.eye_break_mins", 1, HUGE),
         ("body.water_mins", 1, HUGE),
@@ -152,6 +153,7 @@ mod tests {
         assert_eq!(l["calendar.alert_minutes"], json!([0, 60]));
         assert_eq!(l["agent.approval_timeout_secs"], json!([5, 120]));
         assert_eq!(l["caffeine.battery_floor_pct"], json!([0, 100]));
+        assert_eq!(l["caffeine.lid_limit_hours"], json!([1, 24]));
         assert_eq!(l["body.water_mins"], json!([5, 180]));
         assert_eq!(l["body.stretch_mins"], json!([5, 180]));
         assert_eq!(s["sounds"].as_array().map(Vec::len), Some(SOUNDS.len()));

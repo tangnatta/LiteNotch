@@ -11,6 +11,8 @@ enum SettingsLimits {
     static let approvalSecs = 15...120
     static let alertMinutes = 0...60
     static let batteryFloor = 0...50
+    /// Closed-lid mode ends after this long with the lid shut or nobody at the Mac.
+    static let lidLimitHours = [4, 8, 12, 24]
     /// Choices of the segmented controls, 0 meaning off.
     static let timeWarningSecs = [0, 60, 180, 300, 600]
     static let eyeBreakMins = [0, 5, 10, 15, 20]

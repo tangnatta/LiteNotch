@@ -52,6 +52,7 @@ final class OverflowTests: XCTestCase {
         vm.settings.calendar.enabled = true
         vm.settings.notes.enabled = true
         vm.settings.notify.system = true
+        vm.settings.caffeine.lidClosed = true
         vm.settings.day.enabled = true
         vm.settings.day.motion = true
         vm.settings.day.icons = icons
@@ -60,14 +61,16 @@ final class OverflowTests: XCTestCase {
     func testEverySettingsSectionFitsThePanel() throws {
         for name in ["idle", "media", "pair", "body"] {
             for section in SettingsSection.allCases {
-                for icons in DayIcons.allCases {
+                // Without a notch General has rows of its own (Closed notch, Shrink in full screen).
+                for (icons, notch) in DayIcons.allCases.flatMap({ i in [true, false].map { (i, $0) } }) {
                     let (vm, p) = try panel(name) { Self.everythingOn(&$0, icons: icons) }
                     p.settingsSection = section
+                    p.hasNotch = notch
                     p.app?.accessibilityNeeded = true
                     p.app?.calendarAccess = .denied
                     XCTAssertLessThanOrEqual(
                         height(SettingsTab(vm: vm, model: p)), room.height,
-                        "Settings › \(section.title) with the \(name) fixture, \(icons) icons")
+                        "Settings › \(section.title) with the \(name) fixture, \(icons) icons, notch \(notch)")
                 }
             }
         }

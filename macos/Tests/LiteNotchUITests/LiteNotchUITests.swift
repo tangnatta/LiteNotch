@@ -1621,7 +1621,50 @@ final class NewCommandTests: XCTestCase {
         XCTAssertEqual(inner["closed_notch"] as? String, "theme")
     }
 
-    func testClosedNotchIsGlassOnlyWhereItFollowsTheTheme() {
+    func testMissionControlHidesThePanelOnEverySpace() {
+        let b = NotchPanel.behavior
+        XCTAssertTrue(b.contains(.transient))
+        XCTAssertFalse(b.contains(.stationary))
+        XCTAssertTrue(b.contains(.canJoinAllSpaces))
+        XCTAssertTrue(b.contains(.fullScreenAuxiliary))
+    }
+
+    func testFullScreenShrinksOnlyWithoutANotch() {
+        let m = AppModel(bridge: MockBridge())
+        m.receive(viewJSON: try! Data(contentsOf: fixtureURL("pomodoro")))
+        let s = m.primary
+        XCTAssertFalse(s.layout.minimized)
+        s.fullScreen = true
+        s.hasNotch = false
+        XCTAssertTrue(s.layout.minimized)
+        s.hasNotch = true
+        XCTAssertFalse(s.layout.minimized)
+    }
+
+    func testFullScreenSpacesAreReadPerDisplay() {
+        func display(_ id: String, current: Int, _ spaces: [[String: Any]]) -> [String: Any] {
+            ["Display Identifier": id, "Current Space": ["ManagedSpaceID": current], "Spaces": spaces]
+        }
+        let desktop: [String: Any] = ["ManagedSpaceID": 1, "type": 0]
+        let video: [String: Any] = ["ManagedSpaceID": 7, "type": 4, "TileLayoutManager": [:] as [String: Any]]
+        let split: [String: Any] = ["ManagedSpaceID": 9, "type": 0, "TileLayoutManager": [:] as [String: Any]]
+        let found = FullScreenSpaces.displays(in: [
+            display("A", current: 7, [desktop, video]),
+            display("B", current: 1, [desktop, video]),
+            display("C", current: 9, [split]),
+            display("D", current: 42, [desktop]),  // current Space not listed
+            ["Spaces": [video]],  // no identifier
+        ])
+        XCTAssertEqual(found, ["A", "C"])
+        XCTAssertTrue(FullScreenSpaces.covers(found, displayUUID: "A"))
+        XCTAssertFalse(FullScreenSpaces.covers(found, displayUUID: "B"))
+        XCTAssertFalse(FullScreenSpaces.covers(found, displayUUID: nil))
+        // One set of Spaces for all displays.
+        XCTAssertTrue(FullScreenSpaces.covers(["Main"], displayUUID: "B"))
+        XCTAssertTrue(FullScreenSpaces.displays(in: []).isEmpty)
+    }
+
+    func testClosedNotchIsGlassWithoutANotch() {
         let glass = AppearanceConfig(
             theme: .light, accent: "#FF9E0A", notchStyle: .island,
             closedNotch: .theme, material: .glass)
@@ -1635,10 +1678,14 @@ final class NewCommandTests: XCTestCase {
         XCTAssertFalse(glass.closedDrawsGlass(hardwareNotch: false, approvalPending: true, minimized: false))
         // The Shrink strip stays solid.
         XCTAssertFalse(glass.closedDrawsGlass(hardwareNotch: false, approvalPending: false, minimized: true))
-        // "Always dark" (and the default) stays black.
+        // "Always dark" picks the scheme only: still glass, drawn dark.
         var dark = glass
         dark.closedNotch = .dark
-        XCTAssertFalse(dark.closedDrawsGlass(hardwareNotch: false, approvalPending: false, minimized: false))
+        XCTAssertEqual(
+            dark.closedDrawsGlass(hardwareNotch: false, approvalPending: false, minimized: false),
+            GlassSupport.available)
+        XCTAssertEqual(dark.closedScheme(system: .light), .dark)
+        // The default panel is Solid, so nothing is glass.
         XCTAssertFalse(AppearanceConfig.default.closedDrawsGlass(hardwareNotch: false, approvalPending: false, minimized: false))
         // Solid panel: nothing is glass.
         var solid = glass

@@ -4,6 +4,24 @@ What changed in each release. The release workflow copies the section whose
 heading is the version (`## 0.2.4`) into the GitHub release notes, so add
 the section in the pull request that bumps the version in `Cargo.toml`.
 
+## 0.2.12-beta
+
+### New
+- **Lid mode limit** (Settings › Keep awake › Lid mode ends after): 4, 8,
+  12 or 24 hours. It counts only while the lid is closed or nobody is
+  using the Mac; opening the lid or typing starts it over.
+- **Tab changes slide**: the page slides in from the side of its tab and
+  the highlight in the tab bar slides with it.
+
+### Fixed
+- **Keep awake with the lid closed** ended 12 hours after it was turned
+  on, even if the lid had been opened and used since, so the next close
+  put the Mac to sleep.
+- **Glass follows the theme**: a Light theme on a Dark Mac drew dark
+  glass; the panel's glass now follows the theme chosen in LiteNotch. Dark
+  glass is darkened a little so its text stays readable over a bright
+  window behind.
+
 ## 0.2.11-beta
 
 ### New

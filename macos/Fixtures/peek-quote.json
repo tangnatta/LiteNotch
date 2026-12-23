@@ -572,7 +572,7 @@
     }
   ],
   "update": {
-    "current": "0.2.11-beta",
+    "current": "0.2.12-beta",
     "status": "idle",
     "latest": null,
     "url": null,
@@ -586,6 +586,7 @@
       "hover_to_expand": true,
       "usage_alerts": true,
       "all_screens": false,
+      "shrink_full_screen": false,
       "check_updates": false
     },
     "appearance": {
@@ -630,7 +631,8 @@
     "caffeine": {
       "default_mode": "display",
       "battery_floor_pct": 10,
-      "lid_closed": false
+      "lid_closed": false,
+      "lid_limit_hours": 12
     },
     "agent": {
       "enabled": true,

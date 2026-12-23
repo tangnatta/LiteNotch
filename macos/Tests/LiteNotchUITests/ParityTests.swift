@@ -117,6 +117,9 @@ final class ParityTests: XCTestCase {
         try within(SettingsLimits.approvalSecs, "agent.approval_timeout_secs")
         try within(SettingsLimits.alertMinutes, "calendar.alert_minutes")
         try within(SettingsLimits.batteryFloor, "caffeine.battery_floor_pct")
+        for h in SettingsLimits.lidLimitHours {
+            XCTAssertTrue(try limit("caffeine.lid_limit_hours").contains(h), "lid limit \(h) h")
+        }
         try within(SettingsLimits.dayStart, "day.start_min")
         try choices(SettingsLimits.timeWarningSecs, "peek.time_warning_secs")
         try choices(SettingsLimits.eyeBreakMins, "peek.eye_break_mins")

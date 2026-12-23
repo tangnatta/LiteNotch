@@ -76,10 +76,11 @@ fn is_safe_path(path: &Path) -> bool {
     }
 }
 
-/// The helper's own cap on one stretch with sleep disabled. LiteNotch turns
-/// the mode off itself after `caffeine::LID_MAX_HOURS` (12); this is the
-/// backstop for a LiteNotch that does not, so it is a little longer.
-const MAX_MINUTES: u32 = 12 * 60 + 10;
+/// The helper's own cap on one stretch with sleep disabled: the longest
+/// limit a user can choose (`caffeine::LID_MAX_HOURS`, 24) plus the hour
+/// between LiteNotch's restarts while someone uses the Mac, plus 10 min.
+/// The backstop for a LiteNotch that does not end the mode itself.
+const MAX_MINUTES: u32 = 25 * 60 + 10;
 /// How often the helper wakes from `read` to check on LiteNotch.
 const TICK_SECS: u32 = 30;
 
@@ -338,8 +339,8 @@ mod tests {
         assert!(cmd.contains("*) break;;"), "anything else ends the helper");
         assert!(cmd.contains("read -r -n 4 -t 30 L <&3"), "bounded reads");
         assert!(
-            cmd.contains("[ $ON = 0 ] || [ $((SECONDS-B)) -lt 43800 ] || break"),
-            "one stretch is capped at 12 hours and 10 minutes"
+            cmd.contains("[ $ON = 0 ] || [ $((SECONDS-B)) -lt 90600 ] || break"),
+            "one stretch is capped at 25 hours and 10 minutes"
         );
         assert!(cmd
             .trim_end()
@@ -445,11 +446,11 @@ mod tests {
                 )
                 .replace("-t 30 ", "-t 2 ")
                 .replace("-ge 29 ]", "-ge 1 ]")
-                .replace("-lt 43800 ]", &format!("-lt {max_secs} ]"))
+                .replace("-lt 90600 ]", &format!("-lt {max_secs} ]"))
         }
 
         fn start(&self, pid: u32) {
-            let cmd = self.command(pid, 43800);
+            let cmd = self.command(pid, 90600);
             crate::script::run("/bin/sh", &["-c", &cmd], Duration::from_secs(5)).unwrap();
         }
 
@@ -543,11 +544,11 @@ mod tests {
                 Err(crate::script::ScriptError::Failed { code: Some(1), .. })
             )
         };
-        assert!(failed(&fx.command(pid, 43800)));
+        assert!(failed(&fx.command(pid, 90600)));
         // A plain file where the pipe should be is not read.
         let plain = Fixture::new("plain");
         std::fs::write(&plain.pipe, b"1\n1\n1\n").unwrap();
-        assert!(failed(&plain.command(std::process::id(), 43800)));
+        assert!(failed(&plain.command(std::process::id(), 90600)));
         assert!(fx.log().is_empty() && plain.log().is_empty());
     }
 
@@ -577,7 +578,7 @@ mod tests {
     fn a_stretch_with_sleep_disabled_is_capped() {
         let fx = Fixture::new("cap");
         let _helper = Helper::create(fx.pipe.clone()).unwrap();
-        // Four seconds instead of 12 hours and 10 minutes.
+        // Four seconds instead of 25 hours and 10 minutes.
         let cmd = fx.command(std::process::id(), 4);
         crate::script::run("/bin/sh", &["-c", &cmd], Duration::from_secs(5)).unwrap();
         fx.expect(&["on"]);
@@ -620,7 +621,7 @@ mod tests {
         let fx = Fixture::new("no-open");
         let _held = Helper::create(fx.pipe.clone()).unwrap();
         // The check passes, then the pipe is gone when it is opened.
-        let cmd = fx.command(std::process::id(), 43800).replace(
+        let cmd = fx.command(std::process::id(), 90600).replace(
             "|| exit 1; exec 3<",
             &format!("|| exit 1; /bin/rm {}; exec 3<", fx.pipe.display()),
         );

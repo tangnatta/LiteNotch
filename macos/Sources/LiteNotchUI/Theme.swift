@@ -119,6 +119,9 @@ enum NT {
     /// when they follow the theme (`ClosedNotchChoice.theme`); otherwise
     /// those are `Color.black`.
     static let panel = dynamic(.panel)
+    /// Tint of Liquid Glass in the dark scheme only (`PanelFill`): untinted
+    /// dark glass let a bright window behind wash out the panel's text.
+    static let glassDarkTint = Color(white: 0.08).opacity(0.4)
     /// Knob of a switched-off toggle.
     static let knob = dynamic(dark: NSColor(white: 1, alpha: 0.85), light: .white)
 
@@ -205,13 +208,13 @@ extension AppearanceConfig {
     }
 
     /// Whether the closed notch and the toast are glass too, not only the
-    /// open panel. Only where they already follow the theme: with a camera
-    /// housing glass would show a black cut-out in a translucent band, and
-    /// "Always dark" keeps them black. The Shrink strip stays solid: on an
+    /// open panel. Not with a camera housing: glass there would show a black
+    /// cut-out in a translucent band. "Always dark" only picks the scheme
+    /// (dark glass), not the material. The Shrink strip stays solid: on an
     /// 8 pt strip the glass would be little more than its edge highlight.
     /// Never while an approval waits (see `drawsGlass`).
     func closedDrawsGlass(hardwareNotch: Bool, approvalPending: Bool, minimized: Bool) -> Bool {
-        !minimized && closedFollowsTheme(hardwareNotch: hardwareNotch) && drawsGlass(approvalPending: approvalPending)
+        !minimized && !hardwareNotch && drawsGlass(approvalPending: approvalPending)
     }
 }
 

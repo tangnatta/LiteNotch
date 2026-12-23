@@ -420,25 +420,37 @@ private struct DateStrip: View {
         // Not lazy: a LazyHStack takes all the height offered, which made
         // the strip tall and the pill square, and saved no measurable time
         // (the circles are Equatable, so a scroll redraws only lit ones).
-        return HStack(spacing: Self.gap) {
+        // The strip is drawn twice: plain, then lit (accent behind) masked
+        // by the pill, so as the pill slides each circle's colours flip
+        // exactly under its edge instead of cross-fading (which blurred).
+        return row(lit: false)
+            .overlay(alignment: .leading) {
+                if let span {
+                    row(lit: true)
+                        .background(NT.accent)
+                        .mask(alignment: .leading) {
+                            Capsule()
+                                .frame(width: CGFloat(span.count) * pitch - Self.gap, height: DateCircle.size)
+                                .offset(x: CGFloat(span.lowerBound) * pitch)
+                        }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            // Keyed on the days, not their places: past days arriving move
+            // every index, and the pill must not slide for that.
+            .animation(Self.motion, value: lit)
+            .padding(.vertical, NSpace.xxs)
+    }
+
+    private func row(lit: Bool) -> some View {
+        HStack(spacing: Self.gap) {
             ForEach(days) { day in
-                DateCircle(day: day, lit: lit.contains(day.id), today: day.id == today) { select(day.id) }
+                DateCircle(day: day, lit: lit, today: day.id == today) { select(day.id) }
                     .equatable()
-                    .id(day.id)
+                    .id(lit ? -day.id - 1 : day.id)  // scrollTo must find only the plain row
             }
         }
-        .background(alignment: .leading) {
-            if let span {
-                Capsule().fill(NT.accent)
-                    .frame(width: CGFloat(span.count) * pitch - Self.gap, height: DateCircle.size)
-                    .offset(x: CGFloat(span.lowerBound) * pitch)
-                    .accessibilityHidden(true)
-            }
-        }
-        // Keyed on the days, not their places: past days arriving move
-        // every index, and the pill must not slide for that.
-        .animation(Self.motion, value: lit)
-        .padding(.vertical, NSpace.xxs)
     }
 
     /// The lead day at the left edge (after this layout, so it counts

@@ -328,9 +328,10 @@ impl Core {
     }
 
     /// The runtime should read the input idle time and send
-    /// `Input::InputIdle`: a still-working check is due.
+    /// `Input::InputIdle`: a still-working check, or closed-lid mode's
+    /// hourly check for someone at the Mac, is due.
     pub fn wants_idle(&self) -> bool {
-        self.idle_wanted
+        self.idle_wanted || self.caffeine.wants_activity_check()
     }
 
     /// The answer to `wants_idle`: seconds since the keyboard or mouse was
@@ -1131,7 +1132,7 @@ mod tests {
         // The Mac is awake with the lid shut, but nobody sees the screen.
         lid(&mut c, true, false, T0 + 2 * MIN);
         // Only the 12-hour limit of closed-lid mode is left to wake for.
-        assert_eq!(c.next_deadline(), Some(T0 + 12 * 3_600_000));
+        assert_eq!(c.next_deadline(), Some(T0 + 2 * MIN + 12 * 3_600_000));
         c.apply(Input::Tick, T0 + 30 * MIN);
         assert_eq!(compact(&c, T0 + 30 * MIN).peek, None);
         // Opening it starts the eye break over; the gauge goes on from

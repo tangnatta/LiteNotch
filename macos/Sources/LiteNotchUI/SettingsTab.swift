@@ -222,6 +222,9 @@ struct SettingsTab: View {
                         set: { draft.appearance.shrink = $0 }),
                     label: "Shrink", height: NControl.small)
             }
+            toggle(
+                "Shrink in full screen", $draft.general.shrinkFullScreen,
+                caption: "A thin strip while a video or app is full screen. Peeks and notifications still show.")
         } else {
             // Beside a camera housing the only useful choice is to keep
             // the sides clear: an empty notch already is just the notch.
@@ -724,6 +727,17 @@ struct SettingsTab: View {
         }
         if c.lid == .pending {
             WarningText(text: lidCaption(c)).nfont(.caption)
+        }
+        if draft.caffeine.lidClosed {
+            row(
+                "Lid mode ends after",
+                caption: "With the lid closed, or with nobody using the Mac. Opening the lid or typing starts it over."
+            ) {
+                SegmentedPill(
+                    options: SettingsLimits.lidLimitHours.map { ($0, "\($0)h") },
+                    selection: $draft.caffeine.lidLimitHours,
+                    label: "Lid mode limit", height: NControl.small)
+            }
         }
         if let g = c.guardText, !g.isEmpty {
             VText(g).nfont(.caption).foregroundStyle(NT.text2).lineLimit(2)

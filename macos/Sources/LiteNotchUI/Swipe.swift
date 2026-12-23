@@ -97,7 +97,7 @@ public struct SwipeTracker {
 
 extension PanelState {
     /// Every tab in the bar's order, left to right.
-    var swipeTabs: [Tab] {
+    public var swipeTabs: [Tab] {
         TabBar.left + TabBar.right(view?.settings)
     }
 
@@ -114,7 +114,7 @@ extension PanelState {
             let tabs = swipeTabs
             guard let i = tabs.firstIndex(of: tab) else { return }
             let j = (i + (step.forward ? 1 : -1) + tabs.count) % tabs.count
-            selectTab(tabs[j])
+            selectTab(tabs[j], forward: step.forward)
         case .vertical:
             guard tab == .home, let vm = view, let start, homeCardFrame.contains(start) else { return }
             let pages = HomeCardPick.pages(vm)

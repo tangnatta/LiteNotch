@@ -361,6 +361,32 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   bar by 8 pt hid its middle (`islandToastLift`, removed).
   Checked with `scripts/sample-sheet.py --only banner --crop 220` and
   `LiteNotchUITests`; not yet seen in the running app.
+  In Mission Control the panel is hidden by macOS (`.transient` in
+  `NotchPanel`, Dec 2026); with `.stationary` it stayed on top of the
+  Spaces bar. Shrinking it there instead was dropped: there is no public
+  way to know Mission Control is open (only the Dock's private
+  Accessibility notifications, or polling). Seen in the running app.
+  Settings › General › Shrink in full screen (`general.shrink_full_screen`,
+  off by default, offered only without a hardware notch): while a display
+  without a notch shows a full-screen app, a video or a full-screen
+  terminal alike, its closed notch shrinks as Shrink Always does (the
+  120 x 8 pt strip; peeks, banners and approvals still show), through
+  `PanelState.fullScreen`. A display with a notch is never affected: there
+  the notch already sits in the black band a full-screen app leaves.
+  `FullScreenSpaces` reads that from the private `CGSCopyManagedDisplaySpaces`
+  (see Private and undocumented APIs) only while the setting is on: on every
+  Space change (`activeSpaceDidChangeNotification`, which updates only the
+  shrink, `updateFullScreen`, since re-placing the panels inside a
+  full-screen Space could read a menu bar of 0) and at the end of
+  `rebuild`, never on a timer.
+  Tried first and dropped (Dec 2026): hiding the panel in full screen (the
+  user wanted it findable, and left alone beside a notch). Dropping
+  `.fullScreenAuxiliary` did nothing either: macOS still draws a
+  non-activating panel over full-screen apps. Comparing other apps' window
+  sizes with the screen (the public way) was not used: beside a notch a
+  full-screen window sits below the camera band, and an auto-hidden menu
+  bar fools it. Seen in the running app on a Mac without a notch (Dec
+  2026): the shrink in a full-screen browser video, and leaving it.
   Island sizes derive from the measured menu bar height; all geometry
   lives in `NotchLayout` (`Geometry.swift`).
   The accent (`appearance.accent`) is `#RRGGBB`, `system` (macOS's accent,
@@ -395,16 +421,24 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   by another, which put the icons outside the capsule.
   `appearance.material` (Settings → General → Panel): Solid (default) or
   Glass, macOS 26 Liquid Glass for the open panel. The closed notch and
-  the toast are glass too only without a hardware notch and with Closed
-  notch: Match theme (`closedDrawsGlass`), and the glass then stays through
-  opening and closing; with a notch, or Always dark, they stay black to
-  blend with the camera housing, and the Shrink strip stays solid. Glass needs a
+  the toast are glass too whenever there is no hardware notch
+  (`closedDrawsGlass`), and the glass then stays through opening and
+  closing; with a notch they stay black to blend with the camera housing,
+  and the Shrink strip stays solid. Closed notch only picks the scheme:
+  Always dark is dark glass, Match theme follows the theme (Dec 2026:
+  Always dark used to force solid black too; they are separate choices). Glass needs a
   build with the macOS 26 SDK (`#if compiler(>=6.2)`) and macOS 26 at run
   time (`GlassSupport`); otherwise the row is disabled with the reason and
   the panel draws Solid. `ImageRenderer` snapshots never show glass.
-  Glass is always Apple's Frosted (`regular`) glass, untinted; there are
-  no style or tint options (tried and dropped), so the system's own glass
-  setting applies.
+  Glass is always Apple's Frosted (`regular`) glass; there are no style or
+  tint options (tried and dropped), so the system's own glass setting
+  applies. It is untinted in the light scheme and darkened a little in the
+  dark one (`NT.glassDarkTint`, `PanelFill`; Dec 2026): untinted dark glass
+  let a bright window behind wash out the panel's text. The window's
+  `appearance` follows the theme (`NotchPanelController.make`): glass reads
+  the window's NSAppearance, not SwiftUI's colorScheme, so a Light theme on
+  a Dark system drew dark glass. Checked in the running app on Sea's fork
+  (macOS 27.2) with live renders of each look; snapshots never draw glass.
   While an approval is waiting the panel is drawn Solid even with Glass
   chosen: its text is contrast-tested against the solid colour only.
 - **Agent integration** is Claude Code hooks → `litenotch hook` (reads the
@@ -650,7 +684,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
     it). The strip opens with today at its left edge, again after past
     days arrive (`lead`); once the user scrolls it moves as little as
     needed to keep the pill in view. The pill animates on the lit days,
-    not their indices, so days arriving do not slide it. A click scrolls
+    not their indices, so days arriving do not slide it. The strip is drawn twice, plain and lit, the lit copy masked by
+    the pill, so colours flip right under its edge as it slides; animating
+    each circle's colour cross-faded the text and looked blurred (Dec
+    2026). Not yet seen in the running app. A click scrolls
     the list to that day. A sideways swipe over the strip scrolls it
     instead of changing tab (`calendarStripFrame`).
   - *The form* writes title, times, calendar, place, link and notes
@@ -1008,12 +1045,27 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   restores sleep and exits when the pipe closes (LiteNotch quit or crashed:
   at once), when the LiteNotch process (pid + start time) is gone (checked
   every 30 s, for the case of something else holding the pipe), after
-  12 h 10 min in one stretch with sleep disabled (measured on the shell's
+  25 h 10 min in one stretch with sleep disabled (measured on the shell's
   clock from the last off-to-on change, so repeating `1` does not stretch
   it), or when it reads anything but `0` or `1`. It opens the pipe before
   it first sets the flag, so a failure there changes nothing. The core
-  ends the mode itself after 12 h (`caffeine::LID_MAX_HOURS`) with a
-  notification, so in normal use the helper's cap never fires and the
+  ends the mode itself after `caffeine.lid_limit_hours` (Settings ›
+  Keep awake › Lid mode ends after: 4, 8, 12 default, 24 h; core keeps
+  1 to `LID_MAX_HOURS` = 24) with the lid shut or nobody at the Mac, with a
+  notification. The count starts over when the lid closes or opens, and
+  while it is open an hourly check (`Caffeine::on_idle`, the same one idle
+  reading as the break check, through `Core::wants_idle`) restarts it from
+  the last keyboard or mouse use if that was within the hour; with nobody
+  there (screen asleep) it runs on. Opening and each successful check send
+  the helper `0` then `1`, which restarts its backstop (repeating `1` alone
+  still does not); closing does not, since off then on with the lid shut
+  could let the Mac sleep in between, so the core also ends the mode 25 h
+  after the helper's last restart (`HELPER_SPAN_MS`), before the helper's
+  25 h 10 min (`MAX_MINUTES`). "Never" is not offered: the helper needs a
+  fixed cap, set once per password. Reported Dec 2026: the cap was 12 h
+  from turning the mode on, so a day of opening and closing the lid ended
+  it and the next close slept the Mac. Only with no external display
+  (otherwise the lid is never counted as shut). Unit-tested, not yet seen with a real lid. In normal use the helper's cap never fires and the
   helper stays for the next enable. If the helper is gone anyway, two
   things notice: closing the lid (the runtime checks the flag once, then
   `Input::LidLost` ends the mode with a notification), and the next enable
@@ -1270,6 +1322,7 @@ alone and only that result counts. `--serial` runs them one at a time:
 | dayover | the closed notch on day progress after the day ended (every icon change past; `ChangeSchedule` hands SwiftUI only times to come, `.explicit` with past ones redrew nonstop) | ≤ 1.0 % | ≤ 30 MB |
 | notes | the panel open on the Notes tab, a 200-line note (styles, three lists, a table; `BenchNotesSource`, never the real Notes) in the editor, keyboard held as after a click. Dec 2026: 0.05 %, 28 MB | ≤ 1.5 % | ≤ 40 MB |
 | notestyping | the same, typing a key every 0.15 s (a Return every 40, `LITENOTCH_BENCH_NOTES_TYPE`). Dec 2026: 4.9–5.6 %, 28 MB; restyling the whole note on each key measured 16.8 %, so only the edited paragraphs are restyled (`RichNoteText.restyle(_:in:)`). Without the keyboard held the panel closed whenever the pointer was elsewhere and the run measured nothing | ≤ 8.0 % | ≤ 40 MB |
+| tabs (by name only, not in CI) | the panel open, changing to the next tab every second (the page slide and the tab bar's pill running all the time; `LITENOTCH_BENCH_TABS`). Dec 2026, alone: main's fade 6.1–6.6 %; the slide via `.push` on `NMotion.base` 21 %, on `NMotion.fast` 8.3 %; `TabPush` (offset in `visualEffect`, `fast`) 5.8 %. The pill alone costs nothing measurable. Often measures a panel that is not open (~0.3 %, 21–26 MB), so it is left out of the default list and `--check`; read only the runs with ~30 MB | ≤ 10.0 % | ≤ 40 MB |
 | closedglass | the closed notch drawn with glass (Island, Match theme, light) and a countdown; needs a display without a notch | ≤ 1.0 % | ≤ 30 MB |
 
 Bundle ≤ 15 MB (measured on `dist/LiteNotch.app`); Rust line coverage ≥ 90 %;
@@ -1308,6 +1361,52 @@ A feature was removed for cost: bars that followed the music through a
 Core Audio tap cost about 3 % CPU and 7 MB while playing, against 0 % for
 the plain animation.
 
+## Private and undocumented APIs (open issues: re-check on every macOS update)
+
+Each of these can break without notice. None may take anything else down
+with it: when one fails, only its own feature goes quiet. So private
+functions are looked up at run time (`dlsym`) and never linked by name
+(`@_silgen_name` or an `extern` declaration): a symbol a macOS update
+removed would stop the app from launching. Add every new
+one here with where it lives, what breaks, and how to check it.
+
+Apple private or undocumented:
+- **MediaRemote** (`/System/Library/PrivateFrameworks/MediaRemote.framework`,
+  `MRMediaRemoteGetNowPlayingInfo`, `…RegisterForNowPlayingNotifications`,
+  `…SendCommand`, the `kMRMediaRemote…` keys) in `macos/NowPlayingHelper/nowplaying.m`,
+  loaded into the entitled `/usr/bin/perl` because macOS 15.4+ answers only
+  Apple-entitled processes. Breaks: now playing, the progress ring, track
+  peeks, transport buttons. Check: play something in a browser tab.
+- **`responsibility_get_pid_responsible_for_pid`** (private libsystem, `dlsym`)
+  in `nowplaying.m`, to name the app behind a helper process. Breaks: the
+  wrong app named as the player.
+- **`CGSMainConnectionID` / `CGSCopyManagedDisplaySpaces`** (private
+  CoreGraphics/SkyLight, `dlsym`) in `FullScreenSpaces.swift`; reads
+  the keys `Display Identifier`, `Current Space`, `ManagedSpaceID`, `Spaces`,
+  `TileLayoutManager`, `type` (4 = full screen). Breaks: "Shrink in full
+  screen" stops shrinking (the notch shows as usual). Check: turn it on, on
+  a Mac without a notch, and make a video full screen.
+- **`AppleClamshellState`** (an undocumented `IOPMrootDomain` property) in
+  `crates/platform/src/display.rs`. Breaks: closed-lid mode cannot tell the
+  lid is shut.
+- **`com.apple.screenIsLocked` / `com.apple.screenIsUnlocked`** (undocumented
+  distributed notifications) in `ScreenPresence.swift`. Breaks: reminders
+  and the gauges count time while the screen is locked.
+- **Notification Center's accessibility tree** (`com.apple.notificationcenterui`,
+  its banner subroles and identifiers) in `SystemNotificationObserver.swift`.
+  Breaks: other apps' banners stop appearing. Never yet run against the real
+  one (see Not done yet).
+- **`x-apple.systempreferences:` URLs** in `Bridge.swift`. Breaks: the
+  "Open System Settings" buttons open the wrong pane or nothing.
+
+Other vendors' undocumented formats and endpoints (see How it works):
+- Claude Code session transcripts (today's token totals), Codex session
+  logs (`rollout-*.jsonl`, Codex limits).
+- `claude.ai/api/organizations/{org}/usage` and Claude Desktop's cookie
+  store layout (Chromium `v10`, the `Claude Safe Storage` key).
+- `api.anthropic.com/api/oauth/usage` with `anthropic-beta: oauth-2025-04-20`
+  and the `Claude Code-credentials` Keychain item.
+
 ## Decisions and why
 
 - SwiftUI shell instead of a Rust GUI toolkit or Tauri: the notch needs an
@@ -1345,6 +1444,16 @@ the plain animation.
   line one thing up with another, and a few large one-off offsets (24, 26,
   40). Checked with before/after renders of every fixture
   (`LiteNotchSnapshot`) and `OverflowTests`; not yet seen in the running app.
+- Liquid Glass draws its active look only in a window with the active
+  appearance, normally the key window, and grey frost otherwise; the
+  panel is rarely key, so `NotchPanel` overrides AppKit's private
+  `_hasActiveAppearance` (and `…IgnoringKeyFocus`) to claim it while open
+  or showing a toast; the closed notch stays inactive (Dec 2026,
+  checked on macOS 27.2: the same pixels as a key window). Making the
+  panel key while open was tried and dropped: it took the keyboard from
+  the app the user was typing in. Undocumented, so a macOS update may
+  rename it; then the glass is grey again and nothing else breaks
+  (`NotchPanelTests` checks the selectors are still answered).
 
 ## Not done yet
 

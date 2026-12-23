@@ -188,6 +188,18 @@ enum Bench {
                     }
                 }
             }
+            // Change to the next tab every this many seconds, round the bar:
+            // the tab change animation, running the whole time.
+            if let secs = env["LITENOTCH_BENCH_TABS"].flatMap(Double.init), secs > 0 {
+                Timer.scheduledTimer(withTimeInterval: secs, repeats: true) { _ in
+                    MainActor.assumeIsolated {
+                        let p = model.primary
+                        let tabs = p.swipeTabs
+                        let i = tabs.firstIndex(of: p.tab) ?? 0
+                        p.selectTab(tabs[(i + 1) % tabs.count])
+                    }
+                }
+            }
         }
     #else
         static let dataDir: String? = nil

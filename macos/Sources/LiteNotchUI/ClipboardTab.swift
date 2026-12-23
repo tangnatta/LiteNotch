@@ -69,7 +69,8 @@ struct ClipboardTab: View {
                 ) { model.pickColor() }
                 ConfirmPill(
                     title: "Clear history", question: ConfirmGate.question(count: clearCount),
-                    help: "Remove everything except pinned items, and the picked colours", enabled: hasUnpinned, height: 30
+                    help: "Remove everything except pinned items, and the picked colours", enabled: hasUnpinned && filter == .all,
+                    height: 30
                 ) {
                     model.send(.clipClear)
                 }

@@ -143,7 +143,11 @@ struct SettingsTab: View {
             }
             .frame(width: 132)
             .onChange(of: search) { _, q in
-                if !q.isEmpty, let first = SettingsSearch.matches(q).first { model.settingsSection = first }
+                // Stay on the shown section while it still matches.
+                let found = SettingsSearch.matches(q)
+                if !q.isEmpty, !found.contains(model.settingsSection), let first = found.first {
+                    model.settingsSection = first
+                }
             }
             .onChange(of: searching) { _, f in model.requestKeyboard(f) }
             .onDisappear { if searching { model.requestKeyboard(false) } }

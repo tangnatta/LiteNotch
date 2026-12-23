@@ -383,10 +383,22 @@ extension NotchGeometry {
         case .usage: return 84
         case .meeting: return 54
         case .media: return 24
-        case .approval: return textWidth(c.value, chars: 32) + (c.count > 1 ? 20 : 0)
+        // Measured: an estimate per letter left the Island row ~4 pt short.
+        case .approval: return measuredWidth(c.value, .emphasis) + (c.count > 1 ? 5 + badgeWidth(c.count) : 0)
         case .banner, .agent: return textWidth(c.title, chars: 32)
         case .nudge: return textWidth(c.value, chars: 32)
         }
+    }
+
+    /// Width of `s` in the semibold, monospaced-digit cut of a type role.
+    static func measuredWidth(_ s: String, _ type: NType, weight: NSFont.Weight = .semibold) -> CGFloat {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: type.size, weight: weight)
+        return ceil(NSAttributedString(string: s, attributes: [.font: font]).size().width)
+    }
+
+    /// A count badge (`CountBadge`): at least 15 pt across.
+    static func badgeWidth(_ count: Int) -> CGFloat {
+        max(15, measuredWidth("\(count)", .badge, weight: .bold))
     }
 
     /// Without a notch there is no camera to keep clear: what the closed

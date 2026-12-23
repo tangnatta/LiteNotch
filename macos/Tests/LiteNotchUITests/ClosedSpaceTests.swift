@@ -124,6 +124,21 @@ final class ClosedSpaceTests: XCTestCase {
         }
     }
 
+    /// Reported: the approval row was wider than the shape in the Island
+    /// style without a notch: the tool's name was estimated, not measured.
+    func testTheApprovalRowFitsItsShapeForAnyToolName() {
+        // Beside a camera housing the wings are another rule, and stay as they are.
+        for m in machines where m.layout.oneRow {
+            for tool in ["Bash", "Write", "WebFetch", "WebSearch", "AskUserQuestion", "mcp__Gmail__WWWW"] {
+                for count in [1, 2, 12] {
+                    let a = CompactView(kind: .approval, title: "api", value: tool, endsAtMs: nil, totalSecs: nil, count: count)
+                    check(ClosedContent(primary: a), on: m, "approval \(tool) x\(count)")
+                    check(ClosedContent(primary: a, waiting: true), on: m, "approval \(tool) x\(count) with the dot")
+                }
+            }
+        }
+    }
+
     /// The dot with its countdown ring takes a wider frame than the dot
     /// alone, and still fits: a row's icon slot and a wing both hold it.
     func testTheApprovalRingFitsInEveryLayout() {

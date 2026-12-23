@@ -143,8 +143,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Nothing rotates. Settings › Notch (`NotchPriority.swift`) edits the
   order with a preview drawn by the real closed-notch view; its
   `NotchPriority.resolve` repeats the core's rule and both are tested
-  against the same cases. The banner that an event is starting carries
-  `action: pause_focus` while a focus session runs; its button sends
+  against the same cases. A calendar banner (the reminder or
+  "starting now") carries `action: pause_focus` while a focus session runs; its button sends
   `pomodoro_pause` (pause only, never resume). The "Timer done" banner
   carries `action: timer_again` (button Again) while the countdown still
   shows as done; it sends `timer_toggle`, which from done starts the same

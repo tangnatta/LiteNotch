@@ -70,8 +70,7 @@ const RESERVED_SOURCES: &[&str] = &[
     "calendar",
     "update",
 ];
-/// How the "starting now" notice of a calendar event begins; the banner
-/// with this body offers to pause a running focus session.
+/// How the "starting now" notice of a calendar event begins.
 const CALENDAR_STARTING: &str = "Starting now";
 /// Usage percentages that raise an alert, lowest first.
 const USAGE_ALERT_LEVELS: [u8; 2] = [80, 95];
@@ -2551,10 +2550,8 @@ impl Core {
         if n.source == "pomodoro" && n.title == presentation::STILL_WORKING_BANNER {
             return self.break_running(0).then_some(BannerAction::SkipBreak);
         }
-        (n.source == "calendar"
-            && n.body.starts_with(CALENDAR_STARTING)
-            && self.pomodoro.is_focus_running())
-        .then_some(BannerAction::PauseFocus)
+        (n.source == "calendar" && self.pomodoro.is_focus_running())
+            .then_some(BannerAction::PauseFocus)
     }
 
     /// What the closed notch shows, and what it shows beside that.
@@ -3431,7 +3428,8 @@ mod tests {
         c.apply(Input::Tick, at);
         let v = c.view(at);
         assert_eq!(kinds(&v), (ActivityKind::Banner, None), "the reminder");
-        assert_eq!(v.inbox.banner.as_ref().and_then(|b| b.action), None);
+        let action = v.inbox.banner.as_ref().and_then(|b| b.action);
+        assert_eq!(action, Some(BannerAction::PauseFocus));
         cmd(&mut c, Command::NotifyDismissBanner, at + 1);
         let v = c.view(at + 1);
         assert_eq!(
@@ -3491,6 +3489,17 @@ mod tests {
         let v = c.view(T0 + 1);
         assert!(v.inbox.history.is_empty());
         assert_eq!(v.inbox.banner, None);
+    }
+
+    #[test]
+    fn a_reminder_offers_no_pause_when_no_focus_session_runs() {
+        let mut c = with_calendar();
+        let events = vec![event("e1", "Design review", T0 + 4 * 60_000, 30)];
+        cmd(&mut c, Command::CalendarEvents { events }, T0);
+        c.apply(Input::Tick, T0);
+        let banner = c.view(T0).inbox.banner.expect("reminder");
+        assert!(banner.body.starts_with("Starts in"));
+        assert_eq!(banner.action, None);
     }
 
     #[test]

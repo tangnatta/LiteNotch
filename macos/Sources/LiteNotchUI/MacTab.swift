@@ -20,9 +20,27 @@ struct MacTab: View {
         } else if let store = model.app?.mac {
             MacPane(
                 store: store, brew: model.view?.settings.mac.brew == true,
-                battery: model.view?.settings.mac.batteryHealth == true)
+                battery: model.view?.settings.mac.batteryHealth == true,
+                buildRoot: model.view?.settings.mac.buildFolders == true ? model.view?.settings.mac.buildRoot : nil,
+                sessions: (model.view?.agents.sessions ?? []).filter { $0.status != .ended }.map(\.cwd),
+                chooseRoot: { chooseBuildRoot() })
         } else {
             EmptyState(symbol: "internaldrive", title: "Not available", hint: "")
+        }
+    }
+
+    private func chooseBuildRoot() {
+        let open = NSOpenPanel()
+        open.canChooseDirectories = true
+        open.canChooseFiles = false
+        open.prompt = "Choose"
+        open.message = "Choose the folder your projects are in."
+        // There is no Dock icon, so the app must come forward for its own dialog.
+        NSApp.activate(ignoringOtherApps: true)
+        open.begin { answer in
+            guard answer == .OK, let url = open.url, var s = model.view?.settings else { return }
+            s.mac.buildRoot = url.path
+            model.send(.setSettings(s))
         }
     }
 }
@@ -32,13 +50,17 @@ struct MacPane: View {
     @ObservedObject var store: MacStore
     var brew = false
     var battery = false
+    /// nil: build folders are off. Empty: no folder chosen yet.
+    var buildRoot: String? = nil
+    var sessions: [String] = []
+    var chooseRoot: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: NSpace.m) {
             header
             NotchScroll { list }
         }
-        .task { await store.refresh(brew: brew, battery: battery) }
+        .task(id: buildRoot) { await store.refresh(brew: brew, battery: battery, builds: buildRoot ?? "") }
     }
 
     var list: some View {
@@ -48,6 +70,7 @@ struct MacPane: View {
             }
             cleanable
             downloads
+            if let buildRoot { buildFolders(buildRoot) }
             if brew { homebrew }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -86,7 +109,7 @@ struct MacPane: View {
                         TextPill(title: "Try again", height: NControl.small) { Task { await store.checkUpdates() } }
                     } else {
                         IconButton(symbol: "arrow.clockwise", label: "Refresh", size: NGlyph.small) {
-                            Task { await store.refresh(force: true, brew: brew, battery: battery) }
+                            Task { await store.refresh(force: true, brew: brew, battery: battery, builds: buildRoot ?? "") }
                         }
                     }
                 }
@@ -154,6 +177,45 @@ struct MacPane: View {
                         title: "Move to Trash", question: "Move \(MacText.bytes(f.bytes))?",
                         help: "Moves it to the Trash; you can put it back from there.", height: NControl.small
                     ) { Task { await store.trash(f) } }
+                }
+            }
+        }
+    }
+
+    // MARK: Build folders
+
+    @ViewBuilder private func buildFolders(_ root: String) -> some View {
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            HStack(spacing: NSpace.m) {
+                SectionLabel(text: "Build folders")
+                if store.findingBuilds { ProgressView().controlSize(.mini) }
+                Spacer(minLength: NSpace.m)
+                if !root.isEmpty {
+                    Text(verbatim: MacText.visible((root as NSString).abbreviatingWithTildeInPath)).nfont(.caption)
+                        .foregroundStyle(NT.text3).lineLimit(1).truncationMode(.head)
+                }
+                TextPill(title: "Choose folder", height: NControl.small) { chooseRoot() }
+            }
+            if root.isEmpty {
+                note("Choose the folder your projects are in.")
+            } else if store.builds.isEmpty {
+                note(store.findingBuilds ? "Looking\u{2026}" : "No build folders found.")
+            }
+            if !root.isEmpty {
+                ForEach(store.builds) { f in
+                    row("\(MacText.name(f.url.deletingLastPathComponent()))/\(MacText.name(f.url))", nil, f.bytes) {
+                        TextPill(title: "Show", height: NControl.small) {
+                            NSWorkspace.shared.activateFileViewerSelecting([f.url])
+                        }
+                        if let why = store.blocked(f, sessions: sessions) {
+                            Text(verbatim: why).nfont(.caption).foregroundStyle(NT.text3)
+                        } else {
+                            ConfirmPill(
+                                title: "Move to Trash", question: "Move \(MacText.bytes(f.bytes))?",
+                                help: "Moves it to the Trash; the next build makes it again.", height: NControl.small
+                            ) { Task { await store.trashBuild(f, sessions: sessions) } }
+                        }
+                    }
                 }
             }
         }

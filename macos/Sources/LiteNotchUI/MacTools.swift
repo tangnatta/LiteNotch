@@ -94,6 +94,8 @@ public protocol MacProbe: Sendable {
     func size(of url: URL) -> Int64?
     /// Files at least `min` bytes under `dir`, largest first.
     func bigFiles(in dir: URL, min: Int64, limit: Int) -> [BigFile]
+    /// Folders a build made, under `root`, largest first.
+    func buildFolders(in root: URL, limit: Int) -> [BigFile]
     func systemUpdates() async -> UpdateState
     /// `.absent` when Homebrew is not installed.
     func brewOutdated() async -> BrewState
@@ -104,6 +106,29 @@ public protocol MacProbe: Sendable {
 public enum MacText {
     public static let bigFileMin: Int64 = 100_000_000
     public static let bigFileLimit = 5
+    public static let buildLimit = 20
+    public static let buildDepth = 6
+    /// What a build makes, and the file that must sit beside it.
+    static let buildManifests = ["node_modules": "package.json", "target": "Cargo.toml", ".build": "Package.swift"]
+
+    static func isBuildFolder(_ url: URL) -> Bool {
+        guard let manifest = buildManifests[url.lastPathComponent] else { return false }
+        return MacStore.isPlainFolder(url)
+            && FileManager.default.fileExists(atPath: url.deletingLastPathComponent().appendingPathComponent(manifest).path)
+    }
+
+    /// Whether a session works in `folder`, above it or below it. Compared
+    /// without case, as the disk usually is: that only refuses more.
+    public static func inUse(_ folder: URL, by cwds: [String]) -> Bool {
+        func parts(_ url: URL) -> [String] { url.resolvingSymlinksInPath().pathComponents.map { $0.lowercased() } }
+        let mine = parts(folder)
+        return cwds.contains { cwd in
+            guard cwd.hasPrefix("/") else { return false }
+            let theirs = parts(URL(fileURLWithPath: cwd))
+            return theirs.starts(with: mine) || mine.starts(with: theirs)
+        }
+    }
+
     /// Read again on opening the tab only after this long.
     public static let staleSecs: TimeInterval = 300
     /// macOS updates are asked for at most this often (it needs the network).
@@ -209,6 +234,8 @@ public final class MacStore: ObservableObject {
     /// Measured size per spot id; a missing id is not on this Mac.
     @Published public private(set) var sizes: [String: Int64] = [:]
     @Published public private(set) var bigFiles: [BigFile] = []
+    @Published public private(set) var builds: [BigFile] = []
+    @Published public private(set) var findingBuilds = false
     @Published public private(set) var update: UpdateState = .unknown
     /// When `update` was last answered.
     @Published public private(set) var checkedAt: Date?
@@ -222,6 +249,8 @@ public final class MacStore: ObservableObject {
     private var measuredAt: Date?
     private var updateAt: Date?
     private var brewAt: Date?
+    private var buildRoot = ""
+    private var buildsAt: Date?
 
     public init(probe: MacProbe) { self.probe = probe }
 
@@ -236,7 +265,9 @@ public final class MacStore: ObservableObject {
 
     /// On opening the tab: measure again when older than `staleSecs`, ask
     /// for macOS updates (and Homebrew's, when on) when older than `updateSecs`.
-    public func refresh(force: Bool = false, brew: Bool = false, battery: Bool = false, now: Date = Date()) async {
+    public func refresh(
+        force: Bool = false, brew: Bool = false, battery: Bool = false, builds: String = "", now: Date = Date()
+    ) async {
         // Quick (a registry read and ~60 ms of system_profiler), so no staleness rule.
         if battery {
             let probe = probe
@@ -246,12 +277,34 @@ public final class MacStore: ObservableObject {
             measuredAt = now
             await measure()
         }
+        async let found: Void = findBuilds(in: builds, force: force, now: now)
         // Beside the macOS check, not after it: that one can take a minute.
         async let homebrew: Void = checkBrew(wanted: brew, force: force, now: now)
         if force || updateAt.map({ now.timeIntervalSince($0) >= MacText.updateSecs }) ?? true {
             await checkUpdates(now: now)
         }
         await homebrew
+        await found
+    }
+
+    /// Walks `root` (empty: off) as often as the disk is measured, and at
+    /// once when the folder changes.
+    private func findBuilds(in root: String, force: Bool, now: Date) async {
+        guard !root.isEmpty,
+            force || root != buildRoot || buildsAt.map({ now.timeIntervalSince($0) >= MacText.staleSecs }) ?? true
+        else { return }
+        if root != buildRoot { builds = [] }
+        buildRoot = root
+        buildsAt = now
+        findingBuilds = true
+        let probe = probe
+        let found = await Task.detached(priority: .utility) {
+            probe.buildFolders(in: URL(fileURLWithPath: root), limit: MacText.buildLimit)
+        }.value
+        // Another folder was chosen meanwhile: its own walk will answer.
+        guard buildRoot == root else { return }
+        builds = found
+        findingBuilds = false
     }
 
     private func checkBrew(wanted: Bool, force: Bool, now: Date) async {
@@ -333,6 +386,32 @@ public final class MacStore: ObservableObject {
         await refresh(force: true)
     }
 
+    /// Why a found folder cannot be moved right now; nil when it can.
+    public func blocked(_ folder: BigFile, sessions cwds: [String]) -> String? {
+        MacText.inUse(folder.url, by: cwds) ? "An agent is working there" : nil
+    }
+
+    /// Moves one of the folders the walk found to the Trash. `cwds` are the
+    /// live agent sessions' folders, as of the click.
+    public func trashBuild(_ folder: BigFile, sessions cwds: [String]) async {
+        let root = buildRoot
+        guard builds.contains(folder), blocked(folder, sessions: cwds) == nil, MacText.isBuildFolder(folder.url) else { return }
+        // No part of the way down from the chosen folder may have become a link.
+        let base = URL(fileURLWithPath: root).resolvingSymlinksInPath().pathComponents
+        let real = folder.url.resolvingSymlinksInPath().pathComponents
+        let depth = real.count - base.count
+        guard depth > 0, real.starts(with: base),
+            folder.url.standardizedFileURL.pathComponents.suffix(depth) == real.suffix(depth)
+        else { return }
+        do {
+            try probe.trash(folder.url)
+            problem = nil
+        } catch {
+            problem = "\(MacText.name(folder.url)) could not be moved to the Trash."
+        }
+        await refresh(force: true, builds: root)
+    }
+
     /// A real folder, not a link to somewhere else.
     nonisolated static func isPlainFolder(_ url: URL) -> Bool {
         guard let v = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]) else { return false }
@@ -398,6 +477,27 @@ public struct SystemMacProbe: MacProbe {
                 let n = v.totalFileAllocatedSize, Int64(n) >= min
             else { continue }
             found.append(BigFile(url: f, bytes: Int64(n)))
+        }
+        return Array(found.sorted { $0.bytes > $1.bytes }.prefix(limit))
+    }
+
+    public func buildFolders(in root: URL, limit: Int) -> [BigFile] {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
+        guard MacStore.isPlainFolder(root),
+            let e = FileManager.default.enumerator(
+                at: root, includingPropertiesForKeys: keys, options: [.skipsPackageDescendants],
+                errorHandler: { _, _ in true })
+        else { return [] }
+        var found: [BigFile] = []
+        for case let f as URL in e {
+            guard let v = try? f.resourceValues(forKeys: Set(keys)), v.isDirectory == true, v.isSymbolicLink != true else { continue }
+            if MacText.isBuildFolder(f) {
+                e.skipDescendants()
+                if let n = size(of: f) { found.append(BigFile(url: f, bytes: n)) }
+            } else if f.lastPathComponent.hasPrefix(".") || e.level >= MacText.buildDepth {
+                // Hidden folders are passed over, as in the Downloads scan.
+                e.skipDescendants()
+            }
         }
         return Array(found.sorted { $0.bytes > $1.bytes }.prefix(limit))
     }

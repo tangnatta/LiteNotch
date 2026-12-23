@@ -195,6 +195,11 @@ and copies `brew upgrade` for you to run. LiteNotch never upgrades anything.
 **Battery health** (also off) shows the battery's maximum capacity, the same
 figure as System Settings, and its charge cycles.
 
+**Build folders** (also off): choose the folder your projects are in, and the
+tab lists the largest `node_modules`, Rust `target` and SwiftPM `.build`
+folders in it. **Show** opens one in Finder; **Move to Trash** (two clicks)
+moves it, unless an agent is working in that project.
+
 ## 5. Appearance
 
 All in **Settings › General**. The defaults are the original look.

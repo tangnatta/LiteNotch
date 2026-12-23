@@ -58,6 +58,8 @@ final class OverflowTests: XCTestCase {
         vm.settings.mac.enabled = true
         vm.settings.mac.brew = true
         vm.settings.mac.batteryHealth = true
+        vm.settings.mac.buildFolders = true
+        vm.settings.mac.buildRoot = "/Users/me/code"
         vm.settings.general.panelShortcut = true
         vm.settings.clipboard.shortcut = true
         vm.settings.clipboard.screenshots = true

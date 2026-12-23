@@ -28,6 +28,7 @@ final class FakeMacProbe: MacProbe, @unchecked Sendable {
         return real.size(of: url)
     }
     func bigFiles(in dir: URL, min: Int64, limit: Int) -> [BigFile] { real.bigFiles(in: dir, min: min, limit: limit) }
+    func buildFolders(in root: URL, limit: Int) -> [BigFile] { real.buildFolders(in: root, limit: limit) }
     func systemUpdates() async -> UpdateState {
         updateCalls += 1
         return updateAnswer
@@ -220,6 +221,78 @@ final class MacTests: XCTestCase {
         XCTAssertTrue(store.bigFiles.isEmpty)
     }
 
+    func testBuildFoldersNeedTheirManifestAndAreNeverReachedThroughALink() async throws {
+        let probe = FakeMacProbe()
+        probe.file("code/web/package.json", bytes: 1)
+        probe.file("code/web/node_modules/a/package.json", bytes: 1)
+        probe.file("code/web/node_modules/a/node_modules/b", bytes: 1)
+        probe.file("code/rs/Cargo.toml", bytes: 1)
+        probe.file("code/rs/target/debug/bin", bytes: 90_000)
+        probe.file("code/swift/Package.swift", bytes: 1)
+        probe.file("code/swift/.build/out", bytes: 40_000)
+        probe.file("code/notes/target/photo", bytes: 1)
+        probe.file("code/.hidden/Cargo.toml", bytes: 1)
+        probe.file("code/.hidden/target/x", bytes: 1)
+        probe.file("code/1/2/3/4/5/Cargo.toml", bytes: 1)
+        probe.file("code/1/2/3/4/5/target/x", bytes: 1)
+        probe.file("code/1/2/3/4/5/6/Cargo.toml", bytes: 1)
+        probe.file("code/1/2/3/4/5/6/target/x", bytes: 1)
+        probe.file("Elsewhere/p/Cargo.toml", bytes: 1)
+        probe.file("Elsewhere/p/target/x", bytes: 1)
+        probe.file("code/linked/Cargo.toml", bytes: 1)
+        let code = probe.home.appendingPathComponent("code")
+        try FileManager.default.createSymbolicLink(
+            at: code.appendingPathComponent("away"), withDestinationURL: probe.home.appendingPathComponent("Elsewhere"))
+        try FileManager.default.createSymbolicLink(
+            at: code.appendingPathComponent("linked/target"), withDestinationURL: probe.home.appendingPathComponent("Elsewhere/p/target"))
+
+        let store = MacStore(probe: probe)
+        await store.refresh(builds: code.path)
+        let names = store.builds.map { "\($0.url.deletingLastPathComponent().lastPathComponent)/\($0.url.lastPathComponent)" }
+        XCTAssertEqual(Array(names.prefix(2)), ["rs/target", "swift/.build"], "largest first")
+        XCTAssertEqual(Set(names), ["rs/target", "swift/.build", "web/node_modules", "5/target"])
+        XCTAssertEqual(SystemMacProbe().buildFolders(in: code, limit: 1).count, 1)
+    }
+
+    func testABuildFolderAnAgentWorksInOrAroundStays() async throws {
+        let probe = FakeMacProbe()
+        probe.file("code/rs/Cargo.toml", bytes: 1)
+        probe.file("code/rs/target/debug/bin", bytes: 100)
+        let code = probe.home.appendingPathComponent("code")
+        let store = MacStore(probe: probe)
+        await store.refresh(builds: code.path)
+        let target = try XCTUnwrap(store.builds.first)
+        let rs = code.appendingPathComponent("rs").path
+        for cwd in [rs, rs + "/target", rs + "/target/debug", code.path, rs.uppercased()] {
+            XCTAssertEqual(store.blocked(target, sessions: [cwd]), "An agent is working there", cwd)
+            await store.trashBuild(target, sessions: [cwd])
+            XCTAssertTrue(probe.trashed.isEmpty, cwd)
+        }
+        XCTAssertNil(store.blocked(target, sessions: ["", rs + "-other", code.path + "/web"]))
+        await store.trashBuild(BigFile(url: code, bytes: 1), sessions: [])
+        XCTAssertTrue(probe.trashed.isEmpty, "not from the walk")
+        await store.trashBuild(target, sessions: [rs + "-other"])
+        XCTAssertEqual(probe.trashed.map(\.lastPathComponent), ["target"])
+        XCTAssertTrue(store.builds.isEmpty)
+    }
+
+    func testABuildFolderBehindALinkMadeAfterTheWalkStays() async throws {
+        let probe = FakeMacProbe()
+        probe.file("code/rs/Cargo.toml", bytes: 1)
+        probe.file("code/rs/target/x", bytes: 1)
+        probe.file("Elsewhere/Cargo.toml", bytes: 1)
+        probe.file("Elsewhere/target/precious", bytes: 1)
+        let code = probe.home.appendingPathComponent("code")
+        let store = MacStore(probe: probe)
+        await store.refresh(builds: code.path)
+        let target = try XCTUnwrap(store.builds.first)
+        try FileManager.default.removeItem(at: code.appendingPathComponent("rs"))
+        try FileManager.default.createSymbolicLink(
+            at: code.appendingPathComponent("rs"), withDestinationURL: probe.home.appendingPathComponent("Elsewhere"))
+        await store.trashBuild(target, sessions: [])
+        XCTAssertTrue(probe.trashed.isEmpty)
+    }
+
     func testOpeningTheTabAgainSoonReadsNothingAgain() async {
         let probe = FakeMacProbe()
         let store = MacStore(probe: probe)
@@ -253,8 +326,14 @@ final class MacTests: XCTestCase {
         probe.brewAnswer = .outdated([BrewPackage(name: "oven-sh/bun/bun", installed: "1.4.4", current: "1.5.0")])
         let store = MacStore(probe: probe)
         probe.batteryAnswer = BatteryHealth(percent: 87, cycles: 312)
-        await store.refresh(brew: true, battery: true)
-        let shown = MacPane(store: store, brew: true, battery: true)
+        probe.file("code/litenotch/Cargo.toml", bytes: 1)
+        probe.file("code/litenotch/target/x", bytes: 5000)
+        probe.file("code/site/package.json", bytes: 1)
+        probe.file("code/site/node_modules/x", bytes: 100)
+        let code = probe.home.appendingPathComponent("code").path
+        await store.refresh(brew: true, battery: true, builds: code)
+        let shown = MacPane(
+            store: store, brew: true, battery: true, buildRoot: code, sessions: [code + "/site"])
         let pane = VStack {
             shown.frame(height: 40, alignment: .top).clipped(); shown.list
         }

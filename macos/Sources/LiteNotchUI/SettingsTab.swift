@@ -45,6 +45,7 @@ enum SettingsSearch {
         case .general:
             return [
                 "Launch at login", "Open on hover", "Show on every display", "Show Mac tab", "Homebrew updates", "Battery health",
+                "Build folders",
                 "Open the panel with a shortcut", "Latest screenshot in Clipboard", "Battery in the notch",
                 "Warn when the Mac is hot", "Announce for VoiceOver", "Theme", "Accent", "Notch style", "Attached", "Island",
                 "Notch", "Closed notch", "Shrink", "Custom", "Keys", "Check automatically",
@@ -280,6 +281,9 @@ struct SettingsTab: View {
             toggle(
                 "Battery health", $draft.mac.batteryHealth,
                 caption: "The Mac tab shows the battery\u{2019}s capacity and charge cycles.")
+            toggle(
+                "Build folders", $draft.mac.buildFolders,
+                caption: "The Mac tab lists node_modules, target and .build folders in a folder you choose.")
         }
         toggle(
             "Open the panel with a shortcut", $draft.general.panelShortcut,

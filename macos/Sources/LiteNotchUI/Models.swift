@@ -805,7 +805,10 @@ public struct MacConfig: Codable, Equatable {
     public var enabled: Bool
     public var brew: Bool
     public var batteryHealth: Bool
-    public static let `default` = MacConfig(enabled: false, brew: false, batteryHealth: false)
+    public var buildFolders: Bool
+    public var buildRoot: String
+    public static let `default` = MacConfig(
+        enabled: false, brew: false, batteryHealth: false, buildFolders: false, buildRoot: "")
 }
 
 public struct NotesConfig: Codable, Equatable {

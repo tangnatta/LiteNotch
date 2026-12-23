@@ -1033,6 +1033,20 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `AppleSmartBattery` (inside `BatteryData` on macOS 27, beside it before).
   Its `MaxCapacity` is not health: on Apple silicon it is always 100, the
   scale of `CurrentCapacity`. The real reads are not unit-tested.
+  **Build folders** (`mac.build_folders`, off by default; `mac.build_root`,
+  chosen with an `NSOpenPanel` from the tab; the app is not sandboxed, so the
+  path alone is kept, and the core drops one that is not a clean absolute
+  path): `node_modules` beside a `package.json`, `target` beside a
+  `Cargo.toml`, `.build` beside a `Package.swift`, with sizes, the 20
+  largest. Walked off the main thread when the tab opens (again after 5
+  minutes, or at once for a new folder) and on Refresh; no timer. No links,
+  no packages, no other hidden folders, at most 6 levels, and nothing inside
+  a found folder. Show and Move to Trash (two clicks), checked again at the
+  click: still one of those folders, no link on the way down, and no agent
+  session that has not ended working in it, above it or below it (compared
+  without case; the row says so instead of the button). Unit tests against a
+  temp tree and an off-screen render only; the folder picker over the notch
+  panel has not been tried in the running app.
 - **Screenshot shelf** (`clipboard.screenshots`, off by default, Settings ›
   General; 3 of 5 personas, Dec 2026): the newest screenshot or recording
   of the last 10 minutes sits at the top of the Clipboard tab (not the ⇧⌘V

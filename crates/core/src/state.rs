@@ -291,6 +291,25 @@ pub struct MacConfig {
     pub brew: bool,
     /// Off by default: one line on the battery's capacity and cycles.
     pub battery_health: bool,
+    /// Off by default: list `node_modules`, `target` and `.build` folders.
+    pub build_folders: bool,
+    /// The folder the shell looks in for them; absolute, or empty.
+    pub build_root: String,
+}
+
+impl MacConfig {
+    /// A path that cannot be kept exactly is dropped, not repaired.
+    fn normalized(mut self) -> Self {
+        let path = &self.build_root;
+        if !path.starts_with('/')
+            || path.len() > 1024
+            || crate::agent::sanitize(path) != *path
+            || path.chars().any(char::is_control)
+        {
+            self.build_root = String::new();
+        }
+        self
+    }
 }
 
 /// The Notes tab, which reads and writes Apple Notes. The shell does all of
@@ -1155,6 +1174,7 @@ impl Core {
             sound: settings.sound.clone().normalized(),
             day: settings.day.clone().normalized(),
             peek: settings.peek.clone().sanitized(),
+            mac: settings.mac.clone().normalized(),
             body,
             ..settings
         };
@@ -1897,6 +1917,7 @@ impl Core {
         settings.sound = settings.sound.normalized();
         settings.day = settings.day.normalized();
         settings.body = settings.body.normalized();
+        settings.mac = settings.mac.normalized();
         self.body.set_config(&settings.body, !self.is_away(), now);
         if !settings.media.enabled {
             self.media.set(None);
@@ -5734,6 +5755,23 @@ mod tests {
     /// Reported: lid mode ended 12 h after it was turned on, though the lid
     /// had been opened and used since, so the next close slept the Mac. The
     /// limit counts while the lid is shut or nobody uses the Mac.
+    #[test]
+    fn the_build_folder_root_is_kept_only_as_a_clean_absolute_path() {
+        let kept = |p: &str| {
+            MacConfig {
+                build_root: p.into(),
+                ..MacConfig::default()
+            }
+            .normalized()
+            .build_root
+        };
+        assert_eq!(kept("/Users/me/โค้ด my app"), "/Users/me/โค้ด my app");
+        for bad in ["code", "~/code", "/a\nb", "/a\u{202e}b"] {
+            assert_eq!(kept(bad), "", "{bad:?}");
+        }
+        assert_eq!(kept(&format!("/{}", "a".repeat(1024))), "");
+    }
+
     #[test]
     fn the_lid_limit_counts_only_with_the_lid_shut_or_nobody_at_the_mac() {
         let mut c = core();

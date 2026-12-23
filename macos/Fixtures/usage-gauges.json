@@ -390,7 +390,9 @@
     "mac": {
       "enabled": false,
       "brew": false,
-      "battery_health": false
+      "battery_health": false,
+      "build_folders": false,
+      "build_root": ""
     }
   }
 }

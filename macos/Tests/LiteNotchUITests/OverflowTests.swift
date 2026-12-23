@@ -93,6 +93,20 @@ final class OverflowTests: XCTestCase {
         }
     }
 
+    func testKeepAwakeWithLidModeAndAnEndTimeFitsThePanel() throws {
+        for notch in [true, false] {
+            let (vm, p) = try panel("caffeine") {
+                Self.everythingOn(&$0, icons: .sun)
+                $0.caffeine.mode = .display
+                $0.caffeine.lid = .on
+                $0.caffeine.untilMs = Int(Date().timeIntervalSince1970 * 1000) + 23 * 3_600_000
+            }
+            p.settingsSection = .keepAwake
+            p.hasNotch = notch
+            assertFits(SettingsTab(vm: vm, model: p), "Settings › Keep awake, lid on with an end time, notch \(notch)")
+        }
+    }
+
     func testTheNotesTabFitsThePanel() async throws {
         let (_, p) = try panel("idle") { $0.settings.notes.enabled = true }
         let fake = FakeNotes()

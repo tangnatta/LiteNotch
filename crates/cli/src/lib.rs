@@ -105,7 +105,7 @@ impl Env {
 fn exchange(env: &Env, request: &Request, wait: Duration) -> Result<Response, String> {
     let mut stream = UnixStream::connect(env.socket_path()).map_err(|_| {
         format!(
-            "LiteNotch is not running (no socket at {}). Start it with: open -a LiteNotch",
+            "LiteNotch is not running (nothing answered at {}). Start it with: open -a LiteNotch",
             env.socket_path()
         )
     })?;

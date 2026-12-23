@@ -396,7 +396,7 @@ fn notify_and_status_report_when_the_app_is_not_running_or_misbehaves() {
     let output = run(&fx, &["notify", "t"], "");
     assert_eq!(output.status.code(), Some(1));
     let down = format!(
-        "LiteNotch is not running (no socket at {}). Start it with: open -a LiteNotch",
+        "LiteNotch is not running (nothing answered at {}). Start it with: open -a LiteNotch",
         fx.socket.display()
     );
     assert!(err(&output).contains(&down), "{}", err(&output));

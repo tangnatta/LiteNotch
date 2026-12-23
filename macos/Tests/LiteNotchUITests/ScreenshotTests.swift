@@ -49,3 +49,26 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertEqual(pb.readObjects(forClasses: [NSURL.self])?.first as? URL, url)
     }
 }
+
+final class ScreenshotThumbnailTests: XCTestCase {
+    @MainActor func testTheThumbnailIsSmallAndAnOldShotLeavesOnRefresh() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("thumb-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let big = NSImage(size: NSSize(width: 2000, height: 1200), flipped: false) { r in
+            NSColor.red.setFill()
+            r.fill()
+            return true
+        }
+        let png = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(big.tiffRepresentation))?.representation(using: .png, properties: [:]))
+        let shot = dir.appendingPathComponent("Screenshot 2026-12-23 at 03.00.00.png")
+        try png.write(to: shot)
+        let w = ScreenshotWatcher()
+        w.set(on: true, folder: dir)
+        let t = try XCTUnwrap(w.thumbnail)
+        XCTAssertLessThanOrEqual(max(t.size.width, t.size.height), 80)
+        w.scan(now: Date().addingTimeInterval(ScreenshotText.keepSecs + 1))
+        XCTAssertNil(w.latest)
+        XCTAssertNil(w.thumbnail)
+    }
+}

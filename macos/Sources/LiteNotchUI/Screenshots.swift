@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import SwiftUI
 
 // The screenshot shelf (persona review, Dec 2026: three of five wanted it;
@@ -40,6 +41,8 @@ public enum ScreenshotText {
 @MainActor
 public final class ScreenshotWatcher: ObservableObject {
     @Published public private(set) var latest: URL?
+    /// A small picture of `latest`, made once when it changes (never in a `body`).
+    @Published public private(set) var thumbnail: NSImage?
     private var source: DispatchSourceFileSystemObject?
     private var folder: URL?
 
@@ -54,6 +57,7 @@ public final class ScreenshotWatcher: ObservableObject {
             source?.cancel()
             source = nil
             latest = nil
+            thumbnail = nil
             return
         }
         guard source == nil || self.folder != folder else { return }
@@ -77,7 +81,31 @@ public final class ScreenshotWatcher: ObservableObject {
             (try? u.resourceValues(forKeys: Set(keys)).creationDate).map { (url: u, created: $0) }
         }
         let next = ScreenshotText.newest(files, now: now)
-        if next != latest { latest = next }
+        if next != latest {
+            latest = next
+            thumbnail = next.flatMap { Self.thumbnail(of: $0) }
+        }
+    }
+
+    /// The tab appeared: the 10 minutes may have passed and the folder setting
+    /// may have changed since the last notice.
+    public func refresh() {
+        guard isOn else { return }
+        set(on: true)
+        scan()
+    }
+
+    /// A downsampled picture (80 px), not the whole Retina file.
+    static func thumbnail(of url: URL) -> NSImage? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+            let cg = CGImageSourceCreateThumbnailAtIndex(
+                src, 0,
+                [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 80,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                ] as CFDictionary)
+        else { return nil }
+        return NSImage(cgImage: cg, size: .zero)
     }
 
     /// Puts the file (and, for a picture, the picture) on the pasteboard.
@@ -98,7 +126,7 @@ struct ScreenshotShelf: View {
         if let url = watcher.latest {
             HStack(spacing: NSpace.m) {
                 Group {
-                    if let image = NSImage(contentsOf: url) {
+                    if let image = watcher.thumbnail {
                         Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
                     } else {
                         Image(systemName: "video").glyph(NGlyph.regular, .regular).foregroundStyle(NT.text2)

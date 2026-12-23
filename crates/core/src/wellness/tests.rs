@@ -104,7 +104,7 @@ fn a_restart_keeps_the_day_and_an_unseen_day_has_no_data() {
     assert!(!json.contains("Terminal"), "no app names on disk");
     // Opened again two days later: what was saved counts to the last tick.
     let saved: Persisted = serde_json::from_str(&json).unwrap();
-    assert_eq!(saved.wellness.as_ref().unwrap().len(), 1);
+    assert_eq!(saved.wellness.as_ref().unwrap().days.len(), 1);
     let mut c = Core::new(saved);
     let later = T0 + 2 * 86_400_000;
     c.apply(Input::Tick, later);
@@ -192,7 +192,7 @@ fn agent_events_count_once_and_reading_afresh_starts_over() {
     // The day the reading starts in was not read in full: it keeps its own.
     let old = event(8, 0, WEEK_BACK, EventKind::Prompt);
     c.apply(Input::AgentEvents(vec![old]), T0);
-    assert_eq!(c.persisted().wellness.unwrap().len(), 1);
+    assert_eq!(c.persisted().wellness.unwrap().days.len(), 1);
 }
 
 #[test]
@@ -206,7 +206,24 @@ fn turning_it_off_keeps_the_history_and_only_delete_clears_it() {
     cmd(&mut c, Command::WellnessClear, T0 + 3 * MIN);
     assert!(c.take_dirty());
     assert_eq!(c.view(T0 + 3 * MIN).wellness_kept, 0);
-    assert_eq!(c.persisted().wellness, None);
+    // The transcripts are still there: read again, even after a restart,
+    // what came before the delete stays deleted.
+    let mut c = Core::new(c.persisted());
+    let later = T0 + 5 * MIN;
+    set(&mut c, later, |s| s.wellness.enabled = true);
+    c.apply(
+        Input::AgentRescan {
+            since_ms: WEEK_BACK,
+        },
+        later,
+    );
+    let before = event(1, 0, T0, EventKind::Prompt);
+    let tokens = event(2, 0, T0, EventKind::Tokens { output: 9 });
+    c.apply(Input::AgentEvents(vec![before, tokens]), later);
+    assert_eq!(today(&c, "decisions", later), Some(0.0));
+    let after = event(3, 0, T0 + 4 * MIN, EventKind::Prompt);
+    c.apply(Input::AgentEvents(vec![after]), later);
+    assert_eq!(today(&c, "decisions", later), Some(1.0));
 }
 
 #[test]
@@ -219,4 +236,14 @@ fn ninety_days_are_kept() {
     assert_eq!(w.days_kept(), 3, "89 days back is kept");
     w.break_done(day::day_start_ms(190, 0), 0);
     assert_eq!(w.days_kept(), 3, "90 days back is gone");
+}
+
+#[test]
+fn a_history_with_fields_we_do_not_know_still_loads() {
+    // An unreadable section would cost the user the whole saved file.
+    let json = r#"{"wellness":{"bag":[3],"presence":{"1":[]},
+        "days":{"20000":{"screen_ms":60000,"mood_am":4,"agents":{"prompts":3,"commits":2}}}}}"#;
+    let saved: Persisted = serde_json::from_str(json).unwrap();
+    let day = &saved.wellness.unwrap().days[&20_000];
+    assert_eq!((day.screen_ms, day.agents.commits), (60_000, 2));
 }

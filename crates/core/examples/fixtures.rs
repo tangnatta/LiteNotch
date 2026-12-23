@@ -119,7 +119,10 @@ fn wellness() -> Core {
         (today - 13 + i, day)
     });
     let mut saved = litenotch_core::state::Persisted {
-        wellness: Some(days.collect()),
+        wellness: Some(litenotch_core::wellness::SavedWellness {
+            days: days.collect(),
+            cleared_ms: 0,
+        }),
         ..Default::default()
     };
     saved.settings.wellness.enabled = true;

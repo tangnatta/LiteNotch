@@ -30,7 +30,7 @@ use crate::notify::{
 use crate::pomodoro::{Phase, Pomodoro, PomodoroConfig, PomodoroEvent, PomodoroStats, RunState};
 use crate::update::{Release, Update, UpdateView};
 use crate::usage::{local_day_start_ms, RateWindow, Usage, UsageRecord, UsageSnapshot, WebUsage};
-use crate::wellness::{SessionEvent, Wellness, WellnessConfig, WellnessDay, WellnessView};
+use crate::wellness::{SavedWellness, SessionEvent, Wellness, WellnessConfig, WellnessView};
 use std::collections::BTreeMap;
 
 mod presentation;
@@ -403,7 +403,7 @@ pub struct Persisted {
     pub timer_secs: Option<u32>,
     /// Wellness history by day number; its own section, never analytics.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub wellness: Option<BTreeMap<u32, WellnessDay>>,
+    pub wellness: Option<SavedWellness>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1268,8 +1268,13 @@ impl Core {
                 day_end_ms,
             } => {
                 self.usage.ingest(&record, day_start_ms, day_end_ms);
-                let (key, at, output) = (record.key, record.ts_ms, record.output);
-                self.dirty |= (self.wellness).agent_tokens(key, at, output, self.utc_offset_secs);
+                // Antigravity's prompts are not read, so its tokens would
+                // count as the other agents' output per touch.
+                if record.agent != crate::usage::UsageAgent::Antigravity {
+                    let (key, at, output) = (record.key, record.ts_ms, record.output);
+                    self.dirty |=
+                        (self.wellness).agent_tokens(key, at, output, self.utc_offset_secs);
+                }
             }
             Input::AgentRescan { since_ms } => {
                 self.dirty |= self.wellness.agent_rescan(since_ms, self.utc_offset_secs);

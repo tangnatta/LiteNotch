@@ -42,6 +42,8 @@ pub struct TranscriptScanner {
     sessions: SessionParser,
     /// The last scan read those too, subagents' files included.
     agents: bool,
+    /// The last scan left some file unread past `MAX_BYTES_PER_FILE`.
+    more: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -77,6 +79,8 @@ pub struct Scan {
     /// Lines are read from here on (with `reset`, afresh).
     pub since_ms: u64,
     pub events: Vec<SessionEvent>,
+    /// A file had more than one scan reads: scan again for the rest.
+    pub more: bool,
 }
 
 /// Reads one complete line into `line`, returning how many bytes it took
@@ -139,6 +143,7 @@ impl TranscriptScanner {
             day_start_ms: None,
             sessions: SessionParser::default(),
             agents: false,
+            more: false,
         }
     }
 
@@ -160,6 +165,7 @@ impl TranscriptScanner {
     pub fn scan(&mut self, day_start_ms: u64, agents: bool) -> Scan {
         let reset = self.day_start_ms != Some(day_start_ms) || (agents && !self.agents);
         self.agents = agents;
+        self.more = false;
         if reset {
             self.offsets.clear();
             self.codex_ctx.clear();
@@ -209,6 +215,7 @@ impl TranscriptScanner {
             records,
             since_ms: since,
             events,
+            more: self.more,
         }
     }
 
@@ -340,6 +347,7 @@ impl TranscriptScanner {
                 }
             }
         }
+        self.more |= offset >= limit;
         if kind == Kind::Codex {
             self.codex_ctx.insert(path.to_path_buf(), ctx);
         }
@@ -633,6 +641,25 @@ mod tests {
             1,
             "and is read once complete"
         );
+    }
+
+    #[test]
+    fn a_file_larger_than_one_scan_is_read_to_its_end_by_the_next() {
+        let dir = crate::store::temp_dir("scan-large");
+        let file = project(&dir, "p").join("s1.jsonl");
+        let filler = format!("{}\n", " ".repeat(1024 * 1024 - 1));
+        append(&file, &filler.repeat(33));
+        let prompt = r#"{"type":"user","timestamp":"2026-09-30T09:00:00Z","uuid":"t","promptId":"p","message":{"content":"hi"}}"#;
+        append(&file, &format!("{prompt}\n"));
+        let mut scanner = TranscriptScanner::new(dir.clone());
+        let first = scanner.scan(0, true);
+        assert_eq!((first.more, first.events.len()), (true, 0));
+        let rest = scanner.scan(0, true);
+        assert_eq!(
+            (rest.more, rest.reset, rest.events.len()),
+            (false, false, 1)
+        );
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

@@ -213,18 +213,24 @@ fn spawn_transcript_scanner(
                         break;
                     }
                 }
-                let scan = scanner.scan(day_start, agents);
-                if (scan.reset || !scan.records.is_empty() || !scan.events.is_empty())
-                    && tx
-                        .send(Msg::Transcripts {
-                            reset: scan.reset,
-                            records: scan.records,
-                            since_ms: scan.since_ms,
-                            events: scan.events,
-                        })
-                        .is_err()
-                {
-                    break;
+                loop {
+                    let scan = scanner.scan(day_start, agents);
+                    let more = scan.more;
+                    if (scan.reset || !scan.records.is_empty() || !scan.events.is_empty())
+                        && tx
+                            .send(Msg::Transcripts {
+                                reset: scan.reset,
+                                records: scan.records,
+                                since_ms: scan.since_ms,
+                                events: scan.events,
+                            })
+                            .is_err()
+                    {
+                        return;
+                    }
+                    if !more {
+                        break;
+                    }
                 }
             }
         });
@@ -385,7 +391,8 @@ impl Loop {
                 }
                 let wellness_was_on = self.core.settings().wellness.enabled;
                 self.apply(Input::Command(command), now);
-                if !wellness_was_on && self.core.settings().wellness.enabled {
+                // Off too: the scanner then notices it being turned on again.
+                if wellness_was_on != self.core.settings().wellness.enabled {
                     self.scan_wanted = true;
                     self.last_scan = 0;
                 }

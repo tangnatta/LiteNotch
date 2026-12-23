@@ -865,8 +865,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `wellness_kept`, the days held, for a delete button. No polling: it
   changes on events and at 03:00, and screen time travels as counted part +
   `screen_since_ms`. History is its own section of the saved file, 90 days,
-  kept when wellness is turned off, deleted only by `wellness_clear`; never
-  part of analytics or its upload. While off nothing is counted and no
+  kept when wellness is turned off, deleted only by `wellness_clear`, which
+  also keeps its time (`cleared_ms`) so the next reading of the transcripts
+  does not bring the days back; never part of analytics or its upload. While off nothing is counted and no
   extra line or file is read.
   **Agent sessions** (`wellness/agents.rs`, line patterns in its module
   comment): the transcript scan, at its usual moments, also hands each
@@ -879,7 +880,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   - *Decision* (a touch): a prompt, approval, rejection, interrupt, answer or
     plan, in the terminal or the notch, read from the transcript, so the
     Allow/Deny path is untouched. Codex and Antigravity log no approvals:
-    those are not counted.
+    those are not counted. An approval given by any other hook of the user's
+    is, as the log does not say which hook it was.
   - *Work* is timed from the gaps between lines, not from `turn_duration`,
     which Claude Desktop does not write and which includes waiting for the
     user. A gap counts up to 5 min (11 before a tool's result, as Claude

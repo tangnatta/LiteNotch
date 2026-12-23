@@ -47,8 +47,18 @@ pub struct WellnessDay {
     pub agents: AgentDay,
 }
 
-/// Days by number (`day::day_of`).
-type Days = BTreeMap<u32, WellnessDay>;
+/// The history on disk. A section, not the bare days, so that something
+/// added later cannot make an older file unreadable: that would cost the
+/// user every setting, not only this.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedWellness {
+    /// By day number (`day::day_of`).
+    pub days: BTreeMap<u32, WellnessDay>,
+    /// "Delete history" was last pressed then: transcripts from before it
+    /// are not counted again.
+    pub cleared_ms: u64,
+}
 
 /// One number per day over `SERIES_DAYS`, oldest first, today last. A day
 /// without data is `None`, never 0.
@@ -72,7 +82,8 @@ pub struct WellnessView {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Wellness {
     cfg: WellnessConfig,
-    days: Days,
+    days: BTreeMap<u32, WellnessDay>,
+    cleared_ms: u64,
     /// Screen time counted since then; `None` while away or off.
     screen_since: Option<u64>,
     /// The last `settle`: screen time is known up to then.
@@ -99,23 +110,26 @@ struct Session {
 }
 
 impl Wellness {
-    pub fn from_persisted(cfg: WellnessConfig, days: Option<Days>) -> Self {
+    pub fn from_persisted(cfg: WellnessConfig, saved: Option<SavedWellness>) -> Self {
+        let SavedWellness { days, cleared_ms } = saved.unwrap_or_default();
         Self {
             cfg,
-            days: days.unwrap_or_default(),
+            days,
+            cleared_ms,
             ..Self::default()
         }
     }
 
     /// The history, screen time up to the last `settle` included; `None`
     /// while there is none.
-    pub fn to_persisted(&self) -> Option<Days> {
+    pub fn to_persisted(&self) -> Option<SavedWellness> {
         let mut days = self.days.clone();
         if let (Some(day), Some(since)) = (self.day, self.screen_since) {
             days.entry(day).or_default().screen_ms += self.now.saturating_sub(since);
         }
         days.retain(|_, d| *d != WellnessDay::default());
-        (!days.is_empty()).then_some(days)
+        let cleared_ms = self.cleared_ms;
+        (!days.is_empty() || cleared_ms > 0).then_some(SavedWellness { days, cleared_ms })
     }
 
     /// Days with anything recorded, on or off, for "Delete history".
@@ -129,6 +143,7 @@ impl Wellness {
     pub fn clear(&mut self, now: u64) {
         self.days.clear();
         self.sessions.clear();
+        self.cleared_ms = now;
         self.screen_since = self.screen_since.map(|_| now);
     }
 
@@ -247,7 +262,7 @@ impl Wellness {
                 continue;
             }
             let day = day::day_of(e.ts_ms, offset);
-            if !self.seen.insert(e.key) || !self.counted(day) {
+            if e.ts_ms < self.cleared_ms || !self.seen.insert(e.key) || !self.counted(day) {
                 continue;
             }
             changed = true;
@@ -291,6 +306,7 @@ impl Wellness {
         let day = day::day_of(ts_ms, offset);
         if !self.cfg.enabled
             || output == 0
+            || ts_ms < self.cleared_ms
             || !self.counted(day)
             || key.is_some_and(|k| !self.seen.insert(k ^ TOKENS_SALT))
         {

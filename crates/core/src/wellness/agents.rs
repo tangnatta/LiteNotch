@@ -302,6 +302,8 @@ fn is_wrapper(text: &str) -> bool {
     t.starts_with('<')
         || t.starts_with("[Request interrupted")
         || t.starts_with("Caveat:")
+        // Codex logs the project's instructions as the user's message.
+        || t.starts_with("# AGENTS.md instructions")
         || t.starts_with("This session is being continued")
 }
 
@@ -756,6 +758,9 @@ mod tests {
             format!(r#"{{"timestamp":"{TS}","type":"event_msg","payload":{payload}}}"#)
         };
         let lines = [
+            l(
+                r##"{"type":"message","role":"user","content":[{"type":"input_text","text":"# AGENTS.md instructions for /work"}]}"##,
+            ),
             l(&format!(
                 r#"{{"type":"message","role":"user","content":[{{"type":"input_text","text":"{SECRET}"}}]}}"#
             )),

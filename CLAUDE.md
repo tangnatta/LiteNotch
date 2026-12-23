@@ -937,7 +937,11 @@ scripts/         build-app.sh, bench.sh, coverage.sh
 - **Mac tab** (`settings.mac.enabled`, off by default, Settings › General ›
   Show Mac tab; the icon sits right, after Notes): the startup disk's free
   space, whether macOS has an update (`softwareupdate -l`, at most every
-  6 h, 60 s cap; the button opens System Settings › Software Update), what
+  6 h, 60 s cap; the button opens System Settings › Software Update; the
+  line under it says "Checked 3h ago", worked out when drawn, with a
+  Refresh button (hidden while reading) or Try again after a failure;
+  `parseUpdates` matches `softwareupdate`'s English lines, which are fixed
+  C strings in the binary and not in its localisation tables), what
   can be cleaned (`CacheSpot.all`: app caches, Xcode build data, npm, Cargo
   and Gradle downloads; `~/Library/Caches` already holds pip's, Homebrew's
   and Yarn's, so they are not listed apart) with the Trash opened in Finder,

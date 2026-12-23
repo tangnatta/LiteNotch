@@ -130,6 +130,15 @@ final class MacTests: XCTestCase {
         XCTAssertEqual(store.update, .upToDate)
     }
 
+    func testCheckedSaysHowLongAgoTheUpdatesWereAsked() async {
+        let store = MacStore(probe: FakeMacProbe())
+        XCTAssertNil(store.checkedAt)
+        let t0 = Date(timeIntervalSince1970: 1_000_000)
+        await store.refresh(now: t0)
+        XCTAssertEqual(store.checkedAt, t0)
+        XCTAssertEqual(MacText.checked(t0, now: t0.addingTimeInterval(3 * 3600)), "Checked 3h ago")
+    }
+
     func testThePaneDrawsAndFitsThePanel() async {
         let probe = FakeMacProbe()
         probe.file("Library/Caches/x/y", bytes: 5000)

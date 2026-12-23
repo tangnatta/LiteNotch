@@ -64,8 +64,22 @@ struct MacPane: View {
             }
             .accessibilityElement(children: .combine)
             HStack(spacing: NSpace.s) {
-                Text(verbatim: updateLine).nfont(.caption).foregroundStyle(NT.text2).lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: NSpace.xxs) {
+                    Text(verbatim: updateLine).nfont(.caption).foregroundStyle(NT.text2).lineLimit(2)
+                    if let at = store.checkedAt, store.update != .checking, store.update != .failed {
+                        Text(verbatim: MacText.checked(at, now: Date())).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !store.measuring && store.update != .checking {
+                    if store.update == .failed {
+                        TextPill(title: "Try again", height: NControl.small) { Task { await store.refresh(force: true) } }
+                    } else {
+                        IconButton(symbol: "arrow.clockwise", label: "Refresh", size: NGlyph.small) {
+                            Task { await store.refresh(force: true) }
+                        }
+                    }
+                }
                 TextPill(title: "Software Update", height: NControl.small) {
                     NSWorkspace.shared.open(MacText.softwareUpdateURL)
                 }

@@ -84,6 +84,11 @@ public enum MacText {
     /// `38 GB free of 256 GB`.
     public static func free(_ d: DiskSpace) -> String { "\(bytes(d.free)) free of \(bytes(d.total))" }
 
+    /// `Checked 3h ago`, worked out when drawn (no timer).
+    public static func checked(_ at: Date, now: Date) -> String {
+        "Checked \(Format.relative(from: Int(at.timeIntervalSince1970 * 1000), nowMs: Int(now.timeIntervalSince1970 * 1000)))"
+    }
+
     /// The titles in `softwareupdate -l`'s answer (`Title: …, Version: …`).
     public static func parseUpdates(_ out: String) -> UpdateState {
         if out.contains("No new software available") { return .upToDate }
@@ -109,6 +114,8 @@ public final class MacStore: ObservableObject {
     @Published public private(set) var sizes: [String: Int64] = [:]
     @Published public private(set) var bigFiles: [BigFile] = []
     @Published public private(set) var update: UpdateState = .unknown
+    /// When `update` was last answered.
+    @Published public private(set) var checkedAt: Date?
     @Published public private(set) var measuring = false
     /// The last thing that could not be moved, in plain words.
     @Published public private(set) var problem: String?
@@ -139,6 +146,7 @@ public final class MacStore: ObservableObject {
             updateAt = now
             update = .checking
             update = await probe.systemUpdates()
+            checkedAt = now
         }
     }
 

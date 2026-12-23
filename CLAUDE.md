@@ -664,6 +664,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   where the song is to its end, started again only when the position, play state
   or length in the view model changes; no timer, no SwiftUI animation. Paused,
   it stands still. The core only keeps the choice.
+- VoiceOver on the media controls: the transport buttons and the seek bar
+  ("Position") are labelled, and the bar's value is elapsed of total. Not
+  tried with VoiceOver.
 - **Now playing** is system-wide (any app, including browser tabs). macOS
   answers MediaRemote queries only for Apple-entitled processes since 15.4,
   so the runtime starts `/usr/bin/perl` (which is entitled) with a small

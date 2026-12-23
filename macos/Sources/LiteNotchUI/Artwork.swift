@@ -141,7 +141,7 @@ private struct SeekArea: View {
         .help("Click or drag to move in the track")
         .accessibilityElement()
         .accessibilityLabel(Text(verbatim: "Position"))
-        .accessibilityValue(Text(verbatim: Format.clock(ms: posMs)))
+        .accessibilityValue(Text(verbatim: "\(Format.clock(ms: posMs)) of \(Format.clock(ms: durationMs))"))
         .accessibilityAdjustableAction { direction in
             let step = direction == .increment ? 10_000 : -10_000
             seek(Double(min(max(posMs + step, 0), durationMs)) / 1000)

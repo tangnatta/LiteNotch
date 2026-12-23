@@ -684,7 +684,7 @@ fn main() {
     m.apply(Input::Command(Command::TimerToggle), T0);
     views.push(("mic-pair", m.view(T0 + 20)));
 
-    // A camera in use, alone and on a call with the microphone.
+    // A camera in use, alone and on a call with the microphone (one place).
     let mut v = Core::default();
     let mut s = v.settings().clone();
     s.notch.camera_in_use = true;
@@ -698,7 +698,7 @@ fn main() {
     v.apply(Input::Command(Command::CameraInUse { on: true }), T0);
     views.push(("camera", v.view(T0 + 20)));
     v.apply(Input::Command(Command::MicInUse { on: true }), T0);
-    views.push(("camera-pair", v.view(T0 + 20)));
+    views.push(("mic-camera", v.view(T0 + 20)));
     nag(&mut w, first + 90_000);
     nag(&mut w, first + 180_000);
     views.push(("banner-skip-break", w.view(first + 180_020)));

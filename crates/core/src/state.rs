@@ -810,6 +810,9 @@ pub struct CompactView {
     /// `ActivityKind::Usage` only: the short window, then the long one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gauges: Vec<LimitGauge>,
+    /// `ActivityKind::Mic` only: a camera is on too and shares its place.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub camera_too: bool,
 }
 
 /// One usage-limit window drawn as a gauge in the closed notch.
@@ -2568,6 +2571,7 @@ impl Core {
             count: 0,
             peek: None,
             gauges: Vec::new(),
+            camera_too: false,
         };
         if let Some(request) = agents.pending.first() {
             let approval = CompactView {
@@ -2686,6 +2690,15 @@ impl Core {
         }
         let notch = &self.settings.notch;
         live.retain(|c| !notch.hidden.contains(&c.kind));
+        // Both on (a video call) is one thing to say: one place, the
+        // microphone's rank.
+        if live.iter().any(|c| c.kind == ActivityKind::Camera) {
+            if let Some(mic) = live.iter_mut().find(|c| c.kind == ActivityKind::Mic) {
+                mic.camera_too = true;
+                mic.title = "Microphone and camera".into();
+                live.retain(|c| c.kind != ActivityKind::Camera);
+            }
+        }
         live.sort_by_key(|c| {
             notch
                 .order
@@ -2931,6 +2944,7 @@ impl Core {
             count: 0,
             peek: None,
             gauges,
+            camera_too: false,
         })
     }
 }
@@ -3637,13 +3651,17 @@ mod tests {
             T0,
         );
         assert_eq!(c.view(T0).compact.kind, ActivityKind::Camera);
+        // Both on: one activity, at the microphone's rank.
         c.apply(Input::Command(Command::MicInUse { on: true }), T0);
         let v = c.view(T0);
         assert_eq!(v.compact.kind, ActivityKind::Mic);
-        assert_eq!(
-            v.compact_secondary.map(|s| s.kind),
-            Some(ActivityKind::Camera)
-        );
+        assert!(v.compact.camera_too);
+        assert_eq!(v.compact.title, "Microphone and camera");
+        assert_eq!(v.compact_secondary, None);
+        // The camera hidden from the notch leaves the microphone alone.
+        set(&mut c, |s| s.notch.hidden = vec![ActivityKind::Camera]);
+        assert!(!c.view(T0).compact.camera_too);
+        set(&mut c, |s| s.notch.hidden.clear());
         c.apply(Input::Command(Command::CameraInUse { on: false }), T0 + 1);
         assert_eq!(c.view(T0 + 1).compact_secondary, None);
     }

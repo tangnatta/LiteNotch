@@ -847,11 +847,14 @@ public struct CompactView: Codable, Equatable {
     public var peek: PeekKind?
     /// `.usage` only: the short window, then the long one.
     public var gauges: [LimitGauge]
+    /// `.mic` only: a camera is on too and shares its place.
+    public var cameraToo: Bool
 
     public init(
         kind: ActivityKind, title: String, value: String, endsAtMs: Int?, totalSecs: Int?,
-        count: Int, peek: PeekKind? = nil, gauges: [LimitGauge] = []
+        count: Int, peek: PeekKind? = nil, gauges: [LimitGauge] = [], cameraToo: Bool = false
     ) {
+        self.cameraToo = cameraToo
         self.kind = kind
         self.title = title
         self.value = value
@@ -862,7 +865,7 @@ public struct CompactView: Codable, Equatable {
         self.gauges = gauges
     }
 
-    enum CodingKeys: String, CodingKey { case kind, title, value, endsAtMs, totalSecs, count, peek, gauges }
+    enum CodingKeys: String, CodingKey { case kind, title, value, endsAtMs, totalSecs, count, peek, gauges, cameraToo }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -874,6 +877,7 @@ public struct CompactView: Codable, Equatable {
         count = try c.decode(Int.self, forKey: .count)
         peek = try c.decodeIfPresent(PeekKind.self, forKey: .peek)
         gauges = (try? c.decodeIfPresent([LimitGauge].self, forKey: .gauges)) ?? []
+        cameraToo = try c.decodeIfPresent(Bool.self, forKey: .cameraToo) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -886,6 +890,7 @@ public struct CompactView: Codable, Equatable {
         try c.encode(count, forKey: .count)
         try c.encode(peek, forKey: .peek)
         if !gauges.isEmpty { try c.encode(gauges, forKey: .gauges) }
+        if cameraToo { try c.encode(cameraToo, forKey: .cameraToo) }
     }
 }
 

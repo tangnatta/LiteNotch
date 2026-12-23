@@ -87,7 +87,7 @@ public enum NotchGeometry {
         case .nudge: value = textWidth(compact.value) + 18
         case .pomodoro: value = 62
         case .caffeine: value = 62
-        case .mic, .camera: value = 0
+        case .mic, .camera: value = compact.cameraToo ? micCameraWidth + 18 : 0
         // `+12:34` over time, or `Paused`.
         case .meeting: value = 66
         case .timer: value = 62
@@ -183,7 +183,7 @@ extension NotchGeometry {
         case .nudge: value = textWidth(compact.value) + 12
         // `24:59` in 12 pt semibold digits is about 36 pt.
         case .pomodoro, .caffeine, .timer, .calendar: value = 46
-        case .mic, .camera: value = 0
+        case .mic, .camera: value = compact.cameraToo ? micCameraWidth + 12 : 0
         // Icon and `−125%` side by side on the left.
         case .day, .body: value = 72
         case .usage: value = 59
@@ -245,6 +245,17 @@ extension NotchGeometry {
     }
     /// Space between an icon and its value when two activities share the notch.
     public static let pairGap: CGFloat = 5
+    /// The microphone and camera glyphs side by side, one activity's icon.
+    public static let micCameraWidth: CGFloat = 32
+
+    /// Room for one activity's icon when two share the notch.
+    static func pairIconWidth(_ c: CompactView, island: Bool) -> CGFloat {
+        // A point spare: the drawn row rounds up to whole points.
+        if c.cameraToo { return micCameraWidth + 1 }
+        // `video.fill` is wider than the island's 16 pt symbol slot.
+        if island { return c.kind == .camera || c.kind == .mic ? 19 : 16 }
+        return 18
+    }
 
     /// Width of the value drawn after the icon when two activities share
     /// the notch; 0 when only the icon is drawn.
@@ -275,10 +286,9 @@ extension NotchGeometry {
             return (island ? islandWingWidth(for: first) : wingWidth(for: first)) + dot
         }
         let pad: CGFloat = island ? islandWingPadding : 12
-        let icon: CGFloat = island ? 16 : 18
         func slot(_ c: CompactView) -> CGFloat {
             let value = pairValueWidth(c)
-            return pad + icon + (value > 0 ? pairGap + value : 0) + 4
+            return pad + pairIconWidth(c, island: island) + (value > 0 ? pairGap + value : 0) + 4
         }
         return min(max(slot(first), slot(second) + dot), island ? 90 : 104)
     }
@@ -389,15 +399,15 @@ extension NotchGeometry {
         let dot = content.waiting ? waitingDotSpace + waitingCountWidth(content.waitingCount) : 0
         let inner: CGFloat
         if let second = content.secondary {
-            let icon: CGFloat = island ? 16 : 18
             func slot(_ c: CompactView) -> CGFloat {
                 let value = pairValueWidth(c)
-                return icon + (value > 0 ? pairGap + value : 0)
+                return pairIconWidth(c, island: island) + (value > 0 ? pairGap + value : 0)
             }
             inner = slot(first) + rowPairSpace + slot(second)
         } else {
-            // The eye break's face is wider than a symbol.
-            let icon = first.peek == .eyeBreak ? max(rowIcon, BlinkingFaceNSView.size.width) : rowIcon
+            // The eye break's face and the mic-and-camera pair are wider than a symbol.
+            var icon = first.cameraToo ? micCameraWidth : rowIcon
+            if first.peek == .eyeBreak { icon = max(rowIcon, BlinkingFaceNSView.size.width) }
             inner = icon + rowGap + rowValueWidth(first)
         }
         return min(2 * edge + inner + dot, maxRowWidth)
@@ -502,11 +512,10 @@ public struct NotchLayout: Equatable {
                 let dot = content.waiting ? NotchGeometry.waitingDotSpace : 0
                 // Two side by side: each side as wide as its own activity, so
                 // an icon alone (an agent) is not given the room of `−125%`.
-                let icon: CGFloat = island ? 16 : 18
                 let cap: CGFloat = island ? 90 : 104
                 func slot(_ c: CompactView) -> CGFloat {
                     let value = NotchGeometry.pairValueWidth(c)
-                    return pad + icon + (value > 0 ? NotchGeometry.pairGap + value : 0) + 4
+                    return pad + NotchGeometry.pairIconWidth(c, island: island) + (value > 0 ? NotchGeometry.pairGap + value : 0) + 4
                 }
                 return (min(slot(p), cap), min(slot(s) + dot, cap))
             }

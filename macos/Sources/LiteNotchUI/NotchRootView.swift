@@ -334,6 +334,14 @@ struct ClosedActivityView: View {
         .padding(.trailing, !paired && content.primary?.kind == .media ? mediaEdge ?? edgePadding : edgePadding)
     }
 
+    private static var micGlyph: some View {
+        Image(systemName: "mic.fill").glyph(NGlyph.wing, .semibold).foregroundStyle(NT.warning)
+    }
+
+    private static var cameraGlyph: some View {
+        Image(systemName: "video.fill").glyph(NGlyph.wing, .semibold).foregroundStyle(NT.allow)
+    }
+
     @ViewBuilder private func icon(_ compact: CompactView) -> some View {
         switch compact.kind {
         case .pomodoro:
@@ -342,11 +350,19 @@ struct ClosedActivityView: View {
         case .media:
             ClosedArtwork(path: artworkPath, size: artworkSize, round: artworkInset != nil, media: ring)
         case .mic:
-            Image(systemName: "mic.fill").glyph(NGlyph.wing, .semibold).foregroundStyle(NT.warning)
-                .accessibilityLabel(Text(verbatim: "Microphone in use"))
+            if compact.cameraToo {
+                HStack(spacing: NSpace.xxs) {
+                    Self.micGlyph
+                    Self.cameraGlyph
+                }
+                .frame(width: NotchGeometry.micCameraWidth, alignment: .leading)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: compact.title))
+            } else {
+                Self.micGlyph.accessibilityLabel(Text(verbatim: "Microphone in use"))
+            }
         case .camera:
-            Image(systemName: "video.fill").glyph(NGlyph.wing, .semibold).foregroundStyle(NT.allow)
-                .accessibilityLabel(Text(verbatim: "Camera in use"))
+            Self.cameraGlyph.accessibilityLabel(Text(verbatim: "Camera in use"))
         case .caffeine:
             Image(systemName: "cup.and.heat.waves.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.text1)
         case .agent:

@@ -1,22 +1,15 @@
 {
   "compact": {
     "kind": "mic",
-    "title": "Microphone",
+    "title": "Microphone and camera",
     "value": "",
     "ends_at_ms": null,
     "total_secs": null,
     "count": 0,
-    "peek": null
+    "peek": null,
+    "camera_too": true
   },
-  "compact_secondary": {
-    "kind": "camera",
-    "title": "Camera",
-    "value": "",
-    "ends_at_ms": null,
-    "total_secs": null,
-    "count": 0,
-    "peek": null
-  },
+  "compact_secondary": null,
   "compact_elsewhere": null,
   "waiting": false,
   "waiting_count": 0,

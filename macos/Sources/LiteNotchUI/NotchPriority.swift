@@ -27,8 +27,15 @@ public enum NotchPriority {
     /// in the order, and the second if two places are on.
     public static func resolve(_ running: [ActivityKind], config: NotchConfig) -> (first: ActivityKind?, second: ActivityKind?) {
         let order = normalizedOrder(config.order)
-        let shown = order.filter { running.contains($0) && !config.hidden.contains($0) }
+        var shown = order.filter { running.contains($0) && !config.hidden.contains($0) }
+        // Both on share the microphone's place.
+        if shown.contains(.mic) { shown.removeAll { $0 == .camera } }
         return (shown.first, config.twoPlaces && shown.count > 1 ? shown[1] : nil)
+    }
+
+    /// Whether the camera shares the microphone's place.
+    static func sharesMicPlace(_ running: [ActivityKind], config: NotchConfig) -> Bool {
+        [ActivityKind.mic, .camera].allSatisfy { running.contains($0) && !config.hidden.contains($0) }
     }
 
     /// Every live activity once: the given order first, anything it lacks
@@ -109,8 +116,14 @@ public enum NotchPriority {
     /// What the preview draws for a situation.
     public static func content(for situation: Situation, config: NotchConfig) -> ClosedContent {
         let (first, second) = resolve(situation.running, config: config)
+        let both = sharesMicPlace(situation.running, config: config)
+        func shown(_ kind: ActivityKind) -> CompactView {
+            var view = sample(kind)
+            view.cameraToo = kind == .mic && both
+            return view
+        }
         return ClosedContent(
-            primary: first.map(sample), secondary: second.map(sample),
+            primary: first.map(shown), secondary: second.map(shown),
             waiting: situation.waiting && config.waitingDot,
             // Drawn only by the preview without a notch.
             waitingCount: config.waitingCount ? 2 : 0)
@@ -119,7 +132,12 @@ public enum NotchPriority {
     /// One line saying what the preview shows and what it leaves out.
     public static func explanation(for situation: Situation, config: NotchConfig) -> String {
         let (first, second) = resolve(situation.running, config: config)
-        let rest = situation.running.filter { $0 != first && $0 != second }.map(name)
+        let both = sharesMicPlace(situation.running, config: config)
+        let merged = both && (first == .mic || second == .mic)
+        let rest = situation.running.filter { $0 != first && $0 != second && !(merged && $0 == .camera) }.map(Self.name)
+        func name(_ kind: ActivityKind) -> String {
+            kind == .mic && both ? "Microphone and camera" : Self.name(kind)
+        }
         var parts: [String] = []
         switch (first, second) {
         case (nil, _): parts.append("Nothing in the notch.")

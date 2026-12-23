@@ -246,12 +246,17 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   AirPods.
   The camera in use (`notch.camera_in_use`, off by default, Settings ›
   Music): `ActivityKind::Camera`, a green `video.fill` alone, right after
-  the microphone in `LIVE_ORDER`, so a video call shows both side by side.
+  the microphone in `LIVE_ORDER`. With both on (a video call) and neither
+  hidden, the core sends one activity, `Mic` with `camera_too`, at the
+  microphone's rank: both glyphs side by side (`micCameraWidth`), spoken
+  "Microphone and camera", leaving the second place free. A flag rather
+  than a new kind, so the order and hidden settings stay as they are;
+  `NotchPriority.resolve` repeats the rule.
   The shell's `CameraUse` listens to CoreMediaIO's
   `kCMIODevicePropertyDeviceIsRunningSomewhere` on each video device
   (renewed when the device list changes) and sends `camera_in_use` on a
   change; it never opens a camera, so there is no permission question.
-  Checked with a fake and `scripts/sample-sheet.py --only 'camera*'`; not
+  Checked with a fake and `scripts/sample-sheet.py --only 'mic*' 'camera*'`; not
   tried in the running app with a real camera.
   Quiet during meetings (`peek.quiet_in_meetings`, off by default, Settings ›
   Timer; needs Calendar): while a timed event the core holds spans now

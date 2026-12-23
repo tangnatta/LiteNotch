@@ -742,6 +742,7 @@ fn view(kind: ActivityKind, title: &str, value: &str) -> CompactView {
         count: 0,
         peek: None,
         gauges: Vec::new(),
+        camera_too: false,
     }
 }
 

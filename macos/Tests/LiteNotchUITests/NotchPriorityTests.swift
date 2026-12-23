@@ -180,6 +180,20 @@ final class NotchPriorityTests: XCTestCase {
         XCTAssertEqual(kinds(NotchPriority.resolve([.media], config: custom)), [nil, nil], "hidden: Home only")
     }
 
+    func testMicrophoneAndCameraShareOnePlace() {
+        let d = NotchConfig.default
+        let r = NotchPriority.resolve([.camera, .mic, .timer], config: d)
+        XCTAssertEqual([r.first, r.second], [.mic, .timer])
+        let call = NotchPriority.Situation(id: "call", title: "Call", running: [.camera, .mic], waiting: false)
+        let content = NotchPriority.content(for: call, config: d)
+        XCTAssertEqual(content.primary?.cameraToo, true)
+        XCTAssertNil(content.secondary)
+        XCTAssertEqual(NotchPriority.explanation(for: call, config: d), "Microphone and camera only.")
+        var hidden = d
+        hidden.hidden = [.camera]
+        XCTAssertEqual(NotchPriority.content(for: call, config: hidden).primary?.cameraToo, false)
+    }
+
     func testMovingAnActivityKeepsEveryActivityOnce() {
         let all = NotchConfig.liveOrder
         XCTAssertEqual(NotchPriority.move(.calendar, by: -1, in: all).prefix(2), [.calendar, .meeting])

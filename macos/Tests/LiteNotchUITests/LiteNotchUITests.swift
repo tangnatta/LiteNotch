@@ -72,6 +72,16 @@ final class DecodingTests: XCTestCase {
         XCTAssertTrue(v.usage.summary.hasPrefix("1.2M tokens today across 3 projects"))
     }
 
+    func testMediaSecondLineIsArtistThenAlbumThenApp() throws {
+        var m = try XCTUnwrap(loadFixture("media").media)
+        (m.artist, m.album, m.app) = ("Artist", "Album", "Player")
+        XCTAssertEqual(MediaText.secondLine(m), "Artist")
+        m.artist = ""
+        XCTAssertEqual(MediaText.secondLine(m), "Album")
+        m.album = ""
+        XCTAssertEqual(MediaText.secondLine(m), "Player")
+    }
+
     func testArtworkPathDecodes() throws {
         let json = try String(contentsOf: fixtureURL("media"), encoding: .utf8)
             .replacingOccurrences(of: "\"controllable\": true", with: "\"controllable\": true, \"artwork_path\": \"/tmp/a.png\"")

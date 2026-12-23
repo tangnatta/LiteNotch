@@ -23,9 +23,10 @@ struct MusicTab: View {
                 // Artist on the left, the player on the right; the album
                 // gets its own quieter line.
                 HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
-                    VText(m.artist.isEmpty ? m.album : m.artist).nfont(.body).foregroundStyle(NT.text2).lineLimit(1)
+                    VText(MediaText.secondLine(m)).nfont(.body).foregroundStyle(NT.text2).lineLimit(1)
                     Spacer(minLength: 4)
-                    if !m.app.isEmpty {
+                    // Not when the player is already the line on the left.
+                    if !m.app.isEmpty && !(m.artist.isEmpty && m.album.isEmpty) {
                         VText(m.app).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1).fixedSize()
                     }
                 }
@@ -80,4 +81,10 @@ struct MusicTab: View {
 
 enum MediaText {
     static let notControllable = "This app doesn\u{2019}t accept controls from LiteNotch."
+
+    /// The line under the title: the artist, else the album, else the player.
+    static func secondLine(_ m: MediaView) -> String {
+        if !m.artist.isEmpty { return m.artist }
+        return m.album.isEmpty ? m.app : m.album
+    }
 }

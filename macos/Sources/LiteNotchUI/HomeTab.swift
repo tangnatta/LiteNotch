@@ -137,7 +137,7 @@ struct HomeTab: View {
                             VText(m.title.isEmpty ? "Unknown title" : m.title)
                                 .nfont(.title).foregroundStyle(NT.text1)
                                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                            VText(m.artist.isEmpty ? m.app : m.artist)
+                            VText(MediaText.secondLine(m))
                                 .nfont(.body).foregroundStyle(NT.text2).lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)

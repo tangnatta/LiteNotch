@@ -48,7 +48,7 @@ enum SettingsSearch {
                 "Open the panel with a shortcut", "Latest screenshot in Clipboard", "Battery in the notch",
                 "Warn when the Mac is hot", "Announce for VoiceOver", "Theme", "Accent", "Notch style", "Attached", "Island",
                 "Closed notch",
-                "Shrink in full screen", "Panel", "Liquid Glass", "Check for updates", "Quit LiteNotch",
+                "Shrink in full screen", "Panel", "Liquid Glass", "Check for updates", "Show welcome again", "Quit LiteNotch",
             ]
         case .notch:
             return [
@@ -298,6 +298,10 @@ struct SettingsTab: View {
         Hairline().padding(.vertical, NSpace.xxs)
         // Last: first in the list it read as a warning (persona review, Dec
         // 2026). With no Dock icon this is still the only way out.
+        row("Show welcome again", caption: "What the notch is and how to open it, on Home.") {
+            TextPill(title: "Show", tint: NT.text1, height: NControl.small) { model.app?.welcomeAgain(on: model) }
+                .help("Show the welcome on Home")
+        }
         row("Quit LiteNotch", caption: "It has no Dock icon; quit it here.") {
             TextPill(title: "Quit", tint: NT.text1, height: NControl.small) { model.app?.onQuit() }
                 .help("Quit LiteNotch")

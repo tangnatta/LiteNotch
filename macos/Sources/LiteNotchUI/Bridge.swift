@@ -341,15 +341,24 @@ public final class AppModel: ObservableObject {
     /// The first launch opens the panel once on a short welcome on Home,
     /// since a black notch alone does not say it can be opened. Remembered
     /// as soon as it shows, so it never comes back after a quit.
-    public func welcomeIfFirstRun(defaults: UserDefaults = .standard, after delay: TimeInterval = 1) {
+    public func welcomeIfFirstRun(
+        on panel: PanelState? = nil, defaults: UserDefaults = .standard, after delay: TimeInterval = 1
+    ) {
         guard !defaults.bool(forKey: Self.welcomedKey) else { return }
         defaults.set(true, forKey: Self.welcomedKey)
-        primary.welcome = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            guard let p = self?.primary else { return }
+        let p = panel ?? primary
+        p.welcome = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak p] in
+            guard let p else { return }
             p.selectTab(.home)
             p.open()
         }
+    }
+
+    /// Settings › General › Show welcome again, on the panel it was clicked in.
+    public func welcomeAgain(on panel: PanelState, defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: Self.welcomedKey)
+        welcomeIfFirstRun(on: panel, defaults: defaults, after: 0)
     }
 
     public func dismissWelcome() {

@@ -437,7 +437,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   the Clipboard tab, where picked colours land. The first launch opens the
   panel once on a welcome card on Home (`AppModel.welcomeIfFirstRun`,
   remembered in `UserDefaults` as soon as it shows; never in a benchmark
-  run). Hover opens after a delay, a click opens at
+  run). Its text says "the black shape at the top of the screen" without a
+  notch and names the panel shortcut when on; Settings › General › Show
+  welcome again brings it back on the panel clicked (not tried in the running
+  app or with VoiceOver). Hover opens after a delay, a click opens at
   once, a click on the tab-bar background closes.
   Opening (hover or click) lands on the page of a banner that showed since
   the panel last closed (within 5 min; agent banners → Agents › Sessions,

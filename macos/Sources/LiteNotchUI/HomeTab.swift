@@ -11,7 +11,9 @@ struct HomeTab: View {
 
     var body: some View {
         if model.welcome {
-            WelcomeCard { model.app?.dismissWelcome() }
+            WelcomeCard(hasNotch: model.hasNotch, shortcut: WelcomeCard.shortcut(vm.settings.general)) {
+                model.app?.dismissWelcome()
+            }
         } else {
             dashboard
         }
@@ -465,22 +467,39 @@ public enum CalendarText {
     }
 }
 
-/// Shown once, on the first launch: what the notch is and how to open,
+/// Shown on the first launch (and from Settings › General): what the notch is and how to open,
 /// close and quit it. Fits the panel's 220 pt without scrolling.
 struct WelcomeCard: View {
+    var hasNotch = true
+    /// The panel shortcut's keys as shown (`⌃⌥N`); nil while it is off.
+    var shortcut: String?
     let done: () -> Void
 
-    static let lines: [(symbol: String, text: String)] = [
-        ("cursorarrow.motionlines", "Move the pointer onto the notch, or click it, to open this panel. Move away to close it."),
-        ("square.grid.2x2", "Home, Music, Timer, Clipboard and Agents are on the left. Keep awake, Inbox and Settings are on the right."),
-        ("rectangle.topthird.inset.filled", "While closed, the notch shows what is running: a timer, music, a meeting."),
-        ("power", "LiteNotch has no Dock icon. Quit it from Settings \u{203A} General."),
-    ]
+    static func shortcut(_ g: GeneralSettings) -> String? {
+        g.panelShortcut ? ShortcutKey(g.panelShortcutKey)?.display : nil
+    }
+
+    static func lines(hasNotch: Bool, shortcut: String?) -> [(symbol: String, text: String)] {
+        let shape = hasNotch ? "the notch" : "the black shape at the top of the screen"
+        let keys = shortcut.map { " (or press \($0))" } ?? ""
+        return [
+            ("cursorarrow.motionlines", "Move the pointer onto \(shape), or click it\(keys), to open this panel. Move away to close it."),
+            (
+                "square.grid.2x2",
+                "Home, Music, Timer, Clipboard and Agents are on the left. Keep awake, Inbox and Settings are on the right."
+            ),
+            (
+                "rectangle.topthird.inset.filled",
+                "While closed, \(hasNotch ? "the notch" : "it") shows what is running: a timer, music, a meeting."
+            ),
+            ("power", "LiteNotch has no Dock icon. Quit it from Settings \u{203A} General."),
+        ]
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: NSpace.m) {
             Text(verbatim: "Welcome to LiteNotch").nfont(.title).foregroundStyle(NT.text1)
-            ForEach(Self.lines, id: \.text) { line in
+            ForEach(Self.lines(hasNotch: hasNotch, shortcut: shortcut), id: \.text) { line in
                 HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
                     Image(systemName: line.symbol).glyph(NGlyph.small).foregroundStyle(NT.accentText)
                         .frame(width: 16)

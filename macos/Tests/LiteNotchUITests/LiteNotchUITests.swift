@@ -1982,6 +1982,27 @@ final class PanelStateTests: XCTestCase {
         }
     }
 
+    func testTheWelcomeCanBeShownAgain() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "litenotch-welcome-again-test"))
+        defer { defaults.removePersistentDomain(forName: "litenotch-welcome-again-test") }
+        defaults.set(true, forKey: AppModel.welcomedKey)
+        let app = AppModel(bridge: MockBridge())
+        let second = app.addPanel()
+        app.welcomeAgain(on: second, defaults: defaults)
+        XCTAssertTrue(second.welcome)
+        XCTAssertFalse(app.primary.welcome, "only the panel that asked")
+        XCTAssertTrue(defaults.bool(forKey: AppModel.welcomedKey), "shown, so not again at launch")
+    }
+
+    func testTheWelcomeFitsTheMacAndItsShortcut() {
+        let plain = WelcomeCard.lines(hasNotch: true, shortcut: nil)[0].text
+        XCTAssertTrue(plain.contains("the notch"))
+        XCTAssertFalse(plain.contains("press"))
+        let other = WelcomeCard.lines(hasNotch: false, shortcut: "\u{2303}\u{2325}N")[0].text
+        XCTAssertTrue(other.contains("the black shape at the top of the screen"))
+        XCTAssertTrue(other.contains("\u{2303}\u{2325}N"))
+    }
+
     func testTheFirstLaunchOpensOnTheWelcomeOnce() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "litenotch-welcome-test"))
         defaults.removePersistentDomain(forName: "litenotch-welcome-test")

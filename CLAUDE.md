@@ -130,7 +130,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `NotchPriority.resolve` repeats the core's rule and both are tested
   against the same cases. The banner that an event is starting carries
   `action: pause_focus` while a focus session runs; its button sends
-  `pomodoro_pause` (pause only, never resume).
+  `pomodoro_pause` (pause only, never resume). The "Timer done" banner
+  carries `action: timer_again` (button Again) while the countdown still
+  shows as done; it sends `timer_toggle`, which from done starts the same
+  length over. Checked with rendered samples, not in the running app.
   Focus policy: only High passes a focus session. High are approvals'
   own path, calendar notices, finished timers and pomodoro phases, and the
   95 % usage warning; agent "needs input"/"finished" and the 80 % warning

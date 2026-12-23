@@ -84,6 +84,8 @@ pub enum BannerAction {
     PauseFocus,
     /// End the running break (the user kept working through it).
     SkipBreak,
+    /// Start the finished countdown again, at the same length.
+    TimerAgain,
 }
 
 /// Where a click on a notification or session takes the user.

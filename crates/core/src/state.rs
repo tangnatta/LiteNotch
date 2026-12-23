@@ -2481,8 +2481,12 @@ impl Core {
     /// The button a banner offers, if any: the notice that an event is
     /// starting offers to pause a focus session that is running.
     /// The reminder that the user is still working during a break offers to
-    /// skip it.
+    /// skip it. The finished countdown offers to run again while it still
+    /// shows as done.
     fn banner_action(&self, n: &Notification) -> Option<BannerAction> {
+        if n.source == "timer" {
+            return (self.timer.run_state() == TimerRun::Done).then_some(BannerAction::TimerAgain);
+        }
         if n.source == "pomodoro" && n.title == presentation::STILL_WORKING_BANNER {
             return self.break_running(0).then_some(BannerAction::SkipBreak);
         }
@@ -5674,6 +5678,21 @@ mod tests {
             ),
             vec![Effect::SleepDisplay]
         );
+    }
+
+    #[test]
+    fn the_finished_countdown_offers_to_run_again() {
+        let mut c = Core::default();
+        cmd(&mut c, Command::TimerSet { secs: 90 }, T0);
+        cmd(&mut c, Command::TimerToggle, T0);
+        let done = T0 + 90_000;
+        c.apply(Input::Tick, done);
+        let action = |c: &Core| c.view(done).inbox.banner.and_then(|b| b.action);
+        assert_eq!(action(&c), Some(BannerAction::TimerAgain));
+        // What the button sends.
+        cmd(&mut c, Command::TimerToggle, done);
+        assert_eq!(c.view(done).timer.ends_at_ms, Some(done + 90_000));
+        assert_eq!(action(&c), None, "no longer done: nothing to offer");
     }
 
     #[test]

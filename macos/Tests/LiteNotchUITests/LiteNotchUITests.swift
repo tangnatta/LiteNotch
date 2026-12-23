@@ -446,6 +446,17 @@ final class GeometryTests: XCTestCase {
             ["pomodoro_skip", "notify_opened", "notify_dismiss_banner"])
     }
 
+    func testTheTimerDoneBannerRunsItAgain() throws {
+        let banner = try XCTUnwrap(try loadFixture("banner-timer-again").inbox.banner)
+        XCTAssertEqual(banner.action, .timerAgain)
+        let bridge = MockBridge()
+        let model = AppModel(bridge: bridge)
+        model.primary.banner(banner, perform: .timerAgain)
+        XCTAssertEqual(
+            bridge.sentObjects.compactMap { $0["cmd"] as? String },
+            ["timer_toggle", "notify_opened", "notify_dismiss_banner"])
+    }
+
     func testTheFaceBlinksWithACoreAnimationKeyframe() {
         let open = BlinkingFaceNSView.blink(open: true)
         let shut = BlinkingFaceNSView.blink(open: false)

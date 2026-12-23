@@ -57,6 +57,8 @@ public enum BannerAction: String, LenientEnum {
     case pauseFocus = "pause_focus"
     /// End the running break (the user kept working through it).
     case skipBreak = "skip_break"
+    /// Start the finished countdown again.
+    case timerAgain = "timer_again"
     case unknown
     static var unknownCase: BannerAction { .unknown }
     public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }

@@ -265,6 +265,13 @@ fn main() {
     );
     out.push(("banner", c));
 
+    // The countdown has just ended: its banner offers to run it again.
+    let mut c = populated();
+    c.apply(Input::Command(Command::TimerSet { secs: 90 }), T0);
+    c.apply(Input::Command(Command::TimerToggle), T0);
+    c.apply(Input::Tick, T0 + 90_000);
+    out.push(("banner-timer-again", c));
+
     let mut c = populated();
     c.apply(Input::Command(Command::CaffeineLid { on: true }), T0);
     c.apply(Input::Command(Command::CaffeineToggle), T0);

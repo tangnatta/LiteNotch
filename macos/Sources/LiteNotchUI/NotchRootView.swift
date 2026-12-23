@@ -845,6 +845,11 @@ struct ToastView: View {
                         act(.skipBreak)
                     }
                     .help("End the break and go back to work")
+                } else if banner.action == .timerAgain {
+                    TextPill(title: "Again", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
+                        act(.timerAgain)
+                    }
+                    .help("Start the same countdown again")
                 } else if let tag = Format.sourceTag(banner.source) {
                     VText(tag).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
                 }

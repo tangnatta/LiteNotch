@@ -886,6 +886,8 @@ public final class PanelState: ObservableObject {
         switch action {
         case .pauseFocus: send(.pomodoroPause)
         case .skipBreak: send(.pomodoroSkip)
+        // Offered only while the countdown is done, where toggle restarts it.
+        case .timerAgain: send(.timerToggle)
         case .unknown: return
         }
         send(.notifyOpened(id: n.id))

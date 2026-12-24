@@ -104,7 +104,7 @@ enum MediaText {
     }
 }
 
-/// Cover or Lyrics, beside the track's title and in place of the tab bar.
+/// Cover or Lyrics, at the top right of the Music page.
 struct LyricsSwitch: View {
     @ObservedObject var model: PanelState
 
@@ -113,18 +113,6 @@ struct LyricsSwitch: View {
             options: [(false, "Cover"), (true, "Lyrics")],
             selection: Binding(get: { model.lyricsOpen }, set: { model.setLyrics($0) }),
             label: "Lyrics")
-    }
-}
-
-/// The top row while lyrics show: the tab bar gives way to the switch back.
-struct LyricsBar: View {
-    @ObservedObject var model: PanelState
-
-    var body: some View {
-        HStack {
-            Spacer()
-            LyricsSwitch(model: model)
-        }
     }
 }
 
@@ -172,7 +160,11 @@ struct LyricsPage: View {
     var body: some View {
         HStack(alignment: .top, spacing: NSpace.xl) {
             song.frame(width: 180)
-            words.frame(maxWidth: .infinity, maxHeight: .infinity)
+            // The switch stays at the top right, where the cover view has it.
+            VStack(alignment: .trailing, spacing: NSpace.s) {
+                LyricsSwitch(model: model)
+                words.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }

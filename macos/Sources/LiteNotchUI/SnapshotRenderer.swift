@@ -98,6 +98,15 @@ public enum SnapshotRenderer {
                 try add("island-notchless-pair-expanded-settings-notch", island, tab: .settings, section: .notch, notchless: true)
                 try add("notchless-pair-expanded-settings-notch", vm, tab: .settings, section: .notch, notchless: true)
             }
+            if name == "lyrics" {
+                var island = vm
+                island.settings.appearance.notchStyle = .island
+                for (prefix, v, notchless) in [
+                    ("", vm, false), ("notchless-", vm, true), ("island-", island, false), ("island-notchless-", island, true),
+                ] {
+                    try add("\(prefix)lyrics-expanded-music", v, tab: .music, notchless: notchless)
+                }
+            }
             if name == "calendar" {
                 try add("calendar-expanded-settings-calendar", vm, tab: .settings, section: .calendar)
                 try add("calendar-expanded-calendar", vm, tab: .calendar)

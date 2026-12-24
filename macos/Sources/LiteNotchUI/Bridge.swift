@@ -785,7 +785,7 @@ public final class PanelState: ObservableObject {
 
     public func togglePin() { pinned.toggle() }
 
-    /// The Music page shows lyrics in place of the tab bar. Not saved;
+    /// The Music page shows its lyrics view. Not saved;
     /// closing the panel, leaving the page or Esc ends it.
     @Published public private(set) var lyricsOpen = false
 

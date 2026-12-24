@@ -978,15 +978,9 @@ struct ExpandedView: View {
                     .padding(.top, NSpace.m)
                     .padding(.bottom, NPanel.bottomInset)
             } else {
-                Group {
-                    if model.lyricsOpen && model.tab == .music {
-                        LyricsBar(model: model).padding(.horizontal, TabBar.inset(ear))
-                    } else {
-                        TabBar(model: model, ear: ear)
-                    }
-                }
-                .frame(height: headerHeight)
-                .zIndex(1)
+                TabBar(model: model, ear: ear)
+                    .frame(height: headerHeight)
+                    .zIndex(1)
                 if let vm {
                     Group {
                         switch model.tab {

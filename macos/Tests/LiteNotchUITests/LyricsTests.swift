@@ -48,6 +48,26 @@ final class LyricsTests: XCTestCase {
         }
     }
 
+    /// Reported: switching to lyrics made the tab bar disappear.
+    func testTheTabBarStaysWhileLyricsShow() throws {
+        let model = AppModel(bridge: MockBridge())
+        model.apply(try fixture("lyrics"))
+        let p = model.primary
+        p.open()
+        p.selectTab(.music)
+        func header() throws -> Data {
+            let r = ImageRenderer(
+                content: ExpandedView(model: p, ear: NotchGeometry.expandedEar)
+                    .environment(\.isSnapshot, true)
+                    .frame(width: NotchGeometry.expandedSize.width, height: NotchGeometry.expandedSize.height))
+            let top = CGRect(x: 0, y: 0, width: NotchGeometry.expandedSize.width, height: 24)
+            return try XCTUnwrap(NSBitmapImageRep(cgImage: XCTUnwrap(r.cgImage?.cropping(to: top))).tiffRepresentation)
+        }
+        let cover = try header()
+        p.setLyrics(true)
+        XCTAssertEqual(try header(), cover)
+    }
+
     func testEscAndLeavingThePageEndTheLyricsView() throws {
         let bridge = MockBridge()
         let model = AppModel(bridge: bridge)
@@ -59,7 +79,7 @@ final class LyricsTests: XCTestCase {
         XCTAssertTrue(p.lyricsOpen)
         p.escapePressed()
         XCTAssertFalse(p.lyricsOpen)
-        XCTAssertTrue(p.expanded, "the first Esc only brings the bar back")
+        XCTAssertTrue(p.expanded, "the first Esc only goes back to the cover")
         p.setLyrics(true)
         p.selectTab(.home)
         XCTAssertFalse(p.lyricsOpen)

@@ -876,9 +876,11 @@ what was Settings › Day, first in the section: two sections overlapped,
 - **Lyrics** (`settings.media.lyrics`, off by default, Settings › Music;
   `core::lyrics`, `platform::lyrics`, `MusicTab.swift`). A Cover | Lyrics
   switch beside the track's title swaps the Music page for the lyrics view
-  (`PanelState.lyricsOpen`, not saved): the tab bar gives way to the switch
-  (`LyricsBar`), the song on the left (72 pt artwork, title, artist,
-  `MediaProgress`, controls), the words on the right. Esc, the switch,
+  (`PanelState.lyricsOpen`, not saved): the tab bar stays as it is, the
+  switch stays at the top right above the words, the song on the left (72 pt artwork, title, artist,
+  `MediaProgress`, controls), the words on the right. The tab bar was first
+  replaced by a slim bar holding only the switch; the user asked to keep it
+  (Dec 2026). Esc, the switch,
   another tab or closing the panel ends it (`setLyrics(false)` sends
   `lyrics_show`). The core carries `lyrics` in the view model only while
   the view is on screen. **When it asks:** only while the view is on screen
@@ -904,9 +906,8 @@ what was Settings › Day, first in the section: two sections overlapped,
   `scrollTo` animation per line, none with Reduce Motion. Plain lyrics are a
   list the user scrolls. States: off (with the privacy sentence and Turn
   on), looking up, none found, failed (Try again), instrumental, nothing to
-  look up. Text is `Text(verbatim:)`. Deviations from the spec: no pin in
-  the lyrics top row, the time is `MediaProgress`'s two ends rather than
-  "1:42 / 3:58", and the lyrics start at the page's top, not 36 pt down.
+  look up. Text is `Text(verbatim:)`. Deviations from the spec: the time is `MediaProgress`'s two ends rather than
+  "1:42 / 3:58", and the lyrics start under the switch, not 36 pt down.
   Checked with snapshots, unit tests and the `lyrics` bench (stand-in
   lyrics from `LITENOTCH_BENCH_LYRICS`, read by `MacPorts::lyrics_file`
   from the start config, which only the bench shell fills in); never

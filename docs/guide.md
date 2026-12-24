@@ -11,6 +11,7 @@ in the [README](../README.md).
 4. [Heads-ups and reminders](#4-heads-ups-and-reminders)
 5. [Appearance](#5-appearance)
 6. [Permissions and privacy](#6-permissions-and-privacy)
+7. [Notes](#7-notes)
 
 ---
 
@@ -126,10 +127,12 @@ litenotch hooks uninstall --agent codex
 
 ### Usage limits
 
-- **Claude Code**: click **Show usage limits**. It adds LiteNotch to Claude
-  Code's status line and keeps the one you had.
+- **Claude Code**: **Connect** adds LiteNotch to Claude Code's status line,
+  keeps the one you had, and reads the limits with Claude Code's own sign-in.
 - **Codex**: read from Codex's own session logs. After a quiet spell they
   show as reset until Codex's next reply.
+- **Antigravity**: read from the Antigravity app running on this Mac, for
+  each model group.
 
 ### Good to know
 
@@ -139,7 +142,8 @@ litenotch hooks uninstall --agent codex
 - Claude Code sessions from the Claude desktop app's Code tab should appear
   too (not yet tried). Ordinary Claude Desktop chats have no hooks.
 - Antigravity: only terminal commands wait for Allow / Deny, and every one
-  does, even those it would run on its own. **Answer in Antigravity**, or no
+  does, even those it would run on its own, unless Antigravity is set to
+  Turbo. **Answer in Antigravity**, or no
   answer, leaves the choice to Antigravity's own prompt.
 - Gemini CLI is no longer supported (replaced by Antigravity).
 
@@ -194,6 +198,7 @@ All in **Settings › General**. The defaults are the original look.
 | **Notch** | **Attached** hangs from the top edge. **Island** is a capsule inside the menu bar. |
 | **Closed notch** | Without a hardware notch only: **Always dark**, or **Match theme**. |
 | **Shrink** | Makes the closed notch smaller when there is nothing to show, or always. |
+| **Shrink in full screen** | Without a hardware notch only: shrinks the closed notch while that display shows a full-screen app. Off by default. |
 | **Panel** | **Solid**, or **Glass** (macOS 26's Liquid Glass). |
 
 Without a hardware notch, both styles show what's running in one row.
@@ -205,23 +210,45 @@ Permission requests always use Solid so they stay readable.
 
 ### Permissions
 
-LiteNotch works without any permission. Four optional features ask for one:
+LiteNotch works without any permission. These optional features ask for one:
 
 | Feature | Permission | Notes |
 |---|---|---|
 | Other apps' notifications | Accessibility | macOS forgets it after every update: **Settings › Notifications › Reset and ask again**. |
 | Raising a session's terminal tab | Control of Terminal or iTerm2 | Asked on the first click. Without it, the terminal still comes forward. |
 | Calendar | Full Access to calendars | LiteNotch writes only when you add, edit or delete an event. |
-| Keep awake with the lid closed | Your administrator password | Once each time LiteNotch starts. Turns itself off after 12 hours. |
+| Keep awake with the lid closed | Your administrator password | Once each time LiteNotch starts. Turns itself off after 4, 8, 12 (default) or 24 hours with the lid closed or nobody at the Mac (**Settings › Keep awake › Lid mode ends after**). |
+| Clipboard shortcut | Accessibility | Only to paste for you. Without it, the item is copied. |
+| Notes | Control of Notes | Reads your notes; writes only what you edit, add or delete. |
+| Usage limits for Claude Code / Claude Desktop | Keychain access to that app's sign-in | Only after **Connect**. See the [README](../README.md#permissions-and-privacy). |
 
 ### What stays on your Mac
 
-Everything. Clipboard history is kept in memory unless you turn on **Keep
+Everything except the requests listed in the
+[README](../README.md#permissions-and-privacy). Clipboard history is kept in memory unless you turn on **Keep
 after restart**. **Settings › Privacy** shows how often each feature was
 used (counts only, never what you copy, play or type); nothing is sent.
+Wellness keeps 90 days of numbers; delete them in **Settings › Wellness**.
 
 ### The update check
 
-The only request LiteNotch makes to the internet. **Check for updates**, or
+**Check for updates**, or
 **Check automatically** (off until you turn it on), asks `api.github.com`
 for the newest release. It sends no version or identifier.
+
+---
+
+## 7. Notes
+
+Off until you turn on **Settings › Notes**, which also lists the shortcuts.
+
+- **Saving**: LiteNotch saves about a second after you stop typing. It reads
+  Notes again when you open the tab or come back from the Notes app.
+- **Changed in both places**: nothing is written until you choose **Keep
+  mine**, **Keep Notes'** or **Keep both**.
+- **Delete** moves the note to Recently Deleted in Notes.
+- **Read-only**: locked notes, and notes with pictures or files, because
+  saving from another app would remove those.
+- **Not available**: making checklists, highlights and block quotes. A
+  checklist in a note shows as a plain list. If you edit a note that has
+  highlights or block quotes, the lines you change can lose them.

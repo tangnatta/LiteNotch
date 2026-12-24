@@ -1190,6 +1190,17 @@ Notch / No notch switch that is remembered. An interactive demo
 (`demo.html`) was built and not published (Dec 2026): it did not work well
 enough. Checked in Chrome at 1512 px and in a 390 px frame; previews sit two to a row (three made the panel text unreadable), and on phones say they enlarge on tap.
 
+**Launch video** (Dec 2026): the README's poster links to
+`docs/video/litenotch.mp4` on the project site, because GitHub does not play a
+video file from the repository inside a README. The skill
+`.claude/skills/marketing-video` holds its whole source and begins with
+`scan.sh`, which lists what changed since the release named by `VERSION` in
+`film.js`, so a new video is not made from old news. The hooks the video needs in
+the views are a patch applied in a throwaway worktree, not app code: shipping
+them would put marketing switches in the drawing path. The price is that the
+patch must be refreshed when those lines move. Full-quality files are not
+committed; each web copy adds about 8 MB to history.
+
 ## Releasing
 
 - `rust-toolchain.toml` pins the compiler for local and CI builds (Dependabot

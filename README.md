@@ -6,6 +6,10 @@ Your MacBook's notch as a small control centre: music, a focus timer, your
 next meeting, clipboard history, notifications, and your coding agents'
 sessions and approvals. Point at the notch to open it.
 
+<a href="https://tangnatta.github.io/LiteNotch/video/litenotch.mp4"><img src="docs/video/poster.jpg" width="680" alt="Play the LiteNotch video: the panel open under the notch of a MacBook"></a>
+
+*Watch the 50-second video (with sound).* A quick look without it:
+
 <img src="docs/preview/overview.gif" width="680" alt="The closed notch showing what's playing, then the panel opening on Home, Timer and Clipboard, then a Claude Code permission request">
 
 > **Early beta** for Apple silicon, macOS 14+. About 15 MB of memory and
@@ -88,7 +92,8 @@ commands above end with `open -a LiteNotch`. The first time, the notch
 opens once to show you around.
 
 - **Open**: point at the notch, or click it. **Close**: move away.
-- **Change tab**: two-finger swipe left or right in the open panel.
+- **Change tab**: two-finger swipe left or right in the open panel. The bar
+  shows five pages at a time and moves along with you.
 - **Home's big card**, **Wellness pages**: two-finger swipe up or down.
 - **Quit**: there is no Dock icon; use **Settings › General › Quit**.
 - **Updates**: **Settings › General › Check for updates** tells you when
@@ -106,7 +111,7 @@ you.
 |---|:---:|:---:|:---:|:---:|
 | **Claude Code** | ✓ | ✓ | ✓ | ✓ |
 | **Codex** | ✓ | ✓ | | ✓ |
-| **Antigravity** | ✓ | ✓ (terminal commands) | | |
+| **Antigravity** | ✓ | ✓ (terminal commands) | | ✓ |
 
 <img src="docs/preview/questions.gif" width="680" alt="Three questions answered one at a time: a single choice, a multiple choice with an answer typed in, and an open question">
 
@@ -116,7 +121,8 @@ you.
 notch: Ring or Bar, off by default): while Claude Code, Claude Desktop or
 Codex is in front, two gauges show how much of the five-hour (**5**) and
 weekly (**W**) windows you have used, with a mark for how far each window
-is toward its reset.
+is toward its reset. For Antigravity there is one gauge per model group
+(**G** and **C**).
 
 Settings files, the command line and usage limits: [details](docs/guide.md#3-coding-agents).
 
@@ -145,7 +151,16 @@ and a tab to browse, add and edit events.
 <img src="docs/preview/clipboard.gif" width="680" alt="Clipboard history, the preview of a copied image, and recent colours">
 
 Everything you copy, searchable, plus a colour picker. Password-manager
-copies are skipped.
+copies are skipped. **Settings › Clipboard › Shortcut** (off by default)
+opens the history at the pointer with a key such as ⇧⌘V.
+
+## Notes
+
+Turn on **Settings › Notes** to read and edit your Apple Notes from the
+notch: styles, lists, tables, Notes' own shortcuts, and **Copy as
+Markdown**. If a note changed in both places, you see the difference and
+choose which to keep. Notes with pictures and locked notes are read-only.
+[Details](docs/guide.md#7-notes).
 
 ## Inbox and keep awake
 
@@ -201,14 +216,16 @@ Theme, accent colour, the **Island** style and Liquid Glass, all in
 
 ## Permissions and privacy
 
-LiteNotch works without any permission. Five optional features ask macOS for
-one:
+LiteNotch works without any permission. These optional features ask macOS
+for one:
 
 | Feature | Asks for |
 |---|---|
 | Other apps' notifications | Accessibility (macOS forgets it after each update: **Settings › Notifications › Reset and ask again**) |
 | Raising a session's terminal tab | Control of Terminal or iTerm2 |
+| Clipboard shortcut, to paste for you | Accessibility (without it the item is only copied) |
 | Calendar | Full Access to calendars |
+| Notes | Control of Notes |
 | Keep awake with the lid closed | Your password, once each time LiteNotch starts |
 | Usage limits for Claude Code / Claude Desktop | Keychain access to that app's sign-in |
 

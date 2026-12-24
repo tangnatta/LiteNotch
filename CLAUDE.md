@@ -1970,7 +1970,7 @@ environment could use them. `build-app.sh` fails a normal build whose
 binary still names them; CI and the release build both variants. Add a scenario here when a feature
 adds steady work (a timer, an animation, a poll). RSS is about 65 MB but
 mostly shared framework pages, so the budget is on physical footprint.
-Single runs occasionally show a short burst (an outside event such as a
+A loaded machine also inflates memory: at load ~30 (several builds and agents running) glass measured 43 MB and lyrics 41 MB, at load ~5 34 and 33 (Dec 2026); check `uptime` before trusting an over-budget result. The b/phase5 redesign raised glass from 22 to 34 MB against main; within budget but worth a look. Single runs occasionally show a short burst (an outside event such as a
 copy landing in the window); a real regression repeats. Measured Nov 2026
 on an M-series MacBook: idle 0.05–0.30 % and 15–16 MB, timer 0.15–0.35 %,
 music 0.45 %, panel 0.70 % and 22 MB, island 0.35 %, glass 0.25 % and

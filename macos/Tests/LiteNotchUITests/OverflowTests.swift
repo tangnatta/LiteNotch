@@ -261,7 +261,7 @@ final class OverflowTests: XCTestCase {
 
     /// Every page on and the most switches beside a 185 pt camera notch.
     /// The bar's smallest width holds the spacer that keeps the icons off
-    /// the camera. Five pages fit; the rest go under the grid button.
+    /// the camera. Six pages fit; the rest go under the grid button.
     func testTheTabBarWithEveryTabOnBesideACameraNotch() throws {
         for island in [false, true] {
             let (_, p) = try panel("idle") {
@@ -272,7 +272,7 @@ final class OverflowTests: XCTestCase {
             p.hasNotch = true
             p.notch = CGSize(width: 185, height: 32)
             let fits = TabBar.fits(hasNotch: true, island: island)
-            XCTAssertEqual(TabBar.left(p.view?.settings, fits: fits).count, island ? 8 : 5)
+            XCTAssertEqual(TabBar.left(p.view?.settings, fits: fits).count, island ? 8 : 6)
             p.togglePin()
             p.moreOpen = true
             let bar = TabBar(model: p, ear: NotchGeometry.expandedEar).frame(height: 32)

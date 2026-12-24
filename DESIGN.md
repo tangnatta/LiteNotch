@@ -36,7 +36,7 @@ counted per file and may only go down.
 | Spacing | `NSpace.x` | xxs 2 · xs 4 · s 6 · m 8 · l 12 · xl 16 · xxl 24 |
 | Control height | `NControl.x` | small 22 (pills in rows, Settings controls) · regular 24 (segmented controls, toolbars; the pills' default) · decision 34 (approval and question buttons) |
 | Direction B | `NB.x`, `squircle(r)` | "Cards on black" (Dec 2026), now on every open-panel page (Dec 2026, phase 5: `Card`, `TextPill`, `ConfirmPill`, `SegmentedPill`, `SearchField`, `ProgressBar`, `Hairline`, `StatusTag` draw from it, and the Timer, Meeting, Music, Clipboard, Inbox, Approval, Question, Calendar and Notes pages use `NB.tile`/`NB.control`; buttons are 8 pt squircles, segmented switches stay capsules; the decision sheet's content box is `NB.radiusCell`; big artwork `NB.radiusTile`). The closed notch and the toast are not changed. Dark: panel #000 · tile #1c1c1e · control #2c2c2e (selected tab, hovered row, hairline) · border #48484a · text1 #fff · text2 #b8b8bd · text3 #94949a; light keeps the old neutrals until every page moves. Radii tile 16 · popover 12 · Settings panel 12 · cell 10 · button 8, always `.continuous` corners (`squircle`). Bar button 26 (the grid 24 wide), its glyph 13, popover row 32. Why: opaque greys read the same over any wallpaper and under glass, where white at low alpha did not |
-| Panel | `NotchGeometry`, `NPanel` | 600 × 280 · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 552 × 220 · lead card `NPanel.leadCardWidth` 226, gap `NPanel.leadCardGap` 12 |
+| Panel | `NotchGeometry`, `NPanel` | 630 × 280 (600 until Dec 2026: one bar slot wider so six pages fit beside a notch) · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 582 × 220 · lead card `NPanel.leadCardWidth` 226, gap `NPanel.leadCardGap` 12 |
 
 Text: SF Pro only. Hierarchy from size, weight and text1/2/3; never capitals
 or letter spacing. Labels in sentence case. Strings from the view model go
@@ -115,8 +115,8 @@ component, not to one screen.
 
 - **Tab bar (B):** buttons 26 pt squircles with gap 4, inset 16 from the
   panel's edge (the mockups' gap 8 between pages and 24 pt inset do not
-  fit five pages, the grid, three switches, pin, Inbox and Settings beside
-  a 185 pt notch in 600 pt; measured 569 + 30 pt by `OverflowTests`).
+  fit six pages, the grid, three switches, pin, Inbox and Settings beside
+  a 185 pt notch in 630 pt; the panel grew 30 pt, one slot, for the sixth).
 
 ## Not settled yet
 

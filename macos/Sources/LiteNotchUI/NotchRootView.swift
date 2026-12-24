@@ -1090,10 +1090,10 @@ struct TabBar: View {
     /// The selected tab's pill slides from tab to tab.
     @Namespace private var pill
 
-    /// Beside a camera housing 5 pages fit with three switches (checked by
+    /// Beside a camera housing 6 pages fit with three switches (checked by
     /// `OverflowTests`); without one, or in Island, all of them.
     static func fits(hasNotch: Bool, island: Bool) -> Int {
-        hasNotch && !island ? 5 : TabBarConfig.allPages.count
+        hasNotch && !island ? 6 : TabBarConfig.allPages.count
     }
 
     /// Pages whose feature is on, in the user's order, hidden ones included.

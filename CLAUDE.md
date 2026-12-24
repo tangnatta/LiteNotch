@@ -472,7 +472,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   defaults are today's tabs, so an existing user keeps every page; beside
   a notch Calendar, Notes and Utilities moved from the right side into the
   grid (six right-side icons overflowed 600 pt, a known failure in
-  `OverflowTests`, now passing: 569 + 30 pt for a third switch). Buttons
+  `OverflowTests`, now passing: 569 + 30 pt for a third switch). Dec 2026:
+  the panel grew from 600 to 630 pt (one 26 + 4 pt slot) so six pages fit
+  beside a notch and Calendar sits in the bar after Agents, at the owner's
+  request; Island and no-notch already fit every page. Buttons
   are 26 pt with gap 4 and a 16 pt inset, not the mockups' gap 8 and 24 pt,
   which do not fit. ⌘1…9 and swipes follow bar, grid, Inbox, Settings
   (`swipeTabs`). The core repairs the lists (`TabBarConfig::normalized`:

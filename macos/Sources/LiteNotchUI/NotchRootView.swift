@@ -1038,7 +1038,7 @@ extension Tab {
         case .settings: return "gearshape"
         case .calendar: return "calendar"
         case .notes: return "note.text"
-        case .mac: return "internaldrive"
+        case .mac: return "wrench.and.screwdriver"
         }
     }
 
@@ -1054,7 +1054,7 @@ extension Tab {
         case .settings: return "Settings"
         case .calendar: return "Calendar: your next events"
         case .notes: return "Notes: your Apple Notes"
-        case .mac: return "Mac: disk space, caches and updates"
+        case .mac: return "Utilities: sound devices, disk space, caches and updates"
         }
     }
 
@@ -1069,7 +1069,7 @@ extension Tab {
         case .settings: return "Settings"
         case .calendar: return "Calendar"
         case .notes: return "Notes"
-        case .mac: return "Mac"
+        case .mac: return "Utilities"
         }
     }
 }

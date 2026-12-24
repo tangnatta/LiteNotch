@@ -279,7 +279,7 @@ pub struct Settings {
     pub mac: MacConfig,
 }
 
-/// The Mac tab: free disk space, caches to clean, large downloads and
+/// The Utilities tab (saved as `mac`): free disk space, caches to clean, large downloads and
 /// whether macOS has an update. All of it is the shell's; the core only
 /// keeps the choice.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

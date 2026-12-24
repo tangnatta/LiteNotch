@@ -1,16 +1,19 @@
 import AppKit
 import SwiftUI
 
-// The Mac tab (template 2, a list): the startup disk and macOS updates on
-// top, then what can be cleaned and the large files in Downloads. Shown
-// only while Settings › General › Show Mac tab is on. Rules in `MacStore`.
+// The Utilities tab (template 2, a list): sound devices, the startup disk
+// and macOS updates on top, then what can be cleaned and the large files in
+// Downloads. Shown only while Settings › Utilities › Show Utilities tab is
+// on (`mac.enabled`; the code keeps the old "Mac" names, saved files too).
 
 struct MacTab: View {
     @ObservedObject var model: PanelState
 
     var body: some View {
         if model.view?.settings.mac.enabled != true {
-            EmptyState(symbol: "internaldrive", title: "The Mac tab is off", hint: "Turn it on to see free space, caches and updates.") {
+            EmptyState(
+                symbol: "internaldrive", title: "Utilities is off", hint: "Turn it on for sound devices, free space, caches and updates."
+            ) {
                 TextPill(title: "Turn on", tint: NT.onAccent, background: NT.accent, weight: .semibold) {
                     guard var s = model.view?.settings else { return }
                     s.mac.enabled = true
@@ -19,7 +22,7 @@ struct MacTab: View {
             }
         } else if let store = model.app?.mac {
             MacPane(
-                store: store, brew: model.view?.settings.mac.brew == true,
+                store: store, audio: model.app?.audio, brew: model.view?.settings.mac.brew == true,
                 battery: model.view?.settings.mac.batteryHealth == true,
                 buildRoot: model.view?.settings.mac.buildFolders == true ? model.view?.settings.mac.buildRoot : nil,
                 sessions: (model.view?.agents.sessions ?? []).filter { $0.status != .ended }.map(\.cwd),
@@ -48,6 +51,7 @@ struct MacTab: View {
 struct MacPane: View {
     @Environment(\.clock) private var clock
     @ObservedObject var store: MacStore
+    var audio: AudioDevices? = nil
     var brew = false
     var battery = false
     /// nil: build folders are off. Empty: no folder chosen yet.
@@ -56,9 +60,15 @@ struct MacPane: View {
     var chooseRoot: () -> Void = {}
 
     var body: some View {
-        VStack(alignment: .leading, spacing: NSpace.m) {
-            header
-            NotchScroll { list }
+        NotchScroll {
+            VStack(alignment: .leading, spacing: NSpace.m) {
+                if let audio {
+                    AudioGroup(devices: audio)
+                    Hairline()
+                }
+                header
+                list
+            }
         }
         .task(id: buildRoot) { await store.refresh(brew: brew, battery: battery, builds: buildRoot ?? "") }
     }
@@ -78,8 +88,9 @@ struct MacPane: View {
 
     // MARK: Disk and updates
 
+    /// Two rows: the disk, then macOS updates.
     private var header: some View {
-        HStack(alignment: .center, spacing: NSpace.xl) {
+        VStack(alignment: .leading, spacing: NSpace.m) {
             VStack(alignment: .leading, spacing: NSpace.xxs) {
                 HStack(spacing: NSpace.s) {
                     Text(verbatim: "Startup disk").nfont(.emphasis).foregroundStyle(NT.text1)

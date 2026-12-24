@@ -183,9 +183,10 @@ the gauges stand still.
 
 ---
 
-### The Mac tab
+### The Utilities tab
 
-Off by default: **Settings > Utilities > Show Mac tab**. It shows free disk
+Off by default: **Settings > Utilities > Show Utilities tab**. It has the speaker and
+microphone pickers, shows free disk
 space, whether macOS has an update, caches you can move to the Trash and the
 largest files in Downloads.
 

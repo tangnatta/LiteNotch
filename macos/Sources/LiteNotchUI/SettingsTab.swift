@@ -84,7 +84,7 @@ enum SettingsSearch {
             return ["Day progress", "Starts", "Ends", "Days", "Icon", "Animate", "Home's big card", "Water & stretch", "Show"]
         case .music:
             return [
-                "Show now playing", "Progress ring", "Speaker", "Microphone", "Camera", "Headphones",
+                "Show now playing", "Progress ring", "Camera",
                 "Show when the microphone is on", "Show when the camera is on",
             ]
         case .calendar: return ["Show calendar events", "Notify me before it starts", "Notify me when it starts"]
@@ -99,7 +99,8 @@ enum SettingsSearch {
                 "Keep awake now for",
             ]
         case .notes: return ["Show Notes tab", "Shortcuts while typing in a note"]
-        case .utilities: return ["Show Mac tab", "Homebrew updates", "Battery health", "Build folders"]
+        case .utilities:
+            return ["Show Utilities tab", "Speaker", "Microphone", "Headphones", "Homebrew updates", "Battery health", "Build folders"]
         case .privacy:
             return [
                 "Usage statistics (stays on this Mac)", "Stored counts", "Check for updates", "Check automatically",
@@ -394,17 +395,20 @@ struct SettingsTab: View {
 
     @ViewBuilder private var utilities: some View {
         toggle(
-            "Show Mac tab", $draft.mac.enabled,
-            caption: "Free space, caches, big downloads and macOS updates.")
+            "Show Utilities tab", $draft.mac.enabled,
+            caption: "Sound devices, free space, caches, downloads and macOS updates.")
+        if !draft.mac.enabled, let audio = model.app?.audio {
+            AudioGroup(devices: audio)
+        }
         if draft.mac.enabled {
             toggle(
                 "Homebrew updates", $draft.mac.brew,
                 caption:
-                    "The Mac tab lists what Homebrew could upgrade. Runs Homebrew\u{2019}s own brew command. LiteNotch never upgrades anything."
+                    "The Utilities tab lists what Homebrew could upgrade. Runs Homebrew\u{2019}s own brew command. LiteNotch never upgrades anything."
             )
             toggle(
                 "Battery health", $draft.mac.batteryHealth,
-                caption: "Capacity and charge cycles, in the Mac tab.")
+                caption: "Capacity and charge cycles, in the Utilities tab.")
             toggle(
                 "Build folders", $draft.mac.buildFolders,
                 caption: "Lists build folders inside a folder you choose.")
@@ -694,11 +698,6 @@ struct SettingsTab: View {
         toggle(
             "Progress ring", $draft.media.progressRing,
             caption: "Fills around the artwork as the song plays.")
-        if let audio = model.app?.audio {
-            Hairline().padding(.vertical, NSpace.xxs)
-            row("Speaker") { AudioDevicePicker(devices: audio, output: true) }
-            row("Microphone") { AudioDevicePicker(devices: audio, output: false) }
-        }
         toggle(
             "Show when the microphone is on", $draft.notch.micInUse,
             caption: "An orange microphone while any app uses one.")
@@ -1048,7 +1047,7 @@ struct SettingsTab: View {
                 GitHub: update checks, from the button or Check automatically.
                 claude.ai: usage limits, once Claude Desktop is connected.
                 api.anthropic.com: usage limits, once Claude Code is connected.
-                Apple software update: the Mac tab\u{2019}s update check.
+                Apple software update: the Utilities tab\u{2019}s update check.
                 formulae.brew.sh: only with the Homebrew list on, if Homebrew\u{2019}s own cache is missing.
                 """
         ) { EmptyView() }

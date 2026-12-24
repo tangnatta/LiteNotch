@@ -225,7 +225,30 @@ public final class CoreAudioSystem: AudioSystem {
     }
 }
 
-/// A Settings row: the current device, a menu of the others.
+/// Speaker and microphone, the Utilities tab's first group (and Settings ›
+/// Utilities while the tab is off, so they are never out of reach).
+struct AudioGroup: View {
+    let devices: AudioDevices
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            SectionLabel(text: "Audio")
+            row("Speaker", output: true)
+            row("Microphone", output: false)
+        }
+    }
+
+    private func row(_ title: String, output: Bool) -> some View {
+        HStack(spacing: NSpace.m) {
+            Text(verbatim: title).nfont(.body).foregroundStyle(NT.text1)
+            Spacer(minLength: NSpace.m)
+            AudioDevicePicker(devices: devices, output: output)
+        }
+        .frame(minHeight: NControl.small)
+    }
+}
+
+/// The current device, a menu of the others.
 struct AudioDevicePicker: View {
     @ObservedObject var devices: AudioDevices
     let output: Bool

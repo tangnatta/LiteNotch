@@ -233,7 +233,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   reading is the baseline, so an already hot Mac says nothing at launch,
   and nobody at the Mac gets nothing. Checked with `scripts/sample-sheet.py
   --only peek-thermal`; not tried in the running app.
-  Speaker and microphone (Settings › Music; persona review Dec 2026, 4 of
+  Speaker and microphone (Utilities tab, its first group; Settings ›
+  Utilities while the tab is off, so they stay reachable; persona review Dec 2026, 4 of
   5): Speaker and Microphone pickers set the system's default devices
   (`AudioDevices`, CoreAudio, no permission; aggregate and virtual devices
   such as Zoom's are left out unless in use), and `peek.sound_output` (off
@@ -445,7 +446,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   once one is connected or a session was heard, inbox), Music, Timer, Clipboard, Agents (Sessions | Usage) on the left of
   the notch; keep-awake toggle (cup icon), Calendar (only while
   `settings.calendar.enabled`; the left has no room for a sixth icon beside
-  a hardware notch), Notes and Mac (each only while on), Inbox, Settings on
+  a hardware notch), Notes and Utilities (each only while on), Inbox, Settings on
   the right (`TabBar.right`).
   Settings is a sidebar of sections (`AppModel.settingsSection`,
   so other tabs can deep-link), grouped by task and ordered most used first
@@ -990,8 +991,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   an edit made in Notes between the read and the write of one sync is
   overwritten (Notes has no compare-and-set). Not yet tried in the running
   app: typing, the toolbar, Delete.
-- **Mac tab** (`settings.mac.enabled`, off by default, Settings › General ›
-  Show Mac tab; the icon sits right, after Notes): the startup disk's free
+- **Utilities tab** (`settings.mac.enabled`, off by default, Settings ›
+  Utilities › Show Utilities tab; called the Mac tab until Dec 2026, and the
+  code and saved settings keep `mac`; renamed so sound devices could live there; the icon sits right, after Notes): the startup disk's free
   space, whether macOS has an update (`softwareupdate -l`, at most every
   6 h, 60 s cap; the button opens System Settings › Software Update; the
   line under it says "Checked 3h ago", worked out when drawn, with a
@@ -1637,7 +1639,7 @@ command after changing the core.
 - Tests must not write to the user's real pasteboard, `~/.claude`, or
   `~/Library/Application Support/LiteNotch`; use `store::temp_dir` and the
   `FakePorts` harness in `crates/app/src/runtime.rs`.
-- **Outgoing requests: the update check, claude.ai once Claude Desktop is connected, and api.anthropic.com once Claude Code is connected from Settings › Agents; Apple's software update and Homebrew (formulae.brew.sh, only when its cache is missing) from the Mac tab, each only when its switch is on** (Connect is the consent; see the usage notes). The update check (`core::update`,
+- **Outgoing requests: the update check, claude.ai once Claude Desktop is connected, and api.anthropic.com once Claude Code is connected from Settings › Agents; Apple's software update and Homebrew (formulae.brew.sh, only when its cache is missing) from the Utilities tab, each only when its switch is on** (Connect is the consent; see the usage notes). The update check (`core::update`,
   `platform::update`): `Effect::CheckUpdate` runs `/usr/bin/curl` (HTTPS only,
   10 s, size-limited, a generic user agent, no identifier or version sent) against
   GitHub's releases API for this repository only, from the "Check for updates"

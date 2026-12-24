@@ -1123,6 +1123,8 @@ struct TabBar: View {
 
     static let right: [Tab] = [.inbox, .settings]
 
+    static func inset(_ ear: CGFloat) -> CGFloat { ear + NSpace.s + NSpace.xxs }
+
     private var settings: Settings? { model.view?.settings }
     private var fits: Int { Self.fits(hasNotch: model.hasNotch, island: model.layout.island) }
 
@@ -1145,7 +1147,10 @@ struct TabBar: View {
             pinButton
             ForEach(Self.right, id: \.self) { tabButton($0) }
         }
-        .padding(.horizontal, ear + NSpace.s)
+        // The first and last glyphs (13 pt in a 26 pt button) line up with the
+        // page content's `ear + 14` edge; at `ear + 8` they sat 3 pt left of it
+        // and past it on the right.
+        .padding(.horizontal, Self.inset(ear))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The strip itself (not its buttons) closes the panel on a click,
         // the counterpart of clicking the closed notch to open it.
@@ -1154,7 +1159,7 @@ struct TabBar: View {
         .overlay(alignment: .topLeading) {
             if model.moreOpen {
                 MoreMenu(model: model, pages: more)
-                    .padding(.leading, ear + NSpace.s)
+                    .padding(.leading, Self.inset(ear))
                     .offset(y: NB.barButton + NSpace.s)
             }
         }

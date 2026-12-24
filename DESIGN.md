@@ -35,6 +35,7 @@ counted per file and may only go down.
 | Motion | `withAnimation(NMotion.x)`, `.animation(NMotion.x, value:)` | fast 0.15 s ease-out (hover, toggles, tabs) · base 0.25 s snappy (slides, scrolls) · spring (the notch opening); all `nil` under Reduce Motion (`reduced`) |
 | Spacing | `NSpace.x` | xxs 2 · xs 4 · s 6 · m 8 · l 12 · xl 16 · xxl 24 |
 | Control height | `NControl.x` | small 22 (pills in rows, Settings controls) · regular 24 (segmented controls, toolbars; the pills' default) · decision 34 (approval and question buttons) |
+| Direction B | `NB.x`, `squircle(r)` | "Cards on black" (Dec 2026), adopted page by page, the tab bar first. Dark: panel #000 · tile #1c1c1e · control #2c2c2e (selected tab, hovered row, hairline) · border #48484a · text1 #fff · text2 #b8b8bd · text3 #94949a; light keeps the old neutrals until every page moves. Radii tile 16 · popover 12 · cell 10 · button 8, always `.continuous` corners (`squircle`). Bar button 26 (the grid 24 wide), its glyph 13, popover row 32. Why: opaque greys read the same over any wallpaper and under glass, where white at low alpha did not |
 | Panel | `NotchGeometry`, `NPanel` | 600 × 280 · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 552 × 220 · lead card `NPanel.leadCardWidth` 226, gap `NPanel.leadCardGap` 12 |
 
 Text: SF Pro only. Hierarchy from size, weight and text1/2/3; never capitals
@@ -110,6 +111,11 @@ component, not to one screen.
 - **Status tags:** the agent status chip and the "Beta" tag were two
   views; both are `StatusTag`. Beta is now caption-strong in text3, like
   Idle (it was caption in text2).
+
+- **Tab bar (B):** buttons 26 pt squircles with gap 4, inset 16 from the
+  panel's edge (the mockups' gap 8 between pages and 24 pt inset do not
+  fit five pages, the grid, three switches, pin, Inbox and Settings beside
+  a 185 pt notch in 600 pt; measured 569 + 30 pt by `OverflowTests`).
 
 ## Not settled yet
 

@@ -92,8 +92,8 @@ struct ApprovalView: View {
                         .padding(NSpace.m)
                 }
                 .frame(maxWidth: .infinity, minHeight: 36, maxHeight: .infinity)
-                .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
-                .clipShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+                .background(NB.tile, in: squircle(NB.radiusCell))
+                .clipShape(squircle(NB.radiusCell))
 
                 if p.showTruncatedNotice {
                     HStack(spacing: NSpace.s) {
@@ -131,10 +131,10 @@ struct ApprovalView: View {
                 .foregroundStyle(foreground(d))
                 .frame(maxWidth: .infinity)
                 .frame(height: NControl.decision)
-                .background(background(d), in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+                .background(background(d), in: squircle(NB.radiusButton))
                 .opacity(enabled ? 1 : NT.disabledOpacity)
                 .contentShape(Rectangle())
-                .controlHover(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+                .controlHover(squircle(NB.radiusButton))
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -171,7 +171,7 @@ struct ApprovalView: View {
         switch d {
         case .allow: return NT.allow
         case .deny: return NT.deny.opacity(0.16)
-        case .pass: return NT.fillHi
+        case .pass: return NB.control
         }
     }
 }

@@ -455,7 +455,7 @@ enum NType: CaseIterable {
         case .body, .bodyMedium, .emphasis: return 12
         case .title: return 13.5
         case .heading: return 17
-        case .display: return 26
+        case .display: return 30
         case .badge: return 9
         case .wing: return 12
         case .hero: return 52
@@ -938,8 +938,8 @@ struct StatusTag: View {
 
     private var background: Color {
         switch tone {
-        case .neutral: return NT.fill
-        case .strong: return NT.fillHi
+        case .neutral: return NB.control
+        case .strong: return NB.border
         case .accent: return NT.accent
         case .accentOutline: return .clear
         case .warning: return NT.warning.opacity(0.16)
@@ -986,7 +986,7 @@ struct IconButton: View {
 struct TextPill: View {
     let title: String
     var tint: Color = NT.text1
-    var background: Color = NT.fill
+    var background: Color = NB.control
     var height: CGFloat = NControl.regular
     var weight: Font.Weight = .medium
     let action: () -> Void
@@ -999,9 +999,9 @@ struct TextPill: View {
                 .lineLimit(1).fixedSize()
                 .padding(.horizontal, NSpace.m)
                 .frame(height: height)
-                .background(background, in: Capsule())
-                .contentShape(Capsule())
-                .controlHover(Capsule())
+                .background(background, in: squircle(NB.radiusButton))
+                .contentShape(squircle(NB.radiusButton))
+                .controlHover(squircle(NB.radiusButton))
         }
         .buttonStyle(.plain)
     }
@@ -1063,9 +1063,9 @@ struct ConfirmPill: View {
                 .lineLimit(1).fixedSize()
                 .padding(.horizontal, NSpace.m)
                 .frame(height: height)
-                .background(armed ? NT.deny.opacity(0.16) : Color.clear, in: Capsule())
-                .contentShape(Capsule())
-                .controlHover(Capsule())
+                .background(armed ? NT.deny.opacity(0.16) : Color.clear, in: squircle(NB.radiusButton))
+                .contentShape(squircle(NB.radiusButton))
+                .controlHover(squircle(NB.radiusButton))
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -1106,7 +1106,7 @@ struct ProgressBar: View {
     var body: some View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
-                Capsule().fill(NT.fillHi)
+                Capsule().fill(NB.control)
                 Capsule().fill(tint)
                     .frame(width: max(height, g.size.width * min(max(value, 0), 1)))
                     .opacity(value > 0 ? 1 : 0)
@@ -1146,14 +1146,14 @@ struct Card<Content: View>: View {
         content
             .frame(maxWidth: .infinity, maxHeight: expand ? .infinity : nil)
             .padding(padding)
-            .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+            .background(NB.tile, in: squircle(NB.radiusTile))
     }
 }
 
 /// A hairline between rows.
 struct Hairline: View {
     var body: some View {
-        Rectangle().fill(NT.hairline).frame(height: 1).accessibilityHidden(true)
+        Rectangle().fill(NB.control).frame(height: 1).accessibilityHidden(true)
     }
 }
 
@@ -1190,7 +1190,7 @@ struct SegmentedPill<Value: Hashable>: View {
                     .lineLimit(1).fixedSize()
                     .padding(.horizontal, NSpace.m)
                     .frame(height: height - 4)
-                    .background(on ? NT.fillHi : Color.clear, in: Capsule())
+                    .background(on ? NB.border : Color.clear, in: Capsule())
                     .contentShape(Capsule())
                     .controlHover(Capsule())
                 }
@@ -1199,7 +1199,7 @@ struct SegmentedPill<Value: Hashable>: View {
             }
         }
         .padding(NSpace.xxs)
-        .background(NT.fill, in: Capsule())
+        .background(NB.control, in: Capsule())
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: label))
     }
@@ -1283,7 +1283,7 @@ struct SearchField: View {
         }
         .padding(.horizontal, NSpace.m)
         .frame(height: height)
-        .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        .background(NB.tile, in: squircle(NB.radiusButton))
     }
 }
 

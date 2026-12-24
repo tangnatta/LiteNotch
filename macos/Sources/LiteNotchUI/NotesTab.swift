@@ -256,7 +256,7 @@ struct NotesPane: View {
         }
         .padding(.horizontal, NSpace.m)
         .frame(height: 30)
-        .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        .background(NB.tile, in: squircle(NB.radiusButton))
     }
 }
 
@@ -305,7 +305,7 @@ struct NoteDiffView: View {
         }
         .padding(.horizontal, NSpace.xs)
         .background(
-            row == nil || kind == .same ? Color.clear : NT.fill,
-            in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+            row == nil || kind == .same ? Color.clear : NB.tile,
+            in: squircle(NB.radiusButton))
     }
 }

@@ -15,7 +15,7 @@ struct MusicTab: View {
 
     private func playing(_ m: MediaView) -> some View {
         HStack(alignment: .center, spacing: NSpace.xl) {
-            ArtworkView(path: m.artworkPath, size: 150, radius: 14)
+            ArtworkView(path: m.artworkPath, size: 150, radius: NB.radiusTile)
             VStack(alignment: .leading, spacing: 0) {
                 VText(m.title.isEmpty ? "Unknown title" : m.title)
                     .nfont(.heading).foregroundStyle(NT.text1)

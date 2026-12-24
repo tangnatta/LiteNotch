@@ -119,7 +119,7 @@ struct InboxTab: View {
         }
         .padding(.leading, NSpace.m).padding(.trailing, NSpace.xs)
         .frame(height: 32)
-        .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        .background(NB.tile, in: squircle(NB.radiusButton))
     }
 
     private func row(_ n: NotificationItem, isBanner: Bool, now: Int) -> some View {

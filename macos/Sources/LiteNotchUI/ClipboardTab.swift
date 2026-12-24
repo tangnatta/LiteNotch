@@ -258,7 +258,7 @@ struct ClipboardTab: View {
                         Image(systemName: icon(item.kind))
                             .glyph(NGlyph.small, .medium).foregroundStyle(NT.text2)
                             .frame(width: 24, height: 24)
-                            .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+                            .background(NB.tile, in: squircle(NB.radiusButton))
                             // Same column as the thumbnails.
                             .frame(width: 34, alignment: .leading)
                     }
@@ -340,8 +340,8 @@ struct ClipboardTab: View {
         }
         .padding(.vertical, NSpace.xs)
         .background(
-            afterCopy != nil && shown.firstIndex(where: { $0.id == item.id }) == selection ? NT.fillHi : .clear,
-            in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous)
+            afterCopy != nil && shown.firstIndex(where: { $0.id == item.id }) == selection ? NB.control : .clear,
+            in: squircle(NB.radiusButton)
         )
         .rowHover()
         .id(item.id)

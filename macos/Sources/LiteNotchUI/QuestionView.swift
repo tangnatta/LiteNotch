@@ -172,17 +172,17 @@ struct QuestionForm: View {
                     .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .frame(maxWidth: .infinity, minHeight: 36, maxHeight: .infinity)
-            .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
-            .clipShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+            .background(NB.tile, in: squircle(NB.radiusCell))
+            .clipShape(squircle(NB.radiusCell))
 
             HStack(spacing: NSpace.m) {
-                button("Answer in Terminal", fg: NT.text1, bg: NT.fillHi, enabled: true) {
+                button("Answer in Terminal", fg: NT.text1, bg: NB.control, enabled: true) {
                     keyboard(false)
                     send(.agentDecide(requestId: request.id, decision: .pass))
                 }
                 .help("Show Claude Code\u{2019}s own question in the terminal instead")
                 if draft.step > 0 {
-                    button("Back", fg: NT.text1, bg: NT.fillHi, enabled: true) { draft.back() }
+                    button("Back", fg: NT.text1, bg: NB.control, enabled: true) { draft.back() }
                 }
                 if !draft.answersOnClick {
                     if draft.isLast {
@@ -216,7 +216,7 @@ struct QuestionForm: View {
             HStack(spacing: NSpace.xs) {
                 ForEach(0..<draft.count, id: \.self) { i in
                     Circle()
-                        .fill(i == draft.step ? NT.accent : (draft.given(i) > 0 ? NT.text2 : NT.fillHi))
+                        .fill(i == draft.step ? NT.accent : (draft.given(i) > 0 ? NT.text2 : NB.control))
                         .frame(width: 6, height: 6)
                 }
             }
@@ -256,7 +256,7 @@ struct QuestionForm: View {
                 if !question.header.isEmpty {
                     VText(question.header).nfont(.captionStrong).foregroundStyle(NT.text2)
                         .padding(.horizontal, NSpace.s).padding(.vertical, NSpace.xxs)
-                        .background(NT.fillHi, in: Capsule())
+                        .background(NB.control, in: Capsule())
                 }
                 if question.multiSelect {
                     Text(verbatim: "Choose any").nfont(.caption).foregroundStyle(NT.text3)
@@ -332,7 +332,7 @@ struct QuestionForm: View {
             }
         }
         .padding(.vertical, NSpace.xxs).padding(.horizontal, NSpace.m)
-        .background(NT.fillHi, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        .background(NB.control, in: squircle(NB.radiusButton))
     }
 
     private func optionRow(_ q: Int, _ i: Int, _ question: AgentQuestion, _ option: QuestionOption) -> some View {
@@ -366,11 +366,11 @@ struct QuestionForm: View {
             .padding(.vertical, NSpace.xxs).padding(.horizontal, NSpace.m)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                on ? NT.fillHi : Color.clear,
-                in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous)
+                on ? NB.control : Color.clear,
+                in: squircle(NB.radiusButton)
             )
             .contentShape(Rectangle())
-            .controlHover(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+            .controlHover(squircle(NB.radiusButton))
             .onTapGesture(perform: choose)
             .disabled(clickMoves && !live)
             .accessibilityElement(children: .ignore)
@@ -418,7 +418,7 @@ struct QuestionForm: View {
         }
         .padding(.horizontal, NSpace.m).padding(.vertical, roomy ? 6 : 0)
         .frame(minHeight: roomy ? 58 : 26, alignment: roomy ? .top : .center)
-        .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        .background(NB.tile, in: squircle(NB.radiusButton))
     }
 
     private func button(
@@ -428,10 +428,10 @@ struct QuestionForm: View {
         Button(action: action) {
             Text(verbatim: title).nfont(.emphasis).foregroundStyle(fg)
                 .frame(maxWidth: .infinity).frame(height: NControl.decision)
-                .background(bg, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+                .background(bg, in: squircle(NB.radiusButton))
                 .opacity(enabled ? 1 : NT.disabledOpacity)
                 .contentShape(Rectangle())
-                .controlHover(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+                .controlHover(squircle(NB.radiusButton))
         }
         .buttonStyle(.plain).disabled(!enabled)
         .accessibilityLabel(Text(verbatim: title))

@@ -85,7 +85,7 @@ struct ClipboardPopupView: View {
         }
         .padding(NSpace.l)
         .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
-        .background(NT.panel, in: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+        .background(NB.panel, in: squircle(NB.radiusTile))
         .onKeyPress(.escape) {
             close()
             return .handled

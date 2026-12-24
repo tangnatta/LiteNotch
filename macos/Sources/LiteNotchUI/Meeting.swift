@@ -141,7 +141,7 @@ struct MeetingPresets: View {
                         .foregroundStyle(on ? NT.text1 : NT.text2)
                         .lineLimit(1).fixedSize()
                         .padding(.horizontal, NSpace.m).frame(height: NControl.small)
-                        .background(on ? NT.fillHi : NT.fill, in: Capsule())
+                        .background(on ? NB.control : NB.tile, in: Capsule())
                         .contentShape(Capsule())
                         .controlHover(Capsule())
                 }
@@ -209,7 +209,7 @@ struct MeetingRunCard: View {
                 HStack(spacing: NSpace.m) {
                     roundButton(
                         "arrow.counterclockwise", label: "Reset meeting", size: 28,
-                        fill: NT.fill, tint: NT.text2
+                        fill: NB.tile, tint: NT.text2
                     ) { send(.meetingReset) }
                     roundButton(
                         running ? "pause.fill" : "play.fill", label: running ? "Pause" : "Resume",
@@ -327,7 +327,7 @@ struct AgendaList: View {
         }
         .padding(.horizontal, NSpace.m)
         .frame(height: 26)
-        .background(current ? NT.fill : Color.clear, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        .background(current ? NB.tile : Color.clear, in: squircle(NB.radiusButton))
         .opacity(done && m.runState != .finished ? 0.55 : 1)
         .accessibilityElement(children: .combine)
     }
@@ -449,7 +449,7 @@ struct AgendaEditor: View {
             }
             .padding(.horizontal, NSpace.s)
             .frame(height: NControl.regular)
-            .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+            .background(NB.tile, in: squircle(NB.radiusButton))
             MiniStepper(value: line.minutes, range: MeetingMath.minutes, label: "Minutes")
             Text(verbatim: "min").nfont(.caption).foregroundStyle(NT.text3)
             IconButton(symbol: "minus.circle", label: "Remove item", size: NGlyph.small, tint: NT.text3) {

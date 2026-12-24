@@ -125,7 +125,7 @@ struct PomodoroCard: View {
                 running: p.runState == .running, endsAtMs: p.endsAtMs, remaining: p.remainingSecs, nowMs: now)
             let progress = p.phase == .idle || p.totalSecs <= 0 ? 0 : 1 - Double(left) / Double(p.totalSecs)
             ZStack {
-                Circle().stroke(NT.fillHi, lineWidth: 5)
+                Circle().stroke(NB.control, lineWidth: 5)
                 Circle().trim(from: 0, to: max(0, min(1, progress)))
                     .stroke(tint, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
@@ -152,7 +152,7 @@ struct PomodoroCard: View {
             ForEach(0..<max(1, min(p.roundsBeforeLong, 12)), id: \.self) { i in
                 TomatoIcon(
                     size: 14,
-                    tint: i < p.round ? nil : (i == p.round && p.phase == .focus ? NT.accent : NT.fillHi))
+                    tint: i < p.round ? nil : (i == p.round && p.phase == .focus ? NT.accent : NB.control))
             }
         }
         .accessibilityElement(children: .ignore)
@@ -164,7 +164,7 @@ struct PomodoroCard: View {
 
     private var controls: some View {
         HStack(spacing: NSpace.m) {
-            roundButton("arrow.counterclockwise", label: "Reset", size: 28, fill: NT.fill, tint: NT.text2) {
+            roundButton("arrow.counterclockwise", label: "Reset", size: 28, fill: NB.tile, tint: NT.text2) {
                 send(.pomodoroReset)
             }
             .dimmedWhenDisabled(idle)
@@ -174,7 +174,7 @@ struct PomodoroCard: View {
                 size: 36, fill: NT.accent, tint: NT.onAccent
             ) { send(.pomodoroToggle) }
             roundButton(
-                "forward.end.fill", label: Format.pomodoroSkipLabel(p.phase), size: 28, fill: NT.fill, tint: NT.text2
+                "forward.end.fill", label: Format.pomodoroSkipLabel(p.phase), size: 28, fill: NB.tile, tint: NT.text2
             ) { send(.pomodoroSkip) }
             .dimmedWhenDisabled(idle)
         }
@@ -239,7 +239,7 @@ struct CountdownPane: View {
                     let l = left(now)
                     let progress = t.durationSecs > 0 ? 1 - Double(l) / Double(t.durationSecs) : 0
                     ZStack {
-                        Circle().stroke(NT.fillHi, lineWidth: 5)
+                        Circle().stroke(NB.control, lineWidth: 5)
                         Circle().trim(from: 0, to: max(0, min(1, progress)))
                             .stroke(NT.accent, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                             .rotationEffect(.degrees(-90))
@@ -275,7 +275,7 @@ struct CountdownPane: View {
                     .accessibilityLabel(Text(verbatim: "Timer, \(Format.countdown(seconds: l)) left, \(status)"))
                 }
                 HStack(spacing: NSpace.m) {
-                    roundButton("arrow.counterclockwise", label: "Reset", size: 28, fill: NT.fill, tint: NT.text2) { send(.timerReset) }
+                    roundButton("arrow.counterclockwise", label: "Reset", size: 28, fill: NB.tile, tint: NT.text2) { send(.timerReset) }
                         .dimmedWhenDisabled(t.resetDoesNothing)
                     roundButton(
                         t.runState == .running ? "pause.fill" : "play.fill",
@@ -288,7 +288,7 @@ struct CountdownPane: View {
                     } label: {
                         Text(verbatim: "+1m").nfont(.captionStrong).foregroundStyle(NT.text2)
                             .frame(width: 28, height: 28)
-                            .background(NT.fill, in: Circle())
+                            .background(NB.tile, in: Circle())
                             .contentShape(Circle())
                             .controlHover(Circle())
                     }
@@ -368,7 +368,7 @@ struct CountdownPane: View {
                         .nfont(selected ? .emphasis : .bodyMedium)
                         .foregroundStyle(selected ? NT.text1 : NT.text2)
                         .frame(maxWidth: .infinity, minHeight: 28)
-                        .background(selected ? NT.fillHi : NT.fill, in: Capsule())
+                        .background(selected ? NB.control : NB.tile, in: Capsule())
                         .overlay(Capsule().strokeBorder(selected ? NT.text3 : Color.clear, lineWidth: 1))
                         .contentShape(Capsule())
                         .controlHover(Capsule())

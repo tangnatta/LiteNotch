@@ -101,6 +101,7 @@ enum ShellCommand {
 }
 
 enum Msg {
+    Activity(String, Option<litenotch_core::agent::activity::Activity>),
     CodexLimits(litenotch_core::usage::AgentLimits),
     Shell(ShellCommand),
     Server(ServerEvent),
@@ -468,6 +469,17 @@ impl Loop {
             Msg::LidResult(ok) => self.apply(Input::LidResult { ok }, now),
             Msg::UpdateResult(answer) => self.apply(Input::UpdateChecked(answer), now),
             Msg::CodexLimits(limits) => self.apply(Input::CodexLimits(limits), now),
+            Msg::Activity(session_id, activity) => {
+                let activity = activity
+                    .map(|a| litenotch_core::agent::activity::Activity { read_ms: now, ..a });
+                self.apply(
+                    Input::AgentActivity {
+                        session_id,
+                        activity,
+                    },
+                    now,
+                )
+            }
             Msg::Transcripts { reset, records } => {
                 if reset {
                     self.apply(Input::UsageResetToday, now);
@@ -765,6 +777,7 @@ impl Loop {
     }
 
     fn perform(&mut self, effects: Vec<Effect>) {
+        let mut reads = Vec::new();
         for effect in effects {
             match effect {
                 Effect::SetAssertion(mode) => self.ports.set_assertion(mode),
@@ -807,7 +820,20 @@ impl Loop {
                         });
                     }
                 }
+                Effect::ReadActivity { session_id } => reads.push(session_id),
             }
+        }
+        // Off the core thread: a 256 KB tail per session.
+        if !reads.is_empty() {
+            let (tx, dir) = (self.tx.clone(), self.config.claude_dir.join("projects"));
+            let _ = std::thread::Builder::new()
+                .name("litenotch-activity".into())
+                .spawn(move || {
+                    for id in reads {
+                        let activity = crate::transcripts::read_activity(&dir, &id);
+                        let _ = tx.send(Msg::Activity(id, activity));
+                    }
+                });
         }
     }
 

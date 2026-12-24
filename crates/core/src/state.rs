@@ -697,6 +697,16 @@ pub enum Command {
     AgentSeen {
         session_id: String,
     },
+    /// Read what sessions did and said last from their transcripts: one
+    /// session (its page opened, or the re-read button; it stays open and is
+    /// read again on each of its hook events) or, with none, every session
+    /// (the list opened).
+    AgentActivity {
+        #[serde(default)]
+        session_id: Option<String>,
+    },
+    /// The session page closed: stop reading it on hook events.
+    AgentActivityClose,
     /// The app now in front (its bundle id), so the closed notch can show
     /// the usage gauges of the AI app the user is working in.
     FrontApp {
@@ -800,6 +810,12 @@ const LID_SLEEP_MIN_MS: u64 = 60_000;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Input {
     Command(Command),
+    /// A session's transcript tail, read for `Effect::ReadActivity`;
+    /// `None` when it could not be found or read.
+    AgentActivity {
+        session_id: String,
+        activity: Option<crate::agent::activity::Activity>,
+    },
     ClipCaptured(ClipCapture),
     Power(PowerStatus),
     LidResult {
@@ -880,6 +896,11 @@ pub enum Effect {
     MediaSeek(u64),
     /// Answer the hook CLI waiting on this request.
     Resolve(Resolved),
+    /// Read the tail of this Claude Code session's transcript; answer with
+    /// `Input::AgentActivity`.
+    ReadActivity {
+        session_id: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1064,6 +1085,10 @@ pub struct InboxView {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AgentsView {
     pub sessions: Vec<AgentSession>,
+    /// What `agent_activity` read, by session id (Claude Code sessions only;
+    /// a session missing here has not been read or could not be).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub activity: std::collections::BTreeMap<String, crate::agent::activity::Activity>,
     pub pending: Vec<PermissionRequest>,
     /// Whether the Claude Code hooks are registered; `None` if unknown.
     pub hooks_installed: Option<bool>,
@@ -1152,6 +1177,10 @@ pub struct Core {
     /// Waiting sessions the user has since gone to; they no longer count
     /// for the dot until they wait again.
     attended: std::collections::BTreeSet<String>,
+    /// Steps and last reply per session, in memory only (commands can hold
+    /// secrets), and the session whose page is open.
+    activity: std::collections::BTreeMap<String, crate::agent::activity::Activity>,
+    activity_open: Option<String>,
     timer: Countdown,
     colors: Vec<String>,
     /// The lid is closed with no external display.
@@ -1312,6 +1341,8 @@ impl Core {
             system_seq: 0,
             ended: false,
             attended: std::collections::BTreeSet::new(),
+            activity: std::collections::BTreeMap::new(),
+            activity_open: None,
             lid_shut: false,
             wanted_assertion: AwakeMode::Off,
             colors: colors
@@ -1439,6 +1470,17 @@ impl Core {
         self.settle(now, &mut fx);
         match input {
             Input::Command(cmd) => self.command(cmd, now, &mut fx),
+            Input::AgentActivity {
+                session_id,
+                activity,
+            } => match activity {
+                Some(a) if self.agents.sessions().iter().any(|s| s.id == session_id) => {
+                    self.activity.insert(session_id, a);
+                }
+                _ => {
+                    self.activity.remove(&session_id);
+                }
+            },
             Input::ClipCaptured(capture) => {
                 self.clipboard.capture(capture, now);
                 self.dirty |= self.settings.general.persist_clipboard;
@@ -1574,6 +1616,15 @@ impl Core {
         let sessions = self.agents.sessions();
         self.attended
             .retain(|id| sessions.iter().any(|s| s.id == *id));
+        self.activity
+            .retain(|id, _| sessions.iter().any(|s| s.id == *id));
+        if self.activity_open.as_deref() == Some(event.session_id.as_str())
+            && sessions.iter().any(|s| s.id == event.session_id)
+        {
+            fx.push(Effect::ReadActivity {
+                session_id: event.session_id.clone(),
+            });
+        }
         if !self.settings.agent.enabled {
             return (outcome, fx);
         }
@@ -1912,6 +1963,26 @@ impl Core {
                     }
                 }
             }
+            Command::AgentActivity { session_id } => {
+                self.activity_open = session_id.clone();
+                let ids: Vec<String> = match session_id {
+                    Some(id) => vec![id],
+                    None => self
+                        .agents
+                        .sessions()
+                        .iter()
+                        .map(|s| s.id.clone())
+                        .collect(),
+                };
+                for session_id in ids {
+                    if self.agents.sessions().iter().any(|s| s.id == session_id)
+                        && crate::agent::activity::valid_session_id(&session_id)
+                    {
+                        fx.push(Effect::ReadActivity { session_id });
+                    }
+                }
+            }
+            Command::AgentActivityClose => self.activity_open = None,
             Command::AgentSeen { session_id } => {
                 if self.agents.sessions().iter().any(|s| s.id == session_id) {
                     self.notify
@@ -2562,6 +2633,7 @@ impl Core {
         };
         let agents = AgentsView {
             sessions: self.agents.sessions().to_vec(),
+            activity: self.activity.clone(),
             pending: self.agents.pending().to_vec(),
             hooks_installed: self.hooks_installed,
             other_copies: self.other_copies.0,
@@ -2683,6 +2755,10 @@ impl Core {
         }
         if n.source == "pomodoro" && n.title == presentation::STILL_WORKING_BANNER {
             return self.break_running(0).then_some(BannerAction::SkipBreak);
+        }
+        if n.source == "agent" && n.title.ends_with(" finished") {
+            let id = n.group.as_deref()?.strip_prefix("agent-")?;
+            return crate::agent::activity::valid_session_id(id).then_some(BannerAction::ReadReply);
         }
         (n.source == "calendar" && self.pomodoro.is_focus_running())
             .then_some(BannerAction::PauseFocus)
@@ -6889,6 +6965,71 @@ mod tests {
         assert_eq!(c.view(T0).compact.kind, ActivityKind::Idle);
         cmd(&mut c, Command::FrontApp { bundle_id: None }, T0);
         assert_eq!(c.gauge_agent(), None);
+    }
+
+    #[test]
+    fn activity_is_read_on_open_and_on_the_open_sessions_hooks_and_kept_in_memory_only() {
+        use crate::agent::activity::Activity;
+        let mut c = core();
+        let hook = |c: &mut Core, id: &str, ev: &str| {
+            c.hook(
+                &json!({"hook_event_name":ev,"session_id":id,"cwd":"/w/api"}).to_string(),
+                T0,
+            )
+            .1
+        };
+        let read = |id: &str| Effect::ReadActivity {
+            session_id: id.into(),
+        };
+        hook(&mut c, "s1", "UserPromptSubmit");
+        hook(&mut c, "codex:s2", "UserPromptSubmit");
+        let fx = c.apply(
+            Input::Command(Command::AgentActivity { session_id: None }),
+            T0,
+        );
+        assert_eq!(
+            fx,
+            vec![read("s1")],
+            "the list reads Claude Code sessions only"
+        );
+        assert!(
+            !hook(&mut c, "s1", "Stop").contains(&read("s1")),
+            "no page open"
+        );
+        c.apply(
+            Input::Command(Command::AgentActivity {
+                session_id: Some("s1".into()),
+            }),
+            T0,
+        );
+        assert!(hook(&mut c, "s1", "UserPromptSubmit").contains(&read("s1")));
+        let a = Activity {
+            reply: Some("done".into()),
+            ..Activity::default()
+        };
+        c.apply(
+            Input::AgentActivity {
+                session_id: "s1".into(),
+                activity: Some(a.clone()),
+            },
+            T0,
+        );
+        c.apply(
+            Input::AgentActivity {
+                session_id: "gone".into(),
+                activity: Some(a.clone()),
+            },
+            T0,
+        );
+        let v = c.view(T0);
+        assert_eq!(v.agents.activity.get("s1"), Some(&a));
+        assert_eq!(v.agents.activity.len(), 1, "unknown sessions are not kept");
+        c.apply(Input::Command(Command::AgentActivityClose), T0);
+        assert!(!hook(&mut c, "s1", "Stop").contains(&read("s1")));
+        let finished = c.view(T0).inbox.banner.unwrap();
+        assert_eq!(finished.action, Some(BannerAction::ReadReply));
+        let saved = serde_json::to_string(&c.settings()).unwrap();
+        assert!(!saved.contains("done"), "never in saved state");
     }
 
     #[test]

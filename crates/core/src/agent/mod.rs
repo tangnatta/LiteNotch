@@ -1,5 +1,6 @@
 //! Sessions and approvals for coding agents, driven by Claude Code hook payloads.
 
+pub mod activity;
 pub mod connector;
 #[cfg(test)]
 mod connector_tests;

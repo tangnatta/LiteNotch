@@ -396,11 +396,70 @@ fn recent_logs(sessions_dir: &Path, max: usize) -> Vec<PathBuf> {
     out
 }
 
+/// The steps and last reply of one Claude Code session, from the tail of its
+/// transcript. The file is looked for only as `<projects>/<dir>/<id>.jsonl`,
+/// a regular file in a real directory (no links), so a hook payload cannot
+/// point the read anywhere else.
+pub fn read_activity(
+    projects_dir: &Path,
+    session_id: &str,
+) -> Option<litenotch_core::agent::activity::Activity> {
+    use litenotch_core::agent::activity::{parse_tail, valid_session_id, TAIL_BYTES};
+    use std::io::Read;
+    if !valid_session_id(session_id) {
+        return None;
+    }
+    let name = format!("{session_id}.jsonl");
+    let path = fs::read_dir(projects_dir)
+        .ok()?
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.path().join(&name))
+        .find(|p| fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_file()))?;
+    let mut file = File::open(&path).ok()?;
+    let len = file.metadata().ok()?.len();
+    let start = len.saturating_sub(TAIL_BYTES);
+    file.seek(SeekFrom::Start(start)).ok()?;
+    let mut bytes = Vec::new();
+    file.take(TAIL_BYTES).read_to_end(&mut bytes).ok()?;
+    Some(parse_tail(&String::from_utf8_lossy(&bytes), start > 0, 0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::store::temp_dir;
     use std::io::Write;
+
+    #[test]
+    fn activity_is_read_only_from_a_regular_transcript_in_a_project_folder() {
+        let dir = temp_dir("activity");
+        let id = "b1f33c15-7172-4612-a7cf-d05c5ce5b810";
+        let line = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"hi"}]}}"#;
+        append(
+            &project(&dir, "-w-api").join(format!("{id}.jsonl")),
+            &format!("{line}\n"),
+        );
+        let a = read_activity(&dir, id).unwrap();
+        assert_eq!(a.reply.as_deref(), Some("hi"));
+        assert_eq!(
+            read_activity(&dir, "../-w-api/x"),
+            None,
+            "no paths from ids"
+        );
+        assert_eq!(read_activity(&dir, "c0ffee"), None, "not there");
+        let other = temp_dir("activity-out");
+        append(&other.join("t.jsonl"), &format!("{line}\n"));
+        std::os::unix::fs::symlink(
+            other.join("t.jsonl"),
+            project(&dir, "-w-x").join("ab-1.jsonl"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(&other, dir.join("-linked")).unwrap();
+        std::os::unix::fs::symlink(other.join("t.jsonl"), other.join("cd-2.jsonl")).unwrap();
+        assert_eq!(read_activity(&dir, "ab-1"), None, "a linked file");
+        assert_eq!(read_activity(&dir, "t"), None, "a linked folder");
+    }
 
     const USAGE: &str = r#"{"type":"assistant","timestamp":"2023-11-14T22:14:00Z","message":{"usage":{"input_tokens":1}}}"#;
 

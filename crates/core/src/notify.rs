@@ -86,6 +86,9 @@ pub enum BannerAction {
     SkipBreak,
     /// Start the finished countdown again, at the same length.
     TimerAgain,
+    /// Open the finished session's page on its last reply (Claude Code
+    /// sessions; the session id is the banner's `group` after `agent-`).
+    ReadReply,
 }
 
 /// Where a click on a notification or session takes the user.

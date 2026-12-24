@@ -1,8 +1,8 @@
 import SwiftUI
 
 // Settings › Notch: which running activity the closed notch shows first,
-// which it shows beside it, and which it leaves to Home. The preview at the
-// top draws the real closed-notch view for a chosen situation, so what the
+// which it shows beside it, and which it leaves to Home. The preview below
+// the switches draws the real closed-notch view for a chosen situation, so what the
 // user sets is what they will see.
 
 /// The rule the core applies (`Core::compact`), repeated here only so the
@@ -162,6 +162,12 @@ struct NotchPriorityPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: NSpace.m) {
+            option("Show two at once", "The second activity sits beside the first.", $config.twoPlaces)
+            option(
+                "Dot when an agent is waiting", "Until you open the session or go to its terminal.",
+                $config.waitingDot)
+            option("Count the waiting agents", "Only on displays without a notch.", $config.waitingCount)
+            Hairline().padding(.vertical, NSpace.xxs)
             NotchPreview(
                 content: NotchPriority.content(for: situation, config: config), island: island,
                 hasNotch: hasNotch)
@@ -184,11 +190,6 @@ struct NotchPriorityPane: View {
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, minHeight: 26, alignment: .topLeading)
             Hairline().padding(.vertical, NSpace.xxs)
-            option("Show two at once", "The second activity sits beside the first.", $config.twoPlaces)
-            option(
-                "Dot when an agent is waiting", "Until you open the session or go to its terminal.",
-                $config.waitingDot)
-            option("Count the waiting agents", "Only on displays without a notch.", $config.waitingCount)
             Hairline().padding(.vertical, NSpace.xxs)
             HStack {
                 VStack(alignment: .leading, spacing: NSpace.xxs) {

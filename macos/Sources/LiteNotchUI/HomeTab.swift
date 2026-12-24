@@ -181,24 +181,33 @@ struct HomeTab: View {
         let cardOnDay = vm.settings.home.tiles.contains { t in
             StackPick.pick(StackPick.pages(t, shown: shown), auto: t.auto, vm, nowMs: now, held: model.homeStackHeld[t.kind]) == .day
         }
+        // Empty rows say nothing on an overview (Dec 2026 review): the
+        // calendar only with an event coming, the inbox with a fresh notice,
+        // unless the timer would be alone ("all caught up" then says so).
+        let event = vm.settings.calendar.enabled && (HomeList.hasEvent(vm.calendar, nowMs: now) || model.calendarAccess == .denied)
+        let day = cardOnDay ? nil : vm.day
+        // Not until an agent is connected: "No coding agent yet" took a
+        // row from three of five persona reviewers who use none (Dec 2026).
+        let agents = !vm.agents.sessions.isEmpty || AgentsText.anyConnected(vm.agents)
+        let inbox = HomeList.freshNotice(vm.inbox, nowMs: now) != nil || !(event || day != nil || agents)
         return VStack(spacing: 0) {
             timerRow
-            Hairline()
-            if vm.settings.calendar.enabled {
+            if event {
+                Hairline()
                 calendarRow
-                Hairline()
             }
-            if let day = vm.day, !cardOnDay {
+            if let day {
+                Hairline()
                 dayRow(day)
-                Hairline()
             }
-            // Not until an agent is connected: "No coding agent yet" took a
-            // row from three of five persona reviewers who use none (Dec 2026).
-            if !vm.agents.sessions.isEmpty || AgentsText.anyConnected(vm.agents) {
+            if agents {
+                Hairline()
                 agentsRow()
-                Hairline()
             }
-            inboxRow
+            if inbox {
+                Hairline()
+                inboxRow
+            }
         }
         .environment(\.homeInList, true)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -483,22 +492,20 @@ struct HomeTab: View {
             }
             VText(Format.agentsHeadline(vm.agents.sessions))
                 .nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
-            Text(verbatim: detail.tokens)
-                .nfont(.caption).monospacedDigit().foregroundStyle(NT.text2).lineLimit(1)
-        } trailing: {
-            if let limit = detail.limit {
-                Text(verbatim: limit)
-                    .nfont(.caption).monospacedDigit().foregroundStyle(NT.text3).lineLimit(1).fixedSize()
-                    .help("Share of the 5-hour usage limit used")
+            // The limit second, then tokens; nothing when neither is known.
+            if let second = detail.limit ?? detail.tokens {
+                Text(verbatim: second)
+                    .nfont(.caption).monospacedDigit().foregroundStyle(NT.text2).lineLimit(1)
             }
+        } trailing: {
             Chevron()
         }
         .opens(.agents, "Agents", model)
     }
 
     private var inboxRow: some View {
-        let latest = vm.inbox.banner ?? vm.inbox.history.first
         let now = clock.ms()
+        let latest = HomeList.freshNotice(vm.inbox, nowMs: now)
         return HomeRow(symbol: "bell", tint: vm.inbox.unread > 0 ? NT.accentText : NT.text2) {
             if let n = latest {
                 VText(n.title).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
@@ -549,7 +556,7 @@ struct HomeTab: View {
         return HomeRow(symbol: "chart.bar", tint: NT.text2) {
             Text(verbatim: detail.limit ?? "No limit read")
                 .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1).lineLimit(1)
-            Text(verbatim: detail.tokens)
+            Text(verbatim: detail.tokens ?? "No tokens today")
                 .nfont(.caption).monospacedDigit().foregroundStyle(NT.text2).lineLimit(1)
         } trailing: {
             EmptyView()
@@ -666,6 +673,8 @@ private struct HomeRow<Lines: View, Trailing: View>: View {
             HStack(spacing: NSpace.m) {
                 icon
                 VStack(alignment: .leading, spacing: NSpace.xxs) { lines }
+                    // One VoiceOver stop per tile: "25:00, Ready to focus".
+                    .accessibilityElement(children: .combine)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 trailing
             }
@@ -691,12 +700,16 @@ private struct HomeRow<Lines: View, Trailing: View>: View {
                     }
                     Spacer(minLength: 0)
                     VStack(alignment: .leading, spacing: NSpace.xxs) { lines }
+                        // One VoiceOver stop per tile: "25:00, Ready to focus".
+                        .accessibilityElement(children: .combine)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
                 HStack(spacing: NSpace.m) {
                     icon
                     VStack(alignment: .leading, spacing: NSpace.xxs) { lines }
+                        // One VoiceOver stop per tile: "25:00, Ready to focus".
+                        .accessibilityElement(children: .combine)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     trailing
                 }

@@ -48,7 +48,7 @@ final class UsageSpendTests: XCTestCase {
         u.today = TokenTotals(input: 500, output: 0, cacheRead: 0, cacheWrite: 0, messages: 1)
         u.week = [UsageDay(dayStartMs: 0, tokens: 90, messages: 1)]
         XCTAssertEqual(Format.agentsDetail(u, nowMs: 86_399_999).tokens, "90 tokens today")
-        XCTAssertEqual(Format.agentsDetail(u, nowMs: 86_400_000).tokens, "0 tokens today")
+        XCTAssertNil(Format.agentsDetail(u, nowMs: 86_400_000).tokens)
     }
 
     func testTodayIsNotYesterdaysFigure() {

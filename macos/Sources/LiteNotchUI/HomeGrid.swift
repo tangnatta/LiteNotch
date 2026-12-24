@@ -92,6 +92,21 @@ extension HomeTile {
     }
 }
 
+/// What Home's list leaves out.
+public enum HomeList {
+    /// A notice older than this is not news on Home (one said "43d ago").
+    public static let freshMs = 24 * 3_600_000
+
+    public static func hasEvent(_ c: CalendarView, nowMs: Int) -> Bool { c.current(nowMs: nowMs) != nil }
+
+    /// The banner, else the latest notice while unread or under a day old.
+    public static func freshNotice(_ i: InboxView, nowMs: Int) -> NotificationItem? {
+        if let b = i.banner { return b }
+        guard let n = i.history.first, i.unread > 0 || nowMs - n.createdMs < freshMs else { return nil }
+        return n
+    }
+}
+
 /// Where a tile sits: column and row of its top-left unit.
 public struct PlacedTile: Equatable {
     public var tile: HomeTile

@@ -1144,7 +1144,8 @@ struct TabBar: View {
 
     var body: some View {
         let more = Self.more(settings, fits: fits)
-        HStack(spacing: NSpace.xs) {
+        // xxs apart: each button's hit area reaches 1 pt past its pill (`barHitArea`).
+        HStack(spacing: NSpace.xxs) {
             ForEach(Self.left(settings, fits: fits), id: \.self) { tabButton($0) }
             moreButton(more)
             // 12 pt each side of the camera.
@@ -1196,11 +1197,12 @@ struct TabBar: View {
         } label: {
             Image(systemName: "square.grid.2x2")
                 .glyph(NB.barGlyph)
-                .foregroundStyle(lit ? NT.accentText : NB.text3)
+                .foregroundStyle(lit ? NB.text1 : NB.text3)
                 .frame(width: NB.barMoreWidth, height: NB.barButton)
-                .background(here ? NB.control : Color.clear, in: squircle(NB.radiusButton))
-                .contentShape(squircle(NB.radiusButton))
+                // The same pill as a selected tab: the accent alone said "open".
+                .background(lit ? NB.control : Color.clear, in: squircle(NB.radiusButton))
                 .controlHover(squircle(NB.radiusButton))
+                .barHitArea(width: NB.barMoreWidth)
         }
         .buttonStyle(.plain)
         .help("More pages")
@@ -1236,8 +1238,8 @@ struct TabBar: View {
             .foregroundStyle(on ? NT.accentText : NB.text3)
             .frame(width: NB.barButton, height: NB.barButton)
             .background(on ? NB.control : Color.clear, in: squircle(NB.radiusButton))
-            .contentShape(squircle(NB.radiusButton))
             .controlHover(squircle(NB.radiusButton))
+            .barHitArea(width: NB.barButton)
     }
 
     private func badge(for tab: Tab) -> Int {
@@ -1297,8 +1299,8 @@ struct TabBar: View {
                             .offset(x: 3, y: -2)
                     }
                 }
-                .contentShape(squircle(NB.radiusButton))
                 .controlHover(squircle(NB.radiusButton))
+                .barHitArea(width: NB.barButton)
         }
         .buttonStyle(.plain)
         .help(t.help)
@@ -1308,6 +1310,12 @@ struct TabBar: View {
 }
 
 extension View {
+    /// A bar button takes clicks 28 pt square, 1 pt past its 26 pt pill,
+    /// with the bar's spacing 2 pt less, so nothing moves.
+    fileprivate func barHitArea(width: CGFloat) -> some View {
+        frame(width: width + NSpace.xxs, height: NB.barButton + NSpace.xxs).contentShape(Rectangle())
+    }
+
     /// The view as a plain button's label.
     fileprivate func wrapButton(_ action: @escaping () -> Void) -> some View {
         Button(action: action) { self }.buttonStyle(.plain)
@@ -1322,10 +1330,15 @@ struct MoreMenu: View {
 
     var body: some View {
         let off = TabBar.off(model.view?.settings)
+        let all = pages + off
+        let cols = Self.columns(all.count)
         VStack(alignment: .leading, spacing: NSpace.xs) {
-            if !(pages + off).isEmpty {
-                LazyVGrid(columns: [GridItem(.fixed(Self.cell)), GridItem(.fixed(Self.cell))], spacing: 0) {
-                    ForEach(pages + off, id: \.self) { t in
+            Text(verbatim: "More pages").nfont(.captionStrong).foregroundStyle(NB.text3)
+                .padding(.horizontal, NSpace.m).padding(.top, NSpace.xs)
+                .accessibilityAddTraits(.isHeader)
+            if !all.isEmpty {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(Self.cell), spacing: 0), count: cols), spacing: 0) {
+                    ForEach(all, id: \.self) { t in
                         row(t.symbol, t.title, selected: model.tab == t, off: off.contains(t)) {
                             model.moreOpen = false
                             model.selectTab(t)
@@ -1335,31 +1348,39 @@ struct MoreMenu: View {
                 Hairline()
             }
             HStack(spacing: 0) {
-                row("square.grid.3x2", "Edit Home", selected: model.homeEditing) { model.editHome() }
-                row("slider.horizontal.3", "Edit tab bar", selected: false) {
+                row("square.grid.3x2", "Edit Home", selected: model.homeEditing, secondary: true) { model.editHome() }
+                row("slider.horizontal.3", "Edit tab bar", selected: false, secondary: true) {
                     model.moreOpen = false
                     model.openSettings(.look)
                 }
             }
-            .frame(width: Self.cell * 2)
+            .frame(width: Self.cell * 2, alignment: .leading)
         }
         // Its own width: the hairline would otherwise stretch it across the panel.
-        .frame(width: Self.cell * 2)
+        .frame(width: Self.cell * CGFloat(max(cols, 2)), alignment: .leading)
         .padding(NSpace.s)
         .tileBackground(squircle(NB.radiusPopover))
-        .overlay(squircle(NB.radiusPopover).strokeBorder(NB.control))
+        .overlay(squircle(NB.radiusPopover).strokeBorder(NB.border))
+        .shadow(color: NB.popoverShadow, radius: NB.popoverShadowRadius, y: NSpace.xs)
     }
 
     static let cell: CGFloat = 132
 
+    /// Two to a row, three when that leaves no page alone on its row (3, 9).
+    static func columns(_ n: Int) -> Int { n % 2 == 1 && n % 3 == 0 ? 3 : 2 }
+
     private func row(
-        _ symbol: String, _ title: String, selected: Bool, off: Bool = false, _ action: @escaping () -> Void
+        _ symbol: String, _ title: String, selected: Bool, off: Bool = false, secondary: Bool = false,
+        _ action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             HStack(spacing: NSpace.m) {
                 Image(systemName: symbol).glyph(NB.barGlyph).foregroundStyle(NB.text3).frame(width: NB.barGlyph + NSpace.xs)
-                Text(verbatim: title).nfont(.bodyMedium).foregroundStyle(off ? NB.text3 : NB.text1).lineLimit(1)
+                Text(verbatim: title).nfont(.bodyMedium).foregroundStyle(secondary ? NB.text2 : NB.text1).lineLimit(1)
                 Spacer(minLength: 0)
+                if selected {
+                    Image(systemName: "checkmark").glyph(NGlyph.small).foregroundStyle(NB.text2).accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, NSpace.m)
             .frame(height: NB.menuRow)
@@ -1368,7 +1389,9 @@ struct MoreMenu: View {
             .controlHover(squircle(NB.radiusButton))
         }
         .buttonStyle(.plain)
-        .help(off ? "\(title) is off" : title)
+        // A page whose feature is off opens its Turn on page; drawn like the rest
+        // (grey read as disabled), the tooltip and VoiceOver say so.
+        .help(off ? "\(title) is off: open to turn it on" : title)
         .accessibilityLabel(Text(verbatim: title))
         .accessibilityValue(Text(verbatim: off ? "Off" : ""))
         .accessibilityAddTraits(selected ? .isSelected : [])

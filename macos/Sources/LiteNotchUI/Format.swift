@@ -252,14 +252,14 @@ public enum Format {
         let name = phase == .shortBreak ? "Short break" : phaseLabel(phase)
         // Short, so it fits inside the Timer ring unscaled.
         if run == .paused { return phase == .shortBreak || phase == .longBreak ? "Paused · Break" : "Paused · Focus" }
-        if phase == .idle { return "Ready" }
+        if phase == .idle { return "Ready to focus" }
         if run == .stopped { return phase == .focus ? "Ready to focus" : "Ready for break" }
         return name
     }
 
     /// What the play button does, for VoiceOver.
     public static func pomodoroPlayLabel(_ phase: Phase, _ run: RunState) -> String {
-        let what = phase == .shortBreak || phase == .longBreak ? "break" : "focus"
+        let what = phase == .shortBreak || phase == .longBreak ? "break" : "focus timer"
         switch run {
         case .running: return "Pause \(what)"
         case .paused: return "Resume \(what)"
@@ -379,13 +379,12 @@ public enum Format {
     }
 
     /// One line for the Home tab: who is waiting, else how many are active.
+    /// Counts lead: `1 waiting · 2 working`; idle ones only as a total.
     public static func agentsHeadline(_ sessions: [AgentSession]) -> String {
-        if let s = sessions.first(where: { $0.status == .waitingApproval }) {
-            return "\(s.project) needs approval"
-        }
-        if let s = sessions.first(where: { $0.status == .waitingInput }) {
-            return "\(s.project) needs you"
-        }
+        let waiting = sessions.filter { $0.status == .waitingApproval || $0.status == .waitingInput }.count
+        let working = sessions.filter { $0.status == .working }.count
+        let parts = [waiting > 0 ? "\(waiting) waiting" : nil, working > 0 ? "\(working) working" : nil].compactMap { $0 }
+        if !parts.isEmpty { return parts.joined(separator: " \u{00B7} ") }
         let n = activeSessions(sessions)
         switch n {
         case 0: return "No active sessions"
@@ -397,9 +396,10 @@ public enum Format {
     /// The Home row's second line (`184.6k tokens today`) and, when the
     /// status line reports it, the 5-hour limit (`42% of 5-hour limit`)
     /// shown apart from it on the right.
-    public static func agentsDetail(_ u: UsageSnapshot, nowMs: Int) -> (tokens: String, limit: String?) {
+    /// `tokens` is nil while none were used today ("0 tokens today" said nothing).
+    public static func agentsDetail(_ u: UsageSnapshot, nowMs: Int) -> (tokens: String?, limit: String?) {
         let today = UsagePane.today(u.week, nowMs: nowMs).tokens
-        return ("\(tokens(today)) tokens today", u.fiveHour.map { "\(percent($0.usedPct)) of 5-hour limit" })
+        return (today > 0 ? "\(tokens(today)) tokens today" : nil, u.fiveHour.map { "\(percent($0.usedPct)) of 5-hour limit" })
     }
 
     /// The pomodoro schedule in two lines that break at their own seams:

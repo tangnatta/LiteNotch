@@ -845,7 +845,7 @@ final class FormatTests: XCTestCase {
     func testPomodoroCaptionsAndLabels() {
         // phase, then the caption for stopped / running / paused.
         let captions: [(Phase, String, String, String)] = [
-            (.idle, "Ready", "Ready", "Paused · Focus"),
+            (.idle, "Ready to focus", "Ready to focus", "Paused · Focus"),
             (.focus, "Ready to focus", "Focus", "Paused · Focus"),
             (.shortBreak, "Ready for break", "Short break", "Paused · Break"),
             (.longBreak, "Ready for break", "Long break", "Paused · Break"),
@@ -855,7 +855,7 @@ final class FormatTests: XCTestCase {
             XCTAssertEqual(Format.pomodoroCaption(phase, .running), running)
             XCTAssertEqual(Format.pomodoroCaption(phase, .paused), paused)
             let isBreak = phase == .shortBreak || phase == .longBreak
-            let what = isBreak ? "break" : "focus"
+            let what = isBreak ? "break" : "focus timer"
             XCTAssertEqual(Format.pomodoroPlayLabel(phase, .stopped), "Start \(what)")
             XCTAssertEqual(Format.pomodoroPlayLabel(phase, .running), "Pause \(what)")
             XCTAssertEqual(Format.pomodoroPlayLabel(phase, .paused), "Resume \(what)")
@@ -926,10 +926,11 @@ final class FormatTests: XCTestCase {
         }
         XCTAssertEqual(Format.agentsHeadline([]), "No active sessions")
         XCTAssertEqual(Format.agentsHeadline([s("a", .ended)]), "No active sessions")
-        XCTAssertEqual(Format.agentsHeadline([s("a", .working)]), "1 active session")
-        XCTAssertEqual(Format.agentsHeadline([s("a", .working), s("b", .idle), s("c", .ended)]), "2 active sessions")
-        XCTAssertEqual(Format.agentsHeadline([s("a", .working), s("b", .waitingInput)]), "b needs you")
-        XCTAssertEqual(Format.agentsHeadline([s("a", .waitingInput), s("b", .waitingApproval)]), "b needs approval")
+        XCTAssertEqual(Format.agentsHeadline([s("a", .working)]), "1 working")
+        XCTAssertEqual(Format.agentsHeadline([s("a", .idle)]), "1 active session")
+        XCTAssertEqual(Format.agentsHeadline([s("a", .working), s("b", .idle), s("c", .ended)]), "1 working")
+        XCTAssertEqual(Format.agentsHeadline([s("a", .working), s("b", .waitingInput)]), "1 waiting \u{00B7} 1 working")
+        XCTAssertEqual(Format.agentsHeadline([s("a", .waitingInput), s("b", .waitingApproval)]), "2 waiting")
 
         let media = try loadFixture("media").usage
         let now = try XCTUnwrap(media.week.last).dayStartMs
@@ -941,7 +942,7 @@ final class FormatTests: XCTestCase {
         none.models = []
         none.projects = []
         none.today = TokenTotals(input: 0, output: 0, cacheRead: 0, cacheWrite: 0, messages: 0)
-        XCTAssertEqual(Format.agentsDetail(none, nowMs: now).tokens, "0 tokens today")
+        XCTAssertNil(Format.agentsDetail(none, nowMs: now).tokens, "no \"0 tokens today\"")
         XCTAssertFalse(Format.hasTokenData(none))
         XCTAssertFalse(Format.hasTokenData(try loadFixture("idle").usage))
     }

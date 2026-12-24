@@ -114,4 +114,22 @@ final class HomeGridTests: XCTestCase {
         vm.day = nil
         XCTAssertEqual(HomeTile.hiddenReason(.init(.day, .small), vm, shown: { $0.shows(vm) }), "Nothing to show now")
     }
+
+    func testHomesListDropsOldNoticesButKeepsUnreadOnes() throws {
+        var i = try fixture("banner").inbox
+        i.banner = nil
+        guard let n = i.history.first else { return XCTFail("fixture has a notice") }
+        i.unread = 0
+        XCTAssertNotNil(HomeList.freshNotice(i, nowMs: n.createdMs + HomeList.freshMs - 1))
+        XCTAssertNil(HomeList.freshNotice(i, nowMs: n.createdMs + HomeList.freshMs), "a day old: not news")
+        i.unread = 1
+        XCTAssertNotNil(HomeList.freshNotice(i, nowMs: n.createdMs + 50 * HomeList.freshMs), "unread stays")
+    }
+
+    func testTheMoreMenuLeavesNoPageAloneOnARowWhenItCan() {
+        XCTAssertEqual(MoreMenu.columns(2), 2)
+        XCTAssertEqual(MoreMenu.columns(3), 3)
+        XCTAssertEqual(MoreMenu.columns(4), 2)
+        XCTAssertEqual(MoreMenu.columns(9), 3)
+    }
 }

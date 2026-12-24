@@ -220,6 +220,7 @@ enum NT {
         func increased(dark: Bool) -> (white: Double, alpha: Double) {
             switch self {
             case .text3: return Tone.text2.value(dark: dark)
+            case .text2: return (dark ? 1 : 0, 0.86)
             case .fill, .fillHi, .hairline:
                 let v = value(dark: dark)
                 return (v.white, v.alpha * 2)
@@ -613,13 +614,18 @@ enum NB {
     static let border = dynamic(
         0x48484A, light: NSColor(white: 0, alpha: 0.18), hiDark: 0x6E6E73, hiLight: NSColor(white: 0, alpha: 0.35))
     static let text1 = dynamic(0xFFFFFF, light: NSColor(white: 0.07, alpha: 1))
-    static let text2 = dynamic(0xB8B8BD, light: NSColor(white: 0, alpha: 0.72))
+    static let text2 = dynamic(
+        0xB8B8BD, light: NSColor(white: 0, alpha: 0.72), hiDark: 0xDCDCE0, hiLight: NSColor(white: 0, alpha: 0.86))
     static let text3 = dynamic(
         0x94949A, light: NSColor(white: 0, alpha: 0.58), hiDark: 0xB8B8BD, hiLight: NSColor(white: 0, alpha: 0.72))
 
     /// Radii, all drawn with `.continuous` corners (the Mac's squircle).
     static let radiusTile: CGFloat = 16
     static let radiusPopover: CGFloat = 12
+    /// A popover's shadow, so it reads as above the page it covers (the
+    /// "more" menu over Home's big card had no edge, Dec 2026 review).
+    static let popoverShadow = Color.black.opacity(0.35)
+    static let popoverShadowRadius: CGFloat = 12
     static let radiusCell: CGFloat = 10
     static let radiusButton: CGFloat = 8
     /// A Settings panel: a group of rows on the tile colour.

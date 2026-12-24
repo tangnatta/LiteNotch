@@ -193,7 +193,7 @@ struct AutoHidingDots<Page: Hashable>: ViewModifier {
             .overlay(alignment: .trailing) {
                 if pages.count > 1 {
                     CardPageDots(pages: pages, shown: shown, name: name, select: select)
-                        .padding(.trailing, 1)
+                        .padding(.trailing, NSpace.xs)
                         // Faint, not gone: a stack is seen to be one (Dec 2026 review).
                         .opacity(visible ? 1 : 0.35)
                         .animation(NMotion.base, value: visible)

@@ -19,6 +19,7 @@ const API: &str = "https://api.github.com/repos/tangnatta/LiteNotch/releases?per
 /// The arguments: HTTPS only, a short timeout, a size limit.
 pub fn curl_args() -> Vec<String> {
     [
+        "-q", // must be first: no ~/.curlrc
         "--silent",
         "--show-error",
         "--fail",
@@ -191,6 +192,7 @@ mod tests {
     #[test]
     fn the_request_is_https_only_and_sends_nothing_about_the_user() {
         let args = curl_args();
+        assert_eq!(args[0], "-q", "~/.curlrc is not read");
         assert!(args.windows(2).any(|w| w == ["--proto", "=https"]));
         assert!(args.windows(2).any(|w| w == ["--proto-redir", "=https"]));
         assert_eq!(args.last().map(String::as_str), Some(API));

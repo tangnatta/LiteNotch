@@ -13,5 +13,6 @@ crate-type = ["staticlib", "rlib"]
 litenotch-core.workspace = true
 litenotch-platform.workspace = true
 litenotch-files.workspace = true
+libc = "0.2"
 serde.workspace = true
 serde_json.workspace = true

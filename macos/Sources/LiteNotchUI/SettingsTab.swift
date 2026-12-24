@@ -225,12 +225,14 @@ struct SettingsTab: View {
                             HStack(spacing: NSpace.s) {
                                 Image(systemName: s.symbol).glyph(NGlyph.small)
                                     .frame(width: 16)
-                                Text(verbatim: s.title).nfont(on ? .emphasis : .body).lineLimit(1)
+                                // Two lines for the long names; cut off, "Timer & brea\u{2026}" said nothing.
+                                Text(verbatim: s.title).nfont(on ? .emphasis : .body).lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 Spacer(minLength: 0)
                             }
                             .foregroundStyle(on ? NT.text1 : NT.text2)
                             .padding(.horizontal, NSpace.m)
-                            .frame(height: NControl.regular)
+                            .frame(minHeight: NControl.regular)
                             .background(
                                 on ? NT.fillHi : Color.clear, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous)
                             )

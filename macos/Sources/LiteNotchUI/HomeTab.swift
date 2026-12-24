@@ -236,7 +236,8 @@ struct HomeTab: View {
             let sky = icons == .sun ? SkyPhase.at(startMs: d.startMs, endMs: d.endMs, nowMs: now) : nil
             let ink1 = sky == nil ? NT.text1 : Color.white
             let ink2 = sky == nil ? NT.text2 : Color.white.opacity(0.85)
-            Card(padding: 12, expand: true) {
+            // No tile fill under the sky: an opaque tile hid it.
+            Card(padding: 12, expand: true, tile: sky == nil) {
                 VStack(spacing: NSpace.s) {
                     Spacer(minLength: 0)
                     DayGlyph(

@@ -257,4 +257,29 @@ final class OffscreenViewTests: XCTestCase {
             draw(NotchRootView(model: p), "Settings › \(section.title) with limits", size: CGSize(width: 700, height: 300))
         }
     }
+
+    /// Home's day card with the sun icons sits on the sky; an opaque tile
+    /// fill once hid it (reported: a flat dark card where 0.2.10 had the sky).
+    func testTheDayCardWithSunIconsDrawsTheSky() throws {
+        func pixel(_ icons: DayIcons) throws -> NSColor? {
+            let (_, p, _) = try panel("day") { vm in
+                let now = Int(Date().timeIntervalSince1970 * 1000)
+                vm.day?.startMs = now - 3 * 3_600_000
+                vm.day?.endMs = now + 5 * 3_600_000
+                vm.settings.day.icons = icons
+                vm.settings.day.homeCard = .day
+                vm.settings.appearance.theme = .dark
+            }
+            p.open()
+            p.tab = .home
+            let renderer = ImageRenderer(content: NotchRootView(model: p).frame(width: 700, height: 300))
+            renderer.scale = 1
+            guard let cg = renderer.cgImage else { return nil }
+            return NSBitmapImageRep(cgImage: cg).colorAt(x: 70, y: 100)?.usingColorSpace(.sRGB)
+        }
+        let sky = try XCTUnwrap(pixel(.sun))
+        let tile = try XCTUnwrap(pixel(.tree))
+        XCTAssertGreaterThan(sky.blueComponent - sky.redComponent, 0.1, "the day sky is blue: \(sky)")
+        XCTAssertNotEqual(sky, tile)
+    }
 }

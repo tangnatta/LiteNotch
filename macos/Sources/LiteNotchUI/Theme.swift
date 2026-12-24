@@ -1141,12 +1141,14 @@ struct SectionLabel: View {
 struct Card<Content: View>: View {
     var padding: CGFloat = 12
     var expand = false
+    /// Off when the caller draws its own background (Home's day sky).
+    var tile = true
     @ViewBuilder var content: Content
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: expand ? .infinity : nil)
             .padding(padding)
-            .background(NB.tile, in: squircle(NB.radiusTile))
+            .background(tile ? NB.tile : Color.clear, in: squircle(NB.radiusTile))
     }
 }
 

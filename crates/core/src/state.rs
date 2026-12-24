@@ -277,6 +277,7 @@ pub struct Settings {
     pub body: BodyConfig,
     pub notes: NotesConfig,
     pub mac: MacConfig,
+    pub tab_bar: TabBarConfig,
 }
 
 /// The Utilities tab (saved as `mac`): free disk space, caches to clean, large downloads and
@@ -319,6 +320,103 @@ impl MacConfig {
 pub struct NotesConfig {
     /// Off by default: macOS asks whether LiteNotch may control Notes.
     pub enabled: bool,
+}
+
+/// A page the tab bar can show (`Tab` minus Inbox and Settings, which are
+/// fixed on the right).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BarPage {
+    Home,
+    Music,
+    Timer,
+    Clipboard,
+    Agents,
+    Calendar,
+    Notes,
+    Mac,
+    /// Saved by a newer version; dropped when loaded.
+    #[serde(other)]
+    Unknown,
+}
+
+pub const BAR_PAGES: [BarPage; 8] = [
+    BarPage::Home,
+    BarPage::Music,
+    BarPage::Timer,
+    BarPage::Clipboard,
+    BarPage::Agents,
+    BarPage::Calendar,
+    BarPage::Notes,
+    BarPage::Mac,
+];
+
+/// A one-click switch on the right of the tab bar. Only behaviour the core
+/// already has: keep awake (`caffeine_toggle`) and focus (`pomodoro_toggle`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BarToggle {
+    KeepAwake,
+    Focus,
+    #[serde(other)]
+    Unknown,
+}
+
+pub const BAR_TOGGLES: [BarToggle; 2] = [BarToggle::KeepAwake, BarToggle::Focus];
+/// The right side has room for this many beside pin, Inbox and Settings.
+pub const MAX_BAR_TOGGLES: usize = 3;
+
+/// Which pages the tab bar shows, in which order, and its quick switches.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TabBarConfig {
+    /// Every page, each once, in the bar's order.
+    pub pages: Vec<BarPage>,
+    /// Pages left out of the bar (still reached from its "more" menu).
+    /// Never Home.
+    pub hidden: Vec<BarPage>,
+    /// The switches shown, in order, at most `MAX_BAR_TOGGLES`.
+    pub toggles: Vec<BarToggle>,
+}
+
+impl Default for TabBarConfig {
+    /// Today's tabs: every page, Keep awake only.
+    fn default() -> Self {
+        Self {
+            pages: BAR_PAGES.to_vec(),
+            hidden: Vec::new(),
+            toggles: vec![BarToggle::KeepAwake],
+        }
+    }
+}
+
+impl TabBarConfig {
+    /// Unknown and repeated entries dropped, missing pages added at the end.
+    pub fn normalized(self) -> Self {
+        let mut pages: Vec<BarPage> = Vec::new();
+        for p in self.pages.into_iter().chain(BAR_PAGES) {
+            if p != BarPage::Unknown && !pages.contains(&p) {
+                pages.push(p);
+            }
+        }
+        let mut hidden: Vec<BarPage> = Vec::new();
+        for p in self.hidden {
+            if !matches!(p, BarPage::Home | BarPage::Unknown) && !hidden.contains(&p) {
+                hidden.push(p);
+            }
+        }
+        let mut toggles: Vec<BarToggle> = Vec::new();
+        for t in self.toggles {
+            if t != BarToggle::Unknown && !toggles.contains(&t) && toggles.len() < MAX_BAR_TOGGLES {
+                toggles.push(t);
+            }
+        }
+        Self {
+            pages,
+            hidden,
+            toggles,
+        }
+    }
 }
 
 /// The system alert sounds a timer can end with.
@@ -1181,6 +1279,7 @@ impl Core {
             day: settings.day.clone().normalized(),
             peek: settings.peek.clone().sanitized(),
             mac: settings.mac.clone().normalized(),
+            tab_bar: settings.tab_bar.clone().normalized(),
             body,
             ..settings
         };
@@ -1924,6 +2023,7 @@ impl Core {
         settings.day = settings.day.normalized();
         settings.body = settings.body.normalized();
         settings.mac = settings.mac.normalized();
+        settings.tab_bar = settings.tab_bar.normalized();
         self.body.set_config(&settings.body, !self.is_away(), now);
         if !settings.media.enabled {
             self.media.set(None);
@@ -3771,6 +3871,27 @@ mod tests {
         set(&mut c, |s| s.notch.hidden.clear());
         c.apply(Input::Command(Command::CameraInUse { on: false }), T0 + 1);
         assert_eq!(c.view(T0 + 1).compact_secondary, None);
+    }
+
+    #[test]
+    fn tab_bar_config_is_repaired_and_old_settings_get_todays_tabs() {
+        let old: Settings = serde_json::from_value(json!({"general": {}})).expect("loads");
+        assert_eq!(old.tab_bar, TabBarConfig::default());
+        assert_eq!(
+            TabBarConfig::default().normalized(),
+            TabBarConfig::default()
+        );
+        let messy: TabBarConfig = serde_json::from_value(json!({
+            "pages": ["notes", "home", "notes", "lyrics"],
+            "hidden": ["home", "mac", "mac", "lyrics"],
+            "toggles": ["focus", "focus", "keep_awake", "hold_alerts", "keep_awake"],
+        }))
+        .expect("loads");
+        let fixed = messy.normalized();
+        assert_eq!(fixed.pages[..2], [BarPage::Notes, BarPage::Home]);
+        assert_eq!(fixed.pages.len(), BAR_PAGES.len());
+        assert_eq!(fixed.hidden, [BarPage::Mac]);
+        assert_eq!(fixed.toggles, [BarToggle::Focus, BarToggle::KeepAwake]);
     }
 
     #[test]

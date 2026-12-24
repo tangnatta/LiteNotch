@@ -38,6 +38,20 @@
       "system",
       "display"
     ],
+    "bar_page": [
+      "home",
+      "music",
+      "timer",
+      "clipboard",
+      "agents",
+      "calendar",
+      "notes",
+      "mac"
+    ],
+    "bar_toggle": [
+      "keep_awake",
+      "focus"
+    ],
     "body_show": [
       "both",
       "water"

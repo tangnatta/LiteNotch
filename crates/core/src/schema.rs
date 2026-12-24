@@ -19,8 +19,8 @@ use crate::day::{DayIcons, HomeCard};
 use crate::notify::Priority;
 use crate::pomodoro::{Phase, RunState};
 use crate::state::{
-    ActivityKind, ClosedNotch, Command, Core, Input, Material, NotchStyle, PeekKind, Settings,
-    Shrink, Tab, ThemeChoice, SOUNDS,
+    ActivityKind, BarPage, BarToggle, ClosedNotch, Command, Core, Input, Material, NotchStyle,
+    PeekKind, Settings, Shrink, Tab, ThemeChoice, SOUNDS,
 };
 use crate::update::{Channel, UpdateStatus, BREW_COMMAND, BREW_COMMAND_BETA};
 
@@ -134,6 +134,8 @@ pub fn schema() -> Value {
             "update_status": variants!(UpdateStatus: Idle, Checking, UpToDate, Available, Failed),
             "update_channel": variants!(Channel: Stable, Beta),
             "tab": variants!(Tab: Home, Music, Timer, Clipboard, Agents, Inbox, Settings, Calendar, Notes, Mac),
+            "bar_page": variants!(BarPage: Home, Music, Timer, Clipboard, Agents, Calendar, Notes, Mac, Unknown),
+            "bar_toggle": variants!(BarToggle: KeepAwake, Focus, Unknown),
             "attendee_status": variants!(AttendeeStatus: Accepted, Declined, Tentative, Pending, Unknown),
             "peek_kind": variants!(PeekKind: TrackChanged, TimeWarning, EyeBreak, Move, Quote, StillWorking, Battery, Sound, Thermal),
             "activity_kind": variants!(ActivityKind: Idle, Approval, Banner, Pomodoro, Media, Caffeine, Agent,

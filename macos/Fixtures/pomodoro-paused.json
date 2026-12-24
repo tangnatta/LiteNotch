@@ -1069,6 +1069,22 @@
       "battery_health": false,
       "build_folders": false,
       "build_root": ""
+    },
+    "tab_bar": {
+      "pages": [
+        "home",
+        "music",
+        "timer",
+        "clipboard",
+        "agents",
+        "calendar",
+        "notes",
+        "mac"
+      ],
+      "hidden": [],
+      "toggles": [
+        "keep_awake"
+      ]
     }
   }
 }

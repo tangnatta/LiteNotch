@@ -5,9 +5,10 @@ extension SettingsSection {
     var title: String {
         switch self {
         case .general: return "General"
+        case .look: return "Look"
         case .notch: return "Notch"
         case .day: return "Day"
-        case .timer: return "Timer"
+        case .timer: return "Timer & breaks"
         case .music: return "Music"
         case .notifications: return "Notifications"
         case .calendar: return "Calendar"
@@ -15,13 +16,15 @@ extension SettingsSection {
         case .clipboard: return "Clipboard"
         case .agents: return "Agents"
         case .keepAwake: return "Keep awake"
-        case .privacy: return "Privacy"
+        case .utilities: return "Utilities"
+        case .privacy: return "Privacy & updates"
         }
     }
 
     var symbol: String {
         switch self {
         case .general: return "gearshape"
+        case .look: return "paintbrush"
         case .notch: return "rectangle.topthird.inset.filled"
         case .day: return "sun.horizon"
         case .timer: return "timer"
@@ -32,6 +35,7 @@ extension SettingsSection {
         case .clipboard: return "doc.on.clipboard"
         case .agents: return "terminal"
         case .keepAwake: return "cup.and.heat.waves"
+        case .utilities: return "wrench.and.screwdriver"
         case .privacy: return "hand.raised"
         }
     }
@@ -44,55 +48,63 @@ enum SettingsSearch {
         switch s {
         case .general:
             return [
-                "Launch at login", "Open on hover", "Show on every display", "Show Mac tab", "Homebrew updates", "Battery health",
-                "Build folders",
-                "Open the panel with a shortcut", "Latest screenshot in Clipboard", "Briefly show battery changes",
-                "Briefly show when the Mac is hot", "Announce for VoiceOver", "Theme", "Accent", "Notch style", "Attached", "Island",
-                "Style", "Closed notch", "Shrink", "Custom", "Keys", "Check automatically",
-                "Shrink in full screen", "Panel", "Liquid Glass", "Check for updates", "Show welcome again", "Quit LiteNotch",
+                "Launch at login", "Open on hover", "Show on every display", "Open the panel with a shortcut", "Keys",
+                "Announce for VoiceOver", "Show welcome again", "Quit LiteNotch",
+            ]
+        case .look:
+            return [
+                "Style", "Notch style", "Attached", "Island", "Closed notch", "Shrink", "Shrink in full screen", "Theme",
+                "Accent", "Custom", "Panel", "Liquid Glass",
             ]
         case .notch:
             return [
-                "Show two at once", "Dot when an agent is waiting", "Count the waiting agents", "Order", "Preview",
+                "Show two at once", "Dot when an agent is waiting", "Count the waiting agents", "Countdown ring", "Order",
+                "Preview", "Briefly show a new song", "Briefly show a new speaker", "Briefly show battery changes",
+                "Briefly show when the Mac is hot",
             ]
-        case .day:
+        case .agents:
             return [
-                "Day progress", "Starts", "Ends", "Days", "Icon", "Animate", "Eye break", "Water", "Stretch",
-                "Home's big card", "Water & stretch", "Show",
-            ]
-        case .timer:
-            return [
-                "Focus", "Pomodoro", "Short break", "Long break", "Rounds before a long break", "Auto-start breaks",
-                "Auto-start focus", "Briefly show time left", "Sound when time is up", "Sound", "Briefly show a few words after a break",
-                "Notify me if I keep working on a break", "Quiet during meetings",
-            ]
-        case .music:
-            return [
-                "Show now playing", "Progress ring", "Briefly show a new song", "Speaker", "Microphone", "Camera",
-                "Headphones",
-                "Show when the microphone is on", "Show when the camera is on", "Briefly show a new speaker",
+                "Claude Code", "Claude Desktop", "Codex", "Antigravity", "Hooks", "Limits in the notch", "Usage gauges",
+                "Gauge colour", "Show cost in", "Baht to a dollar", "Notify me near a usage limit", "Show agent activity",
+                "Wait for my answer", "Approval",
             ]
         case .notifications:
             return [
                 "Show notifications", "Notifications from other apps", "Accessibility", "Banner stays for",
                 "Hold during focus", "Already allowed it?",
             ]
-        case .calendar: return ["Show calendar events", "Notify me before it starts", "Notify me when it starts"]
-        case .notes: return ["Show Notes tab", "Shortcuts while typing in a note"]
-        case .clipboard:
-            return ["Clipboard history", "Keep after restart", "History size", "Skip passwords", "Open history with a shortcut", "Keys"]
-        case .agents:
+        case .timer:
             return [
-                "Claude Code", "Claude Desktop", "Codex", "Antigravity", "Hooks", "Limits in the notch", "Usage gauges",
-                "Gauge colour", "Show cost in", "Baht to a dollar", "Notify me near a usage limit", "Show agent activity",
-                "Wait for my answer", "Countdown ring", "Approval",
+                "Focus", "Pomodoro", "Short break", "Long break", "Rounds before a long break", "Auto-start breaks",
+                "Auto-start focus", "Briefly show time left", "Sound when time is up", "Sound",
+                "Briefly show a few words after a break", "Eye break", "Water", "Stretch", "Quiet during meetings",
+                "Notify me if I keep working on a break",
+            ]
+        case .day:
+            return ["Day progress", "Starts", "Ends", "Days", "Icon", "Animate", "Home's big card", "Water & stretch", "Show"]
+        case .music:
+            return [
+                "Show now playing", "Progress ring", "Speaker", "Microphone", "Camera", "Headphones",
+                "Show when the microphone is on", "Show when the camera is on",
+            ]
+        case .calendar: return ["Show calendar events", "Notify me before it starts", "Notify me when it starts"]
+        case .clipboard:
+            return [
+                "Clipboard history", "Keep after restart", "History size", "Skip passwords", "Open history with a shortcut",
+                "Keys", "Latest screenshot in Clipboard",
             ]
         case .keepAwake:
             return [
                 "What stays awake", "With the lid closed", "Lid mode ends after", "Stop keeping awake below", "Battery",
                 "Keep awake now for",
             ]
-        case .privacy: return ["Usage statistics (stays on this Mac)", "Stored counts", "Sent out", "Kept on this Mac"]
+        case .notes: return ["Show Notes tab", "Shortcuts while typing in a note"]
+        case .utilities: return ["Show Mac tab", "Homebrew updates", "Battery health", "Build folders"]
+        case .privacy:
+            return [
+                "Usage statistics (stays on this Mac)", "Stored counts", "Check for updates", "Check automatically",
+                "Sent out", "Kept on this Mac",
+            ]
         }
     }
 
@@ -243,13 +255,9 @@ struct SettingsTab: View {
     @ViewBuilder private var pane: some View {
         switch model.settingsSection {
         case .general: general
-        case .notch:
-            NotchPriorityPane(
-                config: $draft.notch, island: draft.appearance.notchStyle == .island,
-                hasNotch: model.hasNotch
-            )
-            .environment(\.dayIcons, draft.day.icons)
-            .environment(\.dayMotion, draft.day.motion)
+        case .look: look
+        case .notch: notch
+        case .utilities: utilities
         case .day: day
         case .timer: timer
         case .music: music
@@ -263,6 +271,12 @@ struct SettingsTab: View {
         }
     }
 
+    /// The one header between groups of rows, in every section.
+    @ViewBuilder private func header(_ title: String) -> some View {
+        Hairline().padding(.vertical, NSpace.xxs)
+        SectionLabel(text: title)
+    }
+
     @ViewBuilder private var general: some View {
         if let app = model.app { LaunchAtLoginRow(app: app) }
         toggle(
@@ -271,6 +285,114 @@ struct SettingsTab: View {
         toggle(
             "Show on every display", $draft.general.allScreens,
             caption: "Off: the built-in or main display only.")
+        toggle(
+            "Open the panel with a shortcut", $draft.general.panelShortcut,
+            caption: "From any app; the same keys close it.")
+        if draft.general.panelShortcut {
+            keysRow(\.general.panelShortcutKey)
+        }
+        toggle(
+            "Announce for VoiceOver", $draft.general.announce,
+            caption: "Says when an agent needs approval (name and tool) or a notification shows (title only).")
+        Hairline().padding(.vertical, NSpace.xxs)
+        // Last: first in the list it read as a warning (persona review, Dec
+        // 2026). With no Dock icon this is still the only way out.
+        row("Show welcome again", caption: "What the notch is and how to open it, on Home.") {
+            TextPill(title: "Show", tint: NT.text1, height: NControl.small) { model.app?.welcomeAgain(on: model) }
+                .help("Show the welcome on Home")
+        }
+        row("Quit LiteNotch", caption: "It has no Dock icon; quit it here.") {
+            TextPill(title: "Quit", tint: NT.text1, height: NControl.small) { model.app?.onQuit() }
+                .help("Quit LiteNotch")
+        }
+    }
+
+    @ViewBuilder private var look: some View {
+        SectionLabel(text: "Shape")
+        row("Style", caption: "Attached hangs from the top. Island floats in the menu bar.") {
+            SegmentedPill(
+                options: [(NotchStyle.attached, "Attached"), (NotchStyle.island, "Island")],
+                selection: Binding(
+                    get: { draft.appearance.notchStyle == .island ? .island : .attached },
+                    set: { draft.appearance.notchStyle = $0 }),
+                label: "Notch style", height: NControl.small)
+        }
+        // A display with a camera housing always draws the closed notch black,
+        // so the choice is offered only on one without.
+        if !model.hasNotch {
+            wideRow("Shrink", caption: "A thin strip instead of the closed notch.") {
+                SegmentedPill(
+                    options: [
+                        (ShrinkChoice.off, "Default"), (ShrinkChoice.whenEmpty, "When empty"),
+                        (ShrinkChoice.always, "Always"),
+                    ],
+                    selection: Binding(
+                        get: { draft.appearance.shrink == .unknown ? .off : draft.appearance.shrink },
+                        set: { draft.appearance.shrink = $0 }),
+                    label: "Shrink", height: NControl.small)
+            }
+            // Already always a strip: nothing left to choose for full screen.
+            if draft.appearance.shrink != .always {
+                toggle(
+                    "Shrink in full screen", $draft.general.shrinkFullScreen,
+                    caption: "A thin strip in full screen; notes still show.")
+            }
+            row("Closed notch") {
+                SegmentedPill(
+                    options: [(ClosedNotchChoice.dark, "Always dark"), (ClosedNotchChoice.theme, "Match theme")],
+                    selection: Binding(
+                        get: { draft.appearance.closedNotch == .unknown ? .dark : draft.appearance.closedNotch },
+                        set: { draft.appearance.closedNotch = $0 }),
+                    label: "Closed notch", height: NControl.small)
+            }
+        } else {
+            // Beside a camera housing the only useful choice is to keep
+            // the sides clear: an empty notch already is just the notch.
+            row("Shrink", caption: "Nothing beside the notch; notes still show.") {
+                SegmentedPill(
+                    options: [(ShrinkChoice.off, "Default"), (ShrinkChoice.always, "Always")],
+                    selection: Binding(
+                        get: { draft.appearance.shrink == .always ? .always : .off },
+                        set: { draft.appearance.shrink = $0 }),
+                    label: "Shrink", height: NControl.small)
+            }
+        }
+        header("Colour and material")
+        row("Theme") {
+            SegmentedPill(
+                options: [(ThemeChoice.system, "System"), (ThemeChoice.dark, "Dark"), (ThemeChoice.light, "Light")],
+                selection: Binding(
+                    get: { draft.appearance.theme == .unknown ? .system : draft.appearance.theme },
+                    set: { draft.appearance.theme = $0 }),
+                label: "Theme", height: NControl.small)
+        }
+        accentRow
+        materialRow
+    }
+
+    @ViewBuilder private var notch: some View {
+        NotchPriorityPane(
+            config: $draft.notch, ring: $draft.agent.approvalRing,
+            island: draft.appearance.notchStyle == .island, hasNotch: model.hasNotch
+        )
+        .environment(\.dayIcons, draft.day.icons)
+        .environment(\.dayMotion, draft.day.motion)
+        header("Brief notes")
+        toggle(
+            "Briefly show a new song", $draft.peek.trackChange,
+            caption: "Its title, when the song changes.")
+        toggle(
+            "Briefly show a new speaker", $draft.peek.soundOutput,
+            caption: "Its name, as when AirPods connect.")
+        toggle(
+            "Briefly show battery changes", $draft.peek.battery,
+            caption: "Charger in or out, and 20% and 10% left.")
+        toggle(
+            "Briefly show when the Mac is hot", $draft.peek.thermal,
+            caption: "When macOS reports it running warm or hot.")
+    }
+
+    @ViewBuilder private var utilities: some View {
         toggle(
             "Show Mac tab", $draft.mac.enabled,
             caption: "Free space, caches, big downloads and macOS updates.")
@@ -287,98 +409,6 @@ struct SettingsTab: View {
                 "Build folders", $draft.mac.buildFolders,
                 caption: "Lists build folders inside a folder you choose.")
         }
-        toggle(
-            "Open the panel with a shortcut", $draft.general.panelShortcut,
-            caption: "From any app; the same keys close it.")
-        if draft.general.panelShortcut {
-            keysRow(\.general.panelShortcutKey)
-        }
-        toggle(
-            "Latest screenshot in Clipboard", $draft.clipboard.screenshots,
-            caption: "The last 10 minutes\u{2019} newest, to copy or drag out.")
-        toggle(
-            "Briefly show battery changes", $draft.peek.battery,
-            caption: "Charger in or out, and 20% and 10% left.")
-        toggle(
-            "Briefly show when the Mac is hot", $draft.peek.thermal,
-            caption: "When macOS reports it running warm or hot.")
-        toggle(
-            "Announce for VoiceOver", $draft.general.announce,
-            caption: "Says when an agent needs approval (name and tool) or a notification shows (title only).")
-        Hairline().padding(.vertical, NSpace.xxs)
-        row("Theme") {
-            SegmentedPill(
-                options: [(ThemeChoice.system, "System"), (ThemeChoice.dark, "Dark"), (ThemeChoice.light, "Light")],
-                selection: Binding(
-                    get: { draft.appearance.theme == .unknown ? .system : draft.appearance.theme },
-                    set: { draft.appearance.theme = $0 }),
-                label: "Theme", height: NControl.small)
-        }
-        accentRow
-        Hairline().padding(.vertical, NSpace.xxs)
-        moreLookRows
-        Hairline().padding(.vertical, NSpace.xxs)
-        updateBlock
-        Hairline().padding(.vertical, NSpace.xxs)
-        // Last: first in the list it read as a warning (persona review, Dec
-        // 2026). With no Dock icon this is still the only way out.
-        row("Show welcome again", caption: "What the notch is and how to open it, on Home.") {
-            TextPill(title: "Show", tint: NT.text1, height: NControl.small) { model.app?.welcomeAgain(on: model) }
-                .help("Show the welcome on Home")
-        }
-        row("Quit LiteNotch", caption: "It has no Dock icon; quit it here.") {
-            TextPill(title: "Quit", tint: NT.text1, height: NControl.small) { model.app?.onQuit() }
-                .help("Quit LiteNotch")
-        }
-    }
-
-    @ViewBuilder private var moreLookRows: some View {
-        row("Style", caption: "Attached hangs from the top. Island floats in the menu bar.") {
-            SegmentedPill(
-                options: [(NotchStyle.attached, "Attached"), (NotchStyle.island, "Island")],
-                selection: Binding(
-                    get: { draft.appearance.notchStyle == .island ? .island : .attached },
-                    set: { draft.appearance.notchStyle = $0 }),
-                label: "Notch style", height: NControl.small)
-        }
-        // A display with a camera housing always draws the closed notch black,
-        // so the choice is offered only on one without.
-        if !model.hasNotch {
-            row("Closed notch") {
-                SegmentedPill(
-                    options: [(ClosedNotchChoice.dark, "Always dark"), (ClosedNotchChoice.theme, "Match theme")],
-                    selection: Binding(
-                        get: { draft.appearance.closedNotch == .unknown ? .dark : draft.appearance.closedNotch },
-                        set: { draft.appearance.closedNotch = $0 }),
-                    label: "Closed notch", height: NControl.small)
-            }
-            wideRow("Shrink", caption: "A thin strip instead of the closed notch.") {
-                SegmentedPill(
-                    options: [
-                        (ShrinkChoice.off, "Default"), (ShrinkChoice.whenEmpty, "When empty"),
-                        (ShrinkChoice.always, "Always"),
-                    ],
-                    selection: Binding(
-                        get: { draft.appearance.shrink == .unknown ? .off : draft.appearance.shrink },
-                        set: { draft.appearance.shrink = $0 }),
-                    label: "Shrink", height: NControl.small)
-            }
-            toggle(
-                "Shrink in full screen", $draft.general.shrinkFullScreen,
-                caption: "A thin strip in full screen; notes still show.")
-        } else {
-            // Beside a camera housing the only useful choice is to keep
-            // the sides clear: an empty notch already is just the notch.
-            row("Shrink", caption: "Nothing beside the notch; notes still show.") {
-                SegmentedPill(
-                    options: [(ShrinkChoice.off, "Default"), (ShrinkChoice.always, "Always")],
-                    selection: Binding(
-                        get: { draft.appearance.shrink == .always ? .always : .off },
-                        set: { draft.appearance.shrink = $0 }),
-                    label: "Shrink", height: NControl.small)
-            }
-        }
-        materialRow
     }
 
     @ViewBuilder private var accentRow: some View {
@@ -448,7 +478,6 @@ struct SettingsTab: View {
             "Check automatically", $draft.general.checkUpdates,
             caption: "At start and once a day. This contacts GitHub; with it off nothing is sent until you press the button."
         )
-        .padding(.top, NSpace.s)
     }
 
     /// Solid or Liquid Glass for the open panel. Shown everywhere so the
@@ -526,13 +555,14 @@ struct SettingsTab: View {
     }
 
     @ViewBuilder private var timer: some View {
+        SectionLabel(text: "Pomodoro")
         stepper("Focus", minutes($draft.pomodoro.focusSecs), SettingsLimits.pomodoroMinutes, unit: "min")
         stepper("Short break", minutes($draft.pomodoro.shortBreakSecs), SettingsLimits.pomodoroMinutes, unit: "min")
         stepper("Long break", minutes($draft.pomodoro.longBreakSecs), SettingsLimits.pomodoroMinutes, unit: "min")
         stepper("Rounds before a long break", $draft.pomodoro.roundsBeforeLong, SettingsLimits.rounds)
         toggle("Auto-start breaks", $draft.pomodoro.autoStartBreaks)
         toggle("Auto-start focus", $draft.pomodoro.autoStartFocus)
-        Hairline().padding(.vertical, NSpace.xxs)
+        header("Timers")
         wideRow("Briefly show time left", caption: "Before a focus session or the timer ends.") {
             SegmentedPill(
                 options: SettingsLimits.timeWarningSecs.map { ($0, $0 == 0 ? "Off" : $0 == 600 ? "10 min" : "\($0 / 60)") },
@@ -546,16 +576,27 @@ struct SettingsTab: View {
                 SoundPicker(name: $draft.sound.name) { send(.soundPreview(name: $0)) }
             }
         }
-        Hairline().padding(.vertical, NSpace.xxs)
+        header("Breaks and wellbeing")
         toggle(
             "Briefly show a few words after a break", $draft.peek.breakQuote,
             caption: "A short line of encouragement.")
+        wideRow("Eye break", caption: "Blink and look away, every so many minutes.") {
+            SegmentedPill(
+                options: SettingsLimits.eyeBreakMins.map { ($0, $0 == 0 ? "Off" : $0 == 20 ? "20 min" : "\($0)") },
+                selection: $draft.peek.eyeBreakMins, label: "Eye break", height: NControl.small)
+        }
         toggle(
-            "Notify me if I keep working on a break", $draft.peek.stillWorking,
-            caption: "Checks for keyboard or mouse use during a break.")
+            "Water", gauge($draft.body.waterMins, SettingsLimits.waterMins),
+            caption: "Runs down as you work; tap a cup to refill.")
+        toggle(
+            "Stretch", gauge($draft.body.stretchMins, SettingsLimits.stretchMins),
+            caption: "Runs down as you work; tap once per stretch.")
         toggle(
             "Quiet during meetings", $draft.peek.quietInMeetings,
             caption: "No wellbeing reminders during events. Needs Calendar.")
+        toggle(
+            "Notify me if I keep working on a break", $draft.peek.stillWorking,
+            caption: "Checks for keyboard or mouse use during a break.")
     }
 
     @ViewBuilder private var day: some View {
@@ -601,23 +642,8 @@ struct SettingsTab: View {
                 "Animate", $draft.day.motion,
                 caption: "The sun turns slowly, the tree sways.")
         }
-        // Eye break, water and stretch: like day progress, a quiet reading
-        // of the day that Home can show; on or off apart from it.
-        Hairline().padding(.vertical, NSpace.xxs)
-        wideRow("Eye break", caption: "Blink and look away, every so many minutes.") {
-            SegmentedPill(
-                options: SettingsLimits.eyeBreakMins.map { ($0, $0 == 0 ? "Off" : $0 == 20 ? "20 min" : "\($0)") },
-                selection: $draft.peek.eyeBreakMins, label: "Eye break", height: NControl.small)
-        }
-        toggle(
-            "Water", gauge($draft.body.waterMins, SettingsLimits.waterMins),
-            caption: "Runs down as you work; tap a cup to refill.")
-        toggle(
-            "Stretch", gauge($draft.body.stretchMins, SettingsLimits.stretchMins),
-            caption: "Runs down as you work; tap once per stretch.")
-        // Home's big card shows the day, the gauges or the music; all three
-        // are set on this page, so the choice lives here too.
-        Hairline().padding(.vertical, NSpace.xxs)
+        // Home's big card shows the day, the gauges (Timer & breaks) or the music.
+        header("Home")
         wideRow("Home's big card", caption: homeCardCaption) {
             SegmentedPill(
                 options: [(HomeCard.auto, "Auto"), (.day, "Day"), (.media, "Music"), (.body, "Water & stretch")],
@@ -650,7 +676,7 @@ struct SettingsTab: View {
     private var homeCardCaption: String {
         if !homeCardWorks {
             return draft.day.homeCard == .body
-                ? "Water and stretch are off; until one is on, it shows now playing."
+                ? "Water and stretch are off (Timer & breaks); it shows now playing."
                 : "Day progress is off; until it is on, it shows now playing."
         }
         switch draft.day.homeCard {
@@ -668,9 +694,6 @@ struct SettingsTab: View {
         toggle(
             "Progress ring", $draft.media.progressRing,
             caption: "Fills around the artwork as the song plays.")
-        toggle(
-            "Briefly show a new song", $draft.peek.trackChange,
-            caption: "Its title, when the song changes.")
         if let audio = model.app?.audio {
             Hairline().padding(.vertical, NSpace.xxs)
             row("Speaker") { AudioDevicePicker(devices: audio, output: true) }
@@ -682,9 +705,6 @@ struct SettingsTab: View {
         toggle(
             "Show when the camera is on", $draft.notch.cameraInUse,
             caption: "A green camera while any app uses one.")
-        toggle(
-            "Briefly show a new speaker", $draft.peek.soundOutput,
-            caption: "Its name, as when AirPods connect.")
     }
 
     @ViewBuilder private var notifications: some View {
@@ -741,8 +761,7 @@ struct SettingsTab: View {
         toggle(
             "Show Notes tab", $draft.notes.enabled,
             caption: "Your Apple Notes in the notch. Asks to control Notes.")
-        Hairline().padding(.vertical, NSpace.xxs)
-        Text(verbatim: "Shortcuts while typing in a note").nfont(.captionStrong).foregroundStyle(NT.text2)
+        header("Shortcuts while typing in a note")
         ForEach(NotesText.shortcuts, id: \.keys) { s in
             HStack(spacing: NSpace.m) {
                 Text(verbatim: s.action).nfont(.body).foregroundStyle(NT.text1)
@@ -783,7 +802,7 @@ struct SettingsTab: View {
         // switchable with history off.
         let shortcutUsable = draft.clipboard.enabled || draft.clipboard.shortcut
         Group {
-            SectionLabel(text: "Shortcut")
+            header("Shortcut")
             toggle(
                 "Open history with a shortcut", $draft.clipboard.shortcut,
                 caption: "A list at the pointer; Return pastes.")
@@ -792,6 +811,10 @@ struct SettingsTab: View {
             }
         }
         .dimmedWhenDisabled(!shortcutUsable)
+        header("Screenshots")
+        toggle(
+            "Latest screenshot in Clipboard", $draft.clipboard.screenshots,
+            caption: "The last 10 minutes\u{2019} newest, to copy or drag out.")
     }
 
     /// A shortcut's keys: click, then press new ones.
@@ -847,7 +870,7 @@ struct SettingsTab: View {
             VText(note).nfont(.caption).foregroundStyle(NT.text2)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        Hairline().padding(.vertical, NSpace.xxs)
+        header("Limits & cost")
         row("Limits in the notch", caption: "While that agent is in front.") {
             SegmentedPill(
                 options: [(UsageNotchChoice.off, "Off"), (.ring, "Ring"), (.bar, "Bar")],
@@ -881,15 +904,13 @@ struct SettingsTab: View {
         }
         toggle(
             "Notify me near a usage limit", $draft.general.usageAlerts)
+        header("Approvals")
         toggle(
             "Show agent activity", $draft.agent.enabled,
             caption: "Sessions and requests from connected agents.")
         stepper(
             "Wait for my answer", $draft.agent.approvalTimeoutSecs, SettingsLimits.approvalSecs, step: 15, unit: "s",
             caption: "Then the agent asks in its terminal instead.")
-        toggle(
-            "Countdown ring", $draft.agent.approvalRing,
-            caption: "A ring round the approval dot drains as time runs out.")
     }
 
     @ViewBuilder private var keepAwake: some View {
@@ -997,6 +1018,9 @@ struct SettingsTab: View {
     }
 
     @ViewBuilder private var privacy: some View {
+        SectionLabel(text: "Updates")
+        updateBlock
+        header("Usage statistics")
         toggle(
             "Usage statistics (stays on this Mac)", $draft.analytics.enabled,
             caption: "Daily counts only. Nothing leaves this Mac.")
@@ -1017,7 +1041,7 @@ struct SettingsTab: View {
         row("Stored counts") {
             ClearCountsPill(send: send)
         }
-        Hairline().padding(.vertical, NSpace.xxs)
+        header("Privacy")
         wideRow(
             "Sent out",
             caption: """

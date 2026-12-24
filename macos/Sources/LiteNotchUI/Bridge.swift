@@ -246,9 +246,10 @@ public enum ShellCommand: Equatable {
 
 /// Categories of the Settings tab.
 public enum SettingsSection: String, CaseIterable, Equatable {
-    // Most used first: with more sections than the panel's height, the
-    // last ones sit below the fold. Home's one choice lives under Day.
-    case general, notch, timer, music, calendar, notes, clipboard, agents, notifications, keepAwake, day, privacy
+    // Grouped by task, most used first: with more sections than the panel's
+    // height, the last ones sit below the fold. Raw values are deep-link
+    // names (`OpenTarget`), so renaming a title does not rename a case.
+    case general, look, notch, agents, notifications, timer, day, music, calendar, clipboard, keepAwake, notes, utilities, privacy
 }
 
 /// What the Calendar tab shows.

@@ -69,7 +69,7 @@ struct TimerTab: View {
             }
             Spacer(minLength: 4)
             TextPill(title: "Edit", tint: NT.text1, height: NControl.small) { model.openSettings(.timer) }
-                .help("Change the lengths in Settings \u{203A} Timer")
+                .help("Change the lengths in Settings \u{203A} Timer & breaks")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -9,7 +9,7 @@ public enum SnapshotRenderer {
     @MainActor
     public static func renderAll(fixturesDir: URL, outDir: URL) throws -> [URL] {
         try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
-        // Draw every control of Settings › General, folded ones too.
+        // Draw every control of Settings, folded ones too.
         let files = try FileManager.default.contentsOfDirectory(at: fixturesDir, includingPropertiesForKeys: nil)
             // schema.json is the core's limits for ParityTests, not a view model.
             .filter { $0.pathExtension == "json" && $0.lastPathComponent != "schema.json" }.sorted {
@@ -314,12 +314,12 @@ public enum SnapshotRenderer {
                 }
                 try add("light-media-expanded-agents-usage", light, tab: .agents, pane: .usage)
                 try add("light-media-expanded-agents", light, tab: .agents)
-                try add("light-media-expanded-settings-general", light, tab: .settings, section: .general)
+                try add("light-media-expanded-settings-look", light, tab: .settings, section: .look)
                 try add("light-media-expanded-settings-keepAwake", light, tab: .settings, section: .keepAwake)
                 try add("light-media-closed", light, expanded: false)
                 var blue = vm
                 blue.settings.appearance.accent = "#0A84FF"
-                try add("accent-blue-expanded-settings-general", blue, tab: .settings, section: .general)
+                try add("accent-blue-expanded-settings-look", blue, tab: .settings, section: .look)
                 try add("accent-blue-expanded-home", blue)
                 var purpleLight = light
                 purpleLight.settings.appearance.accent = "#BF5AF2"
@@ -327,15 +327,15 @@ public enum SnapshotRenderer {
                 // A colour that is no preset: the hue strip shows, knob on purple.
                 var custom = vm
                 custom.settings.appearance.accent = "#BF5AF2"
-                try add("accent-custom-expanded-settings-general", custom, tab: .settings, section: .general)
+                try add("accent-custom-expanded-settings-look", custom, tab: .settings, section: .look)
                 // Black/white: white on the dark panel, black on the light one.
                 var mono = vm
                 mono.settings.appearance.accent = "mono"
-                try add("accent-mono-expanded-settings-general", mono, tab: .settings, section: .general)
+                try add("accent-mono-expanded-settings-look", mono, tab: .settings, section: .look)
                 try add("accent-mono-expanded-home", mono)
                 var monoLight = light
                 monoLight.settings.appearance.accent = "mono"
-                try add("accent-mono-light-expanded-settings-general", monoLight, tab: .settings, section: .general)
+                try add("accent-mono-light-expanded-settings-look", monoLight, tab: .settings, section: .look)
                 try add("accent-mono-light-expanded-home", monoLight)
                 // Liquid Glass chosen. ImageRenderer draws no glass (the
                 // window server makes it), so these show the Solid fallback
@@ -343,7 +343,7 @@ public enum SnapshotRenderer {
                 var glass = vm
                 glass.settings.appearance.material = .glass
                 try add("glass-media-expanded-home", glass)
-                try add("glass-media-expanded-settings-general", glass, tab: .settings, section: .general)
+                try add("glass-media-expanded-settings-look", glass, tab: .settings, section: .look)
                 try add("glass-media-closed", glass, expanded: false)
                 var bad = vm
                 bad.settings.appearance.accent = "not a colour"

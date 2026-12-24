@@ -1,6 +1,6 @@
 import Foundation
 
-/// The words and links of the update block in Settings › General.
+/// The words and links of the update block in Settings › Privacy & updates.
 enum UpdateText {
     /// What updates a stable Homebrew install: fixed text, the same as the
     /// core's (`update::BREW_COMMAND`, checked by `ParityTests`). What is

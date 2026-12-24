@@ -187,7 +187,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   README previews draw the camera housing as a dashed outline
   (`NotchOutline`, previews only, not the test snapshots).
   Three wellbeing peeks (`ActivityKind::Nudge`), each with an Off choice
-  (the eye break and the gauges in Settings › Day, the line after a break in Settings › Timer). The eye break and the gauges both count screen time only
+  (all in Settings › Timer & breaks). The eye break and the gauges both count screen time only
   (`Core::is_away`: the shell's `screen_away` or `lid_shut`, which is the lid
   shut in closed-lid mode with no other display, so caffeine holding a shut
   Mac awake does not count); they never follow the focus timer (an earlier
@@ -214,8 +214,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   polling) as `screen_away`; reminders are skipped then, the eye break's
   count starts over and the gauges stand still. A mark seen over 60 s late was slept through and is
   skipped too, so it needs no word from the shell.
-  Battery (`peek.battery`, off by default, Settings › General › Battery in
-  the notch; all five persona reviewers wanted it, Dec 2026): a nudge
+  Battery (`peek.battery`, off by default, Settings › Notch › Briefly show battery
+  changes; all five persona reviewers wanted it, Dec 2026): a nudge
   peek ("Charging", "On battery", "20% left", "10% left", 8 s) when the
   charger goes in or out or the charge on battery falls past 20 % or 10 %.
   The shell's `PowerObserver` reads IOKit's power sources only on its
@@ -224,7 +224,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   a battery sends nothing, nobody at the Mac gets nothing. Checked with
   `scripts/sample-sheet.py --only peek-battery` in all four layouts; not yet
   seen with a real charger.
-  Heat (`peek.thermal`, off by default, Settings › General › Warn when the
+  Heat (`peek.thermal`, off by default, Settings › Notch › Briefly show when the
   Mac is hot): a nudge peek ("Mac is warm" at serious, "Mac is hot" at
   critical, orange thermometer, 8 s) when macOS's thermal state rises that
   far; said once until it has cooled to fair or nominal. The shell's
@@ -349,7 +349,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   here limits or judges their time. No bar, no colour, no overtime
   warning, no line that says to finish or stop.
 - **Water and stretch** (`settings.body`, `core::body`, both off by
-  default, Settings › Day below day progress, on or off apart from it; only on and off, on being 90 min for water and 60 for stretch, `SettingsLimits`): two gauges that replaced the Move reminder
+  default, Settings › Timer & breaks, apart from day progress; only on and off, on being 90 min for water and 60 for stretch, `SettingsLimits`): two gauges that replaced the Move reminder
   (an old `peek.move_mins` loads into both, `BodyConfig::from_move`, and
   is never written back). Each runs from full to empty over
   `water_mins` / `stretch_mins` of screen time (starting at half, `START_PCT`, when turned on or at launch) and stands still while
@@ -447,19 +447,19 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `settings.calendar.enabled`; the left has no room for a sixth icon beside
   a hardware notch), Notes and Mac (each only while on), Inbox, Settings on
   the right (`TabBar.right`).
-  Settings is a sidebar of feature categories (`AppModel.settingsSection`,
-  so other tabs can deep-link), most used first since the last ones sit
-  below the fold. A search field above the sidebar (`SearchField`, shared with
-  the Clipboard tab) lists only the sections whose name or row labels match
-  (`SettingsSearch`, a hand-kept table: a new row adds its label there;
-  `SettingsSearchTests` reads the row titles from the source and fails for a
-  missing one, since the table had drifted by about 15) and
-  selects the first; Esc or the clear button empties it. Unit-tested, not
-  yet tried in the running app. General lists every choice in one place (notch style, closed notch,
-  Shrink and Panel included), with the update check and Quit (there is
-  no Dock icon) last: first, Quit read as a warning to four of five
-  persona reviewers (Dec 2026); a "More options" fold for those four was tried and
-  dropped, the user found one list easier. The colour eyedropper is in
+  Settings is a sidebar of sections (`AppModel.settingsSection`,
+  so other tabs can deep-link), grouped by task and ordered most used first
+  since the last ones sit below the fold: General (launch at login, hover,
+  displays, panel shortcut, VoiceOver, welcome, Quit), Look (style, shrink,
+  closed notch, theme, accent, panel), Notch (two at once, dot, countdown
+  ring, order and preview, every "Briefly show" note), Agents (accounts,
+  then "Limits & cost" and "Approvals"), Notifications, Timer & breaks
+  (pomodoro, timer, sound, eye break, water and stretch, quiet in meetings),
+  Day, Music, Calendar, Clipboard, Keep awake, Notes, Utilities, Privacy &
+  updates. Groups inside a section are `header(_:)` (hairline and
+  `SectionLabel`). Dec 2026: one long General list with every look choice
+  (the user's earlier pick over a "More options" fold) had grown to about 22
+  mixed rows, and the user chose this split. The colour eyedropper is in
   the Clipboard tab, where picked colours land. The first launch opens the
   panel once on a welcome card on Home (`AppModel.welcomeIfFirstRun`,
   remembered in `UserDefaults` as soon as it shows; never in a benchmark
@@ -475,7 +475,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   the panel last closed (within 5 min; agent banners → Agents › Sessions,
   others without a tab → Inbox), else on Home once the panel has been
   closed 5 min, else on the last tab (`PanelState.landing`).
-  Two notch styles (`appearance.notch_style`, Settings → General): Attached
+  Two notch styles (`appearance.notch_style`, Settings → Look): Attached
   (default, the original geometry; keep it pixel-identical for existing
   users on a display with a notch; without one it uses the one row above) and Island (called Floating before; saved settings with `floating` still load, `serde(alias)`), a capsule 3 pt from the top that ends 3 pt inside the
   menu bar, or 3 pt past a camera housing (`NotchLayout.capsuleBottom`,
@@ -505,7 +505,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Spaces bar. Shrinking it there instead was dropped: there is no public
   way to know Mission Control is open (only the Dock's private
   Accessibility notifications, or polling). Seen in the running app.
-  Settings › General › Shrink in full screen (`general.shrink_full_screen`,
+  Settings › Look › Shrink in full screen (`general.shrink_full_screen`,
   off by default, offered only without a hardware notch): while a display
   without a notch shows a full-screen app, a video or a full-screen
   terminal alike, its closed notch shrinks as Shrink Always does (the
@@ -536,12 +536,12 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   saturation, `ColorMath.fromHue`) with the screen eyedropper beside it.
   The theme (`appearance.theme`) styles the open panel. The closed notch
   and the toast stay black unless `appearance.closed_notch` is `theme`
-  (Settings → General → Closed notch: Always dark | Match theme); the
+  (Settings → Look → Closed notch: Always dark | Match theme); the
   default keeps them pixel-identical to before. On a display with a
   hardware notch (`safeAreaInsets.top > 0`, `PanelState.hasNotch`)
   they are always black and that row is hidden, since the camera housing
   cannot turn white.
-  `appearance.shrink` (Settings › General › Shrink, also only without a notch):
+  `appearance.shrink` (Settings › Look › Shrink, also only without a notch):
   Off (default), WhenEmpty (nothing to show and no waiting dot) or Always
   (except during a peek, or while the usage gauges show) turns the closed shape into a 120 x 8 pt strip
   flush with the top edge, in either style (`NotchLayout.minimized`,
@@ -563,7 +563,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Island row ran about 4 pt past its shape). Beside a camera the approval
   wing is still estimated and `ClosedSpaceTests` does not cover long tool
   names there.
-  `appearance.material` (Settings → General → Panel): Solid (default) or
+  `appearance.material` (Settings → Look → Panel): Solid (default) or
   Glass, macOS 26 Liquid Glass for the open panel. The closed notch and
   the toast are glass too whenever there is no hardware notch
   (`closedDrawsGlass`), and the glass then stays through opening and

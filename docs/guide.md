@@ -154,12 +154,12 @@ never land in the inbox.
 
 | Heads-up | When | Where to set it |
 |---|---|---|
-| **Time left** | A focus session or countdown has 1, 3, 5 or 10 minutes left | Settings › Timer |
-| **New song** | The track changes | Settings › Music |
-| **A few words after a break** | A break ends (not when you skip it) | Settings › Timer |
-| **Still working?** | A break is running and you're using the keyboard or mouse | Settings › Timer |
-| **Eye break** (off by default) | Every few minutes at the screen | Settings › Day |
-| **Water** and **Stretch** (off by default) | A gauge falls below 20 %, and again when empty | Settings › Day |
+| **Time left** | A focus session or countdown has 1, 3, 5 or 10 minutes left | Settings › Timer & breaks |
+| **New song** | The track changes | Settings › Notch |
+| **A few words after a break** | A break ends (not when you skip it) | Settings › Timer & breaks |
+| **Still working?** | A break is running and you're using the keyboard or mouse | Settings › Timer & breaks |
+| **Eye break** (off by default) | Every few minutes at the screen | Settings › Timer & breaks |
+| **Water** and **Stretch** (off by default) | A gauge falls below 20 %, and again when empty | Settings › Timer & breaks |
 
 ### Water and stretch
 
@@ -185,7 +185,7 @@ the gauges stand still.
 
 ### The Mac tab
 
-Off by default: **Settings > General > Show Mac tab**. It shows free disk
+Off by default: **Settings > Utilities > Show Mac tab**. It shows free disk
 space, whether macOS has an update, caches you can move to the Trash and the
 largest files in Downloads.
 
@@ -202,7 +202,7 @@ moves it, unless an agent is working in that project.
 
 ## 5. Appearance
 
-All in **Settings › General**. The defaults are the original look.
+All in **Settings › Look**. The defaults are the original look.
 
 | Setting | Choices |
 |---|---|
@@ -234,7 +234,7 @@ LiteNotch works without any permission. Four optional features ask for one:
 ### What stays on your Mac
 
 Everything. Clipboard history is kept in memory unless you turn on **Keep
-after restart**. **Settings › Privacy** shows how often each feature was
+after restart**. **Settings › Privacy & updates** shows how often each feature was
 used (counts only, never what you copy, play or type); nothing is sent.
 
 ### The update check

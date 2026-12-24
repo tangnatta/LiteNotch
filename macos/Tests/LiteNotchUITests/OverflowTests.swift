@@ -82,7 +82,7 @@ final class OverflowTests: XCTestCase {
     func testEverySettingsSectionFitsThePanel() throws {
         for name in ["idle", "media", "pair", "body"] {
             for section in SettingsSection.allCases {
-                // Without a notch General has rows of its own (Closed notch, Shrink in full screen).
+                // Without a notch Look has rows of its own (Closed notch, Shrink in full screen).
                 for (icons, notch) in DayIcons.allCases.flatMap({ i in [true, false].map { (i, $0) } }) {
                     let (vm, p) = try panel(name) { Self.everythingOn(&$0, icons: icons) }
                     p.settingsSection = section

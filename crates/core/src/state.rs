@@ -2009,7 +2009,7 @@ impl Core {
                 NotificationInput {
                     source: "update".into(),
                     title: format!("LiteNotch {} is available", release.version),
-                    body: "Settings › General has how to update.".into(),
+                    body: "Settings › Privacy & updates has how to update.".into(),
                     priority: Priority::Normal,
                     group: Some("update".into()),
                     ttl_secs: None,

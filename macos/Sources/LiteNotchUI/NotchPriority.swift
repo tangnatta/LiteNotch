@@ -153,6 +153,8 @@ public enum NotchPriority {
 /// The settings pane.
 struct NotchPriorityPane: View {
     @Binding var config: NotchConfig
+    /// The countdown ring round an approval's dot (`agent.approval_ring`).
+    @Binding var ring: Bool
     let island: Bool
     /// Whether this display has a camera housing.
     var hasNotch = true
@@ -167,6 +169,7 @@ struct NotchPriorityPane: View {
                 "Dot when an agent is waiting", "Until you open the session or go to its terminal.",
                 $config.waitingDot)
             option("Count the waiting agents", "Only on displays without a notch.", $config.waitingCount)
+            option("Countdown ring", "A ring round the approval dot drains as time runs out.", $ring)
             Hairline().padding(.vertical, NSpace.xxs)
             NotchPreview(
                 content: NotchPriority.content(for: situation, config: config), island: island,
@@ -189,7 +192,6 @@ struct NotchPriorityPane: View {
                 .nfont(.caption).foregroundStyle(NT.text2)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, minHeight: 26, alignment: .topLeading)
-            Hairline().padding(.vertical, NSpace.xxs)
             Hairline().padding(.vertical, NSpace.xxs)
             HStack {
                 VStack(alignment: .leading, spacing: NSpace.xxs) {

@@ -224,6 +224,32 @@ final class OverflowTests: XCTestCase {
         assertFits(CalendarTab(vm: vm, model: p), "Calendar, the longest detail")
     }
 
+    /// Every right-side tab on (cup, calendar, notes, utilities, inbox,
+    /// settings) beside a 185 pt camera notch. The bar's smallest width holds
+    /// the spacer that keeps the icons off the camera. Island has no camera
+    /// to clear and fits; Attached is a known overflow, reported and left.
+    func testTheTabBarWithEveryTabOnBesideACameraNotch() throws {
+        for island in [false, true] {
+            let (_, p) = try panel("idle") {
+                Self.everythingOn(&$0, icons: .sun)
+                $0.settings.appearance.notchStyle = island ? .island : .attached
+            }
+            p.hasNotch = true
+            p.notch = CGSize(width: 185, height: 32)
+            XCTAssertEqual(TabBar.right(p.view?.settings), [.calendar, .notes, .mac, .inbox, .settings])
+            let bar = TabBar(model: p, ear: NotchGeometry.expandedEar).frame(height: 32)
+            let smallest = NSHostingController(rootView: bar).sizeThatFits(in: CGSize(width: 0, height: 32)).width
+            print("tab bar, every tab, \(island ? "island" : "attached"): needs \(smallest) of \(NotchGeometry.expandedSize.width) pt")
+            if island {
+                XCTAssertLessThanOrEqual(smallest, NotchGeometry.expandedSize.width)
+            } else {
+                XCTExpectFailure("six icons right of a 185 pt notch do not fit; needs a layout decision") {
+                    XCTAssertLessThanOrEqual(smallest, NotchGeometry.expandedSize.width)
+                }
+            }
+        }
+    }
+
     func testTheWelcomeFitsThePanel() {
         // Its own height, not the room it is offered: nothing here scrolls.
         // The longest text: no notch, with the shortcut.

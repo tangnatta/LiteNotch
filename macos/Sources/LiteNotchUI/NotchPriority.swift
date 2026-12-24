@@ -1,8 +1,8 @@
 import SwiftUI
 
 // Settings › Notch: which running activity the closed notch shows first,
-// which it shows beside it, and which it leaves to Home. The preview below
-// the switches draws the real closed-notch view for a chosen situation, so what the
+// which it shows beside it, and which it leaves to Home. The preview at
+// the top draws the real closed-notch view for a chosen situation, so what the
 // user sets is what they will see.
 
 /// The rule the core applies (`Core::compact`), repeated here only so the
@@ -197,47 +197,22 @@ struct NotchPriorityPane: View {
 
     private var order: [ActivityKind] { NotchPriority.normalizedOrder(config.order) }
 
+    /// Which of the four layouts the preview is drawn in.
+    static func layoutName(island: Bool, hasNotch: Bool) -> String {
+        "\(island ? "Island" : "Attached"), \(hasNotch ? "beside the camera notch" : "no camera notch")"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: NSpace.m) {
-            option("Show two at once", "The second activity sits beside the first.", $config.twoPlaces)
-            option(
-                "Dot when an agent is waiting", "Until you open the session or go to its terminal.",
-                $config.waitingDot)
-            option("Count the waiting agents", "Only on displays without a notch.", $config.waitingCount)
-            option("Countdown ring", "A ring round the approval dot drains as time runs out.", $ring)
-            Hairline().padding(.vertical, NSpace.xxs)
-            NotchPreview(
-                content: NotchPriority.content(for: situation, config: config), island: island,
-                hasNotch: hasNotch)
-            // Labelled: alone, three of five persona reviewers took the
-            // examples for a setting (Dec 2026). Above the pill, not beside
-            // it: beside, the row was wider than the pane.
-            VStack(alignment: .leading, spacing: NSpace.xs) {
-                Text(verbatim: "Preview").nfont(.captionStrong).foregroundStyle(NT.text2).fixedSize()
-                SegmentedPill(
-                    options: NotchPriority.situations.map { (value: $0.id, title: $0.title) },
-                    selection: Binding(
-                        get: { situation.id },
-                        set: { id in situation = NotchPriority.situations.first { $0.id == id } ?? situation }),
-                    label: "Situation to preview", height: NControl.small
+            preview
+            header("Order")
+            HStack(alignment: .center, spacing: NSpace.m) {
+                Text(
+                    verbatim:
+                        "Highest running wins. The eye keeps one out of the notch; for the microphone and camera it also stops watching."
                 )
-                .frame(maxWidth: .infinity)
-            }
-            Text(verbatim: NotchPriority.explanation(for: situation, config: config))
-                .nfont(.caption).foregroundStyle(NT.text2)
-                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, minHeight: 26, alignment: .topLeading)
-            Hairline().padding(.vertical, NSpace.xxs)
-            HStack {
-                VStack(alignment: .leading, spacing: NSpace.xxs) {
-                    Text(verbatim: "Order").nfont(.body).foregroundStyle(NT.text1)
-                    Text(
-                        verbatim:
-                            "Highest running wins. Off keeps it out of the notch; for the microphone and camera it also stops watching."
-                    )
-                    .nfont(.caption).foregroundStyle(NT.text3)
-                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                }
+                .nfont(.caption).foregroundStyle(NT.text3)
+                .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 TextPill(title: "Reset", tint: NT.text2, height: NControl.small) { config = NotchPriority.reset(config) }
                     .help("Back to the order LiteNotch comes with")
@@ -249,7 +224,48 @@ struct NotchPriorityPane: View {
                     row(kind, index: index)
                 }
             }
+            header("Beside it")
+            option("Show two at once", "The second activity sits beside the first.", $config.twoPlaces)
+            option(
+                "Dot when an agent is waiting", "Until you open the session or go to its terminal.",
+                $config.waitingDot)
+            option("Count the waiting agents", "Only on displays without a notch.", $config.waitingCount)
+            option("Countdown ring", "A ring round the approval dot drains as time runs out.", $ring)
         }
+    }
+
+    /// The closed notch as this display and style draw it, for a chosen situation.
+    private var preview: some View {
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            // Labelled: alone, three of five persona reviewers took the
+            // examples for a setting (Dec 2026).
+            HStack(spacing: NSpace.s) {
+                Text(verbatim: "Preview").nfont(.captionStrong).foregroundStyle(NT.text2)
+                Spacer(minLength: 4)
+                Text(verbatim: Self.layoutName(island: island, hasNotch: hasNotch))
+                    .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+            }
+            NotchPreview(
+                content: NotchPriority.content(for: situation, config: config), island: island,
+                hasNotch: hasNotch)
+            SegmentedPill(
+                options: NotchPriority.situations.map { (value: $0.id, title: $0.title) },
+                selection: Binding(
+                    get: { situation.id },
+                    set: { id in situation = NotchPriority.situations.first { $0.id == id } ?? situation }),
+                label: "Situation to preview", height: NControl.small
+            )
+            .frame(maxWidth: .infinity)
+            Text(verbatim: NotchPriority.explanation(for: situation, config: config))
+                .nfont(.caption).foregroundStyle(NT.text2)
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 26, alignment: .topLeading)
+        }
+    }
+
+    @ViewBuilder private func header(_ title: String) -> some View {
+        Hairline().padding(.vertical, NSpace.xxs)
+        SectionLabel(text: title)
     }
 
     private func option(_ title: String, _ caption: String, _ value: Binding<Bool>) -> some View {
@@ -281,11 +297,10 @@ struct NotchPriorityPane: View {
             arrow("chevron.down", "Move \(name) down", enabled: index < order.count - 1) {
                 config.order = NotchPriority.move(kind, by: 1, in: config.order)
             }
-            NotchToggle(
-                isOn: Binding(
-                    get: { shown },
-                    set: { NotchPriority.setShown(kind, $0, config: &config) }),
-                label: "Show \(name) in the notch")
+            IconButton(
+                symbol: shown ? "eye" : "eye.slash", label: shown ? "Hide \(name) from the notch" : "Show \(name) in the notch",
+                size: NGlyph.small, frame: NControl.small, help: shown ? "Shown in the notch" : "Kept out of the notch"
+            ) { NotchPriority.setShown(kind, !shown, config: &config) }
         }
         .padding(.leading, NSpace.xxs)
         .frame(height: 26)

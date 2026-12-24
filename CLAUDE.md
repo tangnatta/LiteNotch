@@ -140,8 +140,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   A paused timer or pomodoro draws its still digits in `NT.text3`
   (`ClosedActivityView.isPaused`: a length, no end time); as the second
   activity its icon is dimmed as usual but the digits are not dimmed twice.
-  Nothing rotates. Settings › Notch (`NotchPriority.swift`) edits the
-  order with a preview drawn by the real closed-notch view; its
+  Nothing rotates. Settings › Notch (`NotchPriority.swift`) is, top
+  to bottom, a preview drawn by the real closed-notch view (naming which of
+  the four layouts it is), the order as rows with up/down arrows and an eye,
+  the other choices, then every "Briefly show" note; its
   `NotchPriority.resolve` repeats the core's rule and both are tested
   against the same cases. A calendar banner (the reminder or
   "starting now") carries `action: pause_focus` while a focus session runs; its button sends

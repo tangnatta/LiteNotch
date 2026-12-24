@@ -65,9 +65,10 @@ struct InboxTab: View {
         }
     }
 
-    /// Offers other apps' notifications, or says what is still missing.
+    /// Offers other apps' notifications while the inbox is empty, or says
+    /// what is still missing.
     @ViewBuilder private var systemRow: some View {
-        if !vm.settings.notify.system {
+        if !vm.settings.notify.system && rows.isEmpty {
             notice(
                 symbol: "app.badge", text: "Also show notifications from other apps", action: "Turn on",
                 help: "LiteNotch reads other apps\u{2019} banners through Accessibility"
@@ -76,7 +77,7 @@ struct InboxTab: View {
                 s.notify.system = true
                 send(.setSettings(s))
             }
-        } else if model.accessibilityNeeded {
+        } else if vm.settings.notify.system && model.accessibilityNeeded {
             notice(
                 symbol: "exclamationmark.triangle.fill",
                 text: "Allow LiteNotch to read other apps\u{2019} notifications in System Settings",

@@ -91,9 +91,9 @@ struct AgentList: View {
                     startClaudeCodeLimits()
                 }
             } else if !limitsOn {
-                // Connected before limits existed: one Connect adds them, and the
+                // Connected before limits existed: one button adds them, and the
                 // Keychain question comes only from this click (persona review).
-                connectButton { startClaudeCodeLimits() }
+                addLimitsButton { startClaudeCodeLimits() }
             } else {
                 disconnectButton {
                     model.send(.hooksUninstall)
@@ -145,7 +145,7 @@ struct AgentList: View {
                         agent.codexUsage = true
                     }
                 } else if !agent.codexUsage {
-                    connectButton { agent.codexUsage = true }
+                    addLimitsButton { agent.codexUsage = true }
                 } else {
                     disconnectButton {
                         model.send(.connectorUninstall(agent: c.agent))
@@ -168,7 +168,7 @@ struct AgentList: View {
                         startAntigravityLimits()
                     }
                 } else if !agent.antigravityUsage {
-                    connectButton { startAntigravityLimits() }
+                    addLimitsButton { startAntigravityLimits() }
                 } else {
                     disconnectButton {
                         model.send(.connectorUninstall(agent: c.agent))
@@ -256,8 +256,12 @@ struct AgentList: View {
         .accessibilityLabel(Text(verbatim: "What macOS will ask, and why"))
     }
 
-    private func connectButton(_ action: @escaping () -> Void) -> some View {
-        TextPill(title: "Connect", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold, action: action)
+    private func addLimitsButton(_ action: @escaping () -> Void) -> some View {
+        connectButton("Add limits", action)
+    }
+
+    private func connectButton(_ title: String = "Connect", _ action: @escaping () -> Void) -> some View {
+        TextPill(title: title, tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold, action: action)
     }
 
     private func disconnectButton(_ action: @escaping () -> Void) -> some View {

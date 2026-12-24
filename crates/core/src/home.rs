@@ -24,6 +24,8 @@ pub enum TileKind {
     Notification,
     Awake,
     Disk,
+    /// Today's screen time and the Wellness tab's top takeaway.
+    Wellness,
     /// The pre-tile Home's right column: timer, next event, day, agents, inbox.
     List,
     /// Saved by a newer version; dropped when loaded.
@@ -54,7 +56,7 @@ impl TileSize {
     }
 }
 
-pub const TILE_KINDS: [TileKind; 14] = [
+pub const TILE_KINDS: [TileKind; 15] = [
     TileKind::Card,
     TileKind::NowPlaying,
     TileKind::Timer,
@@ -68,6 +70,7 @@ pub const TILE_KINDS: [TileKind; 14] = [
     TileKind::Notification,
     TileKind::Awake,
     TileKind::Disk,
+    TileKind::Wellness,
     TileKind::List,
 ];
 
@@ -84,9 +87,11 @@ impl TileKind {
             TileKind::Timer | TileKind::Agents | TileKind::Body | TileKind::Notes => {
                 &[Small, Wide, Big]
             }
-            TileKind::Usage | TileKind::Event | TileKind::Clipboard | TileKind::Notification => {
-                &[Small, Wide, Strip]
-            }
+            TileKind::Usage
+            | TileKind::Event
+            | TileKind::Clipboard
+            | TileKind::Notification
+            | TileKind::Wellness => &[Small, Wide, Strip],
             TileKind::Awake | TileKind::Disk => &[Small, Wide],
             TileKind::Unknown => &[],
         }

@@ -2,7 +2,8 @@ import Foundation
 
 /// What a Home tile shows (`settings.home.tiles`, the core's `TileKind`).
 public enum TileKind: String, Codable, CaseIterable, Equatable {
-    case card, nowPlaying = "now_playing", timer, agents, body, notes, day, usage, event, clipboard, notification, awake, disk, list
+    case card, nowPlaying = "now_playing", timer, agents, body, notes, day, usage, event, clipboard, notification, awake, disk, wellness,
+        list
 }
 
 /// 1 x 1, 2 x 1, 2 x 2 or 4 x 1 units of Home's 4 x 2 grid.
@@ -64,7 +65,7 @@ public struct HomeConfig: Codable, Equatable {
         case .card, .list: return [.big]
         case .nowPlaying, .day: return [.small, .wide, .big, .strip]
         case .timer, .agents, .body, .notes: return [.small, .wide, .big]
-        case .usage, .event, .clipboard, .notification: return [.small, .wide, .strip]
+        case .usage, .event, .clipboard, .notification, .wellness: return [.small, .wide, .strip]
         case .awake, .disk: return [.small, .wide]
         }
     }
@@ -166,6 +167,7 @@ extension TileKind {
         case .notification: return "Notification"
         case .awake: return "Keep awake"
         case .disk: return "Disk"
+        case .wellness: return "Wellness"
         case .list: return "Overview"
         }
     }
@@ -188,6 +190,7 @@ extension TileKind {
         case .notification: return "bell"
         case .awake: return "cup.and.heat.waves"
         case .disk: return "internaldrive"
+        case .wellness: return "figure.mind.and.body"
         case .list: return "list.bullet"
         }
     }
@@ -196,6 +199,7 @@ extension TileKind {
     public func shows(_ vm: ViewModel) -> Bool {
         TileKind.built.contains(self) && needs(vm.settings) == nil
             && (self != .day || vm.day != nil) && (self != .body || vm.body != nil)
+            && (self != .wellness || vm.wellness != nil)
     }
 
     /// The feature to turn on before the tile can show, or nil when it can.
@@ -205,6 +209,7 @@ extension TileKind {
         case .event: return s.calendar.enabled ? nil : "Calendar"
         case .day: return s.day.enabled ? nil : "Day progress"
         case .body: return s.body.waterMins > 0 || s.body.stretchMins > 0 ? nil : "Water and stretch"
+        case .wellness: return s.wellness.enabled ? nil : "Wellness"
         case .notes, .disk: return "a newer LiteNotch"
         default: return nil
         }

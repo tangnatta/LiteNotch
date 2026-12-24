@@ -156,6 +156,7 @@ struct HomeTab: View {
         case .usage: usageRow
         case .clipboard: clipboardRow
         case .awake: awakeRow
+        case .wellness: wellnessRow
         case .list: listTile
         case .notes, .disk: EmptyView()
         }
@@ -577,6 +578,25 @@ struct HomeTab: View {
             }
         }
         .opens(.clipboard, "Clipboard", model)
+    }
+
+    /// Screen time today, then the Wellness tab's top takeaway.
+    @ViewBuilder private var wellnessRow: some View {
+        if let w = vm.wellness {
+            EverySecond(interval: 60) { now in
+                let facts = WellnessPages.facts(w, body: vm.body, agents: AgentsText.anyConnected(vm.agents), nowMs: now)
+                let top = WellnessPages.pick(facts, at: WellnessPages.part(now, dayMs: w.dayMs)).wide.first
+                HomeRow(symbol: "figure.mind.and.body", tint: NT.text2) {
+                    Text(verbatim: WellnessText.duration(WellnessText.screenMs(w, nowMs: now)))
+                        .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1).lineLimit(1)
+                    Text(verbatim: top?.say.line ?? "Screen time today")
+                        .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+                } trailing: {
+                    EmptyView()
+                }
+            }
+            .opens(.wellness, "Wellness", model)
+        }
     }
 
     private var awakeRow: some View {

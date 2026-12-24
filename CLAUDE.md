@@ -548,7 +548,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   old card; Small, Wide, Strip = artwork inside the closed notch's
   `ProgressRing`, time left redrawn once a second only while playing and on
   screen), timer, agents, body, day, usage, event, clipboard, notification,
-  keep awake. Not built (need data Home lacks): notes (last opened note)
+  keep awake, wellness (Small, Wide, Strip; today's screen time and the
+  Wellness tab's top takeaway, `WellnessPages.pick`, redrawn once a minute;
+  shown only while Wellness is on; added Dec 2026 at the owner's request,
+  snapshots only). Not built (need data Home lacks): notes (last opened note)
   and disk; the core keeps them, the catalogue leaves them out.
   **Edit Home** (the grid popover's row, or right click on Home): tiles
   become a plain stand-in (icon and name; dimmed real content under the

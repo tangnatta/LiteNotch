@@ -5,6 +5,16 @@ import XCTest
 @testable import LiteNotchUI
 
 final class WellnessModelTests: XCTestCase {
+    func testHomesWellnessTileShowsOnlyWhileWellnessIsOn() throws {
+        var vm = try fixture("wellness")
+        XCTAssertTrue(TileKind.wellness.shows(vm))
+        XCTAssertEqual(HomeConfig.sizes(.wellness), [.small, .wide, .strip])
+        vm.settings.wellness.enabled = false
+        XCTAssertEqual(TileKind.wellness.needs(vm.settings), "Wellness")
+        vm.wellness = nil
+        XCTAssertFalse(TileKind.wellness.shows(vm))
+    }
+
     func testTheCoresWellnessDecodes() throws {
         let vm = try fixture("wellness")
         let w = try XCTUnwrap(vm.wellness)

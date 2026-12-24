@@ -166,6 +166,7 @@
       "notification",
       "awake",
       "disk",
+      "wellness",
       "list"
     ],
     "tile_size": [
@@ -395,6 +396,11 @@
         "big"
       ],
       "usage": [
+        "small",
+        "wide",
+        "strip"
+      ],
+      "wellness": [
         "small",
         "wide",
         "strip"

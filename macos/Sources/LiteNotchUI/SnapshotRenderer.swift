@@ -282,6 +282,18 @@ public enum SnapshotRenderer {
                 try add("agent-activity-page-reply", vm, tab: .agents, sessionPage: "s2")
                 try add("agent-activity-page-codex", vm, tab: .agents, sessionPage: "codex:c1")
             }
+            if name == "wellness" {
+                // Home's Wellness tile, small, wide and strip, in both styles.
+                var island = vm
+                island.settings.appearance.notchStyle = .island
+                for (label, v) in [("", vm), ("island-", island)] {
+                    var w = v
+                    w.settings.home.tiles = [HomeTile(.card, .big), HomeTile(.wellness, .wide), HomeTile(.awake, .small)]
+                    try add("home-\(label)wellness-wide-expanded-home", w)
+                    w.settings.home.tiles = [HomeTile(.wellness, .strip), HomeTile(.timer, .wide), HomeTile(.awake, .small)]
+                    try add("home-\(label)wellness-strip-expanded-home", w)
+                }
+            }
             if name == "utilities" {
                 // Stand-in readings (`MacStore.sample`): the summary, two of its pages, Island.
                 try add("utilities-expanded-mac", vm, tab: .mac)

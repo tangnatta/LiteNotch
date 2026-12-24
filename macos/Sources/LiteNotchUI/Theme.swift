@@ -167,6 +167,12 @@ enum NT {
     /// approval detail) and a control or row (fields, hover fills, tiles).
     static let radiusContainer: CGFloat = 14
     static let radiusControl: CGFloat = 8
+    /// The corners of a chart bar: a control's 8 would round a thin one away.
+    static let radiusBar: CGFloat = 3
+    /// The second activity sharing the closed notch.
+    static let secondaryDim: Double = 0.7
+    /// The unfilled part of a progress ring.
+    static let ringTrack: Double = 0.2
     /// Opacity of a control or row that cannot be used right now (was
     /// 0.35, 0.4 or 0.5 by screen).
     static let disabledOpacity: Double = 0.4
@@ -345,9 +351,12 @@ struct NotchScroll<Content: View>: View {
             // scroll view: proposed the panel's height, a long page squeezed
             // its rows on top of each other.
             VStack(spacing: 0) { content }
+                .padding(.bottom, NB.scrollFade)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // `minHeight: 0`: without it a tall page was centred and cut at both ends.
+                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
                 .clipped()
+                .mask(fade)
         } else {
             // The content shapes make the gaps between rows, and the space
             // below a short list, part of the scroll view for the pointer:
@@ -356,7 +365,19 @@ struct NotchScroll<Content: View>: View {
                 content.frame(maxWidth: .infinity, alignment: .topLeading)
                     .contentShape(Rectangle())
             }
+            // A margin, not padding, so `scrollTo` stops above the fade.
+            .contentMargins(.bottom, NB.scrollFade, for: .scrollContent)
             .contentShape(Rectangle())
+            .mask(fade)
+        }
+    }
+
+    /// The last row fades out instead of being cut through its letters.
+    private var fade: some View {
+        VStack(spacing: 0) {
+            Color.black
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: NB.scrollFade)
         }
     }
 }
@@ -527,6 +548,9 @@ enum NType: CaseIterable {
 /// colours; the light scheme keeps the old neutral look until every page
 /// moves to B. Being adopted page by page: the tab bar first.
 enum NB {
+    /// Height of the fade at the foot of every `NotchScroll`, and the space
+    /// under its content so the last row can be scrolled clear of it.
+    static let scrollFade: CGFloat = NSpace.xl
     private static func grey(_ hex: Int) -> NSColor {
         NSColor(
             srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
@@ -1383,6 +1407,20 @@ struct EmptyState<Action: View>: View {
 extension EmptyState where Action == EmptyView {
     init(symbol: String, title: String, hint: String = "") {
         self.init(symbol: symbol, title: title, hint: hint) { EmptyView() }
+    }
+}
+
+/// A page whose feature is off: the one way to say so, with the one way on.
+struct OffState: View {
+    let symbol: String
+    let title: String
+    let hint: String
+    let turnOn: () -> Void
+
+    var body: some View {
+        EmptyState(symbol: symbol, title: title, hint: hint) {
+            TextPill(title: "Turn on", tint: NT.onAccent, background: NT.accent, weight: .semibold, action: turnOn)
+        }
     }
 }
 

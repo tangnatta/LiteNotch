@@ -62,7 +62,7 @@ struct MusicTab: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: 150)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private var empty: some View {
@@ -90,7 +90,7 @@ struct MusicTab: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }
 

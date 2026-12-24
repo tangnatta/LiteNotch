@@ -124,8 +124,6 @@ struct InboxTab: View {
 
     private func row(_ n: NotificationItem, isBanner: Bool, now: Int) -> some View {
         HStack(alignment: .top, spacing: NSpace.m) {
-            Circle().fill(n.read ? Color.clear : NT.accent).frame(width: 7, height: 7).padding(.top, NSpace.xs)
-                .accessibilityLabel(Text(verbatim: n.read ? "Read" : "Unread"))
             Button {
                 model.openNotification(n, isBanner: isBanner)
             } label: {
@@ -139,6 +137,12 @@ struct InboxTab: View {
             .padding(.top, -6)
         }
         .padding(.vertical, NSpace.s)
+        // In the gutter, so the text lines up with the header.
+        .overlay(alignment: .topLeading) {
+            Circle().fill(n.read ? Color.clear : NT.accent).frame(width: NSpace.s, height: NSpace.s)
+                .offset(x: -NSpace.s, y: NSpace.m)
+                .accessibilityLabel(Text(verbatim: n.read ? "Read" : "Unread"))
+        }
         .rowHover()
     }
 

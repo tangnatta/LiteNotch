@@ -980,6 +980,8 @@ final class ApprovalSecurityTests: XCTestCase {
         XCTAssertTrue(p.showAllow)
         XCTAssertFalse(p.showTruncatedNotice)
         XCTAssertEqual(p.offeredDecisions, [.deny, .pass, .allow])
+        // Answer in Terminal is drawn apart, never between Deny and Allow.
+        XCTAssertEqual(p.mainDecisions, [.deny, .allow])
     }
 
     func testBidiOverridesAreNeutralised() {

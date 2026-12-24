@@ -426,14 +426,19 @@ struct QuestionForm: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Text(verbatim: title).nfont(.emphasis).foregroundStyle(fg)
+            // Dimmed by colour, not opacity: black on 40 % green was unreadable.
+            Text(verbatim: title).nfont(.emphasis).foregroundStyle(enabled ? fg : NB.text3)
                 .frame(maxWidth: .infinity).frame(height: NControl.decision)
-                .background(bg, in: squircle(NB.radiusButton))
-                .opacity(enabled ? 1 : NT.disabledOpacity)
+                .background(enabled ? bg : NB.control, in: squircle(NB.radiusButton))
                 .contentShape(Rectangle())
                 .controlHover(squircle(NB.radiusButton))
         }
-        .buttonStyle(.plain).disabled(!enabled)
+        // Not `.plain`: it dims a disabled label again, over the grey chosen above.
+        .buttonStyle(AsDrawn()).disabled(!enabled)
         .accessibilityLabel(Text(verbatim: title))
     }
+}
+
+private struct AsDrawn: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
 }

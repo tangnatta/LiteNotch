@@ -248,7 +248,9 @@ struct SettingsTab: View {
             .frame(maxHeight: .infinity, alignment: .top)
             // A section opened from elsewhere (a notification, Home) may be
             // one of those below the fold.
-            .onAppear { proxy.scrollTo(model.settingsSection) }
+            // Centred, so the row is never half under the edge; a turn later,
+            // when the list has been laid out.
+            .onAppear { DispatchQueue.main.async { proxy.scrollTo(model.settingsSection, anchor: .center) } }
             .onChange(of: model.settingsSection) { _, section in proxy.scrollTo(section) }
         }
     }
@@ -290,6 +292,13 @@ struct SettingsTab: View {
     }
 
     @ViewBuilder private var general: some View {
+        // First: with no Dock icon this is the only way out.
+        panel {
+            row("Quit LiteNotch", caption: "It has no Dock icon; quit it here.") {
+                TextPill(title: "Quit", tint: NT.text1, height: NControl.small) { model.app?.onQuit() }
+                    .help("Quit LiteNotch")
+            }
+        }
         panel {
             if let app = model.app { LaunchAtLoginRow(app: app) }
             toggle(
@@ -309,15 +318,9 @@ struct SettingsTab: View {
                 caption: "Says when an agent needs approval (name and tool) or a notification shows (title only).")
         }
         panel {
-            // Last: first in the list it read as a warning (persona review, Dec
-            // 2026). With no Dock icon this is still the only way out.
             row("Show welcome again", caption: "What the notch is and how to open it, on Home.") {
                 TextPill(title: "Show", tint: NT.text1, height: NControl.small) { model.app?.welcomeAgain(on: model) }
                     .help("Show the welcome on Home")
-            }
-            row("Quit LiteNotch", caption: "It has no Dock icon; quit it here.") {
-                TextPill(title: "Quit", tint: NT.text1, height: NControl.small) { model.app?.onQuit() }
-                    .help("Quit LiteNotch")
             }
         }
     }
@@ -622,6 +625,7 @@ struct SettingsTab: View {
                 .frame(width: 15, height: 15)
                 .padding(2.5)
                 .overlay(Circle().strokeBorder(on ? NT.text1 : Color.clear, lineWidth: 1.5))
+                .frame(width: NControl.regular, height: NControl.regular)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -724,7 +728,7 @@ struct SettingsTab: View {
                         selection: $draft.day.icons, label: "Icon", height: NControl.small
                     ) { icon in
                         switch icon {
-                        case .sun: Image(systemName: "sun.max.fill").font(.system(size: 11, weight: .semibold))
+                        case .sun: Image(systemName: "sun.max.fill").glyph(NGlyph.small, .semibold)
                         case .tree: GrowthIcon(stage: .tree, size: 13, color: NT.grow)
                         }
                     }
@@ -1288,7 +1292,8 @@ struct HueStrip: View {
                         .allowsHitTesting(false)
                 }
             }
-            .contentShape(Capsule())
+            .frame(height: NControl.regular)
+            .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { pick(Self.hue(at: $0.location.x, width: width)) })
             .help("Click or drag to choose a colour")
             .accessibilityElement()
@@ -1345,7 +1350,7 @@ struct SoundPicker: View {
         } label: {
             Image(systemName: symbol).glyph(NGlyph.tiny, .bold)
                 .foregroundStyle(NT.text2)
-                .frame(width: 22, height: 22)
+                .frame(width: NControl.regular, height: NControl.regular)
                 .contentShape(Rectangle())
                 .controlHover(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
         }
@@ -1421,6 +1426,8 @@ struct WeekdayPicker: View {
                         .foregroundStyle(on ? NT.onAccent : NT.text2)
                         .frame(width: 20, height: 20)
                         .background(on ? NT.accent : NT.hairline, in: Circle())
+                        .frame(width: NControl.regular, height: NControl.regular)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(verbatim: Self.names[i]))

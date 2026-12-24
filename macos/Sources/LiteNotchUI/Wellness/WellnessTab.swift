@@ -24,8 +24,10 @@ struct WellnessTab: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         } else {
-            EmptyState(symbol: "figure.mind.and.body", title: "Wellness is off", hint: "Your day at a glance, kept on this Mac.") {
-                TextPill(title: "Turn on in Settings", height: NControl.regular) { model.openSettings(.wellness) }
+            OffState(symbol: "figure.mind.and.body", title: "Wellness is off", hint: "Your day at a glance, kept on this Mac.") {
+                var s = vm.settings
+                s.wellness.enabled = true
+                model.send(.setSettings(s))
             }
         }
     }

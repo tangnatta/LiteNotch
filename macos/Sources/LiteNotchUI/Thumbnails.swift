@@ -163,8 +163,8 @@ struct ClipPreview: View {
         VStack(spacing: NSpace.s) {
             HStack(spacing: NSpace.s) {
                 BackButton(action: close)
-                VText(caption).nfont(.body).foregroundStyle(NT.text2).lineLimit(1).truncationMode(.middle)
-                    .frame(maxWidth: .infinity)
+                VText(caption).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1).truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 TextPill(
                     title: "Copy", tint: NT.onAccent, background: NT.accent, height: NControl.regular, weight: .semibold,
                     action: copy)

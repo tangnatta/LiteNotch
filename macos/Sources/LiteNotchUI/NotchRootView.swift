@@ -113,6 +113,8 @@ public struct NotchRootView: View {
                                 mediaEdge: layout.mediaEdge)
                         }
                     }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { model.open() }
                     .environment(\.colorScheme, closedScheme)
                     .environment(\.approvalRing, model.view?.settings.agent.approvalRing ?? false)
                     .environment(\.dayIcons, model.view?.settings.day.icons ?? .sun)
@@ -313,8 +315,8 @@ struct ClosedActivityView: View {
     /// already dimmer than that, so they are not dimmed twice.
     private func second(_ s: CompactView) -> some View {
         HStack(spacing: NotchGeometry.pairGap) {
-            icon(s).opacity(0.7)
-            value(s).opacity(Self.isPaused(s) ? 1 : 0.7)
+            icon(s).opacity(NT.secondaryDim)
+            value(s).opacity(Self.isPaused(s) ? 1 : NT.secondaryDim)
         }
     }
 
@@ -1121,6 +1123,12 @@ struct TabBar: View {
         }
     }
 
+    /// Pages whose feature is off: listed dimmed in "more", opening their off page.
+    static func off(_ s: Settings?) -> [Tab] {
+        let on = pages(s)
+        return (s?.tabBar ?? .default).pages.filter { !on.contains($0) && !right.contains($0) }
+    }
+
     /// The pages in the bar itself.
     static func left(_ s: Settings?, fits: Int) -> [Tab] {
         let hidden = (s?.tabBar ?? .default).hidden
@@ -1168,6 +1176,7 @@ struct TabBar: View {
         // the counterpart of clicking the closed notch to open it.
         .contentShape(Rectangle())
         .onTapGesture { model.stripClicked() }
+        .accessibilityAction(named: Text(verbatim: "Close panel")) { model.stripClicked() }
         .overlay(alignment: .topLeading) {
             if model.moreOpen {
                 MoreMenu(model: model, pages: more)
@@ -1186,7 +1195,8 @@ struct TabBar: View {
 
     /// Accent while open, and while the page shown is one of its own.
     private func moreButton(_ more: [Tab]) -> some View {
-        let lit = model.moreOpen || more.contains(model.tab)
+        let here = more.contains(model.tab) || Self.off(settings).contains(model.tab)
+        let lit = model.moreOpen || here
         return Button {
             withAnimation(NMotion.fast) { model.moreOpen.toggle() }
         } label: {
@@ -1194,7 +1204,7 @@ struct TabBar: View {
                 .glyph(NB.barGlyph)
                 .foregroundStyle(lit ? NT.accentText : NB.text3)
                 .frame(width: NB.barMoreWidth, height: NB.barButton)
-                .background(more.contains(model.tab) ? NB.control : Color.clear, in: squircle(NB.radiusButton))
+                .background(here ? NB.control : Color.clear, in: squircle(NB.radiusButton))
                 .contentShape(squircle(NB.radiusButton))
                 .controlHover(squircle(NB.radiusButton))
         }
@@ -1317,11 +1327,12 @@ struct MoreMenu: View {
     let pages: [Tab]
 
     var body: some View {
+        let off = TabBar.off(model.view?.settings)
         VStack(alignment: .leading, spacing: NSpace.xs) {
-            if !pages.isEmpty {
+            if !(pages + off).isEmpty {
                 LazyVGrid(columns: [GridItem(.fixed(Self.cell)), GridItem(.fixed(Self.cell))], spacing: 0) {
-                    ForEach(pages, id: \.self) { t in
-                        row(t.symbol, t.title, selected: model.tab == t) {
+                    ForEach(pages + off, id: \.self) { t in
+                        row(t.symbol, t.title, selected: model.tab == t, off: off.contains(t)) {
                             model.moreOpen = false
                             model.selectTab(t)
                         }
@@ -1345,11 +1356,13 @@ struct MoreMenu: View {
 
     static let cell: CGFloat = 132
 
-    private func row(_ symbol: String, _ title: String, selected: Bool, _ action: @escaping () -> Void) -> some View {
+    private func row(
+        _ symbol: String, _ title: String, selected: Bool, off: Bool = false, _ action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             HStack(spacing: NSpace.m) {
                 Image(systemName: symbol).glyph(NB.barGlyph).foregroundStyle(NB.text3).frame(width: NB.barGlyph + NSpace.xs)
-                Text(verbatim: title).nfont(.bodyMedium).foregroundStyle(NB.text1).lineLimit(1)
+                Text(verbatim: title).nfont(.bodyMedium).foregroundStyle(off ? NB.text3 : NB.text1).lineLimit(1)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, NSpace.m)
@@ -1359,7 +1372,9 @@ struct MoreMenu: View {
             .controlHover(squircle(NB.radiusButton))
         }
         .buttonStyle(.plain)
+        .help(off ? "\(title) is off" : title)
         .accessibilityLabel(Text(verbatim: title))
+        .accessibilityValue(Text(verbatim: off ? "Off" : ""))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

@@ -9,12 +9,10 @@ struct NotesTab: View {
 
     var body: some View {
         if model.view?.settings.notes.enabled != true {
-            EmptyState(symbol: "note.text", title: "Notes is off", hint: "Turn it on to read and edit your Apple Notes here.") {
-                TextPill(title: "Turn on", tint: NT.onAccent, background: NT.accent, weight: .semibold) {
-                    guard var s = model.view?.settings else { return }
-                    s.notes.enabled = true
-                    model.send(.setSettings(s))
-                }
+            OffState(symbol: "note.text", title: "Notes is off", hint: "Turn it on to read and edit your Apple Notes here.") {
+                guard var s = model.view?.settings else { return }
+                s.notes.enabled = true
+                model.send(.setSettings(s))
             }
         } else if let store = model.app?.notes {
             NotesPane(store: store, model: model)

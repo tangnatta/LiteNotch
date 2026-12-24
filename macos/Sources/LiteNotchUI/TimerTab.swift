@@ -224,7 +224,7 @@ struct CountdownPane: View {
                 Spacer(minLength: 0)
             }
             .padding(.top, NSpace.s)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 

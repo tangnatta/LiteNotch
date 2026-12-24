@@ -282,7 +282,7 @@ struct ProgressRing: View {
         let now = clock.ms()
         if snapshot {
             ZStack {
-                RingShape(radius: radius - line / 2).stroke(NT.text1.opacity(0.2), lineWidth: line)
+                RingShape(radius: radius - line / 2).stroke(NT.text1.opacity(NT.ringTrack), lineWidth: line)
                 RingShape(radius: radius - line / 2)
                     .trim(from: 0, to: mediaFraction(media, nowMs: now))
                     .stroke(NT.accentText, lineWidth: line)
@@ -467,7 +467,7 @@ private struct CountdownRing: View {
         let now = clock.ms()
         if snapshot {
             ZStack {
-                Circle().stroke(NT.text1.opacity(0.2), lineWidth: ApprovalDot.line)
+                Circle().stroke(NT.text1.opacity(NT.ringTrack), lineWidth: ApprovalDot.line)
                 Circle().trim(from: 0, to: countdownFraction(endsAtMs: endsAtMs, totalSecs: totalSecs, nowMs: now))
                     .stroke(color, lineWidth: ApprovalDot.line)
                     .rotationEffect(.degrees(-90))

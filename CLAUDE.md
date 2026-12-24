@@ -1833,6 +1833,13 @@ command after changing the core.
   15-minute timeout so a hang fails instead of running for hours. Before
   pushing Swift changes, run `swift test` and open the built app on the
   changed screen with the feature on.
+- Shared page patterns (Dec 2026, UI review): a `NotchScroll` fades its
+  last 16 pt and has that much space under its content; a page whose
+  feature is off is `OffState` (accent Turn on, in place), and those pages
+  are listed dimmed in the "more" grid; an approval's Answer in Terminal is
+  a small pill left of Deny and Allow, never between them. Checked with
+  snapshots and tests only, not in the running app (scrolling, VoiceOver,
+  the sidebar's scroll to the selection).
 - Every tab must fit the space the open panel gives it (220 pt high);
   anything longer scrolls inside a `NotchScroll`. A fixed column that is
   too tall pushes the whole tab past the bottom edge, and the scroll view

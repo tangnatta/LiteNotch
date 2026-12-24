@@ -14,15 +14,13 @@ struct CalendarTab: View {
     var body: some View {
         Group {
             if !vm.settings.calendar.enabled {
-                EmptyState(
+                OffState(
                     symbol: "calendar", title: "Calendar is off",
                     hint: "Turn it on to see your next events here and add or change them."
                 ) {
-                    TextPill(title: "Turn on", tint: NT.onAccent, background: NT.accent, weight: .semibold) {
-                        guard var s = model.view?.settings else { return }
-                        s.calendar.enabled = true
-                        model.send(.setSettings(s))
-                    }
+                    guard var s = model.view?.settings else { return }
+                    s.calendar.enabled = true
+                    model.send(.setSettings(s))
                 }
             } else if model.calendarAccess == .denied {
                 EmptyState(
@@ -55,6 +53,10 @@ struct CalendarTab: View {
         // The window of days lives as long as the tab: an event page and
         // back keeps it (and the list's place); another tab lets it go.
         .onAppear { model.browseCalendar(nowMs: clock.ms()) }
+        // Turned on from the off page: the tab is already here.
+        .onChange(of: vm.settings.calendar.enabled) { _, on in
+            if on { model.browseCalendar(nowMs: clock.ms()) }
+        }
         .onDisappear { model.endCalendarBrowse() }
     }
 }

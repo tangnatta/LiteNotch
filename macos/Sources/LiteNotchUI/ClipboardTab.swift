@@ -161,6 +161,7 @@ struct ClipboardTab: View {
                         Circle().fill(NT.color(hex))
                             .frame(width: 18, height: 18)
                             .overlay(Circle().strokeBorder(NT.hairline, lineWidth: 1))
+                            .frame(width: NControl.regular, height: NControl.regular)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
@@ -173,7 +174,7 @@ struct ClipboardTab: View {
                 }
             }
             .padding(.horizontal, NSpace.xs)
-            .frame(height: 20)
+            .frame(height: NControl.regular)
         }
     }
 
@@ -312,7 +313,7 @@ struct ClipboardTab: View {
             let actions = ClipActions.of(item, hasPreview: source != nil)
             if actions.contains(.copyPlain) {
                 IconButton(
-                    symbol: "textformat", label: "Copy as plain text", size: NGlyph.small,
+                    symbol: "doc.plaintext", label: "Copy as plain text", size: NGlyph.small,
                     tint: item.rich ? NT.text2 : NT.text3, help: "Copy without formatting"
                 ) {
                     copyPlain(item)

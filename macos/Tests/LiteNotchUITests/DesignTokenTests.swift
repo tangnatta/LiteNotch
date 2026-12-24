@@ -13,9 +13,9 @@ final class DesignTokenTests: XCTestCase {
     /// Files that define the tokens or only draw the gallery of them.
     static let exempt: Set<String> = ["Theme.swift", "DesignGallery.swift"]
     static let baseline: [String: Int] = [
-        "AgentSettings.swift": 2, "AgentsTab.swift": 1, "ApprovalView.swift": 1, "Artwork.swift": 2, "Body.swift": 2,
+        "AgentSettings.swift": 2, "AgentsTab.swift": 0, "ApprovalView.swift": 1, "Artwork.swift": 2, "Body.swift": 2,
         "DaySky.swift": 4, "Meeting.swift": 1, "NotchRootView.swift": 11, "PreviewRenderer.swift": 3,
-        "SettingsTab.swift": 5, "SnapshotRenderer.swift": 1, "Thumbnails.swift": 1, "Tomato.swift": 2,
+        "SettingsTab.swift": 2, "SnapshotRenderer.swift": 1, "Thumbnails.swift": 1, "Tomato.swift": 2,
         "UsageGauge.swift": 3,
     ]
 

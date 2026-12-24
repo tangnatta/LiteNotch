@@ -11,14 +11,12 @@ struct MacTab: View {
 
     var body: some View {
         if model.view?.settings.mac.enabled != true {
-            EmptyState(
+            OffState(
                 symbol: "internaldrive", title: "Utilities is off", hint: "Turn it on for sound devices, free space, caches and updates."
             ) {
-                TextPill(title: "Turn on", tint: NT.onAccent, background: NT.accent, weight: .semibold) {
-                    guard var s = model.view?.settings else { return }
-                    s.mac.enabled = true
-                    model.send(.setSettings(s))
-                }
+                guard var s = model.view?.settings else { return }
+                s.mac.enabled = true
+                model.send(.setSettings(s))
             }
         } else if let store = model.app?.mac {
             MacPane(

@@ -189,7 +189,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   README previews draw the camera housing as a dashed outline
   (`NotchOutline`, previews only, not the test snapshots).
   Three wellbeing peeks (`ActivityKind::Nudge`), each with an Off choice
-  (all in Settings › Timer & breaks). The eye break and the gauges both count screen time only
+  (all in Settings › Wellbeing). The eye break and the gauges both count screen time only
   (`Core::is_away`: the shell's `screen_away` or `lid_shut`, which is the lid
   shut in closed-lid mode with no other display, so caffeine holding a shut
   Mac awake does not count); they never follow the focus timer (an earlier
@@ -285,7 +285,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   check is unaffected.
   Unit-tested only, not tried in the running app.
   Still working on a break (`peek.still_working`, on by default, Settings ›
-  Timer): at 1:00, 2:30, 4:00 … into a running break the core sets
+  Wellbeing): at 1:00, 2:30, 4:00 … into a running break the core sets
   `wants_idle`; the runtime then reads the keyboard and mouse idle time
   once (`platform::idle`, `CGEventSourceSecondsSinceLastEventType`, no
   permission) and sends `Input::InputIdle`. Used within 30 s counts as
@@ -362,7 +362,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   here limits or judges their time. No bar, no colour, no overtime
   warning, no line that says to finish or stop.
 - **Water and stretch** (`settings.body`, `core::body`, both off by
-  default, Settings › Timer & breaks, apart from day progress; only on and off, on being 90 min for water and 60 for stretch, `SettingsLimits`): two gauges that replaced the Move reminder
+  default, Settings › Wellbeing, apart from day progress; only on and off, on being 90 min for water and 60 for stretch, `SettingsLimits`): two gauges that replaced the Move reminder
   (an old `peek.move_mins` loads into both, `BodyConfig::from_move`, and
   is never written back). Each runs from full to empty over
   `water_mins` / `stretch_mins` of screen time (starting at half, `START_PCT`, when turned on or at launch) and stands still while
@@ -535,8 +535,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   closed notch, theme, accent, panel), Notch (two at once, dot, countdown
   ring, order and preview, every "Briefly show" note), Agents (accounts,
   then "Limits & cost" and "Approvals"), Notifications, Timer & breaks
-  (pomodoro, timer, sound, eye break, water and stretch, quiet in meetings),
-  Day, Music, Calendar, Clipboard, Keep awake, Notes, Utilities, Privacy &
+  (pomodoro, timer, sound), Wellbeing (eye break, water and stretch, the
+  line after a break, quiet in meetings, still working on a break; split
+  from Timer at the owner's request, Dec 2026), Day, Music, Calendar, Clipboard, Keep awake, Notes, Utilities, Privacy &
   updates. Direction B (Dec 2026): the sidebar is 150 pt, a search field
   then 28 pt rows with a plain 15 pt icon (text3; white on `NB.control`
   when selected, radius 8); each group of rows on the right is a

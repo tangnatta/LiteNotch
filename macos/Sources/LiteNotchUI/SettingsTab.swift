@@ -9,6 +9,7 @@ extension SettingsSection {
         case .notch: return "Notch"
         case .day: return "Day"
         case .timer: return "Timer & breaks"
+        case .wellbeing: return "Wellbeing"
         case .music: return "Music"
         case .notifications: return "Notifications"
         case .calendar: return "Calendar"
@@ -28,6 +29,7 @@ extension SettingsSection {
         case .notch: return "rectangle.topthird.inset.filled"
         case .day: return "sun.horizon"
         case .timer: return "timer"
+        case .wellbeing: return "heart"
         case .music: return "music.note"
         case .notifications: return "bell"
         case .calendar: return "calendar"
@@ -78,6 +80,9 @@ enum SettingsSearch {
             return [
                 "Focus", "Pomodoro", "Short break", "Long break", "Rounds before a long break", "Auto-start breaks",
                 "Auto-start focus", "Briefly show time left", "Sound when time is up", "Sound",
+            ]
+        case .wellbeing:
+            return [
                 "Briefly show a few words after a break", "Eye break", "Water", "Stretch", "Quiet during meetings",
                 "Notify me if I keep working on a break",
             ]
@@ -258,6 +263,7 @@ struct SettingsTab: View {
         case .utilities: utilities
         case .day: day
         case .timer: timer
+        case .wellbeing: wellbeing
         case .music: music
         case .notifications: notifications
         case .calendar: calendar
@@ -650,7 +656,9 @@ struct SettingsTab: View {
                 }
             }
         }
-        header("Breaks and wellbeing")
+    }
+
+    @ViewBuilder private var wellbeing: some View {
         panel {
             toggle(
                 "Briefly show a few words after a break", $draft.peek.breakQuote,
@@ -705,7 +713,7 @@ struct SettingsTab: View {
                     "Animate", $draft.day.motion,
                     caption: "The sun turns slowly, the tree sways.")
             }
-            // Home's big card shows the day, the gauges (Timer & breaks) or the music.
+            // Home's big card shows the day, the gauges (Wellbeing) or the music.
         }
         header("Home")
         panel {
@@ -742,7 +750,7 @@ struct SettingsTab: View {
     private var homeCardCaption: String {
         if !homeCardWorks {
             return draft.day.homeCard == .body
-                ? "Water and stretch are off (Timer & breaks); it shows now playing."
+                ? "Water and stretch are off (Wellbeing); it shows now playing."
                 : "Day progress is off; until it is on, it shows now playing."
         }
         switch draft.day.homeCard {

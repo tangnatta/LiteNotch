@@ -167,6 +167,27 @@ final class OverflowTests: XCTestCase {
         assertFits(TimerTab(vm: vm, model: p), "Timer, running countdown")
     }
 
+    /// Every tile kind at every size, each preset, edit mode and the
+    /// catalogue get built (a view that never finishes would hang here).
+    func testEveryHomeTileAndTheEditorFitThePanel() throws {
+        for name in ["media", "body", "day"] {
+            let (vm0, p) = try panel(name)
+            var vm = vm0
+            Self.everythingOn(&vm, icons: .sun)
+            var lists = HomeConfig.presets.map(\.tiles) + [HomeConfig.default.tiles]
+            for k in TileKind.allCases { for size in HomeConfig.sizes(k) { lists.append([HomeTile(k, size)]) } }
+            for tiles in lists {
+                vm.settings.home.tiles = tiles
+                for (editing, catalogue) in [(false, false), (true, false), (true, true)] {
+                    p.homeEditing = editing
+                    p.homeCatalogue = catalogue
+                    assertFits(HomeTab(vm: vm, model: p), "Home \(tiles), editing \(editing), catalogue \(catalogue), \(name)")
+                }
+            }
+            p.endHomeEdit()
+        }
+    }
+
     func testEveryOtherTabFitsThePanel() throws {
         for name in ["idle", "media", "pomodoro", "pair", "banner", "caffeine", "calendar", "day", "body", "body-water"] {
             let (vm, p) = try panel(name)

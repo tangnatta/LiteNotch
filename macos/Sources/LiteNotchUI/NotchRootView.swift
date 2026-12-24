@@ -1127,7 +1127,16 @@ struct TabBar: View {
             ForEach(Self.left(settings, fits: fits), id: \.self) { tabButton($0) }
             moreButton(more)
             Spacer(minLength: model.layout.island || !model.hasNotch ? 0 : model.notch.width + NSpace.xxl)
-            ForEach((settings?.tabBar ?? .default).toggles, id: \.self) { toggle($0) }
+            if model.homeEditing {
+                // While Home is edited the switches give way to Add and Done.
+                barIcon("plus", on: model.homeCatalogue)
+                    .wrapButton { model.homeCatalogue.toggle() }
+                    .help("Add a tile")
+                    .accessibilityLabel(Text(verbatim: "Add a tile"))
+                TextPill(title: "Done", tint: NT.onAccent, background: NT.accent, weight: .semibold) { model.endHomeEdit() }
+            } else {
+                ForEach((settings?.tabBar ?? .default).toggles, id: \.self) { toggle($0) }
+            }
             pinButton
             ForEach(Self.right, id: \.self) { tabButton($0) }
         }
@@ -1298,11 +1307,14 @@ struct MoreMenu: View {
                 }
                 Hairline()
             }
-            row("slider.horizontal.3", "Edit tab bar", selected: false) {
-                model.moreOpen = false
-                model.openSettings(.look)
+            HStack(spacing: 0) {
+                row("square.grid.3x2", "Edit Home", selected: model.homeEditing) { model.editHome() }
+                row("slider.horizontal.3", "Edit tab bar", selected: false) {
+                    model.moreOpen = false
+                    model.openSettings(.look)
+                }
             }
-            .frame(width: Self.cell)
+            .frame(width: Self.cell * 2)
         }
         .padding(NSpace.s)
         .background(NB.tile, in: squircle(NB.radiusPopover))

@@ -634,6 +634,29 @@ public final class PanelState: ObservableObject {
     /// Home's big card chosen by a swipe, a dot or a button on the card;
     /// kept until the panel closes, then Auto (or the fixed choice) again.
     @Published public var homeCardHeld: HomeCardShown?
+    /// Home's edit mode, and its Add tile catalogue. Closing the panel ends both.
+    @Published public var homeEditing = false
+    @Published public var homeCatalogue = false
+
+    /// The tab bar's "Edit Home" and Home's right click.
+    public func editHome() {
+        moreOpen = false
+        selectTab(.home)
+        homeEditing = true
+        homeCatalogue = false
+    }
+
+    public func endHomeEdit() {
+        homeEditing = false
+        homeCatalogue = false
+    }
+
+    /// Saves a changed tile list (the core repairs it).
+    public func setHome(_ change: (inout HomeConfig) -> Void) {
+        guard var s = view?.settings else { return }
+        change(&s.home)
+        send(.setSettings(s))
+    }
     /// Which way the last card change went, for its slide.
     @Published public var homeCardForward = true
     /// Where Home's big card is, in the hosting view (top-left origin), so
@@ -983,7 +1006,11 @@ public final class PanelState: ObservableObject {
 
     public func escapePressed() {
         guard expanded, view?.agents.pending.isEmpty ?? true else { return }
-        // Esc unpins first and closes the popover first; the next one closes.
+        // Esc ends Home's edit mode, unpins and closes the popover first; the next one closes.
+        if homeEditing {
+            endHomeEdit()
+            return
+        }
         if moreOpen || pinned {
             moreOpen = false
             pinned = false
@@ -1110,6 +1137,7 @@ public final class PanelState: ObservableObject {
             moreOpen = false
             hoverOpenedAt = nil
             homeCardHeld = nil
+            endHomeEdit()
             // An unsaved Calendar form is dropped: a later hover must not
             // land on it with a field ready to take the keyboard.
             switch calendarPage {

@@ -66,6 +66,23 @@ final class ParityTests: XCTestCase {
         try check("activity_kind", ActivityKind.self)
     }
 
+    func testHomeTilesAreTheCores() throws {
+        let schema = try json("schema")
+        let enums = try XCTUnwrap(schema["enums"] as? [String: [String]])
+        XCTAssertEqual(TileKind.allCases.map(\.rawValue), enums["tile_kind"])
+        XCTAssertEqual(TileSize.allCases.map(\.rawValue), enums["tile_size"])
+        let home = try XCTUnwrap(schema["home"] as? [String: Any])
+        func tiles(_ any: Any?) throws -> [HomeTile] {
+            try JSONDecoder().decode([HomeTile].self, from: JSONSerialization.data(withJSONObject: try XCTUnwrap(any)))
+        }
+        XCTAssertEqual(try tiles(home["default"]), HomeConfig.default.tiles)
+        let presets = try XCTUnwrap(home["presets"] as? [String: Any])
+        XCTAssertEqual(Set(presets.keys), Set(HomeConfig.presets.map(\.name)))
+        for p in HomeConfig.presets { XCTAssertEqual(try tiles(presets[p.name]), p.tiles, p.name) }
+        let sizes = try XCTUnwrap(home["sizes"] as? [String: [String]])
+        for k in TileKind.allCases { XCTAssertEqual(HomeConfig.sizes(k).map(\.rawValue), sizes[k.rawValue], k.rawValue) }
+    }
+
     func testTheBarPagesAreTheCores() throws {
         let core = try XCTUnwrap(try json("schema")["enums"] as? [String: [String]])["bar_page"]
         XCTAssertEqual(TabBarConfig.allPages.map(\.rawValue), core)
@@ -197,6 +214,7 @@ final class ParityTests: XCTestCase {
     /// Settings the core has that Settings shows no control for, and why. A
     /// new core setting must either get a control or be added here on purpose.
     private static let withoutControl: [String: String] = [
+        "home.tiles": "edited on Home itself (Edit Home), not in Settings",
         "pomodoro.utc_offset_secs": "the system's time zone, sent by the shell itself",
         "clipboard.max_item_bytes": "a memory limit, not a preference",
         "clipboard.max_total_bytes": "a memory limit, not a preference",

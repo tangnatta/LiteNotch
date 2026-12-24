@@ -20,46 +20,107 @@ struct HomeTab: View {
     }
 
     private var dashboard: some View {
-        HomeCardTimeline(vm: vm, held: model.homeCardHeld) { shown in
-            HStack(alignment: .top, spacing: NPanel.leadCardGap) {
-                ZStack {
-                    bigCard(shown)
-                        .id(shown)
-                        .transition(.push(from: model.homeCardForward ? .bottom : .top))
-                }
-                .frame(width: NPanel.leadCardWidth)
-                .clipped()
-                // Outside the sliding card, so the dots stay put.
-                .modifier(
-                    AutoHidingDots(pages: HomeCardPick.pages(vm), shown: shown) {
-                        model.showHomeCard($0, from: shown)
-                    }
-                )
-                .background(CardFrameReporter(model: model))
-                // One list, not three cards: the now-playing card is the only
-                // container on this screen.
-                VStack(spacing: 0) {
-                    timerRow
-                    Hairline()
-                    if vm.settings.calendar.enabled {
-                        calendarRow
-                        Hairline()
-                    }
-                    if let day = vm.day, shown != .day {
-                        dayRow(day)
-                        Hairline()
-                    }
-                    // Not until an agent is connected: "No coding agent yet"
-                    // took a row from three of five persona reviewers who use
-                    // none (Dec 2026); the Agents tab still offers to connect.
-                    if !vm.agents.sessions.isEmpty || AgentsText.anyConnected(vm.agents) {
-                        agentsRow
-                        Hairline()
-                    }
-                    inboxRow
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        Group {
+            if model.homeCatalogue {
+                HomeCatalogue(vm: vm, model: model, shown: shown)
+            } else {
+                grid
             }
+        }
+        .contextMenu {
+            Button("Edit Home") { model.editHome() }
+        }
+    }
+
+    /// Whether a tile of `kind` can draw now: built, its feature on, its data there.
+    private func shown(_ kind: TileKind) -> Bool {
+        TileKind.built.contains(kind) && kind.needs(vm.settings) == nil
+            && (kind != .day || vm.day != nil) && (kind != .body || vm.body != nil)
+    }
+
+    /// The tiles on the 4 x 2 grid (`HomeGrid.place`), with edit chrome and
+    /// a "+" in each free unit while editing.
+    private var grid: some View {
+        let tiles = vm.settings.home.tiles
+        let placed = HomeGrid.place(tiles.filter { shown($0.kind) })
+        let gap = NSpace.s
+        return GeometryReader { g in
+            let w = (g.size.width - gap * CGFloat(HomeGrid.cols - 1)) / CGFloat(HomeGrid.cols)
+            let h = (g.size.height - gap * CGFloat(HomeGrid.rows - 1)) / CGFloat(HomeGrid.rows)
+            ZStack(alignment: .topLeading) {
+                ForEach(placed, id: \.tile.kind) { p in
+                    let f = HomeGrid.rect(p.col, p.row, p.tile.size, unit: CGSize(width: w, height: h), gap: gap)
+                    tile(p.tile)
+                        .environment(\.homeTileSize, p.tile.size)
+                        .frame(width: f.width, height: f.height)
+                        .overlay {
+                            if model.homeEditing, let i = tiles.firstIndex(of: p.tile) {
+                                TileEditChrome(tiles: tiles, index: i, shown: shown, model: model)
+                            }
+                        }
+                        .offset(x: f.minX, y: f.minY)
+                }
+                if model.homeEditing {
+                    ForEach(Array(HomeGrid.free(placed).enumerated()), id: \.offset) { _, cell in
+                        let f = HomeGrid.rect(cell.col, cell.row, .small, unit: CGSize(width: w, height: h), gap: gap)
+                        AddTileCell { model.homeCatalogue = true }
+                            .frame(width: f.width, height: f.height)
+                            .offset(x: f.minX, y: f.minY)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func tile(_ t: HomeTile) -> some View {
+        switch t.kind {
+        case .card: cardTile
+        case .nowPlaying:
+            if t.size == .big {
+                nowPlaying
+            } else {
+                MusicTile(media: vm.media, size: t.size, enabled: vm.settings.media.enabled) { model.send($0) }
+                    .opens(.music, "Music", model)
+            }
+        case .timer: timerRow
+        case .agents: agentsRow
+        case .event: calendarRow
+        case .notification: inboxRow
+        case .day:
+            if let d = vm.day {
+                if t.size == .big { dayCard(d) } else { dayRow(d) }
+            }
+        case .body:
+            if let gauges = vm.body {
+                if t.size == .big {
+                    BodyCard(gauges: gauges, show: vm.settings.body.show) { model.send($0) }
+                } else {
+                    bodyRow(gauges)
+                }
+            }
+        case .usage: usageRow
+        case .clipboard: clipboardRow
+        case .awake: awakeRow
+        case .notes, .disk: EmptyView()
+        }
+    }
+
+    /// Today's big card: Auto, Day, Music or Body, with its dots and swipe.
+    private var cardTile: some View {
+        HomeCardTimeline(vm: vm, held: model.homeCardHeld) { shown in
+            ZStack {
+                bigCard(shown)
+                    .id(shown)
+                    .transition(.push(from: model.homeCardForward ? .bottom : .top))
+            }
+            .clipped()
+            // Outside the sliding card, so the dots stay put.
+            .modifier(
+                AutoHidingDots(pages: HomeCardPick.pages(vm), shown: shown) {
+                    model.showHomeCard($0, from: shown)
+                }
+            )
+            .background(CardFrameReporter(model: model))
         }
     }
 
@@ -379,9 +440,74 @@ struct HomeTab: View {
         }
         .opens(.inbox, "Inbox", model)
     }
+
+    /// Water and stretch as two percents; the big size is the card itself.
+    private func bodyRow(_ b: BodyView) -> some View {
+        EverySecond(interval: 60) { now in
+            HomeRow(symbol: "drop.fill", tint: NT.text2) {
+                ForEach(Array([("Water", b.water), ("Stretch", b.stretch)].enumerated()), id: \.offset) { _, pair in
+                    if let g = pair.1 {
+                        Text(verbatim: "\(pair.0) \(BodyMath.percent(g, nowMs: now))%")
+                            .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1).lineLimit(1)
+                    }
+                }
+            } trailing: {
+                EmptyView()
+            }
+        }
+        .opens("Day settings", model) { model.openSettings(.day) }
+    }
+
+    /// The 5-hour limit's share, then today's tokens.
+    private var usageRow: some View {
+        let detail = Format.agentsDetail(vm.usage, nowMs: clock.ms())
+        return HomeRow(symbol: "chart.bar", tint: NT.text2) {
+            Text(verbatim: detail.limit ?? "No limit read")
+                .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1).lineLimit(1)
+            Text(verbatim: detail.tokens)
+                .nfont(.caption).monospacedDigit().foregroundStyle(NT.text2).lineLimit(1)
+        } trailing: {
+            EmptyView()
+        }
+        .opens("Usage", model) {
+            model.agentsPane = .usage
+            model.selectTab(.agents)
+        }
+    }
+
+    private var clipboardRow: some View {
+        let latest = vm.clipboard.items.first
+        return HomeRow(symbol: "doc.on.clipboard", tint: NT.text2) {
+            if let c = latest {
+                VText(c.preview).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
+                VText(c.sourceApp ?? "Clipboard").nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+            } else {
+                EmptyRowText(title: "Nothing copied", hint: "Copies show up here")
+            }
+        } trailing: {
+            if let c = latest {
+                IconButton(symbol: "doc.on.doc", label: "Copy again", size: NGlyph.small, tint: NT.text2) {
+                    model.send(.clipCopy(id: c.id))
+                }
+            }
+        }
+        .opens(.clipboard, "Clipboard", model)
+    }
+
+    private var awakeRow: some View {
+        let on = vm.caffeine.mode != .off
+        return HomeRow(symbol: on ? "cup.and.heat.waves.fill" : "cup.and.heat.waves", tint: on ? NT.accent : NT.text2) {
+            Text(verbatim: "Keep awake").nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
+            Text(verbatim: on ? "On" : "Off").nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+        } trailing: {
+            playPause(running: on, label: on ? "Let the Mac sleep" : "Keep the Mac awake") { model.send(.caffeineToggle) }
+        }
+        .opens("Keep awake settings", model) { model.openSettings(.keepAwake) }
+    }
 }
 
-/// Icon, two lines, something on the right; one row of the Home list.
+/// One Home tile: icon, two lines, something on the right. Small and Big
+/// tiles stack the lines under the icon row; Wide and Strip lay them in a row.
 private struct HomeRow<Lines: View, Trailing: View>: View {
     let symbol: String
     let tint: Color
@@ -389,23 +515,56 @@ private struct HomeRow<Lines: View, Trailing: View>: View {
     var plant: GrowthStage? = nil
     @ViewBuilder var lines: Lines
     @ViewBuilder var trailing: Trailing
+    @Environment(\.homeTileSize) private var size
 
     var body: some View {
-        HStack(spacing: NSpace.m) {
-            Group {
-                if let plant {
-                    GrowthIcon(stage: plant, size: 16, color: tint)
-                } else {
-                    Image(systemName: symbol).glyph(NGlyph.regular).foregroundStyle(tint)
+        Group {
+            if size == .small || size == .big {
+                VStack(alignment: .leading, spacing: NSpace.xs) {
+                    HStack(alignment: .top, spacing: NSpace.xs) {
+                        icon
+                        Spacer(minLength: 0)
+                        trailing
+                    }
+                    Spacer(minLength: 0)
+                    VStack(alignment: .leading, spacing: NSpace.xxs) { lines }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                HStack(spacing: NSpace.m) {
+                    icon
+                    VStack(alignment: .leading, spacing: NSpace.xxs) { lines }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    trailing
                 }
             }
-            .frame(width: 22)
-            VStack(alignment: .leading, spacing: NSpace.xxs) { lines }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            trailing
         }
+        .padding(NSpace.m)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .rowHover()
+        .background(NB.tile, in: squircle(NB.radiusTile))
+    }
+
+    private var icon: some View {
+        Group {
+            if let plant {
+                GrowthIcon(stage: plant, size: 16, color: tint)
+            } else {
+                Image(systemName: symbol).glyph(NGlyph.regular).foregroundStyle(tint)
+            }
+        }
+        .frame(width: 22, height: 22)
+    }
+}
+
+private struct HomeTileSizeKey: EnvironmentKey {
+    static let defaultValue: TileSize = .wide
+}
+
+extension EnvironmentValues {
+    /// The size of the Home tile being drawn.
+    var homeTileSize: TileSize {
+        get { self[HomeTileSizeKey.self] }
+        set { self[HomeTileSizeKey.self] = newValue }
     }
 }
 
@@ -539,4 +698,264 @@ private func playPause(running: Bool, label: String, action: @escaping () -> Voi
     }
     .buttonStyle(.plain)
     .accessibilityLabel(Text(verbatim: label))
+}
+
+// MARK: - Music tile
+
+/// Now playing when small (S, Wide, Strip): the artwork inside the closed
+/// notch's progress ring (one Core Animation to the song's end), the title,
+/// and time left that redraws only while Home is on screen.
+struct MusicTile: View {
+    let media: MediaView?
+    let size: TileSize
+    var enabled = true
+    let send: (ShellCommand) -> Void
+
+    var body: some View {
+        let small = size == .small
+        let ring: CGFloat = small ? 58 : 82
+        Group {
+            if small {
+                VStack(alignment: .leading, spacing: NSpace.xs) {
+                    HStack(alignment: .top, spacing: NSpace.xs) {
+                        art(ring)
+                        Spacer(minLength: 0)
+                        if let m = media, m.controllable { play(m) }
+                    }
+                    Spacer(minLength: 0)
+                    titles
+                }
+            } else {
+                HStack(spacing: NSpace.m) {
+                    art(ring)
+                    VStack(alignment: .leading, spacing: NSpace.xxs) {
+                        titles
+                        Spacer(minLength: 0)
+                        HStack(spacing: NSpace.s) {
+                            if let m = media { timeLeft(m) }
+                            Spacer(minLength: 0)
+                            if let m = media, m.controllable {
+                                if size == .strip {
+                                    MediaControls(media: m, size: 28, spacing: NSpace.xs, send: send)
+                                } else {
+                                    play(m)
+                                    IconButton(symbol: "forward.fill", label: "Next", size: 12, tint: NT.text1) { send(.media(.next)) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .padding(small ? NSpace.s : NSpace.m)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(NB.tile, in: squircle(NB.radiusTile))
+    }
+
+    @ViewBuilder private func art(_ ring: CGFloat) -> some View {
+        let line: CGFloat = 2
+        let inset = line + 1
+        let radius: CGFloat = ring >= 80 ? 16 : 14
+        if let m = media, m.durationMs != nil, m.positionMs != nil {
+            ZStack {
+                ProgressRing(media: m, radius: radius + inset, line: line).frame(width: ring, height: ring)
+                ArtworkView(path: m.artworkPath, size: ring - 2 * inset, radius: radius)
+            }
+            .frame(width: ring, height: ring)
+        } else {
+            ArtworkView(path: media?.artworkPath, size: ring - 2 * inset, radius: radius, dimmed: media == nil)
+                .frame(width: ring, height: ring)
+        }
+    }
+
+    @ViewBuilder private var titles: some View {
+        if let m = media {
+            VText(m.title.isEmpty ? "Unknown title" : m.title)
+                .nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
+            VText(m.artist).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+        } else {
+            Text(verbatim: enabled ? "Nothing playing" : "Now playing is off")
+                .nfont(.emphasis).foregroundStyle(NT.text2).lineLimit(1)
+        }
+    }
+
+    private func play(_ m: MediaView) -> some View {
+        Button {
+            send(.media(.playPause))
+        } label: {
+            Image(systemName: m.playing ? "pause.fill" : "play.fill")
+                .glyph(NGlyph.small, .bold).foregroundStyle(NT.panel)
+                .frame(width: 32, height: 32)
+                .background(NT.text1, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: m.playing ? "Pause" : "Play"))
+    }
+
+    /// "−4:55"; once a second only while playing and on screen.
+    @ViewBuilder private func timeLeft(_ m: MediaView) -> some View {
+        if let dur = m.durationMs {
+            let text = { (now: Int) in
+                Text(verbatim: "\u{2212}" + Format.countdown(seconds: max(0, dur - (Format.mediaPosition(m, nowMs: now) ?? 0)) / 1000))
+                    .nfont(.caption).monospacedDigit().foregroundStyle(NT.text2)
+            }
+            if m.playing { EverySecond { text($0) } } else { text(0) }
+        }
+    }
+}
+
+// MARK: - Edit mode
+
+/// Over a tile while Home is edited: remove (top left), size (top right),
+/// move earlier / later (bottom). The dim layer takes the tile's clicks.
+private struct TileEditChrome: View {
+    let tiles: [HomeTile]
+    let index: Int
+    let shown: (TileKind) -> Bool
+    let model: PanelState
+
+    var body: some View {
+        let t = tiles[index]
+        ZStack {
+            squircle(NB.radiusTile).fill(Color.black.opacity(0.45))
+                .contentShape(squircle(NB.radiusTile)).onTapGesture {}
+            VStack {
+                HStack {
+                    IconButton(
+                        symbol: "minus.circle.fill", label: "Remove \(t.kind.title)", size: NGlyph.regular, tint: NT.text1, frame: 24
+                    ) {
+                        model.setHome { $0.tiles.remove(at: index) }
+                    }
+                    Spacer(minLength: 0)
+                    let sizes = HomeConfig.sizes(t.kind)
+                    if sizes.count > 1 {
+                        Menu {
+                            ForEach(sizes, id: \.self) { size in
+                                Button(size.title) { model.setHome { $0.tiles[index].size = size } }
+                                    .disabled(size != t.size && !HomeGrid.fits(tiles, shown: shown, index: index, size: size))
+                            }
+                        } label: {
+                            Text(verbatim: t.size.title).nfont(.captionStrong).foregroundStyle(NT.text1)
+                        }
+                        .menuStyle(.borderlessButton).fixedSize()
+                        .accessibilityLabel(Text(verbatim: "Size of \(t.kind.title)"))
+                    }
+                }
+                Spacer(minLength: 0)
+                HStack {
+                    IconButton(symbol: "chevron.left", label: "Move \(t.kind.title) earlier", size: NGlyph.small, tint: NT.text1, frame: 24)
+                    {
+                        model.setHome { $0.move(index, by: -1) }
+                    }
+                    .disabled(index == 0)
+                    Spacer(minLength: 0)
+                    IconButton(symbol: "chevron.right", label: "Move \(t.kind.title) later", size: NGlyph.small, tint: NT.text1, frame: 24)
+                    {
+                        model.setHome { $0.move(index, by: 1) }
+                    }
+                    .disabled(index == tiles.count - 1)
+                }
+            }
+            .padding(NSpace.xs)
+        }
+    }
+}
+
+/// A free unit while editing: a dashed "+" that opens the catalogue.
+private struct AddTileCell: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            squircle(NB.radiusTile)
+                .strokeBorder(NB.border, style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                .overlay { Image(systemName: "plus").glyph(NGlyph.regular).foregroundStyle(NB.text3) }
+                .contentShape(squircle(NB.radiusTile))
+        }
+        .buttonStyle(.plain)
+        .help("Add a tile")
+        .accessibilityLabel(Text(verbatim: "Add a tile"))
+    }
+}
+
+/// Add tile: every kind three to a row, then the presets. A kind shows once.
+struct HomeCatalogue: View {
+    let vm: ViewModel
+    @ObservedObject var model: PanelState
+    let shown: (TileKind) -> Bool
+
+    var body: some View {
+        let tiles = vm.settings.home.tiles
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            Button {
+                model.homeCatalogue = false
+            } label: {
+                HStack(spacing: NSpace.xs) {
+                    Image(systemName: "chevron.left").glyph(NGlyph.small, .semibold)
+                    Text(verbatim: "Add a tile").nfont(.heading)
+                }
+                .foregroundStyle(NT.text1)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            NotchScroll {
+                VStack(alignment: .leading, spacing: NSpace.s) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: NSpace.s), count: 3), spacing: NSpace.s) {
+                        ForEach(TileKind.built, id: \.self) { k in
+                            let note = HomeCatalogue.note(
+                                k, tiles: tiles, settings: vm.settings, room: HomeGrid.room(tiles, shown: shown, for: k))
+                            Button {
+                                model.setHome { $0.add(k) }
+                                model.homeCatalogue = false
+                            } label: {
+                                HStack(spacing: NSpace.s) {
+                                    Image(systemName: k.symbol).glyph(NGlyph.regular).foregroundStyle(NT.text2).frame(width: 22)
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        Text(verbatim: k.title).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
+                                        if let note {
+                                            Text(verbatim: note).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+                                        }
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(NSpace.s)
+                                .background(NB.tile, in: squircle(NB.radiusCell))
+                                .opacity(note == nil ? 1 : 0.5)
+                                .contentShape(squircle(NB.radiusCell))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(note != nil)
+                        }
+                    }
+                    SectionLabel(text: "Presets")
+                    ForEach(HomeConfig.presets, id: \.name) { preset in
+                        Button {
+                            model.setHome { $0.tiles = preset.tiles }
+                            model.homeCatalogue = false
+                        } label: {
+                            HStack(spacing: NSpace.s) {
+                                Text(verbatim: preset.name.capitalized).nfont(.emphasis).foregroundStyle(NT.text1)
+                                Text(verbatim: preset.tiles.map(\.kind.title).joined(separator: ", "))
+                                    .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+                                Spacer(minLength: 0)
+                                Text(verbatim: "Replaces Home").nfont(.caption).foregroundStyle(NT.text3)
+                            }
+                            .padding(NSpace.s)
+                            .background(NB.tile, in: squircle(NB.radiusCell))
+                            .contentShape(squircle(NB.radiusCell))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// Why a kind cannot be added now, or nil.
+    static func note(_ k: TileKind, tiles: [HomeTile], settings: Settings, room: Bool) -> String? {
+        if tiles.contains(where: { $0.kind == k }) { return "On Home" }
+        if let feature = k.needs(settings) { return "Turn on \(feature) to add" }
+        return room ? nil : "No room"
+    }
 }

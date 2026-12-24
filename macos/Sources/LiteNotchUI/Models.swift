@@ -799,6 +799,7 @@ public struct Settings: Codable, Equatable {
     public var notes: NotesConfig = .default
     public var mac: MacConfig = .default
     public var tabBar: TabBarConfig = .default
+    public var home: HomeConfig = .default
 }
 
 /// The Utilities tab (saved as `mac`): disk space, caches, large downloads, macOS updates.
@@ -887,6 +888,7 @@ extension Settings {
         notes = (try? c.decodeIfPresent(NotesConfig.self, forKey: .notes)) ?? .default
         mac = (try? c.decodeIfPresent(MacConfig.self, forKey: .mac)) ?? .default
         tabBar = (try? c.decodeIfPresent(TabBarConfig.self, forKey: .tabBar)) ?? .default
+        home = (try? c.decodeIfPresent(HomeConfig.self, forKey: .home)) ?? .default
     }
 }
 

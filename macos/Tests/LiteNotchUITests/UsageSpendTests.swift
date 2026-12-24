@@ -43,14 +43,6 @@ final class UsageSpendTests: XCTestCase {
         XCTAssertTrue(WeekChart.spoken(d, thbPerUsd: 33).contains("about \u{0E3F}33"))
     }
 
-    @MainActor func testTheOrderNoteSaysUsedWhenNothingHasAPrice() throws {
-        var u = try loadFixtureUsage()
-        u.weekProjects = [UsageShare(name: "p", tokens: 5, costMicros: 0)]
-        XCTAssertEqual(UsagePane.orderNote(.projects, usage: u, days: u.week, month: false), "Most used first")
-        u.weekProjects = [UsageShare(name: "p", tokens: 5, costMicros: 1)]
-        XCTAssertEqual(UsagePane.orderNote(.projects, usage: u, days: u.week, month: false), "Most expensive first")
-    }
-
     @MainActor func testHomeDoesNotCallYesterdaysTokensToday() throws {
         var u = try loadFixtureUsage()
         u.today = TokenTotals(input: 500, output: 0, cacheRead: 0, cacheWrite: 0, messages: 1)
@@ -82,10 +74,33 @@ final class UsageSpendTests: XCTestCase {
         u.monthProjects = [
             UsageShare(name: "cheap", tokens: 900, costMicros: 1), UsageShare(name: "dear", tokens: 10, costMicros: 50),
         ]
-        XCTAssertEqual(UsagePane.rows(.projects, usage: u, days: u.month, month: true).map(\.name), ["dear", "cheap"])
-        XCTAssertEqual(
-            Set(UsagePane.rows(.agents, usage: u, days: u.week, month: false).map(\.name)), ["Claude", "Codex", "Antigravity"])
-        XCTAssertTrue(UsagePane.rows(.days, usage: u, days: u.week, month: false).isEmpty)
+        XCTAssertEqual(UsagePane.rows(.projects, usage: u, month: true).map(\.name), ["dear", "cheap"])
+    }
+
+    @MainActor func testTheSummaryFollowsTheAgentPickedInTheLegend() {
+        let days = [
+            UsageDay(
+                dayStartMs: 0, tokens: 30, messages: 2, costMicros: 5,
+                agents: [AgentDay(agent: .claude, tokens: 20, costMicros: 3), AgentDay(agent: .codex, tokens: 10, costMicros: 2)]),
+            UsageDay(dayStartMs: 1, tokens: 5, messages: 1, costMicros: 1, agents: [AgentDay(agent: .claude, tokens: 5, costMicros: 1)]),
+        ]
+        let all = UsagePane.totals(days, agent: nil)
+        XCTAssertTrue(all.tokens == 35 && all.costMicros == 6)
+        let codex = UsagePane.totals(days, agent: .codex)
+        XCTAssertTrue(codex.tokens == 10 && codex.costMicros == 2)
+        XCTAssertEqual(UsagePane.totals(days, agent: .antigravity).tokens, 0)
+    }
+
+    @MainActor func testPickingAnAgentChangesTheBars() {
+        let days = [
+            UsageDay(
+                dayStartMs: 0, tokens: 10, messages: 1, costMicros: 9,
+                agents: [AgentDay(agent: .claude, tokens: 5, costMicros: 5), AgentDay(agent: .codex, tokens: 5, costMicros: 4)])
+        ]
+        func png(_ focus: UsageAgent?) -> Data? {
+            ImageRenderer(content: WeekChart(days: days, cost: true, focus: focus).frame(width: 300)).nsImage?.tiffRepresentation
+        }
+        XCTAssertNotEqual(png(nil), png(.codex))
     }
 
     func testThirtyDayBarsAreDatedEverySeventhDayFromToday() throws {

@@ -234,14 +234,14 @@ public enum SnapshotRenderer {
             }
             try add("\(name)-expanded-agents-usage", vm, tab: .agents, pane: .usage)
             if name == "media" {
-                for (period, group) in [(UsagePeriod.week, UsageGroup.projects), (.month, .days), (.month, .models)] {
+                for (period, group) in [(UsagePeriod.week, UsageGroup.projects), (.month, .projects), (.month, .models)] {
                     try add(
                         "media-expanded-agents-usage-\(period.rawValue)d-\(group.title.lowercased())", vm, tab: .agents,
                         pane: .usage, period: period, group: group)
                 }
                 var baht = vm
                 baht.settings.agent.currency = .thb
-                try add("media-expanded-agents-usage-baht", baht, tab: .agents, pane: .usage, period: .week, group: .agents)
+                try add("media-expanded-agents-usage-baht", baht, tab: .agents, pane: .usage, period: .week)
             }
             if name == "pomodoro" {
                 try add("pomodoro-expanded-timer-meeting", vm, tab: .timer, timerPane: .meeting)

@@ -105,6 +105,9 @@ enum NT {
         case .antigravity: return Color(nsColor: .systemBlue)
         }
     }
+    /// The parts of a chart that are not the one pointed at or picked: far
+    /// enough back to read the chosen series, still there as context.
+    static let chartDim: Double = 0.25
     /// Secondary text: subtitles, body copy.
     static let text2 = dynamic(.text2)
     /// Captions, timestamps, inactive icons. Still 4.5:1 on every surface
@@ -1147,6 +1150,35 @@ extension SegmentedPill {
         self.init(
             options: options, selection: selection, label: label, height: height,
             optionIcon: { AnyView(icon($0)) })
+    }
+}
+
+/// A choice written as plain words, the chosen one in bold: for a choice
+/// inside a page that already has pills above it.
+struct TextSwitch<Value: Hashable>: View {
+    let options: [(value: Value, title: String)]
+    @Binding var selection: Value
+    var label: String = ""
+
+    var body: some View {
+        HStack(spacing: NSpace.l) {
+            ForEach(options, id: \.value) { o in
+                let on = o.value == selection
+                Button {
+                    selection = o.value
+                } label: {
+                    Text(verbatim: o.title)
+                        .nfont(on ? .emphasis : .bodyMedium)
+                        .foregroundStyle(on ? NT.text1 : NT.text3)
+                        .lineLimit(1).fixedSize()
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: label))
     }
 }
 

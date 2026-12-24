@@ -135,6 +135,9 @@ pub struct MediaConfig {
     /// A ring around the artwork in the closed notch that fills as the
     /// song plays. Drawn by the shell; the core only keeps the choice.
     pub progress_ring: bool,
+    /// Lyrics on the Music page, asked of lrclib.net (title, artist, album,
+    /// length). Off by default: it is an outgoing request.
+    pub lyrics: bool,
 }
 
 impl Default for MediaConfig {
@@ -142,6 +145,7 @@ impl Default for MediaConfig {
         Self {
             enabled: true,
             progress_ring: true,
+            lyrics: false,
         }
     }
 }
@@ -630,6 +634,12 @@ pub enum Command {
         action: MediaCommand,
     },
     /// Jumps to a position in the track that is playing.
+    /// The Music page's lyrics view is on screen (`on`) or not.
+    LyricsShow {
+        on: bool,
+    },
+    /// Ask again for the playing track's lyrics after a failure.
+    LyricsRetry,
     MediaSeek {
         secs: f64,
     },
@@ -862,6 +872,11 @@ pub enum Input {
     OwnNotify(NotificationInput),
     /// The newest release GitHub named (or why it could not be asked).
     UpdateChecked(Result<Release, String>),
+    /// What lrclib.net answered for this track.
+    LyricsFetched {
+        track: crate::lyrics::Track,
+        answer: crate::lyrics::Answer,
+    },
     /// Seconds since the keyboard or mouse was last used, read because
     /// `Core::wants_idle` asked.
     InputIdle {
@@ -878,6 +893,8 @@ pub enum Effect {
     DisableLid,
     /// Ask GitHub for the newest release; answer with `Input::UpdateChecked`.
     CheckUpdate,
+    /// Ask lrclib.net for this track's lyrics; answer with `Input::LyricsFetched`.
+    FetchLyrics(crate::lyrics::Track),
     WriteClipboard(String),
     /// Turn the displays off (the lid was just closed in closed-lid mode).
     SleepDisplay,
@@ -1156,6 +1173,8 @@ pub struct ViewModel {
     pub colors: Vec<String>,
     pub analytics: Vec<FeatureCount>,
     pub update: UpdateView,
+    /// Only while the lyrics view is on screen.
+    pub lyrics: Option<crate::lyrics::LyricsView>,
     pub settings: Settings,
 }
 
@@ -1166,6 +1185,7 @@ pub struct Core {
     notify: NotificationCenter,
     caffeine: Caffeine,
     media: Media,
+    lyrics: crate::lyrics::Lyrics,
     agents: Agents,
     usage: Usage,
     meeting: Meeting,
@@ -1333,6 +1353,7 @@ impl Core {
             notify: NotificationCenter::new(settings.notify.clone()),
             caffeine: Caffeine::new(settings.caffeine.clone()),
             media: Media::new(),
+            lyrics: Default::default(),
             agents: Agents::new(settings.agent.clone()),
             usage: Usage::new(),
             meeting: Meeting::from_saved(meeting),
@@ -1579,6 +1600,7 @@ impl Core {
             }
             Input::OwnNotify(input) => self.post(input, now),
             Input::UpdateChecked(answer) => self.update_checked(answer, now),
+            Input::LyricsFetched { track, answer } => self.lyrics.answer(track, answer, now),
             Input::InputIdle { secs } => {
                 let effects = self.caffeine.on_idle(secs, now);
                 self.caffeine_effects(effects, now, &mut fx);
@@ -1588,6 +1610,10 @@ impl Core {
         }
         self.settle(now, &mut fx);
         self.chime(&mut fx);
+        let track = self.media.active().and_then(crate::lyrics::Track::of);
+        if let Some(t) = self.lyrics.wanted(track, self.settings.media.lyrics, now) {
+            fx.push(Effect::FetchLyrics(t));
+        }
         fx
     }
 
@@ -1783,6 +1809,8 @@ impl Core {
                     self.count(Feature::MediaControl, now);
                 }
             }
+            Command::LyricsShow { on } => self.lyrics.set_showing(on),
+            Command::LyricsRetry => self.lyrics.retry(),
             Command::MediaSeek { secs } => {
                 // Only inside a track of known length; NaN is in no range.
                 let length = self.media.active().and_then(|n| n.duration_ms);
@@ -2740,6 +2768,10 @@ impl Core {
                 .analytics
                 .totals(today.saturating_sub(ANALYTICS_VIEW_DAYS - 1)),
             update: self.update.view(),
+            lyrics: self.lyrics.view(
+                self.media.active().and_then(crate::lyrics::Track::of),
+                self.settings.media.lyrics,
+            ),
             settings: self.settings.clone(),
         }
     }
@@ -4697,6 +4729,54 @@ mod tests {
         let mut off = saved;
         off.settings.general.persist_clipboard = false;
         assert_eq!(Core::new(off).view(T0).clipboard.total, 0);
+    }
+
+    #[test]
+    fn lyrics_are_asked_for_once_the_view_opened_with_the_setting_on() {
+        let mut c = core();
+        let song = NowPlaying {
+            title: "Song".into(),
+            artist: "Band".into(),
+            playing: true,
+            duration_ms: Some(200_400),
+            ..NowPlaying::default()
+        };
+        c.apply(Input::NowPlaying(Some(song)), T0);
+        assert!(
+            cmd(&mut c, Command::LyricsShow { on: true }, T0).is_empty(),
+            "off by default"
+        );
+        assert_eq!(c.view(T0).lyrics, Some(crate::lyrics::LyricsView::Off));
+        let mut s = Settings::default();
+        s.media.lyrics = true;
+        let fx = cmd(
+            &mut c,
+            Command::SetSettings {
+                settings: Box::new(s),
+            },
+            T0,
+        );
+        let track = crate::lyrics::Track {
+            title: "Song".into(),
+            artist: "Band".into(),
+            album: String::new(),
+            duration_secs: Some(200),
+        };
+        assert_eq!(fx, vec![Effect::FetchLyrics(track.clone())]);
+        assert!(
+            cmd(&mut c, Command::PanelOpened, T0).is_empty(),
+            "one request"
+        );
+        c.apply(
+            Input::LyricsFetched {
+                track,
+                answer: crate::lyrics::Answer::NotFound,
+            },
+            T0,
+        );
+        assert_eq!(c.view(T0).lyrics, Some(crate::lyrics::LyricsView::NotFound));
+        cmd(&mut c, Command::LyricsShow { on: false }, T0);
+        assert_eq!(c.view(T0).lyrics, None);
     }
 
     #[test]

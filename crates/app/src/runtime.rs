@@ -107,6 +107,10 @@ enum Msg {
     Server(ServerEvent),
     LidResult(bool),
     UpdateResult(Result<Release, String>),
+    Lyrics(
+        litenotch_core::lyrics::Track,
+        litenotch_core::lyrics::Answer,
+    ),
     Transcripts {
         reset: bool,
         records: Vec<UsageRecord>,
@@ -468,6 +472,7 @@ impl Loop {
             }
             Msg::LidResult(ok) => self.apply(Input::LidResult { ok }, now),
             Msg::UpdateResult(answer) => self.apply(Input::UpdateChecked(answer), now),
+            Msg::Lyrics(track, answer) => self.apply(Input::LyricsFetched { track, answer }, now),
             Msg::CodexLimits(limits) => self.apply(Input::CodexLimits(limits), now),
             Msg::Activity(session_id, activity) => {
                 let activity = activity
@@ -788,6 +793,16 @@ impl Loop {
                     }));
                 }
                 Effect::DisableLid => self.ports.disable_lid(),
+                Effect::FetchLyrics(track) => {
+                    let tx = self.tx.clone();
+                    let asked = track.clone();
+                    self.ports.fetch_lyrics(
+                        track,
+                        Box::new(move |answer| {
+                            let _ = tx.send(Msg::Lyrics(asked, answer));
+                        }),
+                    );
+                }
                 Effect::CheckUpdate => {
                     let tx = self.tx.clone();
                     let beta = litenotch_core::update::Channel::current()

@@ -958,6 +958,7 @@
     "channel": "beta",
     "command": "brew update && brew upgrade --cask litenotch@beta && open -a LiteNotch"
   },
+  "lyrics": null,
   "settings": {
     "general": {
       "persist_clipboard": false,
@@ -980,7 +981,8 @@
     },
     "media": {
       "enabled": true,
-      "progress_ring": true
+      "progress_ring": true,
+      "lyrics": false
     },
     "pomodoro": {
       "focus_secs": 1500,

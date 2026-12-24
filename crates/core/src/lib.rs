@@ -15,6 +15,7 @@ pub mod countdown;
 pub mod day;
 pub mod home;
 pub mod ipc;
+pub mod lyrics;
 pub mod media;
 pub mod meeting;
 pub mod notify;

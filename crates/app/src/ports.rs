@@ -21,7 +21,16 @@ use litenotch_platform::{battery, display};
 /// be found.
 pub type UpdateDone = Box<dyn FnOnce(Result<Release, String>) + Send>;
 
+/// Called, from another thread, with what lrclib.net answered.
+pub type LyricsDone = Box<dyn FnOnce(litenotch_core::lyrics::Answer) + Send>;
+
 pub trait Ports: Send {
+    /// Asks lrclib.net for a track's lyrics (`Effect::FetchLyrics`). The
+    /// default answers Failed at once: tests and fakes never reach the network.
+    fn fetch_lyrics(&mut self, _track: litenotch_core::lyrics::Track, done: LyricsDone) {
+        done(litenotch_core::lyrics::Answer::Failed)
+    }
+
     fn set_assertion(&mut self, mode: AwakeMode);
     /// Starts the privileged closed-lid step; `done` is called from another
     /// thread once the user has answered the password prompt.
@@ -135,6 +144,10 @@ pub struct MacPorts {
     /// Where copied images are saved; empty means images are not kept.
     clips_dir: PathBuf,
     lid_watcher: Option<display::LidWatcher>,
+    /// Benchmark stand-in: answer every lyrics request with this file's
+    /// LRCLIB-shaped JSON instead of asking lrclib.net. Set only from the
+    /// start config, which only the `--bench` shell fills in.
+    pub lyrics_file: Option<PathBuf>,
 }
 
 impl Default for MacPorts {
@@ -157,6 +170,7 @@ impl MacPorts {
             stream: None,
             clips_dir: PathBuf::new(),
             lid_watcher: None,
+            lyrics_file: None,
         }
     }
 
@@ -339,6 +353,30 @@ impl Ports for MacPorts {
 
     fn play_sound(&mut self, name: &str) {
         litenotch_platform::sound::play(name);
+    }
+
+    fn fetch_lyrics(&mut self, track: litenotch_core::lyrics::Track, done: LyricsDone) {
+        use litenotch_core::lyrics::Answer;
+        use litenotch_platform::lyrics::{fetch, Reply};
+        if let Some(path) = &self.lyrics_file {
+            done(std::fs::read_to_string(path).map_or(Answer::Failed, Answer::Body));
+            return;
+        }
+        std::thread::spawn(move || {
+            done(
+                match fetch(
+                    &track.title,
+                    &track.artist,
+                    &track.album,
+                    track.duration_secs,
+                ) {
+                    Reply::Body(body) => Answer::Body(body),
+                    Reply::NotFound => Answer::NotFound,
+                    Reply::TooMany(secs) => Answer::TooMany(secs),
+                    Reply::Failed => Answer::Failed,
+                },
+            );
+        });
     }
 
     fn check_update(&mut self, beta: bool, done: UpdateDone) {

@@ -1036,9 +1036,9 @@ extension Tab {
     var symbol: String {
         switch self {
         case .home: return "house"
-        case .music: return "music.note"
+        case .music: return "headphones"
         case .timer: return "timer"
-        case .clipboard: return "doc.on.clipboard"
+        case .clipboard: return "list.clipboard"
         case .agents: return "terminal"
         case .inbox: return "bell"
         case .settings: return "gearshape"

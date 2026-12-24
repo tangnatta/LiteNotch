@@ -4,6 +4,38 @@ What changed in each release. The release workflow copies the section whose
 heading is the version (`## 0.2.4`) into the GitHub release notes, so add
 the section in the pull request that bumps the version in `Cargo.toml`.
 
+## 0.2.13-beta
+
+### New
+- **Notes tab** (off by default, Settings › Notes): read and edit your
+  Apple Notes from the notch, with styles, lists, tables, Notes' own
+  shortcuts and Copy as Markdown. If a note changed in both places you see
+  the difference and choose which to keep. Notes with pictures and locked
+  notes are read-only.
+- **Wellness tab** (off by default, Settings › Wellness): your day in
+  cards beside your usual, with every number a swipe down. The history
+  stays on this Mac and can be deleted in Settings.
+- **Wander gauge** (off by default, Settings › Day): runs down while you
+  are at the Mac and fills while you are away. With Wellness on, it also
+  shows how your day went.
+- **Shrink in full screen** (off by default, Settings › General, on a
+  display without a notch): the closed notch shrinks while a full-screen
+  app is showing.
+
+### Improved
+- **Tab bar**: Calendar and Notes moved to the left with the other pages.
+  Five show at a time and move along with the page you are on.
+- Water and stretch levels survive a restart.
+- The notch hides in Mission Control, where it covered the Spaces bar.
+- With Glass: full blur while the panel is open, and on a display without
+  a notch, Closed notch: Always dark is dark glass instead of solid black.
+
+### Fixed
+- **Glass follows the theme**: a Light theme on a Dark Mac drew dark
+  glass; the panel's glass now follows the theme chosen in LiteNotch. Dark
+  glass is darkened a little so its text stays readable over a bright
+  window behind.
+
 ## 0.2.12
 
 The second stable release this month. It brings everything from
@@ -43,10 +75,6 @@ The second stable release this month. It brings everything from
 - **Keep awake with the lid closed** ended 12 hours after it was turned
   on, even if the lid had been opened and used since, so the next close
   put the Mac to sleep.
-- **Glass follows the theme**: a Light theme on a Dark Mac drew dark
-  glass; the panel's glass now follows the theme chosen in LiteNotch. Dark
-  glass is darkened a little so its text stays readable over a bright
-  window behind.
 
 ## 0.2.11-beta
 

@@ -603,7 +603,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   that extends a request never refills the ring. With the ring on, the dot
   takes a 15 pt frame (`ClosedSpaceTests` checks it fits); off, unchanged. A pending approval always
   forces the panel open (`NotchPresentation.mode`), so what the user sees is
-  the dot beside "Approval needed" in the header; the closed notch's
+  the dot beside "Approval needed" ("Question" for a question) in the header; the closed notch's
   approval dot has the ring too (the core sends `total_secs` for it) but is
   only drawn by previews and samples. No bench scenario: a pending approval
   needs a hook on the socket, which the start-up commands cannot make.
@@ -1311,10 +1311,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   + `codex_usage` (tagged Beta); Antigravity = activity, terminal-command approvals and limits per model group
   ("keeps no limits"). One button per agent (the user's choice, Dec 2026, confirmed by three
   persona reviewers): an agent connected before limits existed says so
-  (`AgentsText.olderConnection`) and offers Connect again, which adds the
-  limits; a "Show limits" button beside Connect and Disconnect read as an
-  unclear second step, and the Keychain question still comes only from a
-  click. Claude Code and Claude Desktop say "macOS asks for the Keychain"
+  (`AgentsText.olderConnection`) and its one button reads Add limits instead
+  of Connect (a caption telling the user to Connect again, beside a Connect
+  button, was harder to follow), and the Keychain question still comes only
+  from a click. Claude Code and Claude Desktop say "macOS asks for the Keychain"
   in their line before connecting and carry an info button that says what
   allowing it means (`AccountsText.permission`). A connected Claude Code,
   Codex or Antigravity with no session in the list reads "Connected · start
@@ -1491,6 +1491,9 @@ command after changing the core.
 
 ## Rules that are easy to break
 
+- **Settings wording** (Dec 2026): a brief closed-notch note reads "Briefly
+  show ...", a notification "Notify me ...", and a caption is one line with
+  no internals. Privacy, permission and security text is not trimmed.
 - **UI follows `DESIGN.md`** (its picture, `docs/design-system-*.png`, is
   drawn from the tokens; `DesignTokenTests` fails on a hand-set font,
   colour, spacing or radius outside `Theme.swift` and lets the Dec 2026

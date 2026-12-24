@@ -6,6 +6,17 @@ the section in the pull request that bumps the version in `Cargo.toml`.
 
 ## 0.2.12-beta
 
+### Improved
+- **Clearer Settings**: brief notes start "Briefly show", alerts "Notify
+  me", captions are one line; General's "Notch" row is now "Style" and the
+  big card choice "Body" is "Water & stretch".
+- A question from an agent is headed "Question", not "Approval needed".
+- Settings > Notch shows its switches first; "Gauge colour" shows only while
+  limits are in the notch.
+- An agent connected without limits has an "Add limits" button, and the
+  Music tab's "Turn on" turns now playing on where you are.
+- The Inbox offers other apps' notifications only while it is empty.
+
 ### New
 - **Lid mode limit** (Settings › Keep awake › Lid mode ends after): 4, 8,
   12 or 24 hours. It counts only while the lid is closed or nobody is

@@ -311,10 +311,10 @@
     },
     "notch": {
       "order": [
-        "meeting",
-        "calendar",
         "mic",
         "camera",
+        "meeting",
+        "calendar",
         "timer",
         "pomodoro",
         "media",

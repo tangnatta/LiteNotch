@@ -99,8 +99,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   anything that changes every second must not go into the view model.
 - **What the closed notch shows** (`Core::compact`, `settings.notch`). A
   pending approval, then a banner, then a peek, take it alone. Otherwise the running
-  activities are ranked by `notch.order` (default `LIVE_ORDER`: meeting
-  agenda, event about to start, countdown, pomodoro, media, keep awake,
+  activities are ranked by `notch.order` (default `LIVE_ORDER`: microphone,
+  camera, meeting agenda, event about to start, countdown, pomodoro, media, keep awake,
   working agent, day progress, water and stretch; deadlines other people wait on, then ones the user set,
   then things that are merely on), those in `notch.hidden` left out. The
   first is `compact`; with `notch.two_places` the second is
@@ -242,9 +242,13 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (`audio_output`; the first report is the baseline, the same name again is
   no news, names sanitized and cut to 60). Read on CoreAudio's change
   listeners only. The microphone in use (`notch.mic_in_use`, off by
-  default; 3 of 5): `ActivityKind::Mic`, an orange `mic.fill` alone, third
-  in `LIVE_ORDER` after an event about to start (privacy before
-  countdowns; movable in Settings › Notch). The shell listens to
+  default; 3 of 5): `ActivityKind::Mic`, an orange `mic.fill` alone, first
+  in `LIVE_ORDER` (Dec 2026, the user's choice: below a meeting the
+  privacy sign vanished during a call; movable in Settings › Notch, where
+  its row is the one switch: it starts or stops the watching and shows or
+  hides it, `NotchPriority.setShown`; Reset keeps the watching as it is).
+  Orders saved without the microphone or camera get them first, not last
+  (`NotchConfig::normalized`); an order that places them is left alone. The shell listens to
   `kAudioDevicePropertyDeviceIsRunningSomewhere` on each input device
   (renewed when the device list changes) and sends `mic_in_use` on a
   change; no permission, it reads whether a device runs, not the sound.
@@ -252,7 +256,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   built). Siri or dictation also count. Mic mute was rejected (2 of 5). Unit-tested with a fake; not tried with real
   AirPods.
   The camera in use (`notch.camera_in_use`, off by default, Settings ›
-  Music): `ActivityKind::Camera`, a green `video.fill` alone, right after
+  Notch): `ActivityKind::Camera`, a green `video.fill` alone, right after
   the microphone in `LIVE_ORDER`. With both on (a video call) and neither
   hidden, the core sends one activity, `Mic` with `camera_too`, at the
   microphone's rank: both glyphs side by side (`micCameraWidth`), spoken

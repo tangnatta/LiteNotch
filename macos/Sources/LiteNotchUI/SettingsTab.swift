@@ -59,7 +59,8 @@ enum SettingsSearch {
         case .notch:
             return [
                 "Show two at once", "Dot when an agent is waiting", "Count the waiting agents", "Countdown ring", "Order",
-                "Preview", "Briefly show a new song", "Briefly show a new speaker", "Briefly show battery changes",
+                "Preview", "Microphone in use", "Camera in use", "Briefly show a new song", "Briefly show a new speaker",
+                "Briefly show battery changes",
                 "Briefly show when the Mac is hot",
             ]
         case .agents:
@@ -84,8 +85,7 @@ enum SettingsSearch {
             return ["Day progress", "Starts", "Ends", "Days", "Icon", "Animate", "Home's big card", "Water & stretch", "Show"]
         case .music:
             return [
-                "Show now playing", "Progress ring", "Camera",
-                "Show when the microphone is on", "Show when the camera is on",
+                "Show now playing", "Progress ring",
             ]
         case .calendar: return ["Show calendar events", "Notify me before it starts", "Notify me when it starts"]
         case .clipboard:
@@ -698,12 +698,6 @@ struct SettingsTab: View {
         toggle(
             "Progress ring", $draft.media.progressRing,
             caption: "Fills around the artwork as the song plays.")
-        toggle(
-            "Show when the microphone is on", $draft.notch.micInUse,
-            caption: "An orange microphone while any app uses one.")
-        toggle(
-            "Show when the camera is on", $draft.notch.cameraInUse,
-            caption: "A green camera while any app uses one.")
     }
 
     @ViewBuilder private var notifications: some View {

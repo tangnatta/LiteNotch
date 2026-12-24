@@ -592,7 +592,7 @@ public struct NotchConfig: Codable, Equatable {
 
     /// The default order; mirrors `state::LIVE_ORDER`.
     public static let liveOrder: [ActivityKind] = [
-        .meeting, .calendar, .mic, .camera, .timer, .pomodoro, .media, .caffeine, .agent, .day, .body,
+        .mic, .camera, .meeting, .calendar, .timer, .pomodoro, .media, .caffeine, .agent, .day, .body,
     ]
     public static let `default` = NotchConfig(order: liveOrder, hidden: [], twoPlaces: true, waitingDot: true)
 

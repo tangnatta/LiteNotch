@@ -373,13 +373,14 @@ impl SoundConfig {
 }
 
 /// The running activities the closed notch can show, in the default order:
-/// what other people are waiting on, then what the user timed, then what
-/// merely is on.
+/// a microphone or camera in use (a privacy sign that a call must not push
+/// out), then what other people are waiting on, then what the user timed,
+/// then what merely is on.
 pub const LIVE_ORDER: [ActivityKind; 11] = [
-    ActivityKind::Meeting,
-    ActivityKind::Calendar,
     ActivityKind::Mic,
     ActivityKind::Camera,
+    ActivityKind::Meeting,
+    ActivityKind::Calendar,
     ActivityKind::Timer,
     ActivityKind::Pomodoro,
     ActivityKind::Media,
@@ -427,12 +428,17 @@ impl Default for NotchConfig {
 
 impl NotchConfig {
     /// A usable config from whatever was sent or saved: unknown and repeated
-    /// entries dropped, missing activities added at their default place.
+    /// entries dropped, missing activities added after it. The microphone
+    /// and camera go first instead: orders saved before they existed must
+    /// not rank a privacy sign last.
     pub fn normalized(mut self) -> Self {
+        let privacy = [ActivityKind::Mic, ActivityKind::Camera]
+            .into_iter()
+            .filter(|k| !self.order.contains(k));
         let mut order: Vec<ActivityKind> = Vec::new();
-        for kind in self.order.iter().chain(LIVE_ORDER.iter()) {
-            if LIVE_ORDER.contains(kind) && !order.contains(kind) {
-                order.push(*kind);
+        for kind in privacy.chain(self.order.iter().copied()).chain(LIVE_ORDER) {
+            if LIVE_ORDER.contains(&kind) && !order.contains(&kind) {
+                order.push(kind);
             }
         }
         self.order = order;
@@ -3602,8 +3608,10 @@ mod tests {
         let order = &c.settings().notch.order;
         assert_eq!(order.len(), LIVE_ORDER.len());
         assert_eq!(
-            order[..3],
+            order[..5],
             [
+                ActivityKind::Mic,
+                ActivityKind::Camera,
                 ActivityKind::Media,
                 ActivityKind::Pomodoro,
                 ActivityKind::Meeting
@@ -3709,6 +3717,29 @@ mod tests {
     }
 
     #[test]
+    fn the_microphone_ranks_first_unless_the_saved_order_says_otherwise() {
+        let meeting_first = |order: &[ActivityKind]| NotchConfig {
+            order: order.to_vec(),
+            ..NotchConfig::default()
+        };
+        // An order saved before the microphone and camera existed.
+        let old = meeting_first(&[ActivityKind::Meeting, ActivityKind::Calendar]).normalized();
+        assert_eq!(
+            old.order[..3],
+            [LIVE_ORDER[0], LIVE_ORDER[1], ActivityKind::Meeting]
+        );
+        assert_eq!(NotchConfig::default().order[0], ActivityKind::Mic);
+        // A chosen place is kept.
+        let chosen = meeting_first(&[
+            ActivityKind::Meeting,
+            ActivityKind::Mic,
+            ActivityKind::Camera,
+        ])
+        .normalized();
+        assert_eq!(chosen.order[0], ActivityKind::Meeting);
+    }
+
+    #[test]
     fn the_camera_shows_only_when_asked_for_and_in_use_after_the_microphone() {
         let mut c = Core::default();
         c.apply(Input::Command(Command::CameraInUse { on: true }), T0);
@@ -3767,12 +3798,12 @@ mod tests {
         assert_eq!(
             messy.order,
             [
+                ActivityKind::Mic,
+                ActivityKind::Camera,
                 ActivityKind::Agent,
                 ActivityKind::Media,
                 ActivityKind::Meeting,
                 ActivityKind::Calendar,
-                ActivityKind::Mic,
-                ActivityKind::Camera,
                 ActivityKind::Timer,
                 ActivityKind::Pomodoro,
                 ActivityKind::Caffeine,
@@ -3795,11 +3826,11 @@ mod tests {
             settings: newer,
             ..Persisted::default()
         });
-        assert_eq!(c.settings().notch.order[0], ActivityKind::Media);
+        assert_eq!(c.settings().notch.order[2], ActivityKind::Media);
         assert!(c.settings().notch.hidden.is_empty());
         assert_eq!(
             serde_json::to_value(NotchConfig::default()).expect("serializes"),
-            json!({"order": ["meeting", "calendar", "mic", "camera", "timer", "pomodoro", "media", "caffeine", "agent", "day", "body"],
+            json!({"order": ["mic", "camera", "meeting", "calendar", "timer", "pomodoro", "media", "caffeine", "agent", "day", "body"],
                    "hidden": [], "two_places": true, "waiting_dot": true, "waiting_count": false, "mic_in_use": false, "camera_in_use": false})
         );
     }

@@ -39,10 +39,12 @@ public enum NotchPriority {
     }
 
     /// Every live activity once: the given order first, anything it lacks
-    /// after it at its default place. Mirrors `NotchConfig::normalized`.
+    /// after it, except a missing microphone or camera, which goes first.
+    /// Mirrors `NotchConfig::normalized`.
     public static func normalizedOrder(_ order: [ActivityKind]) -> [ActivityKind] {
         var out: [ActivityKind] = []
-        for kind in order + NotchConfig.liveOrder where NotchConfig.liveOrder.contains(kind) && !out.contains(kind) {
+        let privacy = [ActivityKind.mic, .camera].filter { !order.contains($0) }
+        for kind in privacy + order + NotchConfig.liveOrder where NotchConfig.liveOrder.contains(kind) && !out.contains(kind) {
             out.append(kind)
         }
         return out
@@ -56,6 +58,37 @@ public enum NotchPriority {
         guard out.indices.contains(j) else { return out }
         out.swapAt(i, j)
         return out
+    }
+
+    /// Whether the closed notch shows `kind` when it runs. The microphone
+    /// and camera have one switch each: watching for them and showing them.
+    public static func isShown(_ kind: ActivityKind, config: NotchConfig) -> Bool {
+        let watched = kind == .mic ? config.micInUse : kind == .camera ? config.cameraInUse : true
+        return watched && !config.hidden.contains(kind)
+    }
+
+    /// The row's switch.
+    public static func setShown(_ kind: ActivityKind, _ on: Bool, config: inout NotchConfig) {
+        config.hidden.removeAll { $0 == kind }
+        switch kind {
+        case .mic: config.micInUse = on
+        case .camera: config.cameraInUse = on
+        default: if !on { config.hidden.append(kind) }
+        }
+    }
+
+    /// What "Reset" goes back to. Watching the microphone and camera is kept:
+    /// resetting an order must neither start nor silently stop it.
+    public static func reset(_ config: NotchConfig) -> NotchConfig {
+        var out = NotchConfig.default
+        out.micInUse = config.micInUse
+        out.cameraInUse = config.cameraInUse
+        return out
+    }
+
+    /// A situation's activities that can show at all under `config`.
+    private static func running(_ situation: Situation, config: NotchConfig) -> [ActivityKind] {
+        situation.running.filter { isShown($0, config: config) || config.hidden.contains($0) }
     }
 
     public static func name(_ kind: ActivityKind) -> String {
@@ -115,8 +148,9 @@ public enum NotchPriority {
 
     /// What the preview draws for a situation.
     public static func content(for situation: Situation, config: NotchConfig) -> ClosedContent {
-        let (first, second) = resolve(situation.running, config: config)
-        let both = sharesMicPlace(situation.running, config: config)
+        let running = running(situation, config: config)
+        let (first, second) = resolve(running, config: config)
+        let both = sharesMicPlace(running, config: config)
         func shown(_ kind: ActivityKind) -> CompactView {
             var view = sample(kind)
             view.cameraToo = kind == .mic && both
@@ -131,10 +165,11 @@ public enum NotchPriority {
 
     /// One line saying what the preview shows and what it leaves out.
     public static func explanation(for situation: Situation, config: NotchConfig) -> String {
-        let (first, second) = resolve(situation.running, config: config)
-        let both = sharesMicPlace(situation.running, config: config)
+        let running = running(situation, config: config)
+        let (first, second) = resolve(running, config: config)
+        let both = sharesMicPlace(running, config: config)
         let merged = both && (first == .mic || second == .mic)
-        let rest = situation.running.filter { $0 != first && $0 != second && !(merged && $0 == .camera) }.map(Self.name)
+        let rest = running.filter { $0 != first && $0 != second && !(merged && $0 == .camera) }.map(Self.name)
         func name(_ kind: ActivityKind) -> String {
             kind == .mic && both ? "Microphone and camera" : Self.name(kind)
         }
@@ -196,15 +231,18 @@ struct NotchPriorityPane: View {
             HStack {
                 VStack(alignment: .leading, spacing: NSpace.xxs) {
                     Text(verbatim: "Order").nfont(.body).foregroundStyle(NT.text1)
-                    Text(verbatim: "Highest running wins. Off keeps it on Home only.")
-                        .nfont(.caption).foregroundStyle(NT.text3)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    Text(
+                        verbatim:
+                            "Highest running wins. Off keeps it out of the notch; for the microphone and camera it also stops watching."
+                    )
+                    .nfont(.caption).foregroundStyle(NT.text3)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
-                TextPill(title: "Reset", tint: NT.text2, height: NControl.small) { config = .default }
+                TextPill(title: "Reset", tint: NT.text2, height: NControl.small) { config = NotchPriority.reset(config) }
                     .help("Back to the order LiteNotch comes with")
-                    .disabled(config == .default)
-                    .opacity(config == .default ? NT.disabledOpacity : 1)
+                    .disabled(config == NotchPriority.reset(config))
+                    .opacity(config == NotchPriority.reset(config) ? NT.disabledOpacity : 1)
             }
             VStack(spacing: NSpace.xxs) {
                 ForEach(Array(order.enumerated()), id: \.element) { index, kind in
@@ -228,7 +266,7 @@ struct NotchPriorityPane: View {
     }
 
     private func row(_ kind: ActivityKind, index: Int) -> some View {
-        let shown = !config.hidden.contains(kind)
+        let shown = NotchPriority.isShown(kind, config: config)
         let name = NotchPriority.name(kind)
         return HStack(spacing: NSpace.s) {
             Text(verbatim: "\(index + 1)").nfont(.caption).monospacedDigit().foregroundStyle(NT.text3)
@@ -246,10 +284,7 @@ struct NotchPriorityPane: View {
             NotchToggle(
                 isOn: Binding(
                     get: { shown },
-                    set: { on in
-                        config.hidden.removeAll { $0 == kind }
-                        if !on { config.hidden.append(kind) }
-                    }),
+                    set: { NotchPriority.setShown(kind, $0, config: &config) }),
                 label: "Show \(name) in the notch")
         }
         .padding(.leading, NSpace.xxs)

@@ -159,7 +159,7 @@ final class NotchPriorityTests: XCTestCase {
         // The case that started this: focus running, a meeting five minutes away.
         XCTAssertEqual(kinds(NotchPriority.resolve([.pomodoro, .calendar], config: d)), [.calendar, .pomodoro])
         XCTAssertEqual(kinds(NotchPriority.resolve([.media, .pomodoro], config: d)), [.pomodoro, .media])
-        XCTAssertEqual(kinds(NotchPriority.resolve(NotchConfig.liveOrder.reversed(), config: d)), [.meeting, .calendar])
+        XCTAssertEqual(kinds(NotchPriority.resolve(NotchConfig.liveOrder.reversed(), config: d)), [.mic, .meeting])
         XCTAssertEqual(kinds(NotchPriority.resolve([], config: d)), [nil, nil])
 
         var one = d
@@ -173,8 +173,42 @@ final class NotchPriorityTests: XCTestCase {
         XCTAssertEqual(kinds(NotchPriority.resolve([.media], config: custom)), [nil, nil], "hidden: Home only")
     }
 
-    func testMicrophoneAndCameraShareOnePlace() {
+    func testTheMicrophoneRanksFirstLikeTheCore() {
         let d = NotchConfig.default
+        let r = NotchPriority.resolve([.meeting, .calendar, .mic], config: d)
+        XCTAssertEqual([r.first, r.second], [.mic, .meeting])
+        XCTAssertEqual(NotchPriority.normalizedOrder([.meeting, .calendar]).prefix(3), [.mic, .camera, .meeting])
+        XCTAssertEqual(NotchPriority.normalizedOrder([.meeting, .mic, .camera]).first, .meeting)
+    }
+
+    /// One switch each: watching and showing turn on together.
+    func testTheMicrophoneRowIsOneSwitchAndResetNeverStartsWatching() {
+        var c = NotchConfig.default
+        XCTAssertFalse(NotchPriority.isShown(.mic, config: c), "off by default")
+        NotchPriority.setShown(.mic, true, config: &c)
+        XCTAssertTrue(c.micInUse && NotchPriority.isShown(.mic, config: c))
+        NotchPriority.setShown(.mic, false, config: &c)
+        XCTAssertFalse(c.micInUse)
+        c.hidden = [.mic]
+        c.micInUse = true
+        XCTAssertFalse(NotchPriority.isShown(.mic, config: c))
+        NotchPriority.setShown(.mic, true, config: &c)
+        XCTAssertTrue(NotchPriority.isShown(.mic, config: c))
+        for camera in [false, true] {
+            var before = NotchConfig.default
+            before.cameraInUse = camera
+            before.hidden = [.camera, .media]
+            let after = NotchPriority.reset(before)
+            XCTAssertEqual(after.cameraInUse, camera)
+            XCTAssertEqual(after.hidden, [])
+            XCTAssertFalse(after.micInUse)
+        }
+    }
+
+    func testMicrophoneAndCameraShareOnePlace() {
+        var d = NotchConfig.default
+        d.micInUse = true
+        d.cameraInUse = true
         let r = NotchPriority.resolve([.camera, .mic, .timer], config: d)
         XCTAssertEqual([r.first, r.second], [.mic, .timer])
         let call = NotchPriority.Situation(id: "call", title: "Call", running: [.camera, .mic], waiting: false)
@@ -189,15 +223,15 @@ final class NotchPriorityTests: XCTestCase {
 
     func testMovingAnActivityKeepsEveryActivityOnce() {
         let all = NotchConfig.liveOrder
-        XCTAssertEqual(NotchPriority.move(.calendar, by: -1, in: all).prefix(2), [.calendar, .meeting])
-        XCTAssertEqual(NotchPriority.move(.meeting, by: -1, in: all), all, "already first")
+        XCTAssertEqual(NotchPriority.move(.calendar, by: -1, in: all)[2...3], [.calendar, .meeting])
+        XCTAssertEqual(NotchPriority.move(.mic, by: -1, in: all), all, "already first")
         XCTAssertEqual(NotchPriority.move(.body, by: 1, in: all), all, "already last")
         XCTAssertEqual(NotchPriority.move(.pomodoro, by: 1, in: all)[5...6], [.media, .pomodoro])
         // A short or untidy saved order is filled out first.
         let moved = NotchPriority.move(.media, by: 1, in: [.media, .media, .banner])
         XCTAssertEqual(moved.count, all.count)
         XCTAssertEqual(Set(moved), Set(all))
-        XCTAssertEqual(moved.prefix(2), [.meeting, .media])
+        XCTAssertEqual(moved.prefix(4), [.mic, .camera, .meeting, .media])
         XCTAssertEqual(NotchPriority.normalizedOrder([.unknown, .idle]), all)
     }
 

@@ -673,6 +673,22 @@ fn main() {
     );
     views.push(("peek-battery", b.view(T0 + 60_020)));
 
+    // The Utilities tab on, every part of it shown (its readings are the shell's own stand-ins).
+    let mut u = Core::default();
+    let mut s = u.settings().clone();
+    s.mac.enabled = true;
+    s.mac.brew = true;
+    s.mac.battery_health = true;
+    s.mac.build_folders = true;
+    s.mac.build_root = "/Users/me/code".into();
+    u.apply(
+        Input::Command(Command::SetSettings {
+            settings: Box::new(s),
+        }),
+        T0,
+    );
+    views.push(("utilities", u.view(T0)));
+
     // The Mac running warm.
     let mut h = Core::default();
     let mut s = h.settings().clone();

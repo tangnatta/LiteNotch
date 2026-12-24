@@ -233,14 +233,26 @@ struct AudioGroup: View {
     var body: some View {
         VStack(alignment: .leading, spacing: NSpace.s) {
             SectionLabel(text: "Audio")
+            AudioRows(devices: devices)
+        }
+    }
+}
+
+/// Speaker and microphone, each with its picker, a line between.
+struct AudioRows: View {
+    let devices: AudioDevices
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
             row("Speaker", output: true)
+            Hairline()
             row("Microphone", output: false)
         }
     }
 
     private func row(_ title: String, output: Bool) -> some View {
         HStack(spacing: NSpace.m) {
-            Text(verbatim: title).nfont(.body).foregroundStyle(NT.text1)
+            Text(verbatim: title).nfont(.body).foregroundStyle(NT.text1).lineLimit(1).fixedSize()
             Spacer(minLength: NSpace.m)
             AudioDevicePicker(devices: devices, output: output)
         }
@@ -267,7 +279,7 @@ struct AudioDevicePicker: View {
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .fixedSize()
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityLabel(Text(verbatim: output ? "Speaker" : "Microphone"))
     }
 }

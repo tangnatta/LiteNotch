@@ -633,6 +633,8 @@ public final class PanelState: ObservableObject {
     /// The clipboard item shown large instead of the list, if any.
     @Published public var clipPreview: Int?
     @Published public var calendarPage: CalendarPage = .list
+    /// The Utilities tab's page (its summary or one list).
+    @Published public var macPage: MacPage = .main
     /// The days the Calendar tab is browsing; nil while it is not shown.
     @Published public var calendarWindow: CalendarWindow?
     /// The day at the top of the Calendar list, so the list comes back
@@ -1180,6 +1182,7 @@ public final class PanelState: ObservableObject {
             hoverOpenedAt = nil
             homeCardHeld = nil
             homeStackHeld = [:]
+            macPage = .main
             endHomeEdit()
             // An unsaved Calendar form is dropped: a later hover must not
             // land on it with a field ready to take the keyboard.

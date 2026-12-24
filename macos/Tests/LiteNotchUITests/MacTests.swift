@@ -397,9 +397,13 @@ final class MacTests: XCTestCase {
         let code = probe.home.appendingPathComponent("code").path
         await store.refresh(brew: true, battery: true, builds: code)
         let shown = MacPane(
-            store: store, brew: true, battery: true, buildRoot: code, sessions: [code + "/site"])
+            store: store, brew: true, battery: true, buildRoot: code, sessions: [code + "/site"], page: .constant(.main))
+        let pages = [MacPage.caches, .downloads, .builds, .brew].map {
+            MacPane(store: store, brew: true, battery: true, buildRoot: code, sessions: [code + "/site"], page: .constant($0))
+        }
         let pane = VStack {
-            shown.frame(height: 40, alignment: .top).clipped(); shown.list
+            shown.summary
+            ForEach(0..<pages.count, id: \.self) { pages[$0].frame(height: 220) }
         }
         .frame(width: 540).padding(NSpace.l).background(Color.black)
         .environment(\.colorScheme, .dark)
@@ -412,7 +416,7 @@ final class MacTests: XCTestCase {
             try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("mac-tab.png"))
         }
         let host = NSHostingController(rootView: shown.frame(width: 540))
-        XCTAssertLessThanOrEqual(host.sizeThatFits(in: CGSize(width: 540, height: 188)).height, 188)
+        XCTAssertLessThanOrEqual(host.sizeThatFits(in: CGSize(width: 540, height: 220)).height, 220)
         XCTAssertEqual(MacText.free(DiskSpace(free: 1_000_000_000, total: 2_000_000_000)), "1 GB free of 2 GB")
     }
 }

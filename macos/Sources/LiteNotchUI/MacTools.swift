@@ -255,6 +255,31 @@ public final class MacStore: ObservableObject {
 
     public init(probe: MacProbe) { self.probe = probe }
 
+    /// Stand-in readings for snapshots (`LiteNotchSnapshot`); nothing is read.
+    static func sample() -> MacStore {
+        let home = URL(fileURLWithPath: "/Users/me")
+        let s = MacStore(probe: SystemMacProbe(home: home))
+        let gb: Int64 = 1_000_000_000
+        s.disk = DiskSpace(free: 212 * gb, total: 494 * gb)
+        s.battery = BatteryHealth(percent: 92, cycles: 214)
+        s.sizes = ["caches": 4_100_000_000, "derived": 1_600_000_000, "npm": 420_000_000, "cargo": 210_000_000, "gradle": 90_000_000]
+        s.bigFiles = [
+            BigFile(url: home.appendingPathComponent("Downloads/Xcode_27.xip"), bytes: 2_400_000_000),
+            BigFile(url: home.appendingPathComponent("Downloads/recording.mov"), bytes: 700_000_000),
+        ]
+        s.builds = [
+            BigFile(url: home.appendingPathComponent("code/litenotch/target"), bytes: 1_500_000_000),
+            BigFile(url: home.appendingPathComponent("code/site/node_modules"), bytes: 500_000_000),
+        ]
+        s.update = .upToDate
+        s.brew = .outdated([
+            BrewPackage(name: "node", installed: "24.1.0", current: "24.2.0"),
+            BrewPackage(name: "ripgrep", installed: "14.1.1", current: "15.0.0"),
+            BrewPackage(name: "oven-sh/bun/bun", installed: "1.4.4", current: "1.5.0"),
+        ])
+        return s
+    }
+
     public func url(_ spot: CacheSpot) -> URL { probe.home.appendingPathComponent(spot.path) }
     public var downloads: URL { probe.home.appendingPathComponent("Downloads") }
 

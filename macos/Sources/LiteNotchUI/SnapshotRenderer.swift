@@ -1,3 +1,4 @@
+import CoreAudio
 import AppKit
 import SwiftUI
 
@@ -24,7 +25,7 @@ public enum SnapshotRenderer {
             timerPane: TimerPane = .focus, clipPreview: Int? = nil,
             calendarPage: CalendarPage = .list,
             accessibilityNeeded: Bool = false, notchless: Bool = false, homeEditing: Bool = false,
-            sessionPage: String? = nil
+            sessionPage: String? = nil, macPage: MacPage = .main
         ) throws {
             // A pending approval opens the panel whatever `expanded` says;
             // a short canvas would show it cut off.
@@ -34,7 +35,7 @@ public enum SnapshotRenderer {
                 vm, expanded: expanded, tab: tab, section: section, pane: pane, period: period, group: group,
                 timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage,
                 accessibilityNeeded: accessibilityNeeded, notchless: notchless, homeEditing: homeEditing, sessionPage: sessionPage,
-                size: size,
+                macPage: macPage, size: size,
                 to: outDir.appendingPathComponent("\(name).png"))
             {
                 written.append(u)
@@ -243,6 +244,16 @@ public enum SnapshotRenderer {
                 try add("agent-activity-page-working", vm, tab: .agents, sessionPage: "s1")
                 try add("agent-activity-page-reply", vm, tab: .agents, sessionPage: "s2")
                 try add("agent-activity-page-codex", vm, tab: .agents, sessionPage: "codex:c1")
+            }
+            if name == "utilities" {
+                // Stand-in readings (`MacStore.sample`): the summary, two of its pages, Island.
+                try add("utilities-expanded-mac", vm, tab: .mac)
+                try add("utilities-expanded-mac-caches", vm, tab: .mac, macPage: .caches)
+                try add("utilities-expanded-mac-brew", vm, tab: .mac, macPage: .brew)
+                try add("utilities-expanded-mac-builds", vm, tab: .mac, macPage: .builds)
+                var island = vm
+                island.settings.appearance.notchStyle = .island
+                try add("island-utilities-expanded-mac", island, tab: .mac)
             }
             if name == "media" {
                 // Home's tiles: a preset, edit mode, in the four layouts.
@@ -500,7 +511,7 @@ public enum SnapshotRenderer {
         timerPane: TimerPane = .focus, clipPreview: Int? = nil,
         calendarPage: CalendarPage = .list, accessibilityNeeded: Bool = false, notchless: Bool = false,
         homeEditing: Bool = false,
-        sessionPage: String? = nil,
+        sessionPage: String? = nil, macPage: MacPage = .main,
         nowMs: Int = snapshotNowMs, backdrop: Bool = false,
         zoom: CGFloat = 1, marqueeShift: Int = 0,
         size: CGSize, to url: URL
@@ -516,6 +527,13 @@ public enum SnapshotRenderer {
             timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage,
             accessibilityNeeded: accessibilityNeeded)
         model.primary.homeEditing = homeEditing
+        if tab == .mac {
+            model.mac = .sample()
+            let audio = AudioDevices(system: StandInAudio(), report: { _ in })
+            audio.start()
+            model.audio = audio
+            model.primary.macPage = macPage
+        }
         model.primary.sessionPage = sessionPage
         model.primary.usagePeriod = period
         model.primary.usageGroup = group
@@ -556,4 +574,19 @@ struct NotchOutline: View {
             .padding(.horizontal, 0.5)
             .allowsHitTesting(false)
     }
+}
+
+/// Two devices for the Utilities snapshots; nothing is read or set.
+final class StandInAudio: AudioSystem {
+    func devices() -> [AudioDevice] {
+        [
+            AudioDevice(id: 1, name: "MacBook Pro Speakers", output: true, input: false, hidden: false),
+            AudioDevice(id: 2, name: "MacBook Pro Microphone", output: false, input: true, hidden: false),
+        ]
+    }
+    func current(output: Bool) -> AudioObjectID? { output ? 1 : 2 }
+    func setCurrent(_ id: AudioObjectID, output: Bool) {}
+    func micInUse() -> Bool { false }
+    func watch(_ changed: @escaping () -> Void) {}
+    func unwatch() {}
 }

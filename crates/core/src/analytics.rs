@@ -50,6 +50,7 @@ pub enum Feature {
     CalendarAlert,
     TabCalendar,
     TabNotes,
+    TabWellness,
 }
 
 impl Feature {
@@ -67,6 +68,7 @@ impl Feature {
             Feature::TabSettings => "tab_settings",
             Feature::TabCalendar => "tab_calendar",
             Feature::TabNotes => "tab_notes",
+            Feature::TabWellness => "tab_wellness",
             Feature::PomodoroStart => "pomodoro_start",
             Feature::PomodoroComplete => "pomodoro_complete",
             Feature::PomodoroSkip => "pomodoro_skip",
@@ -482,6 +484,7 @@ mod tests {
             Feature::TabSettings,
             Feature::TabCalendar,
             Feature::TabNotes,
+            Feature::TabWellness,
             Feature::PomodoroStart,
             Feature::PomodoroComplete,
             Feature::PomodoroSkip,

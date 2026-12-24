@@ -207,6 +207,8 @@
     "line": "Take a deep breath."
   },
   "body": null,
+  "wellness": null,
+  "wellness_kept": 0,
   "colors": [],
   "analytics": [
     {
@@ -340,9 +342,13 @@
     "body": {
       "water_mins": 0,
       "stretch_mins": 0,
-      "show": "both"
+      "show": "both",
+      "wander": false
     },
     "notes": {
+      "enabled": false
+    },
+    "wellness": {
       "enabled": false
     }
   }

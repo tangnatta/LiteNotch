@@ -27,6 +27,8 @@ public struct SwipeTracker {
     public struct Step: Equatable {
         public var axis: Axis
         public var forward: Bool
+        /// Clearly up or down, not a sideways swipe gone askew.
+        public var steep = true
     }
 
     static let lockAfter: CGFloat = 8
@@ -75,14 +77,16 @@ public struct SwipeTracker {
             guard max(ax, ay) >= Self.lockAfter else { return nil }
             // Sideways only when clearly sideways: a list scrolled down a
             // little askew must not change the tab. Up/down counts only
-            // over the big card, so leaning that way is safe.
+            // over Home's big card, and on Wellness when it is steep.
             axis = ax >= Self.sidewaysRatio * ay ? .horizontal : .vertical
         }
         let along = axis == .horizontal ? sum.width : sum.height
         guard abs(along) >= Self.fireAfter, let axis else { return nil }
         fired = true
         // Content moving left or up (negative) brings the next page in.
-        return Step(axis: axis, forward: along < 0)
+        return Step(
+            axis: axis, forward: along < 0,
+            steep: axis == .horizontal || abs(sum.height) >= Self.sidewaysRatio * abs(sum.width))
     }
 
     public static func phase(of event: NSEvent) -> Phase {
@@ -96,15 +100,15 @@ public struct SwipeTracker {
 }
 
 extension PanelState {
-    /// Every tab in the bar's order, left to right.
+    /// Every tab in the bar's order, left to right, pages past the edge too.
     public var swipeTabs: [Tab] {
-        TabBar.left + TabBar.right(view?.settings)
+        TabBar.pages(view?.settings) + TabBar.right
     }
 
     /// A finished step from `SwipeTracker`: left/right anywhere in the open
     /// panel moves one tab, round from Settings to Home and back; up/down
     /// that began over Home's big card moves one card page and stops at the
-    /// ends. Nothing while an approval or the welcome is showing or a text
+    /// ends, and on Wellness changes its page. Nothing while an approval or the welcome is showing or a text
     /// field has the keyboard.
     public func swiped(_ step: SwipeTracker.Step, from start: CGPoint?) {
         guard expanded, !keyboardRequested, !welcome, view?.agents.pending.isEmpty ?? true else { return }
@@ -114,8 +118,13 @@ extension PanelState {
             let tabs = swipeTabs
             guard let i = tabs.firstIndex(of: tab) else { return }
             let j = (i + (step.forward ? 1 : -1) + tabs.count) % tabs.count
+            tabIconsHeld = false
             selectTab(tabs[j], forward: step.forward)
         case .vertical:
+            if tab == .wellness {
+                if step.steep { wellnessSwipe(forward: step.forward, from: start) }
+                return
+            }
             guard tab == .home, let vm = view, let start, homeCardFrame.contains(start) else { return }
             let pages = HomeCardPick.pages(vm)
             let current = HomeCardPick.card(vm, nowMs: nowMs(Date(), offset: 0), held: homeCardHeld)
@@ -123,6 +132,21 @@ extension PanelState {
             let j = i + (step.forward ? 1 : -1)
             guard pages.indices.contains(j) else { return }
             showHomeCard(pages[j], from: current)
+        }
+    }
+
+    /// Down opens All numbers, up comes back to Overview; over the list of
+    /// topics it only scrolls.
+    private func wellnessSwipe(forward: Bool, from start: CGPoint?) {
+        if wellnessNumbers, let start, wellnessSidebarFrame.contains(start) { return }
+        if forward != wellnessNumbers { showWellness(numbers: forward) }
+    }
+
+    /// Overview or All numbers, on `topic` when one was clicked.
+    func showWellness(numbers: Bool, topic: WellnessTopic? = nil) {
+        withAnimation(NMotion.base) {
+            if let topic { wellnessTopic = topic }
+            wellnessNumbers = numbers
         }
     }
 
@@ -216,7 +240,7 @@ struct CardPageDots: View {
     static func name(_ page: HomeCardShown) -> String {
         switch page {
         case .day: return "Day progress"
-        case .body: return "Water and stretch"
+        case .body: return "Gauges"
         case .media: return "Now playing"
         }
     }

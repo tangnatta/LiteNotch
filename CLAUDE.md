@@ -268,7 +268,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   default, Settings › Day below day progress, on or off apart from it; only on and off, on being 90 min for water and 60 for stretch, `SettingsLimits`): two gauges that replaced the Move reminder
   (an old `peek.move_mins` loads into both, `BodyConfig::from_move`, and
   is never written back). Each runs from full to empty over
-  `water_mins` / `stretch_mins` of screen time (starting at half, `START_PCT`, when turned on or at launch) and stands still while
+  `water_mins` / `stretch_mins` of screen time (starting at half, `START_PCT`, when turned on) and stands still while
   `Core::is_away`. The view model carries `body: {water, stretch}`, each
   `span_ms`, `left_ms` and `empty_at_ms` (set while counting), so the shell
   draws the level itself; between events a gauge is left untouched, or the
@@ -312,9 +312,29 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   in its colour (`BodyIcon`, a drop or a stretching figure; a battery
   filled to the level read as the Mac's battery) and the percent right after
   it in the secondary text colour (`BodyPercent`), redrawn once per whole
-  percent (`BodySchedule`). Not yet: a button on the empty peek, keeping the levels across
-  a restart (they start at half), and a look at the wave in the running app
-  (snapshots draw the liquid flat).
+  percent (`BodySchedule`). Not yet: a button on the empty peek, and a look
+  at the wave in the running app (snapshots draw the liquid flat).
+  **Kept across a restart** (Dec 2026; they went back to half before):
+  `Persisted.gauges` (`body::SavedBody`) holds each level and its last fill.
+  The time LiteNotch was closed counts as neither use nor rest, so the level
+  stands still. Saved on a fill, at the 20 % and empty marks and on quit; a
+  crash loses what drained since.
+  **Wander** (`body.wander`, off by default, Settings › Day, Dec 2026): a
+  third gauge that runs the other way. It empties over `WANDER_MINS` (120)
+  of screen time, but nothing fills it by hand: time away (`Core::is_away`)
+  does, a full tank per `WANDER_FILL_MINS` (25), worked out once on return
+  (`Gauge::fill_for`), so nothing ticks while away and it adds no wake-up
+  beyond `Gauge::wake`. Peeks: an invitation at 20 % and empty
+  (`WANDER_LINES`; water or stretch falling at the same moment say theirs
+  instead), and "+N% while you were away" on a return that gave 5 % or
+  more. Home's card draws two tanks at most, water and stretch first since
+  they have a button (`BodyKind.shown`), so with all three on wander is in
+  the closed notch and its peeks only; a low
+  wander never brings the card up as water and stretch do. Its icon is a bulb that fills to the level, with rays over 50 %
+  (`WanderBulb`). Why: empty time as room for ideas. The evidence is thin
+  (small studies on boredom and creativity, some not replicated); short
+  breaks do help energy and fatigue. 120 and 25 minutes are a first guess to
+  tune. Blind spot: away from the Mac but on the phone fills it too.
 - **Sound** (`settings.sound`, on by default, "Glass"): one of the 14
   system alert sounds when the countdown timer, a focus session or a break
   ends (not on skip, reset or pause). The core emits `Effect::PlaySound`
@@ -325,10 +345,19 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   The pomodoro's icon is a timer while focusing and a leaf during a break
   (`ClosedActivityView.pomodoroSymbol`, from the core's phase label).
 - **Shell layout.** Tabs: Home (dashboard: now playing, timer, agents,
-  inbox), Music, Timer, Clipboard, Agents (Sessions | Usage) on the left of
-  the notch; keep-awake toggle (cup icon), Calendar (only while
-  `settings.calendar.enabled`; the left has no room for a sixth icon beside
-  a hardware notch), Inbox, Settings on the right (`TabBar.right`).
+  inbox), Music, Timer, Clipboard, Agents (Sessions | Usage), then Calendar
+  and Notes while they are on (`TabBar.pages`), on the left of the notch;
+  keep-awake toggle (cup icon), Inbox, Settings on the right. The left has
+  room for five icons beside a hardware notch, so five show at a time
+  (`TabBar.visible`), the first five on opening; they move along just enough
+  to keep the page shown and its next neighbour in sight, the same at both
+  ends, at once on a swipe and after a click once the pointer leaves them
+  (or a double click would open the page that moved under it). An end with
+  more past it fades. Calendar and
+  Notes sat on the right before: a third optional page there would have put
+  a button under the camera (Dec 2026). It does not
+  go round in a ring: that takes more explaining. Checked by unit tests and
+  off-screen renders; not yet seen in the running app.
   Settings is a sidebar of feature categories (`AppModel.settingsSection`,
   so other tabs can deep-link), most used first since the last ones sit
   below the fold. General starts with Quit (there is no Dock icon) and
@@ -718,7 +747,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Calendar asks about that properly. An occurrence that two events match
   is not touched. An event's link is shown with Copy, never opened.
 - **Notes** (`settings.notes.enabled`, off by default, Settings › Notes,
-  which also lists the editor's shortcuts and what stays read-only; the tab sits right, after Calendar): every Apple Note, one open
+  which also lists the editor's shortcuts and what stays read-only; the tab is the last page, after Calendar): every Apple Note, one open
   in a rich editor. The shell does it all (`AppleNotes.swift`, `NoteRich.swift`,
   `RichNoteEditor.swift`, `NotesStore`); the core keeps only the choice.
   Notes has no public API and no change notification, so `OsaNotesSource`
@@ -856,6 +885,83 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   its cdhash, so every rebuild loses the Accessibility permission even
   though System Settings still shows it on. "Reset and ask again" runs
   `tccutil reset Accessibility dev.litenotch.app` and asks again.
+- **Wellness numbers** (`settings.wellness`, off by default,
+  `core::wellness`; its tab is below): per Day progress day (03:00 to
+  03:00), screen time (`Core::is_away`), completed breaks, water and
+  stretch taps, how often the front app changed (a count, never which app)
+  and what happened in agent sessions. The view model carries `wellness`
+  (14 days per metric; a day without data is null, never 0) and
+  `wellness_kept`, the days held, for a delete button. No polling: it
+  changes on events and at 03:00, and screen time travels as counted part +
+  `screen_since_ms`. History is its own section of the saved file, 90 days,
+  kept when wellness is turned off, deleted only by `wellness_clear`, which
+  also keeps its time (`cleared_ms`) so the next reading of the transcripts
+  does not bring the days back; never part of analytics or its upload. While off nothing is counted and no
+  extra line or file is read.
+  **Agent sessions** (`wellness/agents.rs`, line patterns in its module
+  comment): the transcript scan, at its usual moments, also hands each
+  Claude Code and Codex line to `SessionParser`, which returns counts and
+  times only, no prompt, command, path or answer
+  (`nothing_but_counts_leaves_the_parser`). Turning wellness on reads the
+  7 days again, since those lines were skipped before. Subagents' files
+  (`<session>/subagents/*.jsonl`) are read for this only; Usage still leaves
+  them out.
+  - *Decision* (a touch): a prompt, approval, rejection, interrupt, answer or
+    plan, in the terminal or the notch, read from the transcript, so the
+    Allow/Deny path is untouched. Codex and Antigravity log no approvals:
+    those are not counted. An approval given by any other hook of the user's
+    is, as the log does not say which hook it was.
+  - *Work* is timed from the gaps between lines, not from `turn_duration`,
+    which Claude Desktop does not write and which includes waiting for the
+    user. A gap counts up to 5 min (11 before a tool's result, as Claude
+    Code stops a command at 10); a tool that waited for approval is left out,
+    since the log does not say how long the wait was. Agents of one session
+    overlapping count once.
+  - *Handled alone*: of the times the user stepped in, those followed by 5 min
+    of agent work before the next. Against tool calls it read 80 to 100 %
+    every day in auto mode; 5 min gave 0 to 34 % on a month of transcripts.
+  - *Longest run*: work without a touch or a pause over 30 s.
+  - Not seen: commits made by a script, a message typed while the agent
+    works, a wait under 5 min in Codex.
+- **Wellness tab** (`Tab.wellness`, second in the bar, only while wellness
+  is on; `Wellness/`, Settings › Wellness): two pages. *Overview* shows the
+  topics with the most to say today: up to three wide cards (good news first,
+  at most two about the user or about the agents), one small card for a
+  count and a list of the next three; with four topics or fewer a wide card
+  each, since one small card stretched over a row looked empty. *All numbers*
+  is a list of every topic (You | Agents) beside one topic's week. A swipe
+  down or a click on a card opens All numbers, a swipe up or its "Overview"
+  row returns; over the list a swipe only scrolls.
+  The core sends numbers only; which topics lead and every word are in
+  `WellnessPages` (`WellnessTopics.swift`, pure, tested), since they are what
+  the page looks like. Rules: 1.3 x the user's usual (the mean of the six
+  days before) is up, 0.7 x is down; before 15:00 a low count says "Warming
+  up", and praise for one (screen time, app switches, decisions) waits until
+  21:00, since today is not over while the usual is whole days; with under five earlier days nothing is compared. The words are a
+  cheerful friend's: an invitation, never a limit or a telling-off
+  (`testTheWordsNeverScoldAndStayShort`), in line with "nothing here limits
+  or judges their time" above.
+  Agent topics and Decisions show only while an agent is connected and has
+  numbers; else All numbers has a "Connect…" row. They say "sessions on this
+  Mac": work on claude.ai leaves nothing here.
+  Motion is one-off (pages slide and fade, bars rise once, a card leans
+  1.2 % under the pointer) and off under Reduce Motion. A swipe up or down
+  counts here only when steep (`SwipeTracker.Step.steep`), or a sideways one
+  gone askew would change the page instead of the tab. Checked with
+  off-screen renders and tests; the swipes and the motion not yet by hand.
+- **Wander in Wellness** (with both on): a topic of its own, drawn through
+  today like macOS's Battery chart (`WanderChart`, `WanderDay`: a bar per 15
+  min from 03:00, times away shaded), as both drain and refill. The core
+  keeps today's points only (`wellness/presence.rs`, in the wellness section
+  of the saved file, at most 200): one is written when the user leaves or
+  returns or the level reaches an end, never on a timer; the shell draws
+  straight lines between them. The saved copy always ends in `unknown` at the
+  last moment seen, since LiteNotch cannot know when it is killed; that time
+  is left empty in the chart. While wander is off nothing is recorded.
+  A bar is shaded with a minute or more away in it. Known gap: quitting
+  while the screen is locked, the gauge loses what that time would have
+  filled, so the line drops there. Checked with tests and off-screen
+  renders, not yet in the running app.
 - **Usage history**: the transcript scanner reads the last 7 days of
   session transcripts off the core thread and passes only compact
   `UsageRecord`s (a transcript line can be hundreds of kilobytes). The core
@@ -1323,6 +1429,7 @@ alone and only that result counts. `--serial` runs them one at a time:
 | notes | the panel open on the Notes tab, a 200-line note (styles, three lists, a table; `BenchNotesSource`, never the real Notes) in the editor, keyboard held as after a click. Dec 2026: 0.05 %, 28 MB | ≤ 1.5 % | ≤ 40 MB |
 | notestyping | the same, typing a key every 0.15 s (a Return every 40, `LITENOTCH_BENCH_NOTES_TYPE`). Dec 2026: 4.9–5.6 %, 28 MB; restyling the whole note on each key measured 16.8 %, so only the edited paragraphs are restyled (`RichNoteText.restyle(_:in:)`). CI's runner then measured 8.05 % alone and 20 % beside the others; most of it was SwiftUI rebuilding the Notes pane on every key, because typing republished the open note. Typing now publishes only when the title line (the header) changes (`NotesStore.changed`): 1.5–2.3 % here. Without the keyboard held the panel closed whenever the pointer was elsewhere and the run measured nothing | ≤ 8.0 % | ≤ 40 MB |
 | tabs (by name only, not in CI) | the panel open, changing to the next tab every second (the page slide and the tab bar's pill running all the time; `LITENOTCH_BENCH_TABS`). Dec 2026, alone: main's fade 6.1–6.6 %; the slide via `.push` on `NMotion.base` 21 %, on `NMotion.fast` 8.3 %; `TabPush` (offset in `visualEffect`, `fast`) 5.8 %. The pill alone costs nothing measurable. Often measures a panel that is not open (~0.3 %, 21–26 MB), so it is left out of the default list and `--check`; read only the runs with ~30 MB | ≤ 10.0 % | ≤ 40 MB |
+| wellness | the panel open on Wellness › Overview | ≤ 1.5 % | ≤ 40 MB |
 | closedglass | the closed notch drawn with glass (Island, Match theme, light) and a countdown; needs a display without a notch | ≤ 1.0 % | ≤ 30 MB |
 
 Bundle ≤ 15 MB (measured on `dist/LiteNotch.app`); Rust line coverage ≥ 90 %;
@@ -1400,8 +1507,10 @@ Apple private or undocumented:
   "Open System Settings" buttons open the wrong pane or nothing.
 
 Other vendors' undocumented formats and endpoints (see How it works):
-- Claude Code session transcripts (today's token totals), Codex session
-  logs (`rollout-*.jsonl`, Codex limits).
+- Claude Code session transcripts (today's token totals; with wellness on
+  also `promptId`, `permissionDecision`, `toolUseResult`, `isSidechain` and
+  the `subagents` folder), Codex session logs (`rollout-*.jsonl`, Codex
+  limits, prompts and work). If a field goes, wellness shows less.
 - `claude.ai/api/organizations/{org}/usage` and Claude Desktop's cookie
   store layout (Chromium `v10`, the `Claude Safe Storage` key).
 - `api.anthropic.com/api/oauth/usage` with `anthropic-beta: oauth-2025-04-20`

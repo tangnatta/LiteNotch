@@ -12,6 +12,7 @@ extension SettingsSection {
         case .notifications: return "Notifications"
         case .calendar: return "Calendar"
         case .notes: return "Notes"
+        case .wellness: return "Wellness"
         case .clipboard: return "Clipboard"
         case .agents: return "Agents"
         case .keepAwake: return "Keep awake"
@@ -29,6 +30,7 @@ extension SettingsSection {
         case .notifications: return "bell"
         case .calendar: return "calendar"
         case .notes: return "note.text"
+        case .wellness: return "figure.mind.and.body"
         case .clipboard: return "doc.on.clipboard"
         case .agents: return "terminal"
         case .keepAwake: return "cup.and.heat.waves"
@@ -154,6 +156,7 @@ struct SettingsTab: View {
         case .notifications: notifications
         case .calendar: calendar
         case .notes: notes
+        case .wellness: wellness
         case .clipboard: clipboard
         case .agents: agents
         case .keepAwake: keepAwake
@@ -483,6 +486,9 @@ struct SettingsTab: View {
         toggle(
             "Stretch", gauge($draft.body.stretchMins, SettingsLimits.stretchMins),
             caption: "Tap once for each stretch. The notch says so at 20 % and when either runs out.")
+        toggle(
+            "Wander", $draft.body.wander,
+            caption: "Runs down at the Mac, fills while you\u{2019}re away. Nothing to tap: only time off-screen counts.")
         // Home's big card shows the day, the gauges or the music; all three
         // are set on this page, so the choice lives here too.
         Hairline().padding(.vertical, NSpace.xxs)
@@ -496,7 +502,7 @@ struct SettingsTab: View {
         if draft.day.homeCard == .body {
             row("Show") {
                 SegmentedPill(
-                    options: [(BodyShow.water, "Water"), (.both, "Water and stretch")],
+                    options: [(BodyShow.water, "Water only"), (.both, "Two gauges")],
                     selection: $draft.body.show, label: "Show", height: NControl.small,
                     symbols: ["drop", "figure.flexibility"])
             }
@@ -504,7 +510,7 @@ struct SettingsTab: View {
         }
     }
 
-    private var bodyOn: Bool { draft.body.waterMins > 0 || draft.body.stretchMins > 0 }
+    private var bodyOn: Bool { draft.body.waterMins > 0 || draft.body.stretchMins > 0 || draft.body.wander }
 
     /// The chosen big card has something to show.
     private var homeCardWorks: Bool {
@@ -518,12 +524,12 @@ struct SettingsTab: View {
     private var homeCardCaption: String {
         if !homeCardWorks {
             return draft.day.homeCard == .body
-                ? "Water and stretch are off; until one is on, it shows now playing."
+                ? "The gauges above are off; until one is on, it shows now playing."
                 : "Day progress is off; until it is on, it shows now playing."
         }
         switch draft.day.homeCard {
-        case .body: return "Water and stretch gauges, always."
-        case .auto: return "Water and stretch when low, a new song for a minute, then the day or music."
+        case .body: return "The gauges that are on, always."
+        case .auto: return "Water or stretch when low, a new song for a minute, then the day or music."
         case .day: return "How far through the day, always."
         case .media: return "Now playing, always."
         }
@@ -606,6 +612,22 @@ struct SettingsTab: View {
         Hairline().padding(.vertical, NSpace.xxs)
         Text(verbatim: NotesText.limits).nfont(.caption).foregroundStyle(NT.text3)
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var wellness: some View {
+        toggle(
+            "Show Wellness tab", $draft.wellness.enabled,
+            caption: "Screen time, breaks, app switches, water and stretch, and what your agents did. Counted and kept on this Mac only.")
+        Text(
+            verbatim: "Agent numbers are counts and times read from the Claude Code and Codex session logs on this Mac, never their text."
+        )
+        .nfont(.caption).foregroundStyle(NT.text3).fixedSize(horizontal: false, vertical: true)
+        if vm.wellnessKept > 0 {
+            Hairline().padding(.vertical, NSpace.xxs)
+            row("History", caption: "\(vm.wellnessKept) of the last 90 days. Turning Wellness off keeps it.") {
+                ConfirmPill(title: "Delete history", question: "Delete for good?", height: NControl.small) { send(.wellnessClear) }
+            }
+        }
     }
 
     private var calendarCaption: String {

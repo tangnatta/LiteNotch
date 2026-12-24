@@ -203,6 +203,8 @@
   },
   "day": null,
   "body": null,
+  "wellness": null,
+  "wellness_kept": 0,
   "colors": [],
   "analytics": [],
   "update": {
@@ -331,9 +333,13 @@
     "body": {
       "water_mins": 0,
       "stretch_mins": 0,
-      "show": "both"
+      "show": "both",
+      "wander": false
     },
     "notes": {
+      "enabled": false
+    },
+    "wellness": {
       "enabled": false
     }
   }

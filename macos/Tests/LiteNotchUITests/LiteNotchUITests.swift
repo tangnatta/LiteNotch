@@ -239,6 +239,7 @@ final class CommandTests: XCTestCase {
             (.tabOpened(.music), #"{"cmd":"tab_opened","tab":"music"}"#),
             (.tabOpened(.timer), #"{"cmd":"tab_opened","tab":"timer"}"#),
             (.analyticsClear, #"{"cmd":"analytics_clear"}"#),
+            (.wellnessClear, #"{"cmd":"wellness_clear"}"#),
             (.setUtcOffset(secs: -18000), #"{"cmd":"set_utc_offset","secs":-18000}"#),
             (.refresh, #"{"cmd":"refresh"}"#),
             (.hooksInstall, #"{"cmd":"hooks_install"}"#),
@@ -257,7 +258,7 @@ final class CommandTests: XCTestCase {
             Set(inner.allKeys as! [String]),
             [
                 "general", "appearance", "pomodoro", "clipboard", "media", "notify", "caffeine", "agent", "analytics",
-                "calendar", "notch", "peek", "sound", "day", "body", "notes",
+                "calendar", "notch", "peek", "sound", "day", "body", "notes", "wellness",
             ])
         XCTAssertEqual((inner["general"] as! NSDictionary)["all_screens"] as? Bool, false)
         XCTAssertEqual(
@@ -276,7 +277,8 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual((inner["media"] as! NSDictionary)["enabled"] as? Bool, true)
         XCTAssertEqual((inner["notify"] as! NSDictionary)["system"] as? Bool, false)
         XCTAssertEqual(
-            Tab.allCases.map(\.rawValue), ["home", "music", "timer", "clipboard", "agents", "inbox", "settings", "calendar", "notes"])
+            Tab.allCases.map(\.rawValue),
+            ["home", "music", "timer", "clipboard", "agents", "inbox", "settings", "calendar", "notes", "wellness"])
         XCTAssertEqual((inner["pomodoro"] as! NSDictionary)["focus_secs"] as? Int, 1800)
         XCTAssertEqual((inner["general"] as! NSDictionary)["persist_clipboard"] as? Bool, false)
         XCTAssertEqual((inner["notify"] as! NSDictionary)["dnd_min_priority"] as? String, "high")
@@ -1092,7 +1094,7 @@ final class HoverAndClickTests: XCTestCase {
         XCTAssertEqual(model.tab, .settings)
         XCTAssertEqual(model.settingsSection, .timer)
         XCTAssertEqual(bridge.sent.last, #"{"cmd":"tab_opened","tab":"settings"}"#)
-        XCTAssertEqual(SettingsSection.allCases.count, 12)
+        XCTAssertEqual(SettingsSection.allCases.count, 13)
     }
 }
 

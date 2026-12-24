@@ -61,7 +61,7 @@ public enum NotchPriority {
         case .caffeine: return "Keep awake"
         case .agent: return "Agent working"
         case .day: return "Day progress"
-        case .body: return "Water and stretch"
+        case .body: return "Water, stretch and wander"
         default: return kind.rawValue
         }
     }

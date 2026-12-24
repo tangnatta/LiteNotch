@@ -360,6 +360,7 @@ struct ClosedActivityView: View {
         switch compact.title {
         case "Stretch": return "figure.flexibility"
         case "Water": return "drop.fill"
+        case "Wander": return "lightbulb"
         default: return "figure.walk"
         }
     }
@@ -886,6 +887,7 @@ struct ExpandedView: View {
                         case .settings: SettingsTab(vm: vm, model: model)
                         case .calendar: CalendarTab(vm: vm, model: model)
                         case .notes: NotesTab(model: model)
+                        case .wellness: WellnessTab(vm: vm, model: model)
                         }
                     }
                     .id(model.tab)
@@ -939,6 +941,7 @@ extension Tab {
         case .settings: return "gearshape"
         case .calendar: return "calendar"
         case .notes: return "note.text"
+        case .wellness: return "figure.mind.and.body"
         }
     }
 
@@ -954,6 +957,7 @@ extension Tab {
         case .settings: return "Settings"
         case .calendar: return "Calendar: your next events"
         case .notes: return "Notes: your Apple Notes"
+        case .wellness: return "Wellness: your day; swipe down for all numbers"
         }
     }
 
@@ -968,32 +972,70 @@ extension Tab {
         case .settings: return "Settings"
         case .calendar: return "Calendar"
         case .notes: return "Notes"
+        case .wellness: return "Wellness"
         }
     }
 }
 
-/// Icon-only tabs on both sides of the physical notch. Left: the pages.
-/// Right: the keep-awake switch, calendar (while it is on), inbox and
-/// settings. Calendar sits right because the left side has no room for a
-/// sixth icon beside a hardware notch.
+/// Icon-only tabs on both sides of the physical notch. Left: the pages,
+/// five at a time, as a sixth icon has no room beside a hardware notch; the
+/// five move along with the page shown. Right: the keep-awake switch, inbox
+/// and settings, always there.
 struct TabBar: View {
     @ObservedObject var model: PanelState
     let ear: CGFloat
     /// The selected tab's pill slides from tab to tab.
     @Namespace private var pill
+    @State private var overPages = false
 
-    static let left: [Tab] = [.home, .music, .timer, .clipboard, .agents]
-    static func right(_ s: Settings?) -> [Tab] {
-        (s?.calendar.enabled == true ? [.calendar] : []) + (s?.notes.enabled == true ? [.notes] : []) + [.inbox, .settings]
+    static let maxPages = 5
+    static let right: [Tab] = [.inbox, .settings]
+    static func pages(_ s: Settings?) -> [Tab] {
+        [.home] + (s?.wellness.enabled == true ? [.wellness] : []) + [.music, .timer, .clipboard, .agents]
+            + (s?.calendar.enabled == true ? [.calendar] : [])
+            + (s?.notes.enabled == true ? [.notes] : [])
     }
-    private var right: [Tab] { Self.right(model.view?.settings) }
+
+    /// Where the five icons start so that `tab` is among them, moved as little
+    /// as possible from `start`. A page with more beyond it is never the last
+    /// icon, so every page can also be reached by clicking.
+    static func start(_ start: Int, showing tab: Tab, of pages: [Tab]) -> Int {
+        let last = max(0, pages.count - maxPages)
+        guard let i = pages.firstIndex(of: tab) else { return min(start, last) }
+        return min(max(min(start, i - 1), i + 2 - maxPages, 0), last)
+    }
+
+    static func visible(_ pages: [Tab], start: Int) -> [Tab] {
+        let start = min(start, max(0, pages.count - maxPages))
+        return Array(pages[start...].prefix(maxPages))
+    }
 
     var body: some View {
+        let pages = Self.pages(model.view?.settings)
+        let shown = Self.visible(pages, start: model.tabStart)
         HStack(spacing: NSpace.xxs) {
-            ForEach(Self.left, id: \.self) { tabButton($0) }
+            HStack(spacing: NSpace.xxs) {
+                ForEach(shown, id: \.self) { tabButton($0) }
+            }
+            // An end with more pages past it fades out.
+            .mask {
+                HStack(spacing: 0) {
+                    fade(shown.first != pages.first, from: .leading)
+                    Rectangle().padding(.vertical, -NSpace.s)
+                    fade(shown.last != pages.last, from: .trailing)
+                }
+                // Room for a badge past the last icon.
+                // With nothing to hide, the pill slides out to the right side.
+                .padding(.horizontal, pages.count > Self.maxPages ? -NSpace.xs : -1000)
+            }
+            .animation(NMotion.fast, value: shown)
+            .onHover { over in
+                overPages = over
+                if !over { model.tabIconsHeld = false }
+            }
             Spacer(minLength: model.layout.island ? 0 : model.notch.width + 24)
             keepAwakeButton
-            ForEach(right, id: \.self) { tabButton($0) }
+            ForEach(Self.right, id: \.self) { tabButton($0) }
         }
         .padding(.horizontal, ear + 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1001,6 +1043,13 @@ struct TabBar: View {
         // the counterpart of clicking the closed notch to open it.
         .contentShape(Rectangle())
         .onTapGesture { model.stripClicked() }
+    }
+
+    private func fade(_ on: Bool, from edge: UnitPoint) -> some View {
+        LinearGradient(
+            colors: [.black.opacity(on ? 0.15 : 1), .black], startPoint: edge, endPoint: edge == .leading ? .trailing : .leading
+        )
+        .frame(width: 24).padding(.vertical, -NSpace.s)
     }
 
     private func badge(for tab: Tab) -> Int {
@@ -1048,6 +1097,7 @@ struct TabBar: View {
         let selected = model.tab == t
         let count = badge(for: t)
         return Button {
+            model.tabIconsHeld = overPages
             model.selectTab(t)
         } label: {
             Image(systemName: t.symbol).glyph(NGlyph.regular)

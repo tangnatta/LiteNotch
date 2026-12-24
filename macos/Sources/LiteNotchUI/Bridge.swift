@@ -105,6 +105,7 @@ public enum ShellCommand: Equatable {
     case panelOpened
     case tabOpened(Tab)
     case analyticsClear
+    case wellnessClear
     case setUtcOffset(secs: Int)
     case refresh
     /// The screen locked or slept, or the user is back (`ScreenPresence`).
@@ -194,6 +195,7 @@ public enum ShellCommand: Equatable {
         case .panelOpened: return c("panel_opened")
         case .tabOpened(let t): return c("tab_opened", ["tab": t.rawValue])
         case .analyticsClear: return c("analytics_clear")
+        case .wellnessClear: return c("wellness_clear")
         case .setUtcOffset(let s): return c("set_utc_offset", ["secs": s])
         case .refresh: return c("refresh")
         case .screenAway(let away): return c("screen_away", ["away": away])
@@ -231,7 +233,7 @@ public enum ShellCommand: Equatable {
 public enum SettingsSection: String, CaseIterable, Equatable {
     // Most used first: with more sections than the panel's height, the
     // last ones sit below the fold. Home's one choice lives under Day.
-    case general, notch, timer, music, calendar, notes, clipboard, agents, notifications, keepAwake, day, privacy
+    case general, notch, wellness, timer, music, calendar, notes, clipboard, agents, notifications, keepAwake, day, privacy
 }
 
 /// What the Calendar tab shows.
@@ -558,7 +560,21 @@ public final class AppModel: ObservableObject {
 /// need to observe this.
 public final class PanelState: ObservableObject {
     @Published public var expanded = false
-    @Published public var tab: Tab = .home
+    @Published public var tab: Tab = .home {
+        didSet { if !tabIconsHeld { followTab() } }
+    }
+    /// The first page icon the tab bar shows (`TabBar.visible`).
+    @Published private(set) var tabStart = 0
+    /// After a click the icons wait for the pointer to leave them: moving at
+    /// once would put another page under it, and a double click would open it.
+    var tabIconsHeld = false {
+        didSet { if !tabIconsHeld { followTab() } }
+    }
+
+    private func followTab() {
+        let start = TabBar.start(tabStart, showing: tab, of: TabBar.pages(view?.settings))
+        if start != tabStart { tabStart = start }
+    }
     /// Home shows the first-run welcome instead of the dashboard.
     @Published public var welcome = false
     /// Which Settings category is showing; other tabs deep-link through
@@ -581,6 +597,11 @@ public final class PanelState: ObservableObject {
     /// Home's big card chosen by a swipe, a dot or a button on the card;
     /// kept until the panel closes, then Auto (or the fixed choice) again.
     @Published public var homeCardHeld: HomeCardShown?
+    /// The Wellness tab shows All numbers, on this topic.
+    @Published public var wellnessNumbers = false
+    @Published public var wellnessTopic: WellnessTopic = .screen
+    /// Its list of topics on screen: a swipe there only scrolls.
+    var wellnessSidebarFrame: CGRect = .null
     /// Which way the last card change went, for its slide.
     @Published public var homeCardForward = true
     /// Where Home's big card is, in the hosting view (top-left origin), so
@@ -968,12 +989,17 @@ public final class PanelState: ObservableObject {
 
     private func setExpanded(_ value: Bool, landing land: Bool = true) {
         guard expanded != value else { return }
-        if value && land { landing() }
+        if value {
+            tabStart = 0
+            if land { landing() }
+            tabIconsHeld = false
+        }
         withAnimation(NMotion.spring) { expanded = value }
         if !value {
             keyboardRequested = false
             hoverOpenedAt = nil
             homeCardHeld = nil
+            wellnessNumbers = false
             // An unsaved Calendar form is dropped: a later hover must not
             // land on it with a field ready to take the keyboard.
             switch calendarPage {

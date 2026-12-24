@@ -121,6 +121,16 @@ fn local_midnight_ms(day: u32, utc_offset_secs: i32) -> u64 {
     ms.max(0) as u64
 }
 
+/// The day `now_ms` belongs to, turning over at 03:00 local.
+pub fn day_of(now_ms: u64, utc_offset_secs: i32) -> u32 {
+    day_index(now_ms.saturating_sub(ROLLOVER_MS), utc_offset_secs)
+}
+
+/// When day number `day` begins: its local 03:00.
+pub fn day_start_ms(day: u32, utc_offset_secs: i32) -> u64 {
+    local_midnight_ms(day, utc_offset_secs) + ROLLOVER_MS
+}
+
 /// Today's office hours, or `None` when off or not a working day.
 pub fn today(cfg: &DayConfig, now_ms: u64, utc_offset_secs: i32) -> Option<DayView> {
     if !cfg.enabled {

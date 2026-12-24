@@ -109,6 +109,8 @@ enum Msg {
     Transcripts {
         reset: bool,
         records: Vec<UsageRecord>,
+        since_ms: u64,
+        events: Vec<litenotch_core::wellness::SessionEvent>,
     },
     NowPlaying(String),
     Lid(litenotch_platform::display::Clamshell),
@@ -198,29 +200,37 @@ fn spawn_transcript_scanner(
     mut scanner: TranscriptScanner,
     codex_sessions: Option<PathBuf>,
     tx: Sender<Msg>,
-) -> Sender<u64> {
-    let (scan_tx, scan_rx) = mpsc::channel::<u64>();
+) -> Sender<(u64, bool)> {
+    let (scan_tx, scan_rx) = mpsc::channel::<(u64, bool)>();
     let _ = std::thread::Builder::new()
         .name("litenotch-usage".into())
         .spawn(move || {
             let mut codex = codex_sessions.map(CodexLimitsReader::new);
-            while let Ok(day_start) = scan_rx.recv() {
+            while let Ok((day_start, agents)) = scan_rx.recv() {
                 // Same moments as the transcripts: after an agent's hook.
                 if let Some(limits) = codex.as_mut().and_then(CodexLimitsReader::read) {
                     if tx.send(Msg::CodexLimits(limits)).is_err() {
                         break;
                     }
                 }
-                let scan = scanner.scan(day_start);
-                if (scan.reset || !scan.records.is_empty())
-                    && tx
-                        .send(Msg::Transcripts {
-                            reset: scan.reset,
-                            records: scan.records,
-                        })
-                        .is_err()
-                {
-                    break;
+                loop {
+                    let scan = scanner.scan(day_start, agents);
+                    let more = scan.more;
+                    if (scan.reset || !scan.records.is_empty() || !scan.events.is_empty())
+                        && tx
+                            .send(Msg::Transcripts {
+                                reset: scan.reset,
+                                records: scan.records,
+                                since_ms: scan.since_ms,
+                                events: scan.events,
+                            })
+                            .is_err()
+                    {
+                        return;
+                    }
+                    if !more {
+                        break;
+                    }
                 }
             }
         });
@@ -242,7 +252,8 @@ struct Loop {
     next_power: u64,
     /// The lid watcher has been asked to run.
     watching_lid: bool,
-    scan_tx: Sender<u64>,
+    /// The day to scan and whether to read agent sessions (wellness).
+    scan_tx: Sender<(u64, bool)>,
     last_scan: u64,
     scan_wanted: bool,
     /// Start of the day the transcript totals belong to.
@@ -353,7 +364,10 @@ impl Loop {
             self.scan_wanted = false;
             self.last_scan = now;
             let offset = self.core.settings().pomodoro.utc_offset_secs;
-            let _ = self.scan_tx.send(day_start_ms(now, offset));
+            let _ = (self.scan_tx).send((
+                day_start_ms(now, offset),
+                self.core.settings().wellness.enabled,
+            ));
         }
     }
 
@@ -375,7 +389,13 @@ impl Loop {
                         self.apply(Input::Power(status), now);
                     }
                 }
+                let wellness_was_on = self.core.settings().wellness.enabled;
                 self.apply(Input::Command(command), now);
+                // Off too: the scanner then notices it being turned on again.
+                if wellness_was_on != self.core.settings().wellness.enabled {
+                    self.scan_wanted = true;
+                    self.last_scan = 0;
+                }
                 // Codex reports its limits only in its session logs, so they
                 // are read again when the user comes back to it. Beta: not
                 // yet exercised with a real Codex session in front.
@@ -452,9 +472,18 @@ impl Loop {
             Msg::LidResult(ok) => self.apply(Input::LidResult { ok }, now),
             Msg::UpdateResult(answer) => self.apply(Input::UpdateChecked(answer), now),
             Msg::CodexLimits(limits) => self.apply(Input::CodexLimits(limits), now),
-            Msg::Transcripts { reset, records } => {
+            Msg::Transcripts {
+                reset,
+                records,
+                since_ms,
+                events,
+            } => {
                 if reset {
                     self.apply(Input::UsageResetToday, now);
+                    self.apply(Input::AgentRescan { since_ms }, now);
+                }
+                if !events.is_empty() {
+                    self.apply(Input::AgentEvents(events), now);
                 }
                 let offset = self.core.settings().pomodoro.utc_offset_secs;
                 let day_start = day_start_ms(now, offset);
@@ -1928,58 +1957,88 @@ mod tests {
         );
     }
 
+    /// RFC 3339 in UTC, built by hand to avoid a date dependency.
+    fn rfc3339(ms: u64) -> String {
+        let secs = ms / 1000;
+        let (h, m, s) = ((secs / 3600) % 24, (secs / 60) % 60, secs % 60);
+        let days = secs / 86_400;
+        let (mut year, mut rest) = (1970u64, days);
+        loop {
+            let len = if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) {
+                366
+            } else {
+                365
+            };
+            if rest < len {
+                break;
+            }
+            rest -= len;
+            year += 1;
+        }
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        let lens = [
+            31,
+            if leap { 29 } else { 28 },
+            31,
+            30,
+            31,
+            30,
+            31,
+            31,
+            30,
+            31,
+            30,
+            31,
+        ];
+        let mut month = 0;
+        while rest >= lens[month] {
+            rest -= lens[month];
+            month += 1;
+        }
+        format!(
+            "{year:04}-{:02}-{:02}T{h:02}:{m:02}:{s:02}Z",
+            month + 1,
+            rest + 1
+        )
+    }
+
+    #[test]
+    fn turning_wellness_on_reads_the_transcripts_again() {
+        let dir = crate::store::temp_dir("rt-wellness-rescan");
+        let project = dir.join("claude/projects/-work-api");
+        std::fs::create_dir_all(&project).unwrap();
+        let now = crate::clock::wall_ms();
+        let prompt = json!({"type":"user","timestamp":rfc3339(now),"uuid":"u1","promptId":"p1",
+                            "message":{"role":"user","content":"hello"}});
+        let reply = json!({"type":"assistant","timestamp":rfc3339(now),"requestId":"r1","cwd":"/work/api",
+                           "message":{"id":"r1","model":"claude-m","usage":{"input_tokens":1,"output_tokens":7}}});
+        std::fs::write(project.join("s1.jsonl"), format!("{prompt}\n{reply}\n")).unwrap();
+        let h = Harness::start_in(dir, FakeOs::default());
+        // Read once while wellness is off: the prompt is not counted then.
+        h.views
+            .wait("first scan", |v| v["usage"]["today"]["messages"] == 1);
+        let mut settings = litenotch_core::state::Settings::default();
+        settings.wellness.enabled = true;
+        h.send(&json!({"cmd":"set_settings","settings":settings}).to_string());
+        h.views
+            .wait("prompt counted after turning wellness on", |v| {
+                let series = v["wellness"]["series"].as_array();
+                let today = |metric: &str| {
+                    let s = series?.iter().find(|s| s["metric"] == metric)?;
+                    s["values"].as_array()?.last()?.as_f64()
+                };
+                today("decisions") == Some(1.0) && today("agent_output") == Some(7.0)
+            });
+    }
+
     #[test]
     fn todays_tokens_are_read_from_transcripts() {
         let dir = crate::store::temp_dir("rt-usage");
         let project = dir.join("claude/projects/-work-api");
         std::fs::create_dir_all(&project).unwrap();
         let now = crate::clock::wall_ms();
-        let stamp = |ms: u64| {
-            // RFC 3339 in UTC, built by hand to avoid a date dependency.
-            let secs = ms / 1000;
-            let (h, m, s) = ((secs / 3600) % 24, (secs / 60) % 60, secs % 60);
-            let days = secs / 86_400;
-            let (mut year, mut rest) = (1970u64, days);
-            loop {
-                let len = if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) {
-                    366
-                } else {
-                    365
-                };
-                if rest < len {
-                    break;
-                }
-                rest -= len;
-                year += 1;
-            }
-            let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-            let lens = [
-                31,
-                if leap { 29 } else { 28 },
-                31,
-                30,
-                31,
-                30,
-                31,
-                31,
-                30,
-                31,
-                30,
-                31,
-            ];
-            let mut month = 0;
-            while rest >= lens[month] {
-                rest -= lens[month];
-                month += 1;
-            }
-            format!(
-                "{year:04}-{:02}-{:02}T{h:02}:{m:02}:{s:02}Z",
-                month + 1,
-                rest + 1
-            )
-        };
         let line = |id: &str, ms: u64| {
-            json!({"type":"assistant","timestamp":stamp(ms),"requestId":id,"cwd":"/work/api",
+            json!({"type":"assistant","timestamp":rfc3339(ms),"requestId":id,"cwd":"/work/api",
                    "message":{"id":id,"model":"claude-m","usage":{"input_tokens":100,"output_tokens":50}}})
             .to_string()
         };

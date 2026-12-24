@@ -538,6 +538,8 @@
       "last_label": "+1"
     }
   },
+  "wellness": null,
+  "wellness_kept": 0,
   "colors": [],
   "analytics": [
     {
@@ -687,9 +689,13 @@
     "body": {
       "water_mins": 60,
       "stretch_mins": 45,
-      "show": "both"
+      "show": "both",
+      "wander": false
     },
     "notes": {
+      "enabled": false
+    },
+    "wellness": {
       "enabled": false
     }
   }

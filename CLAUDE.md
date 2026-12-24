@@ -1532,6 +1532,15 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   dir with a fresh name per helper, and the value to restore is read once
   per process; both matter (see the comments in `crates/platform/src/lid.rs`).
 
+- **Direction B on every panel page** (Dec 2026, phase 5): the shared
+  components and the remaining pages draw from `NB` (tiles #1c1c1e radius
+  16, controls #2c2c2e, buttons 8 pt squircles, the Timer/Meeting hero 30
+  semibold). Visual only; checked with `LiteNotchSnapshot` renders dark and
+  light, not yet in the running app. The closed notch and toasts were left
+  alone (Attached beside a notch must stay pixel-identical). Not done: the
+  type scale (body 12, title 13.5 kept, since 13/15 would push pages past
+  220 pt), and Agents › Usage still has two segmented switches.
+
 ## Project site
 
 `docs/index.html` (+ `styles.css`) is the project site, served from `docs/`.

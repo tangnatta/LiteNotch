@@ -26,7 +26,7 @@ counted per file and may only go down.
 
 | Kind | Use | Values |
 |---|---|---|
-| Type | `.nfont(NType.x)` | caption 10.5 · captionStrong 10.5 semibold · body 12 · bodyMedium 12 medium · emphasis 12 semibold · title 13.5 semibold · heading 17 semibold · display 26 semibold · badge 9 bold · wing 12 semibold (closed notch, peeks) · hero 52 light + heroUnit 26 · heroSmall 36 + heroSmallUnit 18 (half-width card) · code 10.5 monospaced (an agent's reply: code blocks on `NB.tile`, inline code) |
+| Type | `.nfont(NType.x)` | caption 10.5 · captionStrong 10.5 semibold · body 12 · bodyMedium 12 medium · emphasis 12 semibold · title 13.5 semibold · heading 17 semibold · display 30 semibold (the B hero: Timer and Meeting countdowns) · badge 9 bold · wing 12 semibold (closed notch, peeks) · hero 52 light + heroUnit 26 · heroSmall 36 + heroSmallUnit 18 (half-width card) · code 10.5 monospaced (an agent's reply: code blocks on `NB.tile`, inline code) |
 | Colour | `NT.x` | text1 · text2 · text3 · fill · fillHi · hairline · panel · glassDarkTint (Liquid Glass in the dark scheme only) · knob (a switched-off toggle) · skyInk and skyShade (stars, words, handles and dunes on the office-hours sky, the same in both schemes because the picture is opaque) · accent (user's; accentText for text and icons, onAccent on it) · allow (green) · deny (red) · warning · denyRGB, warningRGB (the same two as numbers, for contrast tests) · grow · agent(claude/codex/antigravity) (the usage chart's series: orange, teal, blue) |
 | Glyph | `.glyph(NGlyph.x)` | tiny 9 · small 11 · regular 12 · large 20 · wing 11.5 semibold (closed notch, peeks) |
 | Radius | `NT.x` | radiusContainer 14 · radiusControl 8 |
@@ -35,7 +35,7 @@ counted per file and may only go down.
 | Motion | `withAnimation(NMotion.x)`, `.animation(NMotion.x, value:)` | fast 0.15 s ease-out (hover, toggles, tabs) · base 0.25 s snappy (slides, scrolls) · spring (the notch opening); all `nil` under Reduce Motion (`reduced`) |
 | Spacing | `NSpace.x` | xxs 2 · xs 4 · s 6 · m 8 · l 12 · xl 16 · xxl 24 |
 | Control height | `NControl.x` | small 22 (pills in rows, Settings controls) · regular 24 (segmented controls, toolbars; the pills' default) · decision 34 (approval and question buttons) |
-| Direction B | `NB.x`, `squircle(r)` | "Cards on black" (Dec 2026), adopted page by page, the tab bar first. Dark: panel #000 · tile #1c1c1e · control #2c2c2e (selected tab, hovered row, hairline) · border #48484a · text1 #fff · text2 #b8b8bd · text3 #94949a; light keeps the old neutrals until every page moves. Radii tile 16 · popover 12 · Settings panel 12 · cell 10 · button 8, always `.continuous` corners (`squircle`). Bar button 26 (the grid 24 wide), its glyph 13, popover row 32. Why: opaque greys read the same over any wallpaper and under glass, where white at low alpha did not |
+| Direction B | `NB.x`, `squircle(r)` | "Cards on black" (Dec 2026), now on every open-panel page (Dec 2026, phase 5: `Card`, `TextPill`, `ConfirmPill`, `SegmentedPill`, `SearchField`, `ProgressBar`, `Hairline`, `StatusTag` draw from it, and the Timer, Meeting, Music, Clipboard, Inbox, Approval, Question, Calendar and Notes pages use `NB.tile`/`NB.control`; buttons are 8 pt squircles, segmented switches stay capsules; the decision sheet's content box is `NB.radiusCell`; big artwork `NB.radiusTile`). The closed notch and the toast are not changed. Dark: panel #000 · tile #1c1c1e · control #2c2c2e (selected tab, hovered row, hairline) · border #48484a · text1 #fff · text2 #b8b8bd · text3 #94949a; light keeps the old neutrals until every page moves. Radii tile 16 · popover 12 · Settings panel 12 · cell 10 · button 8, always `.continuous` corners (`squircle`). Bar button 26 (the grid 24 wide), its glyph 13, popover row 32. Why: opaque greys read the same over any wallpaper and under glass, where white at low alpha did not |
 | Panel | `NotchGeometry`, `NPanel` | 600 × 280 · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 552 × 220 · lead card `NPanel.leadCardWidth` 226, gap `NPanel.leadCardGap` 12 |
 
 Text: SF Pro only. Hierarchy from size, weight and text1/2/3; never capitals
@@ -51,8 +51,8 @@ Pick one; a seventh needs a reason.
 2. **Full-width list:** top row of controls 24 high, rows with icon 20 + gap 8 (Sessions, Inbox, Clipboard, Calendar).
 3. **Sidebar + pane:** sidebar `NB.sidebarWidth` (150, rows `NB.sidebarRow` 28, icons `NB.sidebarGlyph` 15), no hairline; pane of `SectionLabel` headers over panels (`NB.tile`, `NB.radiusPanel` 12) of title + caption + control rows (Settings).
 4. **Detail with label column:** `BackButton` header, labels 62 wide in caption text3 (Calendar detail and edit).
-5. **Media hero:** artwork 150, heading 17 title (Music).
-6. **Decision sheet:** replaces the tab bar; content box radius 14; three equal buttons 34 high (Approval, Question).
+5. **Media hero:** artwork 150 (radius `NB.radiusTile` 16), heading 17 title (Music).
+6. **Decision sheet:** replaces the tab bar; content box on `NB.tile`, radius `NB.radiusCell` 10; three equal buttons 34 high (Approval, Question).
 
 ## Components to reuse
 

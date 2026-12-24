@@ -1077,6 +1077,30 @@
       "toggles": [
         "keep_awake"
       ]
+    },
+    "home": {
+      "tiles": [
+        {
+          "kind": "card",
+          "size": "big"
+        },
+        {
+          "kind": "timer",
+          "size": "small"
+        },
+        {
+          "kind": "agents",
+          "size": "small"
+        },
+        {
+          "kind": "event",
+          "size": "small"
+        },
+        {
+          "kind": "notification",
+          "size": "small"
+        }
+      ]
     }
   }
 }

@@ -16,6 +16,7 @@ use crate::caffeine::{AwakeMode, LidState};
 use crate::calendar::AttendeeStatus;
 use crate::clipboard::ClipKind;
 use crate::day::{DayIcons, HomeCard};
+use crate::home::{TileKind, TileSize};
 use crate::notify::Priority;
 use crate::pomodoro::{Phase, RunState};
 use crate::state::{
@@ -112,6 +113,11 @@ pub fn schema() -> Value {
         "terminal_apps": crate::state::TERMINAL_APPS,
         "brew_command": BREW_COMMAND,
         "brew_command_beta": BREW_COMMAND_BETA,
+        "home": {
+            "default": crate::home::DEFAULT_TILES,
+            "presets": crate::home::PRESETS.iter().map(|(n, t)| (n.to_string(), json!(t))).collect::<serde_json::Map<_, _>>(),
+            "sizes": crate::home::TILE_KINDS.iter().map(|k| (json!(k).as_str().unwrap_or_default().to_owned(), json!(k.sizes()))).collect::<serde_json::Map<_, _>>(),
+        },
         "enums": {
             "theme": variants!(ThemeChoice: System, Dark, Light),
             "notch_style": variants!(NotchStyle: Attached, Island),
@@ -136,6 +142,9 @@ pub fn schema() -> Value {
             "tab": variants!(Tab: Home, Music, Timer, Clipboard, Agents, Inbox, Settings, Calendar, Notes, Mac),
             "bar_page": variants!(BarPage: Home, Music, Timer, Clipboard, Agents, Calendar, Notes, Mac, Unknown),
             "bar_toggle": variants!(BarToggle: KeepAwake, Focus, Unknown),
+            "tile_kind": variants!(TileKind: Card, NowPlaying, Timer, Agents, Body, Notes, Day, Usage,
+                Event, Clipboard, Notification, Awake, Disk, Unknown),
+            "tile_size": variants!(TileSize: Small, Wide, Big, Strip, Unknown),
             "attendee_status": variants!(AttendeeStatus: Accepted, Declined, Tentative, Pending, Unknown),
             "peek_kind": variants!(PeekKind: TrackChanged, TimeWarning, EyeBreak, Move, Quote, StillWorking, Battery, Sound, Thermal),
             "activity_kind": variants!(ActivityKind: Idle, Approval, Banner, Pomodoro, Media, Caffeine, Agent,

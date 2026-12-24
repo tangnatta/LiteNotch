@@ -150,6 +150,27 @@
       "dark",
       "light"
     ],
+    "tile_kind": [
+      "card",
+      "now_playing",
+      "timer",
+      "agents",
+      "body",
+      "notes",
+      "day",
+      "usage",
+      "event",
+      "clipboard",
+      "notification",
+      "awake",
+      "disk"
+    ],
+    "tile_size": [
+      "small",
+      "wide",
+      "big",
+      "strip"
+    ],
     "update_channel": [
       "stable",
       "beta"
@@ -161,6 +182,151 @@
       "available",
       "failed"
     ]
+  },
+  "home": {
+    "default": [
+      {
+        "kind": "card",
+        "size": "big"
+      },
+      {
+        "kind": "timer",
+        "size": "small"
+      },
+      {
+        "kind": "agents",
+        "size": "small"
+      },
+      {
+        "kind": "event",
+        "size": "small"
+      },
+      {
+        "kind": "notification",
+        "size": "small"
+      }
+    ],
+    "presets": {
+      "developer": [
+        {
+          "kind": "agents",
+          "size": "big"
+        },
+        {
+          "kind": "usage",
+          "size": "wide"
+        },
+        {
+          "kind": "timer",
+          "size": "small"
+        },
+        {
+          "kind": "event",
+          "size": "small"
+        }
+      ],
+      "focus": [
+        {
+          "kind": "timer",
+          "size": "big"
+        },
+        {
+          "kind": "body",
+          "size": "wide"
+        },
+        {
+          "kind": "day",
+          "size": "small"
+        },
+        {
+          "kind": "now_playing",
+          "size": "small"
+        }
+      ],
+      "music": [
+        {
+          "kind": "now_playing",
+          "size": "big"
+        },
+        {
+          "kind": "timer",
+          "size": "wide"
+        },
+        {
+          "kind": "event",
+          "size": "small"
+        },
+        {
+          "kind": "awake",
+          "size": "small"
+        }
+      ]
+    },
+    "sizes": {
+      "agents": [
+        "small",
+        "wide",
+        "big"
+      ],
+      "awake": [
+        "small",
+        "wide"
+      ],
+      "body": [
+        "small",
+        "wide",
+        "big"
+      ],
+      "card": [
+        "big"
+      ],
+      "clipboard": [
+        "small",
+        "wide",
+        "strip"
+      ],
+      "day": [
+        "small",
+        "wide",
+        "big",
+        "strip"
+      ],
+      "disk": [
+        "small",
+        "wide"
+      ],
+      "event": [
+        "small",
+        "wide",
+        "strip"
+      ],
+      "notes": [
+        "small",
+        "wide",
+        "big"
+      ],
+      "notification": [
+        "small",
+        "wide",
+        "strip"
+      ],
+      "now_playing": [
+        "small",
+        "wide",
+        "big",
+        "strip"
+      ],
+      "timer": [
+        "small",
+        "wide",
+        "big"
+      ],
+      "usage": [
+        "small",
+        "wide",
+        "strip"
+      ]
+    }
   },
   "limits": {
     "agent.approval_timeout_secs": [

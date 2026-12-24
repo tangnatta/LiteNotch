@@ -278,6 +278,7 @@ pub struct Settings {
     pub notes: NotesConfig,
     pub mac: MacConfig,
     pub tab_bar: TabBarConfig,
+    pub home: crate::home::HomeConfig,
 }
 
 /// The Utilities tab (saved as `mac`): free disk space, caches to clean, large downloads and
@@ -1280,6 +1281,7 @@ impl Core {
             peek: settings.peek.clone().sanitized(),
             mac: settings.mac.clone().normalized(),
             tab_bar: settings.tab_bar.clone().normalized(),
+            home: settings.home.clone().normalized(),
             body,
             ..settings
         };
@@ -2024,6 +2026,7 @@ impl Core {
         settings.body = settings.body.normalized();
         settings.mac = settings.mac.normalized();
         settings.tab_bar = settings.tab_bar.normalized();
+        settings.home = settings.home.normalized();
         self.body.set_config(&settings.body, !self.is_away(), now);
         if !settings.media.enabled {
             self.media.set(None);

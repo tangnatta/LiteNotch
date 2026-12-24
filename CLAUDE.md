@@ -454,12 +454,44 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   being composed.
   Tested with a real `NotchPanel` that is never shown; not tried in the
   running app or with VoiceOver.
-- **Shell layout.** Tabs: Home (dashboard: now playing, timer, agents
-  once one is connected or a session was heard, inbox), Music, Timer, Clipboard, Agents (Sessions | Usage) on the left of
-  the notch; keep-awake toggle (cup icon), Calendar (only while
-  `settings.calendar.enabled`; the left has no room for a sixth icon beside
-  a hardware notch), Notes and Utilities (each only while on), Inbox, Settings on
-  the right (`TabBar.right`).
+- **Shell layout.** Home (dashboard: now playing, timer, agents once one
+  is connected or a session was heard, inbox), Music, Timer, Clipboard,
+  Agents (Sessions | Usage), Calendar, Notes, Utilities are pages of the
+  tab bar (`TabBar`, direction B, Dec 2026), which is the user's
+  (`settings.tab_bar`, Settings › Look › Tab bar: eye and up/down arrows,
+  no drag). Left: the pages in `pages` order minus `hidden`, as many as
+  fit (`TabBar.fits`: 5 beside a camera housing in Attached, all 8
+  otherwise), then a 2 × 2 grid button whose popover (`MoreMenu`, drawn
+  inside the panel, not an `NSPopover`) holds the rest and "Edit tab bar".
+  A page opened from it takes no place in the bar; the grid button shows
+  it is selected. Calendar, Notes and Utilities are skipped while their
+  feature is off, never removed. Right: up to three quick switches
+  (`toggles`, default Keep awake; Focus = `pomodoro_toggle` is the only
+  other one, since Hold alerts, Pause clips and Mute mic from the design
+  are not in the core yet), then pin, Inbox and Settings, fixed. The
+  defaults are today's tabs, so an existing user keeps every page; beside
+  a notch Calendar, Notes and Utilities moved from the right side into the
+  grid (six right-side icons overflowed 600 pt, a known failure in
+  `OverflowTests`, now passing: 569 + 30 pt for a third switch). Buttons
+  are 26 pt with gap 4 and a 16 pt inset, not the mockups' gap 8 and 24 pt,
+  which do not fit. ⌘1…9 and swipes follow bar, grid, Inbox, Settings
+  (`swipeTabs`). The core repairs the lists (`TabBarConfig::normalized`:
+  unknown and repeated entries dropped, missing pages appended, Home never
+  hidden, at most `MAX_BAR_TOGGLES`).
+  **Pin** (`PanelState.pinned`, not saved): the panel stays open when the
+  pointer leaves or a click lands in another app; the accent pin shows it.
+  Clicking it again, the tab-bar background, or Esc (the first Esc unpins
+  and closes the grid, the second closes) ends it; closing drops it.
+  **Edit keys** (reported Dec 2026): ⌘A ⌘C ⌘V ⌘X ⌘Z ⇧⌘Z did nothing in the
+  panel's fields, because an accessory app has no main menu and those keys
+  are the Edit menu's. `NotchPanel.performKeyEquivalent` now sends the
+  standard actions to the first responder (by key code, like ⌘1…9, so
+  other layouts work). Drag-select did nothing either: fields asked for the
+  keyboard on a tap, i.e. on mouse up, so the press reached a panel that
+  could not become key and no field editor started. `NotchPanel.sendEvent`
+  now takes the keyboard on a press over an editable field or text view.
+  Tab bar, pin and both fixes are unit-tested and seen in snapshots only,
+  not yet in the running app.
   Settings is a sidebar of sections (`AppModel.settingsSection`,
   so other tabs can deep-link), grouped by task and ordered most used first
   since the last ones sit below the fold: General (launch at login, hover,

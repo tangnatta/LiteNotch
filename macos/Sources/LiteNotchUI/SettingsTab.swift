@@ -87,7 +87,7 @@ enum SettingsSearch {
                 "Notify me if I keep working on a break", "Show Wellness tab", "History",
             ]
         case .day:
-            return ["Day progress", "Starts", "Ends", "Days", "Icon", "Animate", "Home's big card", "Water & stretch", "Show"]
+            return ["Day progress", "Starts", "Ends", "Days", "Icon", "Animate", "Big gauges card", "Water & stretch"]
         case .music:
             return [
                 "Show now playing", "Progress ring", "Lyrics",
@@ -733,53 +733,24 @@ struct SettingsTab: View {
                     "Animate", $draft.day.motion,
                     caption: "The sun turns slowly, the tree sways.")
             }
-            // Home's big card shows the day, the gauges (Wellness) or the music.
         }
         header("Home")
         panel {
-            wideRow("Home's big card", caption: homeCardCaption) {
+            // Which cards a tile shows moved to Home's own edit mode (Dec 2026 review).
+            row(
+                "Big gauges card",
+                caption: "Which cards each Home tile flips through: right-click Home, Edit Home, then the stack button."
+            ) {
                 SegmentedPill(
-                    options: [(HomeCard.auto, "Auto"), (.day, "Day"), (.media, "Music"), (.body, "Water & stretch")],
-                    selection: $draft.day.homeCard, label: "Home's big card", height: NControl.small,
-                    symbols: ["wand.and.stars", "sun.max", "music.note", "figure.mind.and.body"])
+                    options: [(BodyShow.water, "Water"), (.both, "Water and stretch")],
+                    selection: $draft.body.show, label: "Big gauges card", height: NControl.small,
+                    symbols: ["drop", "figure.flexibility"])
             }
-            .opacity(homeCardWorks ? 1 : NT.disabledOpacity)
-            if draft.day.homeCard == .body {
-                row("Show") {
-                    SegmentedPill(
-                        options: [(BodyShow.water, "Water"), (.both, "Water and stretch")],
-                        selection: $draft.body.show, label: "Show", height: NControl.small,
-                        symbols: ["drop", "figure.flexibility"])
-                }
-                .opacity(bodyOn ? 1 : NT.disabledOpacity)
-            }
+            .opacity(bodyOn ? 1 : NT.disabledOpacity)
         }
     }
 
     private var bodyOn: Bool { draft.body.waterMins > 0 || draft.body.stretchMins > 0 || draft.body.wander }
-
-    /// The chosen big card has something to show.
-    private var homeCardWorks: Bool {
-        switch draft.day.homeCard {
-        case .body: return bodyOn
-        case .auto: return bodyOn || draft.day.enabled
-        default: return draft.day.enabled
-        }
-    }
-
-    private var homeCardCaption: String {
-        if !homeCardWorks {
-            return draft.day.homeCard == .body
-                ? "Water and stretch are off (Wellness); it shows now playing."
-                : "Day progress is off; until it is on, it shows now playing."
-        }
-        switch draft.day.homeCard {
-        case .body: return "Water and stretch gauges, always."
-        case .auto: return "Low gauges or a new song first, then the day or music."
-        case .day: return "How far through the day, always."
-        case .media: return "Now playing, always."
-        }
-    }
 
     @ViewBuilder private var music: some View {
         panel {

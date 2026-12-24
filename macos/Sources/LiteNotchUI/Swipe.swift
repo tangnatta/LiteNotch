@@ -77,7 +77,7 @@ public struct SwipeTracker {
             guard max(ax, ay) >= Self.lockAfter else { return nil }
             // Sideways only when clearly sideways: a list scrolled down a
             // little askew must not change the tab. Up/down counts only
-            // over Home's big card, and on Wellness when it is steep.
+            // over a Home stack, and on Wellness when it is steep.
             axis = ax >= Self.sidewaysRatio * ay ? .horizontal : .vertical
         }
         let along = axis == .horizontal ? sum.width : sum.height
@@ -109,8 +109,8 @@ extension PanelState {
 
     /// A finished step from `SwipeTracker`: left/right anywhere in the open
     /// panel moves one tab, round from Settings to Home and back; up/down
-    /// that began over Home's big card moves one card page and stops at the
-    /// ends, and on Wellness changes its page. Nothing while an approval or the welcome is showing or a text
+    /// that began over a Home stack moves that stack one card and stops at
+    /// the ends, and on Wellness changes its page. Nothing while an approval or the welcome is showing or a text
     /// field has the keyboard.
     public func swiped(_ step: SwipeTracker.Step, from start: CGPoint?) {
         guard expanded, !keyboardRequested, !welcome, view?.agents.pending.isEmpty ?? true else { return }
@@ -131,13 +131,6 @@ extension PanelState {
                 stepStack(first, forward: step.forward, vm)
                 return
             }
-            guard homeCardFrame.contains(start) else { return }
-            let pages = HomeCardPick.pages(vm)
-            let current = HomeCardPick.card(vm, nowMs: NotchClock().ms(), held: homeCardHeld)
-            guard let i = pages.firstIndex(of: current) else { return }
-            let j = i + (step.forward ? 1 : -1)
-            guard pages.indices.contains(j) else { return }
-            showHomeCard(pages[j], from: current)
         }
     }
 
@@ -177,28 +170,6 @@ extension PanelState {
             wellnessNumbers = numbers
         }
     }
-
-    /// Keeps Home's big card on `card` until the panel closes: a swipe, a
-    /// dot, or a button on the card. With `from` (a swipe or a dot) the
-    /// change slides: up to a later page, down to an earlier one.
-    public func showHomeCard(_ card: HomeCardShown, from current: HomeCardShown? = nil) {
-        guard homeCardHeld != card else { return }
-        guard let current, let vm = view else {
-            homeCardHeld = card
-            return
-        }
-        let pages = HomeCardPick.pages(vm)
-        let forward = (pages.firstIndex(of: card) ?? 0) > (pages.firstIndex(of: current) ?? 0)
-        let slide = { withAnimation(NMotion.base) { self.homeCardHeld = card } }
-        if forward == homeCardForward {
-            slide()
-        } else {
-            // The outgoing card leaves with the transition it was last drawn
-            // with, so the new direction must be drawn once before the change.
-            homeCardForward = forward
-            DispatchQueue.main.async(execute: slide)
-        }
-    }
 }
 
 /// The page dots, inside the card's right edge while there is more than
@@ -223,8 +194,8 @@ struct AutoHidingDots<Page: Hashable>: ViewModifier {
                 if pages.count > 1 {
                     CardPageDots(pages: pages, shown: shown, name: name, select: select)
                         .padding(.trailing, 1)
-                        .opacity(visible ? 1 : 0)
-                        .allowsHitTesting(visible)
+                        // Faint, not gone: a stack is seen to be one (Dec 2026 review).
+                        .opacity(visible ? 1 : 0.35)
                         .animation(NMotion.base, value: visible)
                 }
             }
@@ -240,7 +211,7 @@ struct AutoHidingDots<Page: Hashable>: ViewModifier {
     }
 }
 
-/// Dots down the right edge of Home's big card, one per page; the shown
+/// Dots down the right edge of a Home stack, one per card; the shown
 /// one is bright. A click shows that page.
 struct CardPageDots<Page: Hashable>: View {
     let pages: [Page]
@@ -250,31 +221,27 @@ struct CardPageDots<Page: Hashable>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(pages, id: \.self) { page in
+            ForEach(Array(pages.enumerated()), id: \.element) { n, page in
                 Button {
                     select(page)
                 } label: {
                     Circle()
                         .fill(page == shown ? NT.text1 : NT.text3)
                         .frame(width: 4, height: 4)
-                        .frame(width: 10, height: 10)
+                        .frame(width: 16, height: 16)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(name(page))
+                .accessibilityLabel(Text(verbatim: "Page \(n + 1) of \(pages.count), \(name(page))"))
                 .accessibilityAddTraits(page == shown ? .isSelected : [])
             }
         }
-    }
-
-}
-
-extension HomeCardShown {
-    static func name(_ page: HomeCardShown) -> String {
-        switch page {
-        case .day: return "Day progress"
-        case .body: return "Gauges"
-        case .media: return "Now playing"
+        .accessibilityElement(children: .contain)
+        .accessibilityAdjustableAction { dir in
+            guard let i = pages.firstIndex(of: shown) else { return }
+            let j = dir == .increment ? i + 1 : i - 1
+            if pages.indices.contains(j) { select(pages[j]) }
         }
     }
+
 }

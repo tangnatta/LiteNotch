@@ -62,6 +62,7 @@ final class CardSwipeTests: XCTestCase {
         var v = try ViewModel.decode(Data(contentsOf: url))
         v.settings.day.homeCard = .auto
         v.day = day ? DayView(startMs: 0, endMs: 1, line: "") : nil
+        v.settings.day.enabled = day
         if !body { v.body = nil }
         v.settings.calendar.enabled = calendar
         v.settings.notes.enabled = notes
@@ -71,7 +72,7 @@ final class CardSwipeTests: XCTestCase {
         let p = model.primary
         p.open()
         p.selectTab(.home)
-        p.homeCardFrame = CGRect(x: 0, y: 0, width: 236, height: 150)
+        p.homeStackFrames[.day] = CGRect(x: 0, y: 0, width: 236, height: 150)
         return p
     }
 
@@ -79,34 +80,53 @@ final class CardSwipeTests: XCTestCase {
     private let up = SwipeTracker.Step(axis: .vertical, forward: false)
     private let onCard = CGPoint(x: 100, y: 80)
 
+    private func pages(_ p: PanelState) -> [TileKind] { StackPick.pages(.cardStack(), shown: p.homeShown) }
+
     func testPagesAreTheCardsWithSomethingToShow() throws {
-        XCTAssertEqual(HomeCardPick.pages(try panel().view!), [.day, .body, .media])
-        XCTAssertEqual(HomeCardPick.pages(try panel(day: false).view!), [.body, .media])
-        XCTAssertEqual(HomeCardPick.pages(try panel(day: false, body: false).view!), [.media])
+        XCTAssertEqual(pages(try panel()), [.day, .body, .nowPlaying])
+        XCTAssertEqual(pages(try panel(day: false)), [.body, .nowPlaying])
+        XCTAssertEqual(pages(try panel(day: false, body: false)), [.nowPlaying])
     }
 
     func testUpAndDownOverTheCardMoveOnePageAndStopAtTheEnds() throws {
         let p = try panel()
-        p.homeCardHeld = .day
+        XCTAssertEqual(p.view?.settings.home.tiles.first, .cardStack(), "the old big card is the default's first stack")
+        p.homeStackHeld[.day] = .day
         p.swiped(down, from: onCard)
-        XCTAssertEqual(p.homeCardHeld, .body)
+        XCTAssertEqual(p.homeStackHeld[.day], .body)
         p.swiped(down, from: onCard)
         p.swiped(down, from: onCard)
-        XCTAssertEqual(p.homeCardHeld, .media)
+        XCTAssertEqual(p.homeStackHeld[.day], .nowPlaying)
         p.swiped(up, from: CGPoint(x: 400, y: 80))
-        XCTAssertEqual(p.homeCardHeld, .media, "up/down beside the card does nothing")
+        XCTAssertEqual(p.homeStackHeld[.day], .nowPlaying, "up/down beside the card does nothing")
+    }
+
+    /// Reported wish (Dec 2026): every tile a stack; a swipe pages only the tile under it.
+    func testASwipePagesOnlyTheStackUnderIt() throws {
+        let p = try panel()
+        var vm = try XCTUnwrap(p.view)
+        vm.settings.home.tiles = [.cardStack(), HomeTile([.timer, .awake], .wide)]
+        p.app?.apply(vm)
+        p.homeStackFrames[.timer] = CGRect(x: 250, y: 0, width: 236, height: 70)
+        p.swiped(down, from: CGPoint(x: 300, y: 30))
+        XCTAssertEqual(p.homeStackHeld[.timer], .awake)
+        XCTAssertNil(p.homeStackHeld[.day], "the big stack beside it stays")
+        p.homeStackHeld[.day] = .day
+        p.swiped(down, from: onCard)
+        XCTAssertEqual(p.homeStackHeld[.day], .body)
+        XCTAssertEqual(p.homeStackHeld[.timer], .awake)
     }
 
     func testTheSlideFollowsTheDirection() throws {
         let p = try panel()
-        p.showHomeCard(.body, from: .day)
+        p.showStack(.day, .body, forward: true)
         XCTAssertTrue(p.homeCardForward)
-        XCTAssertEqual(p.homeCardHeld, .body)
-        p.showHomeCard(.day, from: .body)
+        XCTAssertEqual(p.homeStackHeld[.day], .body)
+        p.showStack(.day, .day, forward: false)
         XCTAssertFalse(p.homeCardForward, "set first, the change follows a moment later")
         let done = expectation(description: "changed")
         DispatchQueue.main.async {
-            XCTAssertEqual(p.homeCardHeld, .day)
+            XCTAssertEqual(p.homeStackHeld[.day], .day)
             done.fulfill()
         }
         wait(for: [done], timeout: 1)
@@ -114,18 +134,21 @@ final class CardSwipeTests: XCTestCase {
 
     func testTheChoiceHoldsUntilThePanelCloses() throws {
         let p = try panel()
-        p.showHomeCard(.body)
+        p.showStack(.day, .body, forward: true)
         let vm = try XCTUnwrap(p.view)
         // Auto alone would show the day (the gauges are full).
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: 0, held: nil), .day)
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: 0, held: p.homeCardHeld), .body)
+        XCTAssertEqual(bigCard(vm, nowMs: 0), .day)
+        XCTAssertEqual(bigCard(vm, nowMs: 0, held: p.homeStackHeld[.day]), .body)
+        p.setHome { $0.raise(0, .nowPlaying) }
+        XCTAssertTrue(p.homeStackHeld.isEmpty, "an edit can change the stack's first card, its key")
+        p.showStack(.day, .body, forward: true)
         p.close()
-        XCTAssertNil(p.homeCardHeld)
+        XCTAssertTrue(p.homeStackHeld.isEmpty)
     }
 
     func testAHeldCardWithNothingToShowGivesWay() throws {
         let vm = try XCTUnwrap(try panel(body: false).view)
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: 0, held: .body), .day)
+        XCTAssertEqual(bigCard(vm, nowMs: 0, held: .body), .day)
     }
 
     func testLeftAndRightMoveOneTabInTheBarsOrder() throws {

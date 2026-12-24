@@ -651,12 +651,10 @@ public final class PanelState: ObservableObject {
     /// The days the Calendar strip lights, as last worked out. Not
     /// published (layout only); tests read it.
     var calendarLit: [Int] = []
-    /// Home's big card chosen by a swipe, a dot or a button on the card;
-    /// kept until the panel closes, then Auto (or the fixed choice) again.
-    @Published public var homeCardHeld: HomeCardShown?
-    /// The same for each stack, by the stack's first kind.
+    /// The card each Home stack shows, chosen by a swipe, a dot or a button
+    /// on it, by the stack's first kind; kept until the panel closes.
     @Published public var homeStackHeld: [TileKind: TileKind] = [:]
-    /// Where each stack is, as `homeCardFrame`. Not published: layout only.
+    /// Where each stack is (global), for `swiped`. Not published: layout only.
     var homeStackFrames: [TileKind: CGRect] = [:]
     /// Whether a Home tile of `kind` can draw now: built, its feature on, its data there.
     public func homeShown(_ kind: TileKind) -> Bool {
@@ -683,6 +681,8 @@ public final class PanelState: ObservableObject {
     public func setHome(_ change: (inout HomeConfig) -> Void) {
         guard var s = view?.settings else { return }
         change(&s.home)
+        // Picks are keyed by a stack's first card, which an edit may change.
+        homeStackHeld = [:]
         send(.setSettings(s))
     }
     /// The Wellness tab shows All numbers, on this topic.
@@ -692,9 +692,6 @@ public final class PanelState: ObservableObject {
     var wellnessSidebarFrame: CGRect = .null
     /// Which way the last card change went, for its slide.
     @Published public var homeCardForward = true
-    /// Where Home's big card is, in the hosting view (top-left origin), so
-    /// an up/down swipe counts only over it. Not published: layout only.
-    var homeCardFrame: CGRect = .null
     /// Where the Calendar tab's date strip is while it scrolls sideways
     /// (`.null` when it fits), so a sideways swipe there scrolls it
     /// instead of changing tab. Not published: layout only.
@@ -1208,7 +1205,6 @@ public final class PanelState: ObservableObject {
             pinned = false
             moreOpen = false
             hoverOpenedAt = nil
-            homeCardHeld = nil
             homeStackHeld = [:]
             macPage = .main
             endHomeEdit()

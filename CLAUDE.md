@@ -316,24 +316,22 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `Format.growthStage`): seed before the start, two leaves to 33 %,
   sapling to 66 %, young tree, then a full tree after the end. It never
   withers. With the tree the closed notch's icon and value are green
-  (`NT.grow`), the same all day; Home stays grey. Home's big left card (Settings › Day, with day progress and the gauges;
-  `day.home_card`: Auto, Day, Music, Body) shows the day instead of now
-  playing. The rule is `HomeCardPick` (Models.swift): a fixed choice shows
-  that card, or now playing when it has nothing to show. Auto takes the
+  (`NT.grow`), the same all day; Home stays grey. Home's big left card is the first stack of
+  the default Home (see Home tiles below): day, gauges, now playing, with
+  Auto. Auto (`StackPick.auto`, Models.swift) takes the
   first that applies: the gauges if one is below 20 %; music for one
   minute after a new track starts (`media.changed_at_ms`, set by the core
   when the title or artist changes while playing); the gauges if one is
   below 50 %; the day; music while it plays; the gauges; now playing.
   Home redraws only when that answer can change, at the end of the
-  minute or when a gauge falls past 50 % or 20 % (`HomeCardTimeline`,
-  explicit `TimelineView` dates, all of them, from `HomeCardPick.changeTimesMs`, no
-  timer).
+  minute or when a gauge falls past 50 % or 20 % (explicit `TimelineView`
+  dates, all of them, from `HomeCardPick.autoTimesMs`, no timer).
   The user can pick the card themselves: dots down its right edge
-  (`CardPageDots`, the pages that have something to show, `HomeCardPick.pages`:
-  day, gauges, now playing), a two-finger swipe up or down over it, or a
-  tap on one of its buttons (Drink, Stretch, play) all set
-  `PanelState.homeCardHeld`, which wins until the panel closes; without it
-  a stretch tap past 50 % sent the card to the day under the finger.
+  (`CardPageDots`, the cards that have something to show), a two-finger
+  swipe up or down over it, or a tap on one of its buttons (Drink,
+  Stretch, play) all set `PanelState.homeStackHeld`, which wins until the
+  panel closes or Home is edited; without it a stretch tap past 50 % sent
+  the card to the day under the finger.
   **Swipes** (`Swipe.swift`): a local `.scrollWheel` monitor in
   `NotchPanelController` feeds `SwipeTracker`, which locks the axis on the
   first 8 pt (sideways only with twice as much across as down, so a list
@@ -341,12 +339,16 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   lift; momentum and a mouse wheel are ignored, the event passes on
   unchanged. Left/right anywhere on the open panel moves one tab in the
   bar's order, round from Settings to Home and back; up/down counts only
-  when it began over the big card (`homeCardFrame`), stops at the ends,
-  and slides up to a later page and down to an earlier one
-  (`homeCardForward`, drawn once before the change so the outgoing card
-  leaves the same way). The dots sit inside the card and do not slide; they show only while the
-  pointer is over the card and for 1.5 s after a page change
-  (`AutoHidingDots`), then fade out. None while an approval, the welcome or a
+  when it began over a stack (`homeStackFrames`), pages only that stack,
+  stops at the ends, and slides up to a later card and down to an earlier
+  one (`homeCardForward`, shared by every stack, drawn once before the
+  change so the outgoing card leaves the same way). The dots sit inside
+  the card and do not slide; they are bright while the pointer is over the
+  card and for 1.5 s after a change (`AutoHidingDots`), faint (35 %) the
+  rest of the time so a stack is seen to be one, 16 pt targets, read by
+  VoiceOver as "Page 2 of 3" with an adjustable action (Dec 2026 review).
+  No card a stack holds scrolls inside, so a vertical swipe never fights a
+  scroll view; a scrolling card would have to page only at its edge. None while an approval, the welcome or a
   text field is up. Direction follows the system's natural scrolling. The line under the
   number is one of `DAY_LINES`, one per day.
   With the sun icons Home's day card sits on a grainy sky gradient at 50 % (`DaySky.swift`): morning, day, evening, night follow `Format.daySymbol`; still, no animation.
@@ -520,23 +522,30 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `TileKind::sizes`). The core repairs the list on load and save
   (`HomeConfig::normalized`: unknown kinds and repeats dropped, a kind once
   on Home, a size the first kind lacks becomes the largest it has that is
-  no larger, later kinds of a stack lacking that size dropped, the card and
-  the list alone, `auto` only with two kinds or more, tiles past 8 units
+  no larger, later kinds of a stack lacking that size dropped (edit mode
+  only offers sizes every card of the stack has, so this repairs hand-made
+  files), the list alone, an old `card` tile turned into its stack, `auto` only with two kinds or more, tiles past 8 units
   dropped). The default is the Home of before the tiles, so an update
-  changes nobody's Home (owner, Dec 2026): the big card (`card`, still
-  chosen by `day.home_card`, dots and swipe as before) and `list`
+  changes nobody's Home (owner, Dec 2026): the big card and `list`
   ("Overview", Big only), the old right-hand list (timer, next event, day
   unless the card shows it, agents once one is connected, inbox) drawn by
   the same `HomeRow` in its row form (`\.homeInList`). The grid of the
   first tile builds (card plus timer, agents, notification, keep awake) is
-  preset General. **Stacks**: a tile shows one kind of its stack at a
+  preset General. **Every tile is a stack** (the user's choice, Dec 2026):
+  the big card stopped being a kind of its own (`card`, kept only so old
+  files load, never offered) and is an ordinary stack of day, gauges and
+  music (`home::card_stack` / `HomeTile.cardStack`); an old saved `card`
+  becomes that stack on load, Auto, or with a fixed `day.home_card` that
+  kind first and Auto off. Settings › Day's "Home's big card" picker is
+  gone; which cards a tile flips through is chosen in Edit Home's stack
+  menu (add, move up, remove, Auto). The size button carries a resize icon
+  ("‹ Big ›" alone read as paging). **Stacks**: a tile shows one kind of its stack at a
   time, with the card's dots (`AutoHidingDots`, now generic) and an up/down
   two-finger swipe over it (`homeStackFrames`, `PanelState.stepStack`);
   a pick holds until the panel closes (`homeStackHeld`, by the stack's
   first kind). With Auto, `StackPick.auto` runs the card's order (gauge
   under 20 %, new track for a minute, gauge under 50 %, day, music playing,
-  gauges, now playing) over the stack's kinds, else its first; the card's
-  own Auto now calls the same function, and a stack redraws at the same
+  gauges, now playing) over the stack's kinds, else its first, and a stack redraws at the same
   moments (`HomeCardPick.autoTimesMs`, no timer). Presets General, Developer, Focus, Music are core
   constants (`PRESETS`), mirrored in the shell (`HomeConfig.presets`,
   checked by `ParityTests` against `schema.json`'s `home`). Placement

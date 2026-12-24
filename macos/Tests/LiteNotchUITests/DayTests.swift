@@ -72,12 +72,12 @@ final class DayTests: XCTestCase {
         var vm = try fixture("day")
         let now = 1_000_000
         XCTAssertEqual(vm.settings.day.homeCard, .auto)
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: now), .day, "nothing playing")
+        XCTAssertEqual(bigCard(vm, nowMs: now), .day, "nothing playing")
         vm.settings.day.homeCard = .media
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: now), .media)
+        XCTAssertEqual(bigCard(vm, nowMs: now), .media)
         vm.settings.day.homeCard = .day
         vm.day = nil
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: now), .media, "day progress off or a day off")
+        XCTAssertEqual(bigCard(vm, nowMs: now), .media, "day progress off or a day off")
     }
 
     /// Auto: a new song has the card for a minute, then the day takes it
@@ -88,18 +88,18 @@ final class DayTests: XCTestCase {
         vm.media = MediaView(
             app: "Music", title: "One", artist: "Band", album: "", playing: true, durationMs: nil,
             positionMs: nil, positionAtMs: start, controllable: true, artworkPath: nil, changedAtMs: start)
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: start + 59_999), .media)
-        XCTAssertEqual(HomeCardPick.nextChangeMs(vm, nowMs: start + 10_000), start + 60_000)
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: start + 60_000), .day)
-        XCTAssertNil(HomeCardPick.nextChangeMs(vm, nowMs: start + 60_000))
+        XCTAssertEqual(bigCard(vm, nowMs: start + 59_999), .media)
+        XCTAssertEqual(HomeCardPick.autoTimesMs(vm, nowMs: start + 10_000).first, start + 60_000)
+        XCTAssertEqual(bigCard(vm, nowMs: start + 60_000), .day)
+        XCTAssertNil(HomeCardPick.autoTimesMs(vm, nowMs: start + 60_000).first)
         vm.media?.playing = false
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: start), .day, "paused: no minute")
+        XCTAssertEqual(bigCard(vm, nowMs: start), .day, "paused: no minute")
         vm.media?.playing = true
         vm.media?.changedAtMs = nil
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: start), .day, "no track change seen")
+        XCTAssertEqual(bigCard(vm, nowMs: start), .day, "no track change seen")
         vm.day = nil
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: start + 999_999), .media, "nothing else on")
-        XCTAssertNil(HomeCardPick.nextChangeMs(vm, nowMs: start))
+        XCTAssertEqual(bigCard(vm, nowMs: start + 999_999), .media, "nothing else on")
+        XCTAssertNil(HomeCardPick.autoTimesMs(vm, nowMs: start).first)
     }
 
     func testNextChangeIsTheNextWholePercent() {

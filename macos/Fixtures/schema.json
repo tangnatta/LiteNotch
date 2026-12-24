@@ -190,9 +190,11 @@
   "home": {
     "default": [
       {
-        "auto": false,
+        "auto": true,
         "kinds": [
-          "card"
+          "day",
+          "body",
+          "now_playing"
         ],
         "size": "big"
       },
@@ -267,9 +269,11 @@
       ],
       "general": [
         {
-          "auto": false,
+          "auto": true,
           "kinds": [
-            "card"
+            "day",
+            "body",
+            "now_playing"
           ],
           "size": "big"
         },

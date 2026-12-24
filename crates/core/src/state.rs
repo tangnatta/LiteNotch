@@ -1353,7 +1353,7 @@ impl Core {
             peek: settings.peek.clone().sanitized(),
             mac: settings.mac.clone().normalized(),
             tab_bar: settings.tab_bar.clone().normalized(),
-            home: settings.home.clone().normalized(),
+            home: settings.home.clone().normalized(settings.day.home_card),
             body,
             ..settings
         };
@@ -2182,7 +2182,7 @@ impl Core {
         settings.body = settings.body.normalized();
         settings.mac = settings.mac.normalized();
         settings.tab_bar = settings.tab_bar.normalized();
-        settings.home = settings.home.normalized();
+        settings.home = settings.home.normalized(settings.day.home_card);
         self.body.set_config(&settings.body, !self.is_away(), now);
         (self.wellness).set_config(settings.wellness.clone(), now, self.utc_offset_secs);
         if !settings.media.enabled {

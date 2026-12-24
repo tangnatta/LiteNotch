@@ -32,12 +32,12 @@ final class BodyTests: XCTestCase {
         XCTAssertEqual(water.lastLabel, "+200 ml")
         XCTAssertEqual(vm.body?.stretch?.lastLabel, "+1")
         XCTAssertEqual(vm.settings.body.show, .both)
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: 0), .body)
+        XCTAssertEqual(bigCard(vm, nowMs: 0), .body)
         XCTAssertEqual(try fixture("body-water").settings.body.show, .water)
 
         var off = vm
         off.body = nil
-        XCTAssertEqual(HomeCardPick.card(off, nowMs: 0), .media, "gauges off: now playing instead")
+        XCTAssertEqual(bigCard(off, nowMs: 0), .media, "gauges off: now playing instead")
 
         XCTAssertNil(try fixture("idle").body)
         XCTAssertEqual(try fixture("idle").settings.body, .default)
@@ -99,6 +99,7 @@ final class HomeAutoTests: XCTestCase {
             water: GaugeView(spanMs: span, leftMs: span * pct / 100, emptyAtMs: nil),
             stretch: GaugeView(spanMs: span, leftMs: span, emptyAtMs: nil))
         v.day = day ? DayView(startMs: 0, endMs: 1, line: "") : nil
+        v.settings.day.enabled = day
         v.media = MediaView(
             app: "Music", title: "One", artist: "Band", album: "", playing: playing, durationMs: nil,
             positionMs: nil, positionAtMs: t0, controllable: true, artworkPath: nil, changedAtMs: songAt)
@@ -108,33 +109,33 @@ final class HomeAutoTests: XCTestCase {
     func testTheOrder() throws {
         let song = t0 - 10_000
         // 1. A gauge below 20 % comes before a new song.
-        XCTAssertEqual(HomeCardPick.card(try vm(pct: 19, songAt: song), nowMs: t0), .body)
+        XCTAssertEqual(bigCard(try vm(pct: 19, songAt: song), nowMs: t0), .body)
         // 2. A new song's minute.
-        XCTAssertEqual(HomeCardPick.card(try vm(pct: 30, songAt: song), nowMs: t0), .media)
-        XCTAssertEqual(HomeCardPick.card(try vm(pct: 80, songAt: song), nowMs: t0), .media)
+        XCTAssertEqual(bigCard(try vm(pct: 30, songAt: song), nowMs: t0), .media)
+        XCTAssertEqual(bigCard(try vm(pct: 80, songAt: song), nowMs: t0), .media)
         // 3. Below 50 % once the minute is over.
-        XCTAssertEqual(HomeCardPick.card(try vm(pct: 49, songAt: t0 - 60_000), nowMs: t0), .body)
+        XCTAssertEqual(bigCard(try vm(pct: 49, songAt: t0 - 60_000), nowMs: t0), .body)
         // 4. The day.
-        XCTAssertEqual(HomeCardPick.card(try vm(pct: 50, songAt: t0 - 60_000), nowMs: t0), .day)
+        XCTAssertEqual(bigCard(try vm(pct: 50, songAt: t0 - 60_000), nowMs: t0), .day)
         // 5. Music while it plays, with day progress off.
-        XCTAssertEqual(HomeCardPick.card(try vm(pct: 80, songAt: nil, day: false), nowMs: t0), .media)
+        XCTAssertEqual(bigCard(try vm(pct: 80, songAt: nil, day: false), nowMs: t0), .media)
         // 6. Nothing playing: the gauges rather than an empty card.
         XCTAssertEqual(
-            HomeCardPick.card(try vm(pct: 80, songAt: nil, playing: false, day: false), nowMs: t0), .body)
+            bigCard(try vm(pct: 80, songAt: nil, playing: false, day: false), nowMs: t0), .body)
     }
 
     func testItRedrawsWhenAGaugeFallsPastAMark() throws {
         var v = try vm(pct: 60, songAt: nil)
         // Counting: 60 % now, empty in 60 min.
         v.body?.water = GaugeView(spanMs: span, leftMs: 0, emptyAtMs: t0 + span * 60 / 100)
-        let half = try XCTUnwrap(HomeCardPick.nextChangeMs(v, nowMs: t0))
+        let half = try XCTUnwrap(HomeCardPick.autoTimesMs(v, nowMs: t0).first)
         XCTAssertEqual(BodyMath.percent(try XCTUnwrap(v.body?.water), nowMs: half - 1), 50)
         XCTAssertEqual(BodyMath.percent(try XCTUnwrap(v.body?.water), nowMs: half), 49)
-        XCTAssertEqual(HomeCardPick.card(v, nowMs: half - 1), .day)
-        XCTAssertEqual(HomeCardPick.card(v, nowMs: half), .body)
-        let low = try XCTUnwrap(HomeCardPick.nextChangeMs(v, nowMs: half))
+        XCTAssertEqual(bigCard(v, nowMs: half - 1), .day)
+        XCTAssertEqual(bigCard(v, nowMs: half), .body)
+        let low = try XCTUnwrap(HomeCardPick.autoTimesMs(v, nowMs: half).first)
         XCTAssertEqual(BodyMath.percent(try XCTUnwrap(v.body?.water), nowMs: low), 19)
-        XCTAssertNil(HomeCardPick.nextChangeMs(v, nowMs: low))
+        XCTAssertNil(HomeCardPick.autoTimesMs(v, nowMs: low).first)
     }
 }
 
@@ -186,12 +187,12 @@ final class BodyReviewTests: XCTestCase {
         v.media = MediaView(
             app: "Music", title: "One", artist: "Band", album: "", playing: true, durationMs: nil,
             positionMs: nil, positionAtMs: t0, controllable: true, artworkPath: nil, changedAtMs: t0)
-        let times = HomeCardPick.changeTimesMs(v, nowMs: t0)
+        let times = HomeCardPick.autoTimesMs(v, nowMs: t0)
         XCTAssertEqual(times.count, 3, "half, low and the end of the minute")
         XCTAssertEqual(times, times.sorted())
         XCTAssertTrue(times.contains(t0 + HomeCardPick.musicMs))
         XCTAssertLessThan(times[0], t0 + HomeCardPick.musicMs, "50 % falls first")
-        XCTAssertEqual(HomeCardPick.card(v, nowMs: times[0]), .media, "past 50 %, still the minute")
-        XCTAssertEqual(HomeCardPick.card(v, nowMs: t0 + HomeCardPick.musicMs), .body)
+        XCTAssertEqual(bigCard(v, nowMs: times[0]), .media, "past 50 %, still the minute")
+        XCTAssertEqual(bigCard(v, nowMs: t0 + HomeCardPick.musicMs), .body)
     }
 }

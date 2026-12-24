@@ -215,6 +215,7 @@ final class ParityTests: XCTestCase {
     /// new core setting must either get a control or be added here on purpose.
     private static let withoutControl: [String: String] = [
         "home.tiles": "edited on Home itself (Edit Home), not in Settings",
+        "day.home_card": "only read once, to turn an old big card into its stack (`HomeTile.cardStack`)",
         "pomodoro.utc_offset_secs": "the system's time zone, sent by the shell itself",
         "clipboard.max_item_bytes": "a memory limit, not a preference",
         "clipboard.max_total_bytes": "a memory limit, not a preference",

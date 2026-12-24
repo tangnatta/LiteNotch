@@ -3,14 +3,19 @@
 //! time; the user flips through them, or with `auto` the shell picks by the
 //! big card's rule. Older files saved {kind, size}; they still load. The shell places them first fit, row by row, and draws them;
 //! the core only keeps a list that is always valid.
+//!
+//! Every tile is a stack (Dec 2026, the user's choice): the old big card
+//! (`card`) is no longer a kind of its own but a stack of day, gauges and
+//! music (`card_stack`), which an old saved `card` turns into on load.
 
+use crate::day::HomeCard;
 use serde::{Deserialize, Serialize};
 
 /// What a tile shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TileKind {
-    /// Today's big card (Auto / Day / Music / Body, `day.home_card`).
+    /// The old big card; loads as `card_stack` and is never kept.
     Card,
     NowPlaying,
     Timer,
@@ -156,13 +161,32 @@ const fn t(kind: TileKind, size: TileSize) -> (TileKind, TileSize) {
     (kind, size)
 }
 
-/// A table of single-kind tiles as tiles.
+/// The old big card as a stack: day, gauges, music. Auto as before; a
+/// fixed `day.home_card` puts its kind first with Auto off.
+pub fn card_stack(card: HomeCard, size: TileSize) -> Tile {
+    use TileKind::{Body, Day, NowPlaying};
+    let kinds = match card {
+        HomeCard::Auto | HomeCard::Day => vec![Day, Body, NowPlaying],
+        HomeCard::Media => vec![NowPlaying, Day, Body],
+        HomeCard::Body => vec![Body, Day, NowPlaying],
+    };
+    Tile {
+        kinds,
+        size,
+        auto: card == HomeCard::Auto,
+    }
+}
+
+/// A table of single-kind tiles as tiles; `card` as its Auto stack.
 pub fn tiles(list: &[(TileKind, TileSize)]) -> Vec<Tile> {
     list.iter()
-        .map(|&(k, size)| Tile {
-            kinds: vec![k],
-            size,
-            auto: false,
+        .map(|&(k, size)| match k {
+            TileKind::Card => card_stack(HomeCard::Auto, size),
+            _ => Tile {
+                kinds: vec![k],
+                size,
+                auto: false,
+            },
         })
         .collect()
 }
@@ -234,14 +258,24 @@ impl HomeConfig {
     /// size made one the stack's first kind offers, later kinds that do not
     /// offer it dropped, the card and the list kept alone, empty stacks and
     /// tiles past the grid's 8 units dropped.
-    pub fn normalized(self) -> Self {
+    /// A saved `card` becomes its stack, picked by `home_card`.
+    pub fn normalized(self, home_card: HomeCard) -> Self {
         let mut out: Vec<Tile> = Vec::new();
         let mut seen: Vec<TileKind> = Vec::new();
         let mut used = 0;
         for tile in self.tiles {
+            let tile = if tile.kinds.first() == Some(&TileKind::Card) {
+                card_stack(home_card, TileSize::Big)
+            } else {
+                tile
+            };
             let mut kinds: Vec<TileKind> = Vec::new();
             for k in tile.kinds {
-                if k == TileKind::Unknown || seen.contains(&k) || kinds.contains(&k) {
+                if k == TileKind::Unknown
+                    || k == TileKind::Card
+                    || seen.contains(&k)
+                    || kinds.contains(&k)
+                {
                     continue;
                 }
                 kinds.push(k);
@@ -281,11 +315,10 @@ mod tests {
             {"kind": "timer", "size": "strip"},
             {"kind": "timer", "size": "small"},
             {"kind": "awake", "size": "huge"},
-            {"kind": "card", "size": "small"},
             {"kind": "usage", "size": "wide"},
         ]}))
         .expect("loads");
-        let fixed = messy.normalized();
+        let fixed = messy.normalized(HomeCard::Auto);
         assert_eq!(
             fixed.tiles,
             tiles(&[
@@ -293,17 +326,17 @@ mod tests {
                 t(TileKind::Awake, TileSize::Small),
                 t(TileKind::Usage, TileSize::Wide),
             ]),
-            "strip clamps down to big, an unknown size is small, the card (big) overflows"
+            "strip clamps down to big, an unknown size is small"
         );
     }
 
     #[test]
     fn defaults_and_presets_are_already_valid() {
         let d = HomeConfig::default();
-        assert_eq!(d.clone().normalized(), d);
+        assert_eq!(d.clone().normalized(HomeCard::Auto), d);
         for (_, list) in PRESETS {
             let c = HomeConfig { tiles: tiles(list) };
-            assert_eq!(c.clone().normalized(), c);
+            assert_eq!(c.clone().normalized(HomeCard::Auto), c);
         }
         let old: crate::state::Settings =
             serde_json::from_value(json!({"general": {}})).expect("loads");
@@ -318,7 +351,7 @@ mod tests {
             {"kinds": ["timer"], "size": "small", "auto": true},
         ]}))
         .expect("loads");
-        let fixed = c.normalized();
+        let fixed = c.normalized(HomeCard::Auto);
         assert_eq!(
             fixed.tiles[0],
             Tile {
@@ -326,14 +359,37 @@ mod tests {
                 size: TileSize::Big,
                 auto: true
             },
-            "awake has no big size, the card stays alone, a repeat goes"
+            "awake has no big size, a card in a stack goes, a repeat goes"
         );
         assert_eq!(fixed.tiles[1].kinds, [TileKind::List]);
         assert_eq!(fixed.tiles.len(), 2, "the grid is full");
         let one: HomeConfig =
             serde_json::from_value(json!({"tiles": [{"kinds": ["timer", "agents"], "size": "small", "auto": true}, {"kinds": ["body"], "size": "small", "auto": true}]}))
                 .expect("loads");
-        assert!(one.clone().normalized().tiles[0].auto);
-        assert!(!one.normalized().tiles[1].auto, "auto needs a second kind");
+        assert!(one.clone().normalized(HomeCard::Auto).tiles[0].auto);
+        assert!(
+            !one.normalized(HomeCard::Auto).tiles[1].auto,
+            "auto needs a second kind"
+        );
+    }
+
+    #[test]
+    fn an_old_big_card_becomes_its_stack() {
+        let old: HomeConfig = serde_json::from_value(json!({"tiles": [
+            {"kind": "card", "size": "big"},
+            {"kind": "list", "size": "big"},
+        ]}))
+        .expect("loads");
+        assert_eq!(
+            old.clone().normalized(HomeCard::Auto),
+            HomeConfig::default()
+        );
+        let music = old.normalized(HomeCard::Media).tiles[0].clone();
+        assert_eq!(
+            music.kinds[0],
+            TileKind::NowPlaying,
+            "a fixed choice comes first"
+        );
+        assert!(!music.auto);
     }
 }

@@ -38,6 +38,17 @@ public struct HomeTile: Codable, Equatable, Hashable {
         self.size = size
         self.auto = auto
     }
+
+    /// The old big card as a stack (the core's `card_stack`): day, gauges,
+    /// music; Auto, or a fixed `day.home_card` first with Auto off.
+    public static func cardStack(_ card: HomeCard = .auto, _ size: TileSize = .big) -> HomeTile {
+        switch card {
+        case .auto: return HomeTile([.day, .body, .nowPlaying], size, auto: true)
+        case .day: return HomeTile([.day, .body, .nowPlaying], size)
+        case .media: return HomeTile([.nowPlaying, .day, .body], size)
+        case .body: return HomeTile([.body, .day, .nowPlaying], size)
+        }
+    }
 }
 
 /// Home's tiles in order. The core repairs whatever is sent (`home::HomeConfig`).
@@ -46,12 +57,12 @@ public struct HomeConfig: Codable, Equatable {
 
     /// Mirrors the core's `DEFAULT_TILES`, `PRESETS` and `TileKind::sizes`
     /// (checked by `ParityTests`).
-    public static let `default` = HomeConfig(tiles: [.init(.card, .big), .init(.list, .big)])
+    public static let `default` = HomeConfig(tiles: [.cardStack(), .init(.list, .big)])
     public static let presets: [(name: String, tiles: [HomeTile])] = [
         (
             "general",
             [
-                .init(.card, .big), .init(.timer, .small), .init(.agents, .small), .init(.notification, .small),
+                .cardStack(), .init(.timer, .small), .init(.agents, .small), .init(.notification, .small),
                 .init(.awake, .small),
             ]
         ),
@@ -149,8 +160,9 @@ public enum HomeGrid {
 }
 
 extension TileKind {
-    /// Drawn by this build; notes and disk need data Home does not have yet.
-    public static let built: [TileKind] = allCases.filter { $0 != .notes && $0 != .disk }
+    /// Drawn by this build; notes and disk need data Home does not have yet,
+    /// and the old big card is now a stack of day, gauges and music.
+    public static let built: [TileKind] = allCases.filter { $0 != .notes && $0 != .disk && $0 != .card }
 
     public var title: String {
         switch self {
@@ -158,7 +170,7 @@ extension TileKind {
         case .nowPlaying: return "Now playing"
         case .timer: return "Timer"
         case .agents: return "Agents"
-        case .body: return "Water & stretch"
+        case .body: return "Water and stretch"
         case .notes: return "Notes"
         case .day: return "Day"
         case .usage: return "Usage"
@@ -231,6 +243,12 @@ extension HomeConfig {
 
     /// Whether `kind` is in any tile's stack.
     public func onHome(_ kind: TileKind) -> Bool { tiles.contains { $0.kinds.contains(kind) } }
+
+    /// Moves `kind` one place earlier in tile `i`'s stack; the first shows when Auto is off.
+    public mutating func raise(_ i: Int, _ kind: TileKind) {
+        guard tiles.indices.contains(i), let at = tiles[i].kinds.firstIndex(of: kind), at > 0 else { return }
+        tiles[i].kinds.swapAt(at, at - 1)
+    }
 
     /// Kinds that can join tile `i`'s stack: built, not on Home, offering its size, not solo.
     public func stackable(_ i: Int) -> [TileKind] {

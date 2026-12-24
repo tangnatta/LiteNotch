@@ -666,16 +666,8 @@ public struct DayConfig: Codable, Equatable {
 
 }
 
-/// What Home's big card shows now (`HomeCard` is the choice, this the result).
-public enum HomeCardShown: Equatable {
-    case media, day, body
-}
-
-/// The rule for Home's big card.
-///
-/// A fixed choice shows that card, or now playing when it has nothing to
-/// show (day progress off or a day off, both gauges off). Auto takes the
-/// first that applies:
+/// The marks and times of a Home stack's Auto (`StackPick.auto`), the
+/// rule the big card had before every tile became a stack:
 /// 1. the gauges, if one is below `lowPct` (20 %);
 /// 2. music, for `musicMs` (one minute) after a new track starts;
 /// 3. the gauges, if one is below `halfPct` (50 %);
@@ -688,55 +680,10 @@ public enum HomeCardPick {
     public static let lowPct = 20
     public static let halfPct = 50
 
-    /// The cards that have something to show, in page order: the day, the
-    /// gauges, now playing (always, it is the fallback).
-    public static func pages(_ vm: ViewModel) -> [HomeCardShown] {
-        var p: [HomeCardShown] = []
-        if vm.day != nil { p.append(.day) }
-        if vm.body != nil { p.append(.body) }
-        p.append(.media)
-        return p
-    }
-
-    /// `held` (the user's own pick while the panel is open) wins while it
-    /// still has something to show.
-    public static func card(_ vm: ViewModel, nowMs: Int, held: HomeCardShown?) -> HomeCardShown {
-        if let held, pages(vm).contains(held) { return held }
-        return card(vm, nowMs: nowMs)
-    }
-
-    public static func card(_ vm: ViewModel, nowMs: Int) -> HomeCardShown {
-        switch vm.settings.day.homeCard {
-        case .media: return .media
-        case .day: return vm.day != nil ? .day : .media
-        case .body: return vm.body != nil ? .body : .media
-        case .auto:
-            var kinds: [TileKind] = [.nowPlaying]
-            if vm.day != nil { kinds.append(.day) }
-            if vm.body != nil { kinds.append(.body) }
-            switch StackPick.auto(kinds, vm, nowMs: nowMs) {
-            case .day: return .day
-            case .body: return .body
-            default: return .media
-            }
-        }
-    }
-
-    /// When `card` may next give another answer without a new view model.
-    public static func nextChangeMs(_ vm: ViewModel, nowMs: Int) -> Int? {
-        changeTimesMs(vm, nowMs: nowMs).first
-    }
-
-    /// Every time ahead when `card` may give another answer without a new
-    /// view model, soonest first: the end of a new track's minute, a gauge
-    /// falling past 50 % or 20 %. All of them, not only the next: the view
-    /// is not rebuilt when one passes, so a later one must already be there.
-    public static func changeTimesMs(_ vm: ViewModel, nowMs: Int) -> [Int] {
-        guard vm.settings.day.homeCard == .auto else { return [] }
-        return autoTimesMs(vm, nowMs: nowMs)
-    }
-
-    /// The same for any Auto choice, the big card's or a stack's.
+    /// Every time ahead when a stack's Auto may give another answer without
+    /// a new view model, soonest first: the end of a new track's minute, a
+    /// gauge falling past 50 % or 20 %. All of them: the view is not rebuilt
+    /// when one passes, so a later one must already be there.
     static func autoTimesMs(_ vm: ViewModel, nowMs: Int) -> [Int] {
         var times: [Int] = []
         if newTrack(vm, nowMs: nowMs), let at = vm.media?.changedAtMs { times.append(at + musicMs) }

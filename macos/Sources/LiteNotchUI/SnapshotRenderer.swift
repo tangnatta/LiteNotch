@@ -163,7 +163,7 @@ public enum SnapshotRenderer {
                 treeSettings.settings.day.icons = .tree
                 try add("day-expanded-settings-day", treeSettings, tab: .settings, section: .day)
                 var music = vm
-                music.settings.day.homeCard = .media
+                music.settings.home.tiles = [.cardStack(.media), HomeTile(.list, .big)]
                 try add("day-music-card-expanded-home", music)
             }
             if name == "body" || name == "body-water" || name == "body-wander" {
@@ -288,7 +288,7 @@ public enum SnapshotRenderer {
                 island.settings.appearance.notchStyle = .island
                 for (label, v) in [("", vm), ("island-", island)] {
                     var w = v
-                    w.settings.home.tiles = [HomeTile(.card, .big), HomeTile(.wellness, .wide), HomeTile(.awake, .small)]
+                    w.settings.home.tiles = [HomeTile.cardStack(), HomeTile(.wellness, .wide), HomeTile(.awake, .small)]
                     try add("home-\(label)wellness-wide-expanded-home", w)
                     w.settings.home.tiles = [HomeTile(.wellness, .strip), HomeTile(.timer, .wide), HomeTile(.awake, .small)]
                     try add("home-\(label)wellness-strip-expanded-home", w)
@@ -327,7 +327,7 @@ public enum SnapshotRenderer {
                 for (label, v) in [("", vm), ("island-", island)] {
                     var stack = v
                     stack.settings.home.tiles = [
-                        HomeTile(.card, .big), HomeTile([.timer, .agents, .notification], .wide, auto: true),
+                        HomeTile.cardStack(), HomeTile([.timer, .agents, .notification], .wide, auto: true),
                         HomeTile(.awake, .small), HomeTile(.usage, .small),
                     ]
                     try add("home-\(label)stack-expanded-home", stack)

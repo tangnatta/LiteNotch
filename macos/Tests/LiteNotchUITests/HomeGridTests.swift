@@ -40,7 +40,7 @@ final class HomeGridTests: XCTestCase {
         c.add(.timer)
         XCTAssertEqual(c, general)
         c.move(0, by: 1)
-        XCTAssertEqual(c.tiles.prefix(2).map(\.kind), [.timer, .card])
+        XCTAssertEqual(c.tiles.prefix(2).map(\.kind), [.timer, .day])
         c.move(0, by: -1)
         XCTAssertEqual(c.tiles.first?.kind, .timer)
     }
@@ -56,15 +56,26 @@ final class HomeGridTests: XCTestCase {
     }
 
     func testAStackOffersKindsOfItsSizeAndLosesAutoWithOneLeft() {
-        var c = HomeConfig(tiles: [HomeTile([.timer, .agents], .small, auto: true), HomeTile(.card, .big)])
+        var c = HomeConfig(tiles: [HomeTile([.timer, .agents], .small, auto: true), HomeTile(.list, .big)])
         XCTAssertFalse(c.stackable(0).contains(.timer), "already on Home")
         XCTAssertFalse(c.stackable(0).contains(.list), "the list stays alone")
         XCTAssertTrue(c.stackable(0).contains(.awake))
-        XCTAssertEqual(c.stackable(1), [], "the card stays alone")
+        XCTAssertEqual(c.stackable(1), [], "the list takes no stack")
         c.unstack(0, .timer)
         XCTAssertEqual(c.tiles[0], HomeTile([.agents], .small))
         c.unstack(0, .agents)
-        XCTAssertEqual(c.tiles.map(\.kind), [.card])
+        XCTAssertEqual(c.tiles.map(\.kind), [.list])
+    }
+
+    func testTheBigCardIsAStackWhoseCardsCanBeReordered() {
+        var c = HomeConfig.default
+        XCTAssertEqual(c.tiles[0], HomeTile([.day, .body, .nowPlaying], .big, auto: true))
+        XCTAssertFalse(TileKind.built.contains(.card), "no longer offered on its own")
+        c.raise(0, .nowPlaying)
+        XCTAssertEqual(c.tiles[0].kinds, [.day, .nowPlaying, .body])
+        c.raise(0, .day)
+        XCTAssertEqual(c.tiles[0].kinds, [.day, .nowPlaying, .body], "the first stays first")
+        XCTAssertEqual(HomeTile.cardStack(.media).kinds.first, .nowPlaying)
     }
 
     func testAStackSizesToWhatAllItsKindsOffer() {

@@ -1121,10 +1121,12 @@
       "tiles": [
         {
           "kinds": [
-            "card"
+            "day",
+            "body",
+            "now_playing"
           ],
           "size": "big",
-          "auto": false
+          "auto": true
         },
         {
           "kinds": [

@@ -111,7 +111,7 @@ struct HomeTab: View {
             let at = snapshot ? now : clock.ms(ctx.date)
             if let k = StackPick.pick(pages, auto: t.auto, vm, nowMs: at, held: held) {
                 ZStack {
-                    tile(k, t.size)
+                    tile(k, t.size, stack: t.kind)
                         .id(k)
                         .transition(.push(from: model.homeCardForward ? .bottom : .top))
                 }
@@ -126,10 +126,11 @@ struct HomeTab: View {
         }
     }
 
-    @ViewBuilder private func tile(_ kind: TileKind, _ size: TileSize) -> some View {
+    /// One kind drawn at `size`; `stack` is the first kind of the stack it is in.
+    @ViewBuilder private func tile(_ kind: TileKind, _ size: TileSize, stack: TileKind? = nil) -> some View {
         let t = HomeTile(kind, size)
         switch t.kind {
-        case .card: cardTile
+        case .card: EmptyView()
         case .nowPlaying:
             if t.size == .big {
                 nowPlaying
@@ -148,7 +149,11 @@ struct HomeTab: View {
         case .body:
             if let gauges = vm.body {
                 if t.size == .big {
-                    BodyCard(gauges: gauges, show: vm.settings.body.show) { model.send($0) }
+                    BodyCard(gauges: gauges, show: vm.settings.body.show) { command in
+                        // A tap keeps the stack on the gauges: Auto would move on past 50 %.
+                        if let stack, model.homeStackHeld[stack] != .body { model.homeStackHeld[stack] = .body }
+                        model.send(command)
+                    }
                 } else {
                     bodyRow(gauges)
                 }
@@ -163,10 +168,12 @@ struct HomeTab: View {
     }
 
     /// The Home of before the tiles: one list, not cards. The day row only
-    /// while the big card is not on the day.
+    /// while no stack is on the day.
     private var listTile: some View {
-        let card = HomeCardPick.card(vm, nowMs: clock.ms(), held: model.homeCardHeld)
-        let cardOnDay = vm.settings.home.tiles.contains { $0.kind == .card } && card == .day
+        let now = clock.ms()
+        let cardOnDay = vm.settings.home.tiles.contains { t in
+            StackPick.pick(StackPick.pages(t, shown: shown), auto: t.auto, vm, nowMs: now, held: model.homeStackHeld[t.kind]) == .day
+        }
         return VStack(spacing: 0) {
             timerRow
             Hairline()
@@ -188,41 +195,6 @@ struct HomeTab: View {
         }
         .environment(\.homeInList, true)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    /// Today's big card: Auto, Day, Music or Body, with its dots and swipe.
-    private var cardTile: some View {
-        HomeCardTimeline(vm: vm, held: model.homeCardHeld) { shown in
-            ZStack {
-                bigCard(shown)
-                    .id(shown)
-                    .transition(.push(from: model.homeCardForward ? .bottom : .top))
-            }
-            .clipped()
-            // Outside the sliding card, so the dots stay put.
-            .modifier(
-                AutoHidingDots(pages: HomeCardPick.pages(vm), shown: shown) {
-                    model.showHomeCard($0, from: shown)
-                }
-            )
-            .background(CardFrameReporter(model: model))
-        }
-    }
-
-    @ViewBuilder private func bigCard(_ shown: HomeCardShown) -> some View {
-        switch (shown, vm.body, vm.day) {
-        case (.body, let gauges?, _):
-            BodyCard(gauges: gauges, show: vm.settings.body.show) { command in
-                // Tapping keeps the card: Auto would move on
-                // once a gauge passes 50 %.
-                model.showHomeCard(.body)
-                model.send(command)
-            }
-        case (.day, _, let day?):
-            dayCard(day)
-        default:
-            nowPlaying
-        }
     }
 
     // MARK: Day
@@ -292,7 +264,10 @@ struct HomeTab: View {
                     Spacer(minLength: 8)
                     if m.controllable {
                         MediaControls(media: m, size: 34, spacing: NSpace.l) { command in
-                            model.showHomeCard(.media)
+                            // Keeps its stack on the music (a kind is on Home once).
+                            if let t = vm.settings.home.tiles.first(where: { $0.kinds.count > 1 && $0.kinds.contains(.nowPlaying) }) {
+                                model.homeStackHeld[t.kind] = .nowPlaying
+                            }
                             model.send(command)
                         }
                         .frame(maxWidth: .infinity)
@@ -703,28 +678,6 @@ extension EnvironmentValues {
     }
 }
 
-/// Decides Home's big card (`HomeCardPick`) and decides again once, when
-/// a new track's minute is over; no timer otherwise.
-private struct HomeCardTimeline<Content: View>: View {
-    let vm: ViewModel
-    var held: HomeCardShown?
-    @ViewBuilder var content: (HomeCardShown) -> Content
-    @Environment(\.isSnapshot) private var snapshot
-    @Environment(\.clock) private var clock
-
-    var body: some View {
-        let now = clock.ms()
-        if snapshot {
-            content(HomeCardPick.card(vm, nowMs: now, held: held))
-        } else {
-            let changes = HomeCardPick.changeTimesMs(vm, nowMs: now)
-            TimelineView(ChangeSchedule(timesMs: changes)) { ctx in
-                content(HomeCardPick.card(vm, nowMs: clock.ms(ctx.date), held: held))
-            }
-        }
-    }
-}
-
 extension View {
     /// Makes a whole block jump to `tab`. Buttons inside keep their own clicks.
     fileprivate func opens(_ tab: Tab, _ name: String, _ model: PanelState) -> some View {
@@ -807,12 +760,12 @@ struct WelcomeCard: View {
     }
 }
 
-/// Tells the panel where the big card is, for `PanelState.swiped`. The
+/// Tells the panel where a stack is, for `PanelState.swiped`. The
 /// hosting view's coordinates are SwiftUI's global space.
 private struct CardFrameReporter: View {
     let model: PanelState
-    /// A stack's first kind; nil for the big card.
-    var stack: TileKind?
+    /// The stack's first kind.
+    let stack: TileKind
 
     var body: some View {
         GeometryReader { g in
@@ -820,12 +773,12 @@ private struct CardFrameReporter: View {
             Color.clear
                 .onAppear { report(frame) }
                 .onChange(of: frame) { _, f in report(f) }
-                .onDisappear { if let stack { model.homeStackFrames[stack] = nil } }
+                .onDisappear { model.homeStackFrames[stack] = nil }
         }
     }
 
     private func report(_ f: CGRect) {
-        if let stack { model.homeStackFrames[stack] = f } else { model.homeCardFrame = f }
+        model.homeStackFrames[stack] = f
     }
 }
 
@@ -982,14 +935,23 @@ private struct TileEditChrome: View {
                         Button {
                             model.setHome { $0.tiles[index].size = next }
                         } label: {
-                            Text(verbatim: t.size.title).nfont(.captionStrong).foregroundStyle(NT.text1)
-                                .padding(.horizontal, NSpace.xs).frame(height: 24).contentShape(Rectangle())
+                            // An icon says size: "‹ Big ›" alone read as paging (Dec 2026 review).
+                            HStack(spacing: NSpace.xxs) {
+                                Image(systemName: "arrow.up.left.and.arrow.down.right").glyph(NGlyph.small)
+                                Text(verbatim: t.size.title).nfont(.captionStrong)
+                            }
+                            .foregroundStyle(NT.text1)
+                            .padding(.horizontal, NSpace.xs).frame(height: 24).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help("Make it \(next.title)")
                         .accessibilityLabel(Text(verbatim: "Size of \(t.kind.title): \(t.size.title). Make it \(next.title)"))
                     } else {
-                        Text(verbatim: t.size.title).nfont(.captionStrong).foregroundStyle(NT.text3).padding(.horizontal, NSpace.xs)
+                        HStack(spacing: NSpace.xxs) {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right").glyph(NGlyph.small)
+                            Text(verbatim: t.size.title).nfont(.captionStrong)
+                        }
+                        .foregroundStyle(NT.text3).padding(.horizontal, NSpace.xs)
                     }
                     stackMenu(t)
                     IconButton(symbol: "chevron.right", label: "Move \(t.kind.title) later", size: NGlyph.small, tint: NT.text1, frame: 24)
@@ -1019,6 +981,11 @@ extension TileEditChrome {
                     }
                 }
                 if t.kinds.count > 1 {
+                    Menu("Move up in stack") {
+                        ForEach(t.kinds.dropFirst(), id: \.self) { k in
+                            Button(k.title) { model.setHome { $0.raise(index, k) } }
+                        }
+                    }
                     Menu("Remove from stack") {
                         ForEach(t.kinds, id: \.self) { k in
                             Button(k.title) { model.setHome { $0.unstack(index, k) } }

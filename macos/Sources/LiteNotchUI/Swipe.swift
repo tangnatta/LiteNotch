@@ -118,13 +118,40 @@ extension PanelState {
             let j = (i + (step.forward ? 1 : -1) + tabs.count) % tabs.count
             selectTab(tabs[j], forward: step.forward)
         case .vertical:
-            guard tab == .home, let vm = view, let start, homeCardFrame.contains(start) else { return }
+            guard tab == .home, let vm = view, let start else { return }
+            if let (first, frame) = homeStackFrames.first(where: { $0.value.contains(start) }), frame != .null {
+                stepStack(first, forward: step.forward, vm)
+                return
+            }
+            guard homeCardFrame.contains(start) else { return }
             let pages = HomeCardPick.pages(vm)
             let current = HomeCardPick.card(vm, nowMs: NotchClock().ms(), held: homeCardHeld)
             guard let i = pages.firstIndex(of: current) else { return }
             let j = i + (step.forward ? 1 : -1)
             guard pages.indices.contains(j) else { return }
             showHomeCard(pages[j], from: current)
+        }
+    }
+
+    /// One page of the stack whose first kind is `first`, stopping at the ends.
+    func stepStack(_ first: TileKind, forward: Bool, _ vm: ViewModel) {
+        guard let tile = vm.settings.home.tiles.first(where: { $0.kind == first }) else { return }
+        let pages = StackPick.pages(tile, shown: homeShown)
+        let now = NotchClock().ms()
+        guard let current = StackPick.pick(pages, auto: tile.auto, vm, nowMs: now, held: homeStackHeld[first]),
+            let i = pages.firstIndex(of: current), pages.indices.contains(i + (forward ? 1 : -1))
+        else { return }
+        showStack(first, pages[i + (forward ? 1 : -1)], forward: forward)
+    }
+
+    /// Keeps a stack on `kind` until the panel closes; slides like the big card.
+    public func showStack(_ first: TileKind, _ kind: TileKind, forward: Bool) {
+        let slide = { withAnimation(NMotion.base) { self.homeStackHeld[first] = kind } }
+        if forward == homeCardForward {
+            slide()
+        } else {
+            homeCardForward = forward
+            DispatchQueue.main.async(execute: slide)
         }
     }
 
@@ -154,11 +181,12 @@ extension PanelState {
 /// The page dots, inside the card's right edge while there is more than
 /// one page, shown only while the pointer is over the card and for a
 /// moment after the page changes; otherwise they fade out.
-struct AutoHidingDots: ViewModifier {
-    let pages: [HomeCardShown]
-    let shown: HomeCardShown
-    let select: (HomeCardShown) -> Void
-    static let lingerSecs: TimeInterval = 1.5
+struct AutoHidingDots<Page: Hashable>: ViewModifier {
+    let pages: [Page]
+    let shown: Page
+    var name: (Page) -> String = { _ in "" }
+    let select: (Page) -> Void
+    static var lingerSecs: TimeInterval { 1.5 }
 
     @State private var hovering = false
     @State private var recent = false
@@ -170,7 +198,7 @@ struct AutoHidingDots: ViewModifier {
             .onHover { hovering = $0 }
             .overlay(alignment: .trailing) {
                 if pages.count > 1 {
-                    CardPageDots(pages: pages, shown: shown, select: select)
+                    CardPageDots(pages: pages, shown: shown, name: name, select: select)
                         .padding(.trailing, 1)
                         .opacity(visible ? 1 : 0)
                         .allowsHitTesting(visible)
@@ -191,10 +219,11 @@ struct AutoHidingDots: ViewModifier {
 
 /// Dots down the right edge of Home's big card, one per page; the shown
 /// one is bright. A click shows that page.
-struct CardPageDots: View {
-    let pages: [HomeCardShown]
-    let shown: HomeCardShown
-    let select: (HomeCardShown) -> Void
+struct CardPageDots<Page: Hashable>: View {
+    let pages: [Page]
+    let shown: Page
+    let name: (Page) -> String
+    let select: (Page) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -209,12 +238,15 @@ struct CardPageDots: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Self.name(page))
+                .accessibilityLabel(name(page))
                 .accessibilityAddTraits(page == shown ? .isSelected : [])
             }
         }
     }
 
+}
+
+extension HomeCardShown {
     static func name(_ page: HomeCardShown) -> String {
         switch page {
         case .day: return "Day progress"

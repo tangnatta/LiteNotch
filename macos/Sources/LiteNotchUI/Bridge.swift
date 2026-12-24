@@ -645,6 +645,14 @@ public final class PanelState: ObservableObject {
     /// Home's big card chosen by a swipe, a dot or a button on the card;
     /// kept until the panel closes, then Auto (or the fixed choice) again.
     @Published public var homeCardHeld: HomeCardShown?
+    /// The same for each stack, by the stack's first kind.
+    @Published public var homeStackHeld: [TileKind: TileKind] = [:]
+    /// Where each stack is, as `homeCardFrame`. Not published: layout only.
+    var homeStackFrames: [TileKind: CGRect] = [:]
+    /// Whether a Home tile of `kind` can draw now: built, its feature on, its data there.
+    public func homeShown(_ kind: TileKind) -> Bool {
+        view.map(kind.shows) ?? false
+    }
     /// Home's edit mode, and its Add tile catalogue. Closing the panel ends both.
     @Published public var homeEditing = false
     @Published public var homeCatalogue = false
@@ -1171,6 +1179,7 @@ public final class PanelState: ObservableObject {
             moreOpen = false
             hoverOpenedAt = nil
             homeCardHeld = nil
+            homeStackHeld = [:]
             endHomeEdit()
             // An unsaved Calendar form is dropped: a later hover must not
             // land on it with a field ready to take the keyboard.

@@ -163,7 +163,8 @@
       "clipboard",
       "notification",
       "awake",
-      "disk"
+      "disk",
+      "list"
     ],
     "tile_size": [
       "small",
@@ -186,78 +187,145 @@
   "home": {
     "default": [
       {
-        "kind": "card",
+        "auto": false,
+        "kinds": [
+          "card"
+        ],
         "size": "big"
       },
       {
-        "kind": "timer",
-        "size": "small"
-      },
-      {
-        "kind": "agents",
-        "size": "small"
-      },
-      {
-        "kind": "notification",
-        "size": "small"
-      },
-      {
-        "kind": "awake",
-        "size": "small"
+        "auto": false,
+        "kinds": [
+          "list"
+        ],
+        "size": "big"
       }
     ],
     "presets": {
       "developer": [
         {
-          "kind": "agents",
+          "auto": false,
+          "kinds": [
+            "agents"
+          ],
           "size": "big"
         },
         {
-          "kind": "usage",
+          "auto": false,
+          "kinds": [
+            "usage"
+          ],
           "size": "wide"
         },
         {
-          "kind": "timer",
+          "auto": false,
+          "kinds": [
+            "timer"
+          ],
           "size": "small"
         },
         {
-          "kind": "event",
+          "auto": false,
+          "kinds": [
+            "event"
+          ],
           "size": "small"
         }
       ],
       "focus": [
         {
-          "kind": "timer",
+          "auto": false,
+          "kinds": [
+            "timer"
+          ],
           "size": "big"
         },
         {
-          "kind": "body",
+          "auto": false,
+          "kinds": [
+            "body"
+          ],
           "size": "wide"
         },
         {
-          "kind": "day",
+          "auto": false,
+          "kinds": [
+            "day"
+          ],
           "size": "small"
         },
         {
-          "kind": "now_playing",
+          "auto": false,
+          "kinds": [
+            "now_playing"
+          ],
+          "size": "small"
+        }
+      ],
+      "general": [
+        {
+          "auto": false,
+          "kinds": [
+            "card"
+          ],
+          "size": "big"
+        },
+        {
+          "auto": false,
+          "kinds": [
+            "timer"
+          ],
+          "size": "small"
+        },
+        {
+          "auto": false,
+          "kinds": [
+            "agents"
+          ],
+          "size": "small"
+        },
+        {
+          "auto": false,
+          "kinds": [
+            "notification"
+          ],
+          "size": "small"
+        },
+        {
+          "auto": false,
+          "kinds": [
+            "awake"
+          ],
           "size": "small"
         }
       ],
       "music": [
         {
-          "kind": "now_playing",
+          "auto": false,
+          "kinds": [
+            "now_playing"
+          ],
           "size": "big"
         },
         {
-          "kind": "timer",
+          "auto": false,
+          "kinds": [
+            "timer"
+          ],
           "size": "wide"
         },
         {
-          "kind": "event",
+          "auto": false,
+          "kinds": [
+            "event"
+          ],
           "size": "small"
         },
         {
-          "kind": "awake",
+          "auto": false,
+          "kinds": [
+            "awake"
+          ],
           "size": "small"
         }
       ]
@@ -299,6 +367,9 @@
         "small",
         "wide",
         "strip"
+      ],
+      "list": [
+        "big"
       ],
       "notes": [
         "small",

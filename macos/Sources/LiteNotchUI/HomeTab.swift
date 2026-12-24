@@ -6,6 +6,7 @@ struct HomeTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
     @Environment(\.clock) private var clock
+    @Environment(\.isSnapshot) private var snapshot
 
     private var icons: DayIcons { vm.settings.day.icons }
 
@@ -33,16 +34,13 @@ struct HomeTab: View {
     }
 
     /// Whether a tile of `kind` can draw now: built, its feature on, its data there.
-    private func shown(_ kind: TileKind) -> Bool {
-        TileKind.built.contains(kind) && kind.needs(vm.settings) == nil
-            && (kind != .day || vm.day != nil) && (kind != .body || vm.body != nil)
-    }
+    private func shown(_ kind: TileKind) -> Bool { kind.shows(vm) }
 
     /// The tiles on the 4 x 2 grid (`HomeGrid.place`), with edit chrome and
     /// a "+" in each free unit while editing.
     private var grid: some View {
         let tiles = vm.settings.home.tiles
-        let placed = HomeGrid.place(tiles.filter { shown($0.kind) })
+        let placed = HomeGrid.place(tiles.filter { $0.kinds.contains(where: shown) })
         let gap = NSpace.s
         return GeometryReader { g in
             let w = (g.size.width - gap * CGFloat(HomeGrid.cols - 1)) / CGFloat(HomeGrid.cols)
@@ -53,10 +51,20 @@ struct HomeTab: View {
                     Group {
                         if model.homeEditing {
                             // A clean stand-in while editing: no real content under the controls.
+                            // A stack names every kind in it.
                             VStack(spacing: NSpace.xs) {
-                                Image(systemName: p.tile.kind.symbol).glyph(NGlyph.regular).foregroundStyle(NB.text2)
-                                Text(verbatim: p.tile.kind.title).nfont(.emphasis).foregroundStyle(NB.text1).lineLimit(1)
+                                HStack(spacing: NSpace.xs) {
+                                    ForEach(p.tile.kinds, id: \.self) {
+                                        Image(systemName: $0.symbol).glyph(NGlyph.regular).foregroundStyle(NB.text2)
+                                    }
+                                }
+                                Text(verbatim: p.tile.kinds.map(\.title).joined(separator: " \u{00B7} "))
+                                    .nfont(.emphasis).foregroundStyle(NB.text1).lineLimit(2).multilineTextAlignment(.center)
+                                if p.tile.auto {
+                                    Text(verbatim: "Auto").nfont(.caption).foregroundStyle(NB.text3)
+                                }
                             }
+                            .padding(.horizontal, NSpace.s)
                             .padding(.bottom, 24 + NSpace.s)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(NB.tile, in: squircle(NB.radiusTile))
@@ -86,6 +94,40 @@ struct HomeTab: View {
     }
 
     @ViewBuilder private func tile(_ t: HomeTile) -> some View {
+        if t.kinds.count > 1 {
+            stackTile(t)
+        } else {
+            tile(t.kind, t.size)
+        }
+    }
+
+    /// A stack: one of its kinds at a time, with dots and an up/down swipe
+    /// like the big card; with Auto, redecided at the same moments.
+    private func stackTile(_ t: HomeTile) -> some View {
+        let pages = StackPick.pages(t, shown: shown)
+        let held = model.homeStackHeld[t.kind]
+        let now = clock.ms()
+        return TimelineView(ChangeSchedule(timesMs: t.auto && !snapshot ? HomeCardPick.autoTimesMs(vm, nowMs: now) : [])) { ctx in
+            let at = snapshot ? now : clock.ms(ctx.date)
+            if let k = StackPick.pick(pages, auto: t.auto, vm, nowMs: at, held: held) {
+                ZStack {
+                    tile(k, t.size)
+                        .id(k)
+                        .transition(.push(from: model.homeCardForward ? .bottom : .top))
+                }
+                .clipShape(squircle(NB.radiusTile))
+                .modifier(
+                    AutoHidingDots(pages: pages, shown: k, name: \.title) { to in
+                        model.showStack(t.kind, to, forward: (pages.firstIndex(of: to) ?? 0) > (pages.firstIndex(of: k) ?? 0))
+                    }
+                )
+                .background(CardFrameReporter(model: model, stack: t.kind))
+            }
+        }
+    }
+
+    @ViewBuilder private func tile(_ kind: TileKind, _ size: TileSize) -> some View {
+        let t = HomeTile(kind, size)
         switch t.kind {
         case .card: cardTile
         case .nowPlaying:
@@ -114,8 +156,37 @@ struct HomeTab: View {
         case .usage: usageRow
         case .clipboard: clipboardRow
         case .awake: awakeRow
+        case .list: listTile
         case .notes, .disk: EmptyView()
         }
+    }
+
+    /// The Home of before the tiles: one list, not cards. The day row only
+    /// while the big card is not on the day.
+    private var listTile: some View {
+        let card = HomeCardPick.card(vm, nowMs: clock.ms(), held: model.homeCardHeld)
+        let cardOnDay = vm.settings.home.tiles.contains { $0.kind == .card } && card == .day
+        return VStack(spacing: 0) {
+            timerRow
+            Hairline()
+            if vm.settings.calendar.enabled {
+                calendarRow
+                Hairline()
+            }
+            if let day = vm.day, !cardOnDay {
+                dayRow(day)
+                Hairline()
+            }
+            // Not until an agent is connected: "No coding agent yet" took a
+            // row from three of five persona reviewers who use none (Dec 2026).
+            if !vm.agents.sessions.isEmpty || AgentsText.anyConnected(vm.agents) {
+                agentsRow
+                Hairline()
+            }
+            inboxRow
+        }
+        .environment(\.homeInList, true)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// Today's big card: Auto, Day, Music or Body, with its dots and swipe.
@@ -529,8 +600,24 @@ private struct HomeRow<Lines: View, Trailing: View>: View {
     @ViewBuilder var lines: Lines
     @ViewBuilder var trailing: Trailing
     @Environment(\.homeTileSize) private var size
+    @Environment(\.homeInList) private var inList
 
     var body: some View {
+        if inList {
+            HStack(spacing: NSpace.m) {
+                icon
+                VStack(alignment: .leading, spacing: NSpace.xxs) { lines }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                trailing
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .rowHover()
+        } else {
+            tileBody
+        }
+    }
+
+    private var tileBody: some View {
         Group {
             if size == .small || size == .big {
                 VStack(alignment: .leading, spacing: NSpace.xs) {
@@ -578,11 +665,20 @@ private struct HomeTileSizeKey: EnvironmentKey {
     static let defaultValue: TileSize = .wide
 }
 
+private struct HomeInListKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     /// The size of the Home tile being drawn.
     var homeTileSize: TileSize {
         get { self[HomeTileSizeKey.self] }
         set { self[HomeTileSizeKey.self] = newValue }
+    }
+    /// Drawn as a row of the Overview list, not as a tile of its own.
+    var homeInList: Bool {
+        get { self[HomeInListKey.self] }
+        set { self[HomeInListKey.self] = newValue }
     }
 }
 
@@ -694,14 +790,21 @@ struct WelcomeCard: View {
 /// hosting view's coordinates are SwiftUI's global space.
 private struct CardFrameReporter: View {
     let model: PanelState
+    /// A stack's first kind; nil for the big card.
+    var stack: TileKind?
 
     var body: some View {
         GeometryReader { g in
             let frame = g.frame(in: .global)
             Color.clear
-                .onAppear { model.homeCardFrame = frame }
-                .onChange(of: frame) { _, f in model.homeCardFrame = f }
+                .onAppear { report(frame) }
+                .onChange(of: frame) { _, f in report(f) }
+                .onDisappear { if let stack { model.homeStackFrames[stack] = nil } }
         }
+    }
+
+    private func report(_ f: CGRect) {
+        if let stack { model.homeStackFrames[stack] = f } else { model.homeCardFrame = f }
     }
 }
 
@@ -867,6 +970,7 @@ private struct TileEditChrome: View {
                     } else {
                         Text(verbatim: t.size.title).nfont(.captionStrong).foregroundStyle(NT.text3).padding(.horizontal, NSpace.xs)
                     }
+                    stackMenu(t)
                     IconButton(symbol: "chevron.right", label: "Move \(t.kind.title) later", size: NGlyph.small, tint: NT.text1, frame: 24)
                     {
                         model.setHome { $0.move(index, by: 1) }
@@ -876,6 +980,39 @@ private struct TileEditChrome: View {
                 .background(NB.control, in: Capsule())
                 .padding(.bottom, NSpace.s)
             }
+    }
+}
+
+extension TileEditChrome {
+    /// Add a kind to this tile's stack, take one out, Auto on or off.
+    @ViewBuilder fileprivate func stackMenu(_ t: HomeTile) -> some View {
+        let home = HomeConfig(tiles: tiles)
+        let more = home.stackable(index)
+        if !t.kind.solo && (!more.isEmpty || t.kinds.count > 1) {
+            Menu {
+                if !more.isEmpty {
+                    Menu("Add to stack") {
+                        ForEach(more, id: \.self) { k in
+                            Button(k.title) { model.setHome { $0.tiles[index].kinds.append(k) } }
+                        }
+                    }
+                }
+                if t.kinds.count > 1 {
+                    Menu("Remove from stack") {
+                        ForEach(t.kinds, id: \.self) { k in
+                            Button(k.title) { model.setHome { $0.unstack(index, k) } }
+                        }
+                    }
+                    Toggle("Auto", isOn: Binding(get: { t.auto }, set: { on in model.setHome { $0.tiles[index].auto = on } }))
+                }
+            } label: {
+                Image(systemName: "square.stack").glyph(NGlyph.small).foregroundStyle(NT.text1)
+                    .frame(width: 24, height: 24).contentShape(Rectangle())
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .help("Stack")
+            .accessibilityLabel(Text(verbatim: "Stack of \(t.kind.title)"))
+        }
     }
 }
 
@@ -944,7 +1081,7 @@ struct HomeCatalogue: View {
                         } label: {
                             HStack(spacing: NSpace.s) {
                                 Text(verbatim: preset.name.capitalized).nfont(.emphasis).foregroundStyle(NT.text1)
-                                Text(verbatim: preset.tiles.map(\.kind.title).joined(separator: ", "))
+                                Text(verbatim: preset.tiles.flatMap(\.kinds).map(\.title).joined(separator: ", "))
                                     .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
                                 Spacer(minLength: 0)
                                 Text(verbatim: "Replaces Home").nfont(.caption).foregroundStyle(NT.text3)
@@ -963,7 +1100,7 @@ struct HomeCatalogue: View {
 
     /// Why a kind cannot be added now, or nil.
     static func note(_ k: TileKind, tiles: [HomeTile], settings: Settings, room: Bool) -> String? {
-        if tiles.contains(where: { $0.kind == k }) { return "On Home" }
+        if HomeConfig(tiles: tiles).onHome(k) { return "On Home" }
         if let feature = k.needs(settings) { return "Turn on \(feature) to add" }
         return room ? nil : "No room"
     }

@@ -706,15 +706,14 @@ public enum HomeCardPick {
         case .day: return vm.day != nil ? .day : .media
         case .body: return vm.body != nil ? .body : .media
         case .auto:
-            let lowest = lowestPct(vm, nowMs: nowMs)
-            let playing = vm.media?.playing ?? false
-            if let l = lowest, l < lowPct { return .body }
-            if newTrack(vm, nowMs: nowMs) { return .media }
-            if let l = lowest, l < halfPct { return .body }
-            if vm.day != nil { return .day }
-            if playing { return .media }
-            if vm.body != nil { return .body }
-            return .media
+            var kinds: [TileKind] = [.nowPlaying]
+            if vm.day != nil { kinds.append(.day) }
+            if vm.body != nil { kinds.append(.body) }
+            switch StackPick.auto(kinds, vm, nowMs: nowMs) {
+            case .day: return .day
+            case .body: return .body
+            default: return .media
+            }
         }
     }
 
@@ -729,6 +728,11 @@ public enum HomeCardPick {
     /// is not rebuilt when one passes, so a later one must already be there.
     public static func changeTimesMs(_ vm: ViewModel, nowMs: Int) -> [Int] {
         guard vm.settings.day.homeCard == .auto else { return [] }
+        return autoTimesMs(vm, nowMs: nowMs)
+    }
+
+    /// The same for any Auto choice, the big card's or a stack's.
+    static func autoTimesMs(_ vm: ViewModel, nowMs: Int) -> [Int] {
         var times: [Int] = []
         if newTrack(vm, nowMs: nowMs), let at = vm.media?.changedAtMs { times.append(at + musicMs) }
         for g in [vm.body?.water, vm.body?.stretch].compactMap({ $0 }) {
@@ -752,6 +756,37 @@ public enum HomeCardPick {
     static func lowestPct(_ vm: ViewModel, nowMs: Int) -> Int? {
         [vm.body?.water, vm.body?.stretch].compactMap { $0 }
             .map { BodyMath.percent($0, nowMs: nowMs) }.min()
+    }
+}
+
+/// Which kind a Home stack shows (`HomeTile.kinds`): the user's pick while
+/// the panel is open, else with Auto the big card's rule over the stack's
+/// kinds, else its first.
+public enum StackPick {
+    /// The kinds of `tile` that can draw now, in stack order.
+    public static func pages(_ tile: HomeTile, shown: (TileKind) -> Bool) -> [TileKind] {
+        tile.kinds.filter(shown)
+    }
+
+    public static func pick(_ pages: [TileKind], auto: Bool, _ vm: ViewModel, nowMs: Int, held: TileKind?) -> TileKind? {
+        if let held, pages.contains(held) { return held }
+        return auto ? self.auto(pages, vm, nowMs: nowMs) : pages.first
+    }
+
+    /// The big card's Auto order: a gauge under 20 %, a new track for a
+    /// minute, a gauge under 50 %, the day, music playing, the gauges, now
+    /// playing; among `kinds` only, else the first of them.
+    public static func auto(_ kinds: [TileKind], _ vm: ViewModel, nowMs: Int) -> TileKind? {
+        let lowest = kinds.contains(.body) ? HomeCardPick.lowestPct(vm, nowMs: nowMs) : nil
+        let music = kinds.contains(.nowPlaying)
+        if let l = lowest, l < HomeCardPick.lowPct { return .body }
+        if music, HomeCardPick.newTrack(vm, nowMs: nowMs) { return .nowPlaying }
+        if let l = lowest, l < HomeCardPick.halfPct { return .body }
+        if kinds.contains(.day) { return .day }
+        if music, vm.media?.playing ?? false { return .nowPlaying }
+        if kinds.contains(.body) { return .body }
+        if music { return .nowPlaying }
+        return kinds.first
     }
 }
 

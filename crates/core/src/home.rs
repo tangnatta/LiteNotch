@@ -1,5 +1,7 @@
-//! Home's tiles (`settings.home`): an ordered list of {kind, size} on a
-//! 4 x 2 grid. The shell places them first fit, row by row, and draws them;
+//! Home's tiles (`settings.home`): an ordered list of stacks
+//! {kinds, size, auto} on a 4 x 2 grid. A stack shows one of its kinds at a
+//! time; the user flips through them, or with `auto` the shell picks by the
+//! big card's rule. Older files saved {kind, size}; they still load. The shell places them first fit, row by row, and draws them;
 //! the core only keeps a list that is always valid.
 
 use serde::{Deserialize, Serialize};
@@ -22,6 +24,8 @@ pub enum TileKind {
     Notification,
     Awake,
     Disk,
+    /// The pre-tile Home's right column: timer, next event, day, agents, inbox.
+    List,
     /// Saved by a newer version; dropped when loaded.
     #[serde(other)]
     Unknown,
@@ -50,7 +54,7 @@ impl TileSize {
     }
 }
 
-pub const TILE_KINDS: [TileKind; 13] = [
+pub const TILE_KINDS: [TileKind; 14] = [
     TileKind::Card,
     TileKind::NowPlaying,
     TileKind::Timer,
@@ -64,6 +68,7 @@ pub const TILE_KINDS: [TileKind; 13] = [
     TileKind::Notification,
     TileKind::Awake,
     TileKind::Disk,
+    TileKind::List,
 ];
 
 /// The grid holds this many units (4 columns x 2 rows).
@@ -74,7 +79,7 @@ impl TileKind {
     pub fn sizes(self) -> &'static [TileSize] {
         use TileSize::*;
         match self {
-            TileKind::Card => &[Big],
+            TileKind::Card | TileKind::List => &[Big],
             TileKind::NowPlaying | TileKind::Day => &[Small, Wide, Big, Strip],
             TileKind::Timer | TileKind::Agents | TileKind::Body | TileKind::Notes => {
                 &[Small, Wide, Big]
@@ -85,6 +90,11 @@ impl TileKind {
             TileKind::Awake | TileKind::Disk => &[Small, Wide],
             TileKind::Unknown => &[],
         }
+    }
+
+    /// Shown alone: the card already flips through its own pages, the list is many tiles in one.
+    fn solo(self) -> bool {
+        matches!(self, TileKind::Card | TileKind::List)
     }
 
     /// `size` if offered, else the largest offered that is no larger, else the smallest.
@@ -102,28 +112,75 @@ impl TileKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// One place on the grid: a stack of kinds (usually one) at one size.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "RawTile")]
 pub struct Tile {
-    pub kind: TileKind,
+    pub kinds: Vec<TileKind>,
     pub size: TileSize,
+    /// Show the kind the big card's rule picks (low gauge, new track, day, …).
+    pub auto: bool,
 }
 
-const fn t(kind: TileKind, size: TileSize) -> Tile {
-    Tile { kind, size }
+/// Either shape: {kinds, size, auto} or the older {kind, size}.
+#[derive(Deserialize)]
+struct RawTile {
+    kind: Option<TileKind>,
+    #[serde(default)]
+    kinds: Vec<TileKind>,
+    size: TileSize,
+    #[serde(default)]
+    auto: bool,
 }
 
-/// Today's Home: the big card and four small tiles. Keep awake, not the
-/// next event: that needs the calendar on and left a hole without it.
-pub const DEFAULT_TILES: [Tile; 5] = [
+impl From<RawTile> for Tile {
+    fn from(r: RawTile) -> Self {
+        let mut kinds = r.kinds;
+        if let Some(k) = r.kind {
+            kinds.insert(0, k);
+        }
+        Tile {
+            kinds,
+            size: r.size,
+            auto: r.auto,
+        }
+    }
+}
+
+const fn t(kind: TileKind, size: TileSize) -> (TileKind, TileSize) {
+    (kind, size)
+}
+
+/// A table of single-kind tiles as tiles.
+pub fn tiles(list: &[(TileKind, TileSize)]) -> Vec<Tile> {
+    list.iter()
+        .map(|&(k, size)| Tile {
+            kinds: vec![k],
+            size,
+            auto: false,
+        })
+        .collect()
+}
+
+/// The Home of before the tiles: the big card (Auto over day, gauges and
+/// music) and the list beside it, so nobody's Home changes on update.
+pub const DEFAULT_TILES: [(TileKind, TileSize); 2] = [
     t(TileKind::Card, TileSize::Big),
-    t(TileKind::Timer, TileSize::Small),
-    t(TileKind::Agents, TileSize::Small),
-    t(TileKind::Notification, TileSize::Small),
-    t(TileKind::Awake, TileSize::Small),
+    t(TileKind::List, TileSize::Big),
 ];
 
 /// The catalogue's presets: (name, tiles). Choosing one replaces the list.
-pub const PRESETS: [(&str, &[Tile]); 3] = [
+pub const PRESETS: [(&str, &[(TileKind, TileSize)]); 4] = [
+    (
+        "general",
+        &[
+            t(TileKind::Card, TileSize::Big),
+            t(TileKind::Timer, TileSize::Small),
+            t(TileKind::Agents, TileSize::Small),
+            t(TileKind::Notification, TileSize::Small),
+            t(TileKind::Awake, TileSize::Small),
+        ],
+    ),
     (
         "developer",
         &[
@@ -162,34 +219,48 @@ pub struct HomeConfig {
 impl Default for HomeConfig {
     fn default() -> Self {
         Self {
-            tiles: DEFAULT_TILES.to_vec(),
+            tiles: tiles(&DEFAULT_TILES),
         }
     }
 }
 
 impl HomeConfig {
-    /// Unknown kinds and repeats dropped, sizes made ones the kind offers,
-    /// and tiles past the grid's 8 units dropped.
+    /// Unknown kinds and repeats dropped (a kind shows once on Home), the
+    /// size made one the stack's first kind offers, later kinds that do not
+    /// offer it dropped, the card and the list kept alone, empty stacks and
+    /// tiles past the grid's 8 units dropped.
     pub fn normalized(self) -> Self {
-        let mut tiles: Vec<Tile> = Vec::new();
+        let mut out: Vec<Tile> = Vec::new();
+        let mut seen: Vec<TileKind> = Vec::new();
         let mut used = 0;
         for tile in self.tiles {
-            if tiles.iter().any(|t| t.kind == tile.kind) {
-                continue;
+            let mut kinds: Vec<TileKind> = Vec::new();
+            for k in tile.kinds {
+                if k == TileKind::Unknown || seen.contains(&k) || kinds.contains(&k) {
+                    continue;
+                }
+                kinds.push(k);
             }
-            let Some(size) = tile.kind.fit(tile.size) else {
+            let Some(&first) = kinds.first() else {
+                continue;
+            };
+            let Some(size) = first.fit(tile.size) else {
                 continue;
             };
             if used + size.units() > GRID_UNITS {
                 continue;
             }
+            if first.solo() {
+                kinds.truncate(1);
+            } else {
+                kinds.retain(|k| !k.solo() && k.sizes().contains(&size));
+            }
             used += size.units();
-            tiles.push(Tile {
-                kind: tile.kind,
-                size,
-            });
+            seen.extend(&kinds);
+            let auto = tile.auto && kinds.len() > 1;
+            out.push(Tile { kinds, size, auto });
         }
-        Self { tiles }
+        Self { tiles: out }
     }
 }
 
@@ -212,11 +283,11 @@ mod tests {
         let fixed = messy.normalized();
         assert_eq!(
             fixed.tiles,
-            [
+            tiles(&[
                 t(TileKind::Timer, TileSize::Big),
                 t(TileKind::Awake, TileSize::Small),
                 t(TileKind::Usage, TileSize::Wide),
-            ],
+            ]),
             "strip clamps down to big, an unknown size is small, the card (big) overflows"
         );
     }
@@ -225,14 +296,39 @@ mod tests {
     fn defaults_and_presets_are_already_valid() {
         let d = HomeConfig::default();
         assert_eq!(d.clone().normalized(), d);
-        for (_, tiles) in PRESETS {
-            let c = HomeConfig {
-                tiles: tiles.to_vec(),
-            };
+        for (_, list) in PRESETS {
+            let c = HomeConfig { tiles: tiles(list) };
             assert_eq!(c.clone().normalized(), c);
         }
         let old: crate::state::Settings =
             serde_json::from_value(json!({"general": {}})).expect("loads");
         assert_eq!(old.home, d);
+    }
+
+    #[test]
+    fn stacks_keep_kinds_that_fit_and_auto_needs_two() {
+        let c: HomeConfig = serde_json::from_value(json!({"tiles": [
+            {"kinds": ["day", "body", "awake", "card", "day", "now_playing"], "size": "big", "auto": true},
+            {"kinds": ["list", "timer"], "size": "big"},
+            {"kinds": ["timer"], "size": "small", "auto": true},
+        ]}))
+        .expect("loads");
+        let fixed = c.normalized();
+        assert_eq!(
+            fixed.tiles[0],
+            Tile {
+                kinds: vec![TileKind::Day, TileKind::Body, TileKind::NowPlaying],
+                size: TileSize::Big,
+                auto: true
+            },
+            "awake has no big size, the card stays alone, a repeat goes"
+        );
+        assert_eq!(fixed.tiles[1].kinds, [TileKind::List]);
+        assert_eq!(fixed.tiles.len(), 2, "the grid is full");
+        let one: HomeConfig =
+            serde_json::from_value(json!({"tiles": [{"kinds": ["timer", "agents"], "size": "small", "auto": true}, {"kinds": ["body"], "size": "small", "auto": true}]}))
+                .expect("loads");
+        assert!(one.clone().normalized().tiles[0].auto);
+        assert!(!one.normalized().tiles[1].auto, "auto needs a second kind");
     }
 }

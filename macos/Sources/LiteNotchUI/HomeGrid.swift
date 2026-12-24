@@ -2,7 +2,7 @@ import Foundation
 
 /// What a Home tile shows (`settings.home.tiles`, the core's `TileKind`).
 public enum TileKind: String, Codable, CaseIterable, Equatable {
-    case card, nowPlaying = "now_playing", timer, agents, body, notes, day, usage, event, clipboard, notification, awake, disk
+    case card, nowPlaying = "now_playing", timer, agents, body, notes, day, usage, event, clipboard, notification, awake, disk, list
 }
 
 /// 1 x 1, 2 x 1, 2 x 2 or 4 x 1 units of Home's 4 x 2 grid.
@@ -21,12 +21,21 @@ public enum TileSize: String, Codable, CaseIterable, Equatable {
     }
 }
 
+/// One place on the grid: a stack of kinds (usually one) at one size; the
+/// first kind is the tile's own (`kind`), the rest are flipped to.
 public struct HomeTile: Codable, Equatable, Hashable {
-    public var kind: TileKind
+    public var kinds: [TileKind]
     public var size: TileSize
+    /// Show the kind `StackPick` chooses, as the big card's Auto does.
+    public var auto: Bool
+    public var kind: TileKind { kinds[0] }
     public init(_ kind: TileKind, _ size: TileSize) {
-        self.kind = kind
+        self.init([kind], size)
+    }
+    public init(_ kinds: [TileKind], _ size: TileSize, auto: Bool = false) {
+        self.kinds = kinds
         self.size = size
+        self.auto = auto
     }
 }
 
@@ -36,11 +45,15 @@ public struct HomeConfig: Codable, Equatable {
 
     /// Mirrors the core's `DEFAULT_TILES`, `PRESETS` and `TileKind::sizes`
     /// (checked by `ParityTests`).
-    public static let `default` = HomeConfig(tiles: [
-        .init(.card, .big), .init(.timer, .small), .init(.agents, .small), .init(.notification, .small),
-        .init(.awake, .small),
-    ])
+    public static let `default` = HomeConfig(tiles: [.init(.card, .big), .init(.list, .big)])
     public static let presets: [(name: String, tiles: [HomeTile])] = [
+        (
+            "general",
+            [
+                .init(.card, .big), .init(.timer, .small), .init(.agents, .small), .init(.notification, .small),
+                .init(.awake, .small),
+            ]
+        ),
         ("developer", [.init(.agents, .big), .init(.usage, .wide), .init(.timer, .small), .init(.event, .small)]),
         ("focus", [.init(.timer, .big), .init(.body, .wide), .init(.day, .small), .init(.nowPlaying, .small)]),
         ("music", [.init(.nowPlaying, .big), .init(.timer, .wide), .init(.event, .small), .init(.awake, .small)]),
@@ -48,7 +61,7 @@ public struct HomeConfig: Codable, Equatable {
 
     public static func sizes(_ k: TileKind) -> [TileSize] {
         switch k {
-        case .card: return [.big]
+        case .card, .list: return [.big]
         case .nowPlaying, .day: return [.small, .wide, .big, .strip]
         case .timer, .agents, .body, .notes: return [.small, .wide, .big]
         case .usage, .event, .clipboard, .notification: return [.small, .wide, .strip]
@@ -100,13 +113,16 @@ public enum HomeGrid {
     public static func fits(_ tiles: [HomeTile], shown: (TileKind) -> Bool, index: Int, size: TileSize) -> Bool {
         var changed = tiles
         changed[index].size = size
-        let visible = changed.filter { shown($0.kind) }
+        let visible = changed.filter { $0.kinds.contains(where: shown) }
         return place(visible).count == visible.count
     }
 
     /// The size after the tile's own, in the kind's order and round again, that still fits; nil if none.
     public static func nextSize(_ tiles: [HomeTile], shown: (TileKind) -> Bool, index: Int) -> TileSize? {
-        let sizes = HomeConfig.sizes(tiles[index].kind)
+        // A stack offers the sizes all its kinds offer.
+        let sizes = HomeConfig.sizes(tiles[index].kind).filter { s in
+            tiles[index].kinds.allSatisfy { HomeConfig.sizes($0).contains(s) }
+        }
         guard let at = sizes.firstIndex(of: tiles[index].size) else { return nil }
         return (1..<sizes.count).map { sizes[(at + $0) % sizes.count] }
             .first { fits(tiles, shown: shown, index: index, size: $0) }
@@ -114,7 +130,7 @@ public enum HomeGrid {
 
     /// Whether `kind` at its smallest size can join the shown tiles.
     public static func room(_ tiles: [HomeTile], shown: (TileKind) -> Bool, for kind: TileKind) -> Bool {
-        let visible = (tiles + [HomeTile(kind, HomeConfig.sizes(kind)[0])]).filter { shown($0.kind) }
+        let visible = (tiles + [HomeTile(kind, HomeConfig.sizes(kind)[0])]).filter { $0.kinds.contains(where: shown) }
         return place(visible).count == visible.count
     }
 
@@ -150,8 +166,12 @@ extension TileKind {
         case .notification: return "Notification"
         case .awake: return "Keep awake"
         case .disk: return "Disk"
+        case .list: return "Overview"
         }
     }
+
+    /// Shown alone, never in a stack (the core's `solo`).
+    public var solo: Bool { self == .card || self == .list }
 
     public var symbol: String {
         switch self {
@@ -168,7 +188,14 @@ extension TileKind {
         case .notification: return "bell"
         case .awake: return "cup.and.heat.waves"
         case .disk: return "internaldrive"
+        case .list: return "list.bullet"
         }
+    }
+
+    /// Whether a tile of this kind can draw now: built, its feature on, its data there.
+    public func shows(_ vm: ViewModel) -> Bool {
+        TileKind.built.contains(self) && needs(vm.settings) == nil
+            && (self != .day || vm.day != nil) && (self != .body || vm.body != nil)
     }
 
     /// The feature to turn on before the tile can show, or nil when it can.
@@ -193,7 +220,23 @@ extension HomeConfig {
 
     /// Adds `kind` at its smallest size at the end; a kind shows once.
     public mutating func add(_ kind: TileKind) {
-        guard !tiles.contains(where: { $0.kind == kind }) else { return }
+        guard !onHome(kind) else { return }
         tiles.append(HomeTile(kind, HomeConfig.sizes(kind)[0]))
+    }
+
+    /// Whether `kind` is in any tile's stack.
+    public func onHome(_ kind: TileKind) -> Bool { tiles.contains { $0.kinds.contains(kind) } }
+
+    /// Kinds that can join tile `i`'s stack: built, not on Home, offering its size, not solo.
+    public func stackable(_ i: Int) -> [TileKind] {
+        guard tiles.indices.contains(i), !tiles[i].kind.solo else { return [] }
+        return TileKind.built.filter { !$0.solo && !onHome($0) && HomeConfig.sizes($0).contains(tiles[i].size) }
+    }
+
+    /// Takes `kind` out of tile `i`'s stack; the last one removes the tile.
+    public mutating func unstack(_ i: Int, _ kind: TileKind) {
+        guard tiles.indices.contains(i) else { return }
+        tiles[i].kinds.removeAll { $0 == kind }
+        if tiles[i].kinds.isEmpty { tiles.remove(at: i) } else if tiles[i].kinds.count < 2 { tiles[i].auto = false }
     }
 }

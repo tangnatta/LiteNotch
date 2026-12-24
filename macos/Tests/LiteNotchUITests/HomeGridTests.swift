@@ -3,8 +3,14 @@ import XCTest
 @testable import LiteNotchUI
 
 final class HomeGridTests: XCTestCase {
-    func testTheDefaultIsTheCardThenFourSmallTiles() {
-        let p = HomeGrid.place(HomeConfig.default.tiles)
+    private let general = HomeConfig(tiles: HomeConfig.presets[0].tiles)
+
+    func testTheDefaultIsTheOldHomeCardAndList() {
+        XCTAssertEqual(HomeGrid.place(HomeConfig.default.tiles).map { [$0.col, $0.row] }, [[0, 0], [2, 0]])
+    }
+
+    func testGeneralIsTheCardThenFourSmallTiles() {
+        let p = HomeGrid.place(general.tiles)
         XCTAssertEqual(p.map { [$0.col, $0.row] }, [[0, 0], [2, 0], [3, 0], [2, 1], [3, 1]])
         XCTAssertTrue(HomeGrid.free(p).isEmpty)
     }
@@ -24,15 +30,15 @@ final class HomeGridTests: XCTestCase {
     }
 
     func testSizesThatDoNotFitAreRefusedAndKindsShowOnce() {
-        let tiles = HomeConfig.default.tiles
+        let tiles = general.tiles
         XCTAssertFalse(HomeGrid.fits(tiles, shown: { _ in true }, index: 1, size: .wide))
         XCTAssertTrue(HomeGrid.fits(tiles, shown: { $0 != .agents }, index: 1, size: .wide))
         XCTAssertNil(HomeGrid.nextSize(tiles, shown: { _ in true }, index: 1), "the grid is full")
         XCTAssertEqual(HomeGrid.nextSize(tiles, shown: { $0 != .agents }, index: 1), .wide)
         XCTAssertFalse(HomeGrid.room(tiles, shown: { _ in true }, for: .usage))
-        var c = HomeConfig.default
+        var c = general
         c.add(.timer)
-        XCTAssertEqual(c, .default)
+        XCTAssertEqual(c, general)
         c.move(0, by: 1)
         XCTAssertEqual(c.tiles.prefix(2).map(\.kind), [.timer, .card])
         c.move(0, by: -1)
@@ -42,9 +48,36 @@ final class HomeGridTests: XCTestCase {
     func testTheCatalogueSaysWhyAKindCannotBeAdded() throws {
         var s = try fixture("idle").settings
         s.calendar.enabled = false
+        s.home = general
         XCTAssertEqual(HomeCatalogue.note(.timer, tiles: s.home.tiles, settings: s, room: true), "On Home")
         XCTAssertEqual(HomeCatalogue.note(.day, tiles: [], settings: s, room: true), "Turn on Day progress to add")
         XCTAssertEqual(HomeCatalogue.note(.usage, tiles: [], settings: s, room: false), "No room")
         XCTAssertNil(HomeCatalogue.note(.usage, tiles: [], settings: s, room: true))
+    }
+
+    func testAStackOffersKindsOfItsSizeAndLosesAutoWithOneLeft() {
+        var c = HomeConfig(tiles: [HomeTile([.timer, .agents], .small, auto: true), HomeTile(.card, .big)])
+        XCTAssertFalse(c.stackable(0).contains(.timer), "already on Home")
+        XCTAssertFalse(c.stackable(0).contains(.list), "the list stays alone")
+        XCTAssertTrue(c.stackable(0).contains(.awake))
+        XCTAssertEqual(c.stackable(1), [], "the card stays alone")
+        c.unstack(0, .timer)
+        XCTAssertEqual(c.tiles[0], HomeTile([.agents], .small))
+        c.unstack(0, .agents)
+        XCTAssertEqual(c.tiles.map(\.kind), [.card])
+    }
+
+    func testAStackSizesToWhatAllItsKindsOffer() {
+        let tiles = [HomeTile([.timer, .awake], .small)]
+        XCTAssertEqual(HomeGrid.nextSize(tiles, shown: { _ in true }, index: 0), .wide, "awake has no big")
+    }
+
+    func testAutoUsesTheBigCardsOrderAmongTheStacksKinds() throws {
+        let vm = try fixture("day")
+        XCTAssertNotNil(vm.day)
+        XCTAssertEqual(StackPick.auto([.nowPlaying, .day], vm, nowMs: 0), .day)
+        XCTAssertEqual(StackPick.auto([.timer, .agents], vm, nowMs: 0), .timer, "none of the rule's kinds: the first")
+        XCTAssertEqual(StackPick.pick([.timer, .agents], auto: false, vm, nowMs: 0, held: .agents), .agents)
+        XCTAssertEqual(StackPick.pick([.timer, .agents], auto: false, vm, nowMs: 0, held: .day), .timer, "held but not in the stack")
     }
 }

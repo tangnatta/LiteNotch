@@ -263,6 +263,16 @@ public enum SnapshotRenderer {
                     HomeTile(.nowPlaying, .strip), HomeTile(.usage, .wide), HomeTile(.awake, .small), HomeTile(.clipboard, .small),
                 ]
                 try add("home-strip-expanded-home", strip)
+                // A stack of three beside the card, shown and in edit mode.
+                for (label, v) in [("", vm), ("island-", island)] {
+                    var stack = v
+                    stack.settings.home.tiles = [
+                        HomeTile(.card, .big), HomeTile([.timer, .agents, .notification], .wide, auto: true),
+                        HomeTile(.awake, .small), HomeTile(.usage, .small),
+                    ]
+                    try add("home-\(label)stack-expanded-home", stack)
+                    try add("home-\(label)stack-edit-expanded-home", stack, homeEditing: true)
+                }
                 for (period, group) in [(UsagePeriod.week, UsageGroup.projects), (.month, .projects), (.month, .models)] {
                     try add(
                         "media-expanded-agents-usage-\(period.rawValue)d-\(group.title.lowercased())", vm, tab: .agents,

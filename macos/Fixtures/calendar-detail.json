@@ -485,24 +485,18 @@
     "home": {
       "tiles": [
         {
-          "kind": "card",
-          "size": "big"
+          "kinds": [
+            "card"
+          ],
+          "size": "big",
+          "auto": false
         },
         {
-          "kind": "timer",
-          "size": "small"
-        },
-        {
-          "kind": "agents",
-          "size": "small"
-        },
-        {
-          "kind": "notification",
-          "size": "small"
-        },
-        {
-          "kind": "awake",
-          "size": "small"
+          "kinds": [
+            "list"
+          ],
+          "size": "big",
+          "auto": false
         }
       ]
     }

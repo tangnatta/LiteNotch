@@ -104,6 +104,14 @@ public enum HomeGrid {
         return place(visible).count == visible.count
     }
 
+    /// The size after the tile's own, in the kind's order and round again, that still fits; nil if none.
+    public static func nextSize(_ tiles: [HomeTile], shown: (TileKind) -> Bool, index: Int) -> TileSize? {
+        let sizes = HomeConfig.sizes(tiles[index].kind)
+        guard let at = sizes.firstIndex(of: tiles[index].size) else { return nil }
+        return (1..<sizes.count).map { sizes[(at + $0) % sizes.count] }
+            .first { fits(tiles, shown: shown, index: index, size: $0) }
+    }
+
     /// Whether `kind` at its smallest size can join the shown tiles.
     public static func room(_ tiles: [HomeTile], shown: (TileKind) -> Bool, for kind: TileKind) -> Bool {
         let visible = (tiles + [HomeTile(kind, HomeConfig.sizes(kind)[0])]).filter { shown($0.kind) }

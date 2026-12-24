@@ -524,7 +524,11 @@ private struct HomeRow<Lines: View, Trailing: View>: View {
                     HStack(alignment: .top, spacing: NSpace.xs) {
                         icon
                         Spacer(minLength: 0)
-                        trailing
+                        // A long note (the 5-hour limit) gives way in a small tile.
+                        ViewThatFits(in: .horizontal) {
+                            trailing
+                            Color.clear.frame(width: 0, height: 0)
+                        }
                     }
                     Spacer(minLength: 0)
                     VStack(alignment: .leading, spacing: NSpace.xxs) { lines }
@@ -542,6 +546,7 @@ private struct HomeRow<Lines: View, Trailing: View>: View {
         .padding(NSpace.m)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(NB.tile, in: squircle(NB.radiusTile))
+        .clipShape(squircle(NB.radiusTile))
     }
 
     private var icon: some View {
@@ -713,7 +718,7 @@ struct MusicTile: View {
 
     var body: some View {
         let small = size == .small
-        let ring: CGFloat = small ? 58 : 82
+        let ring: CGFloat = small ? 54 : 82
         Group {
             if small {
                 VStack(alignment: .leading, spacing: NSpace.xs) {
@@ -828,18 +833,19 @@ private struct TileEditChrome: View {
                         model.setHome { $0.tiles.remove(at: index) }
                     }
                     Spacer(minLength: 0)
-                    let sizes = HomeConfig.sizes(t.kind)
-                    if sizes.count > 1 {
-                        Menu {
-                            ForEach(sizes, id: \.self) { size in
-                                Button(size.title) { model.setHome { $0.tiles[index].size = size } }
-                                    .disabled(size != t.size && !HomeGrid.fits(tiles, shown: shown, index: index, size: size))
-                            }
+                    if let next = HomeGrid.nextSize(tiles, shown: shown, index: index) {
+                        // A button, not a menu: one click steps to the next size that fits.
+                        Button {
+                            model.setHome { $0.tiles[index].size = next }
                         } label: {
                             Text(verbatim: t.size.title).nfont(.captionStrong).foregroundStyle(NT.text1)
+                                .padding(.horizontal, NSpace.s).frame(height: 24)
+                                .background(NB.control, in: Capsule())
+                                .contentShape(Capsule())
                         }
-                        .menuStyle(.borderlessButton).fixedSize()
-                        .accessibilityLabel(Text(verbatim: "Size of \(t.kind.title)"))
+                        .buttonStyle(.plain)
+                        .help("Make it \(next.title)")
+                        .accessibilityLabel(Text(verbatim: "Size of \(t.kind.title): \(t.size.title). Make it \(next.title)"))
                     }
                 }
                 Spacer(minLength: 0)

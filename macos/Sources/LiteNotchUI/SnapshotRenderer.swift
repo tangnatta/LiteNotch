@@ -23,7 +23,7 @@ public enum SnapshotRenderer {
             period: UsagePeriod = .now, group: UsageGroup = .projects,
             timerPane: TimerPane = .focus, clipPreview: Int? = nil,
             calendarPage: CalendarPage = .list,
-            accessibilityNeeded: Bool = false, notchless: Bool = false
+            accessibilityNeeded: Bool = false, notchless: Bool = false, homeEditing: Bool = false
         ) throws {
             // A pending approval opens the panel whatever `expanded` says;
             // a short canvas would show it cut off.
@@ -32,7 +32,7 @@ public enum SnapshotRenderer {
             if let u = try write(
                 vm, expanded: expanded, tab: tab, section: section, pane: pane, period: period, group: group,
                 timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage,
-                accessibilityNeeded: accessibilityNeeded, notchless: notchless, size: size,
+                accessibilityNeeded: accessibilityNeeded, notchless: notchless, homeEditing: homeEditing, size: size,
                 to: outDir.appendingPathComponent("\(name).png"))
             {
                 written.append(u)
@@ -234,6 +234,24 @@ public enum SnapshotRenderer {
             }
             try add("\(name)-expanded-agents-usage", vm, tab: .agents, pane: .usage)
             if name == "media" {
+                // Home's tiles: a preset, edit mode, in the four layouts.
+                var island = vm
+                island.settings.appearance.notchStyle = .island
+                for (label, v) in [("", vm), ("island-", island)] {
+                    for (preset, tiles) in HomeConfig.presets {
+                        var p = v
+                        p.settings.home.tiles = tiles
+                        try add("home-\(label)\(preset)-expanded-home", p)
+                    }
+                    try add("home-\(label)edit-expanded-home", v, homeEditing: true)
+                    try add("home-\(label)notchless-edit-expanded-home", v, notchless: true, homeEditing: true)
+                    try add("home-\(label)notchless-default-expanded-home", v, notchless: true)
+                }
+                var strip = vm
+                strip.settings.home.tiles = [
+                    HomeTile(.nowPlaying, .strip), HomeTile(.usage, .wide), HomeTile(.awake, .small), HomeTile(.clipboard, .small),
+                ]
+                try add("home-strip-expanded-home", strip)
                 for (period, group) in [(UsagePeriod.week, UsageGroup.projects), (.month, .projects), (.month, .models)] {
                     try add(
                         "media-expanded-agents-usage-\(period.rawValue)d-\(group.title.lowercased())", vm, tab: .agents,
@@ -460,6 +478,7 @@ public enum SnapshotRenderer {
         pane: AgentsPane = .sessions, period: UsagePeriod = .now, group: UsageGroup = .projects,
         timerPane: TimerPane = .focus, clipPreview: Int? = nil,
         calendarPage: CalendarPage = .list, accessibilityNeeded: Bool = false, notchless: Bool = false,
+        homeEditing: Bool = false,
         nowMs: Int = snapshotNowMs, backdrop: Bool = false,
         zoom: CGFloat = 1, marqueeShift: Int = 0,
         size: CGSize, to url: URL
@@ -474,6 +493,7 @@ public enum SnapshotRenderer {
             vm, expanded: expanded, tab: tab, section: section, pane: pane,
             timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage,
             accessibilityNeeded: accessibilityNeeded)
+        model.primary.homeEditing = homeEditing
         model.primary.usagePeriod = period
         model.primary.usageGroup = group
         // "System" renders dark; light variants set the theme explicitly.

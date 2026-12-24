@@ -27,6 +27,8 @@ final class HomeGridTests: XCTestCase {
         let tiles = HomeConfig.default.tiles
         XCTAssertFalse(HomeGrid.fits(tiles, shown: { _ in true }, index: 1, size: .wide))
         XCTAssertTrue(HomeGrid.fits(tiles, shown: { $0 != .agents }, index: 1, size: .wide))
+        XCTAssertNil(HomeGrid.nextSize(tiles, shown: { _ in true }, index: 1), "the grid is full")
+        XCTAssertEqual(HomeGrid.nextSize(tiles, shown: { $0 != .agents }, index: 1), .wide)
         XCTAssertFalse(HomeGrid.room(tiles, shown: { _ in true }, for: .usage))
         var c = HomeConfig.default
         c.add(.timer)

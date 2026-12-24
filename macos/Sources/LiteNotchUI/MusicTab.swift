@@ -62,7 +62,7 @@ struct MusicTab: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: 150)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var empty: some View {
@@ -90,7 +90,7 @@ struct MusicTab: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -159,7 +159,7 @@ struct LyricsPage: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: NSpace.xl) {
-            song.frame(width: 180)
+            song.frame(width: 180).frame(maxHeight: .infinity)
             // The switch stays at the top right, where the cover view has it.
             VStack(alignment: .trailing, spacing: NSpace.s) {
                 LyricsSwitch(model: model)

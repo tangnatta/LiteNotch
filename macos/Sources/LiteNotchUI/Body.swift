@@ -178,11 +178,11 @@ private struct GaugeColumn: View {
                 .padding(.bottom, NSpace.m)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
-        .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+        .clipShape(squircle(NB.radiusTile))
+        .background(NB.tile, in: squircle(NB.radiusTile))
         // A click anywhere on the tank counts like its button: a near miss
         // used to open Settings instead.
-        .contentShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+        .contentShape(squircle(NB.radiusTile))
         .onTapGesture { send(kind.command) }
         .onChange(of: gauge.lastMs) { _, _ in
             guard let label = gauge.lastLabel else { return }
@@ -315,7 +315,7 @@ final class LiquidNSView: NSView {
         // The card's `clipShape` does not reach a hosted NSView: clip here,
         // with the card's corners, or low water shows below the card.
         clipsToBounds = true
-        layer?.cornerRadius = NT.radiusContainer
+        layer?.cornerRadius = NB.radiusTile
         layer?.cornerCurve = .continuous
         // Opaque colour in body and wave, transparency once on their
         // parent: two translucent layers overlapping drew a dark line.

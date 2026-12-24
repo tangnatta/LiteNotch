@@ -170,7 +170,7 @@ struct ClipPreview: View {
                     action: copy)
             }
             ZStack {
-                RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous).fill(NT.fill)
+                squircle(NB.radiusTile).fill(NB.tile)
                 ClipThumb(source: source, size: 120, radius: 8, px: Thumbnails.previewPixels, fit: true)
                     .padding(NSpace.m)
             }

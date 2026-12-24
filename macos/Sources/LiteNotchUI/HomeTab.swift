@@ -189,7 +189,7 @@ struct HomeTab: View {
             .background {
                 if let sky {
                     DaySky(phase: sky)
-                        .clipShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+                        .clipShape(squircle(NB.radiusTile))
                 }
             }
         }

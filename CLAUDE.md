@@ -515,7 +515,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   keep awake. Not built (need data Home lacks): notes (last opened note)
   and disk; the core keeps them, the catalogue leaves them out.
   **Edit Home** (the grid popover's row, or right click on Home): tiles
-  dim and get remove, earlier / later arrows and a size button that steps
+  become a plain stand-in (icon and name; dimmed real content under the
+  controls read as broken) and get remove, earlier / later arrows and a size button that steps
   to the next size that still fits (a SwiftUI `Menu` was the spec; it does
   not draw in `ImageRenderer` snapshots and a click sweep could open a real
   one, so a button); free units are dashed "+" cells; the tab bar's

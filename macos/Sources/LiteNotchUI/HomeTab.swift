@@ -50,15 +50,28 @@ struct HomeTab: View {
             ZStack(alignment: .topLeading) {
                 ForEach(placed, id: \.tile.kind) { p in
                     let f = HomeGrid.rect(p.col, p.row, p.tile.size, unit: CGSize(width: w, height: h), gap: gap)
-                    tile(p.tile)
-                        .environment(\.homeTileSize, p.tile.size)
-                        .frame(width: f.width, height: f.height)
-                        .overlay {
-                            if model.homeEditing, let i = tiles.firstIndex(of: p.tile) {
-                                TileEditChrome(tiles: tiles, index: i, shown: shown, model: model)
+                    Group {
+                        if model.homeEditing {
+                            // A clean stand-in while editing: no real content under the controls.
+                            VStack(spacing: NSpace.xs) {
+                                Image(systemName: p.tile.kind.symbol).glyph(NGlyph.regular).foregroundStyle(NB.text2)
+                                Text(verbatim: p.tile.kind.title).nfont(.emphasis).foregroundStyle(NB.text1).lineLimit(1)
                             }
+                            .padding(.bottom, 24 + NSpace.s)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(NB.tile, in: squircle(NB.radiusTile))
+                        } else {
+                            tile(p.tile)
                         }
-                        .offset(x: f.minX, y: f.minY)
+                    }
+                    .environment(\.homeTileSize, p.tile.size)
+                    .frame(width: f.width, height: f.height)
+                    .overlay {
+                        if model.homeEditing, let i = tiles.firstIndex(of: p.tile) {
+                            TileEditChrome(tiles: tiles, index: i, shown: shown, model: model)
+                        }
+                    }
+                    .offset(x: f.minX, y: f.minY)
                 }
                 if model.homeEditing {
                     ForEach(Array(HomeGrid.free(placed).enumerated()), id: \.offset) { _, cell in
@@ -822,9 +835,8 @@ private struct TileEditChrome: View {
 
     var body: some View {
         let t = tiles[index]
-        // The tile's own content is dimmed and takes no clicks; the controls
-        // sit on the corner and in one pill at the bottom, never on content.
-        squircle(NB.radiusTile).fill(Color.black.opacity(0.7))
+        // Over the stand-in: remove on the corner, one pill at the bottom.
+        squircle(NB.radiusTile).fill(Color.clear)
             .contentShape(squircle(NB.radiusTile)).onTapGesture {}
             .overlay(alignment: .topLeading) {
                 IconButton(

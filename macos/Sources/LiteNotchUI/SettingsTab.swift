@@ -743,7 +743,7 @@ struct SettingsTab: View {
             // Which cards a tile shows moved to Home's own edit mode (Dec 2026 review).
             row(
                 "Big gauges card",
-                caption: "Which cards each Home tile flips through: right-click Home, Edit Home, then the stack button."
+                caption: "What the gauges card shows. Pick each tile's cards in Edit Home."
             ) {
                 SegmentedPill(
                     options: [(BodyShow.water, "Water"), (.both, "Water and stretch")],

@@ -352,7 +352,7 @@ final class GeometryTests: XCTestCase {
         XCTAssertGreaterThan(active.width, idle.width)
         XCTAssertEqual(active.height, 32)
         XCTAssertEqual(NotchGeometry.size(for: .expanded, compact: pomo, notch: notch), NotchGeometry.expandedSize)
-        XCTAssertEqual(NotchGeometry.expandedSize, CGSize(width: 630, height: 280))
+        XCTAssertEqual(NotchGeometry.expandedSize, CGSize(width: 646, height: 280))
         let toast = NotchGeometry.size(for: .toast, compact: nil, notch: notch)
         XCTAssertGreaterThan(toast.height, 32)
         XCTAssertLessThan(toast.height, 260)

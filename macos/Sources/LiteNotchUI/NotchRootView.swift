@@ -1129,7 +1129,7 @@ struct TabBar: View {
 
     static let right: [Tab] = [.inbox, .settings]
 
-    static func inset(_ ear: CGFloat) -> CGFloat { ear + NSpace.s + NSpace.xxs }
+    static func inset(_ ear: CGFloat) -> CGFloat { ear + NSpace.l + NSpace.xxs }
 
     private var settings: Settings? { model.view?.settings }
     private var fits: Int { Self.fits(hasNotch: model.hasNotch, island: model.layout.island) }
@@ -1139,9 +1139,8 @@ struct TabBar: View {
         HStack(spacing: NSpace.xs) {
             ForEach(Self.left(settings, fits: fits), id: \.self) { tabButton($0) }
             moreButton(more)
-            // 10 pt each side of the camera (12 before the outer insets grew by 2
-            // to line up with the page; six pages beside a notch need it).
-            Spacer(minLength: model.layout.island || !model.hasNotch ? 0 : model.notch.width + NSpace.xxl - NSpace.xs)
+            // 12 pt each side of the camera.
+            Spacer(minLength: model.layout.island || !model.hasNotch ? 0 : model.notch.width + NSpace.xxl)
             if model.homeEditing {
                 // While Home is edited the switches give way to Add and Done.
                 barIcon("plus", on: model.homeCatalogue)
@@ -1155,9 +1154,8 @@ struct TabBar: View {
             pinButton
             ForEach(Self.right, id: \.self) { tabButton($0) }
         }
-        // The first and last glyphs (13 pt in a 26 pt button) line up with the
-        // page content's `ear + 14` edge; at `ear + 8` they sat 3 pt left of it
-        // and past it on the right.
+        // The first and last buttons start and end at the page content's
+        // `ear + 14` edge (the owner's choice, Dec 2026).
         .padding(.horizontal, Self.inset(ear))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The strip itself (not its buttons) closes the panel on a click,

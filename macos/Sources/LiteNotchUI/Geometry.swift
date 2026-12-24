@@ -34,9 +34,10 @@ public enum NotchGeometry {
     public static let closedBottomRadius: CGFloat = 10
     public static let toastBottomRadius: CGFloat = 22
     public static let expandedBottomRadius: CGFloat = 28
-    /// 630 wide (was 600): one more bar slot (26 + 4) so six pages fit beside
-    /// a camera notch, Calendar in the bar after Agents (Dec 2026).
-    public static let expandedSize = CGSize(width: 630, height: 280)
+    /// 646 wide (600, then 630): six pages beside a camera notch with the bar
+    /// lined up with the page content (`ear + 14`) and 12 pt each side of
+    /// the camera (645 needed, even so it centres on whole points; Dec 2026).
+    public static let expandedSize = CGSize(width: 646, height: 280)
     public static let toastWidth: CGFloat = 400
     public static let toastExtraHeight: CGFloat = 44
     /// Slack around the largest state so spring overshoot is never clipped.

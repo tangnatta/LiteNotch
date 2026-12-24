@@ -473,7 +473,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   a notch Calendar, Notes and Utilities moved from the right side into the
   grid (six right-side icons overflowed 600 pt, a known failure in
   `OverflowTests`, now passing: 569 + 30 pt for a third switch). Dec 2026:
-  the panel grew from 600 to 630 pt (one 26 + 4 pt slot) so six pages fit
+  the panel grew from 600 to 630 pt (one 26 + 4 pt slot, later 646) so six pages fit
   beside a notch and Calendar sits in the bar after Agents, at the owner's
   request; Island and no-notch already fit every page. Buttons
   are 26 pt with gap 4 and a 16 pt inset, not the mockups' gap 8 and 24 pt,
@@ -1990,13 +1990,15 @@ Other vendors' undocumented formats and endpoints (see How it works):
   while it is on screen, so the next song's words are there when the user
   looks; before the first opening nothing leaves the Mac. Kept in memory
   only (50 tracks): lyrics are someone else's text and need no history.
-- The tab bar's outer glyphs line up with the page content (Dec 2026,
-  reported): its inset is `ear + 8` (`TabBar.inset`), the 13 pt glyph
-  centred in a 26 pt button then sits 1.5 pt inside the content's
-  `ear + 14` edge (it was 3 pt outside on the left, 2 pt past on the right).
-  To keep six pages beside a notch (`OverflowTests`, 629 of 630 pt), the
-  gap around the camera went from 24 to 20 pt (10 each side). Checked with
-  snapshots of all four layouts, not in the running app.
+- The tab bar lines up with the page content (Dec 2026, the owner's
+  choice): its inset is the content's `ear + 14` (`TabBar.inset`), so the
+  first button starts at the content's left edge and Settings ends at its
+  right edge, with 24 pt around the camera (12 each side). Aligning only
+  the glyphs (`ear + 10`) and a 20 pt camera gap were tried first and
+  dropped. Six pages beside a notch then need 645 pt (`OverflowTests`), so
+  the panel grew from 630 to 646 pt (content 598) rather than shrinking
+  icons or gaps. Checked with snapshots of all four layouts, not in the
+  running app.
 - Home's day card draws its sky again (Dec 2026, reported): the opaque
   `NB.tile` fill of Direction B's `Card` covered the `DaySky` behind it;
   `Card(tile:)` leaves the fill out under the sky

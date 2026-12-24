@@ -23,12 +23,12 @@ final class SwipeTrackerTests: XCTestCase {
     func testTheFirstMovementPicksTheAxis() {
         // Mostly down at first, then drifting sideways: stays vertical.
         let steps = run([(0, -6), (0, -6), (-20, -10), (-40, -20)])
-        XCTAssertEqual(steps, [.init(axis: .vertical, forward: true)])
+        XCTAssertEqual(steps, [.init(axis: .vertical, forward: true, steep: false)])
     }
 
     func testAListScrolledDownAskewDoesNotTurnATab() {
         // More across than down at first, but not twice as much.
-        XCTAssertEqual(run([(-6, -4), (-20, -15), (-30, -25)]), [.init(axis: .vertical, forward: true)])
+        XCTAssertEqual(run([(-6, -4), (-20, -15), (-30, -25)]), [.init(axis: .vertical, forward: true, steep: false)])
         XCTAssertEqual(run([(-8, -3), (-40, -5)]), [.init(axis: .horizontal, forward: true)])
     }
 
@@ -55,7 +55,7 @@ final class CardSwipeTests: XCTestCase {
     /// The panel holds its app weakly.
     private var models: [AppModel] = []
 
-    private func panel(day: Bool = true, body: Bool = true, calendar: Bool = false) throws -> PanelState {
+    private func panel(day: Bool = true, body: Bool = true, calendar: Bool = false, notes: Bool = false) throws -> PanelState {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Fixtures/body.json")
@@ -64,6 +64,7 @@ final class CardSwipeTests: XCTestCase {
         v.day = day ? DayView(startMs: 0, endMs: 1, line: "") : nil
         if !body { v.body = nil }
         v.settings.calendar.enabled = calendar
+        v.settings.notes.enabled = notes
         let model = AppModel(bridge: MockBridge())
         models.append(model)
         model.apply(v)

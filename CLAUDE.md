@@ -365,7 +365,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   default, Settings › Wellbeing, apart from day progress; only on and off, on being 90 min for water and 60 for stretch, `SettingsLimits`): two gauges that replaced the Move reminder
   (an old `peek.move_mins` loads into both, `BodyConfig::from_move`, and
   is never written back). Each runs from full to empty over
-  `water_mins` / `stretch_mins` of screen time (starting at half, `START_PCT`, when turned on or at launch) and stands still while
+  `water_mins` / `stretch_mins` of screen time (starting at half, `START_PCT`, when turned on) and stands still while
   `Core::is_away`. The view model carries `body: {water, stretch}`, each
   `span_ms`, `left_ms` and `empty_at_ms` (set while counting), so the shell
   draws the level itself; between events a gauge is left untouched, or the
@@ -415,11 +415,29 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   in its colour (`BodyIcon`, a drop or a stretching figure; a battery
   filled to the level read as the Mac's battery) and the percent right after
   it in the secondary text colour (`BodyPercent`), redrawn once per whole
-  percent (`BodySchedule`). The levels are saved when a gauge is filled or
-  passes a mark, so after a crash they are at most one mark behind (they
-  were only saved when something else changed, hours stale).
-  Not yet: a button on the empty peek, and a look at the wave in the running app
-  (snapshots draw the liquid flat).
+  percent (`BodySchedule`). Not yet: a button on the empty peek, and a look
+  at the wave in the running app (snapshots draw the liquid flat).
+  **Kept across a restart** (Dec 2026; they went back to half before):
+  `Persisted.gauges` (`body::SavedBody`) holds each level and its last fill.
+  The time LiteNotch was closed counts as neither use nor rest, so the level
+  stands still. Saved on a fill, at the 20 % and empty marks and on quit; a
+  crash loses what drained since.
+  **Wander** (`body.wander`, off by default, Settings › Wellness, Dec 2026): a
+  third gauge that runs the other way. It empties over `WANDER_MINS` (120)
+  of screen time, but nothing fills it by hand: time away (`Core::is_away`)
+  does, a full tank per `WANDER_FILL_MINS` (25), worked out once on return
+  (`Gauge::fill_for`), so nothing ticks while away and it adds no wake-up
+  beyond `Gauge::wake`. Peeks: an invitation at 20 % and empty
+  (`WANDER_LINES`; water or stretch falling at the same moment say theirs
+  instead), and "+N% while you were away" on a return that gave 5 % or
+  more. Home's card draws two tanks at most, water and stretch first since
+  they have a button (`BodyKind.shown`), so with all three on wander is in
+  the closed notch and its peeks only; a low
+  wander never brings the card up as water and stretch do. Its icon is a bulb that fills to the level, with rays over 50 %
+  (`WanderBulb`). Why: empty time as room for ideas. The evidence is thin
+  (small studies on boredom and creativity, some not replicated); short
+  breaks do help energy and fatigue. 120 and 25 minutes are a first guess to
+  tune. Blind spot: away from the Mac but on the phone fills it too.
 - **Sound** (`settings.sound`, on by default, "Glass"): one of the 14
   system alert sounds when the countdown timer, a focus session or a break
   ends (not on skip, reset or pause). The core emits `Effect::PlaySound`
@@ -555,9 +573,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   closed notch, theme, accent, panel), Notch (two at once, dot, countdown
   ring, order and preview, every "Briefly show" note), Agents (accounts,
   then "Limits & cost" and "Approvals"), Notifications, Timer & breaks
-  (pomodoro, timer, sound), Wellbeing (eye break, water and stretch, the
+  (pomodoro, timer, sound), Wellness (eye break, water, stretch and wander, the
   line after a break, quiet in meetings, still working on a break; split
-  from Timer at the owner's request, Dec 2026), Day, Music, Calendar, Clipboard, Keep awake, Notes, Utilities, Privacy &
+  from Timer at the owner's request, Dec 2026; then the Wellness tab's switch
+  and history, when main's Wellness section was merged in), Day, Music, Calendar, Clipboard, Keep awake, Notes, Utilities, Privacy &
   updates. Direction B (Dec 2026): the sidebar is 150 pt, a search field
   then 28 pt rows with a plain 15 pt icon (text3; white on `NB.control`
   when selected, radius 8); each group of rows on the right is a
@@ -1897,6 +1916,7 @@ alone and only that result counts. `--serial` runs them one at a time:
 | notes | the panel open on the Notes tab, a 200-line note (styles, three lists, a table; `BenchNotesSource`, never the real Notes) in the editor, keyboard held as after a click. Dec 2026: 0.05 %, 28 MB | ≤ 1.5 % | ≤ 40 MB |
 | notestyping | the same, typing a key every 0.15 s (a Return every 40, `LITENOTCH_BENCH_NOTES_TYPE`). Dec 2026: 4.9–5.6 %, 28 MB; restyling the whole note on each key measured 16.8 %, so only the edited paragraphs are restyled (`RichNoteText.restyle(_:in:)`). CI's runner then measured 8.05 % alone and 20 % beside the others; most of it was SwiftUI rebuilding the Notes pane on every key, because typing republished the open note. Typing now publishes only when the title line (the header) changes (`NotesStore.changed`): 1.5–2.3 % here. Without the keyboard held the panel closed whenever the pointer was elsewhere and the run measured nothing | ≤ 8.0 % | ≤ 40 MB |
 | tabs (by name only, not in CI) | the panel open, changing to the next tab every second (the page slide and the tab bar's pill running all the time; `LITENOTCH_BENCH_TABS`). Dec 2026, alone: main's fade 6.1–6.6 %; the slide via `.push` on `NMotion.base` 21 %, on `NMotion.fast` 8.3 %; `TabPush` (offset in `visualEffect`, `fast`) 5.8 %. The pill alone costs nothing measurable. Often measures a panel that is not open (~0.3 %, 21–26 MB), so it is left out of the default list and `--check`; read only the runs with ~30 MB | ≤ 10.0 % | ≤ 40 MB |
+| wellness | the panel open on Wellness › Overview | ≤ 1.5 % | ≤ 40 MB |
 | closedglass | the closed notch drawn with glass (Island, Match theme, light) and a countdown; needs a display without a notch | ≤ 1.0 % | ≤ 30 MB |
 
 Bundle ≤ 15 MB (measured on `dist/LiteNotch.app`); Rust line coverage ≥ 90 %;
@@ -1974,8 +1994,10 @@ Apple private or undocumented:
   "Open System Settings" buttons open the wrong pane or nothing.
 
 Other vendors' undocumented formats and endpoints (see How it works):
-- Claude Code session transcripts (today's token totals), Codex session
-  logs (`rollout-*.jsonl`, Codex limits).
+- Claude Code session transcripts (today's token totals; with wellness on
+  also `promptId`, `permissionDecision`, `toolUseResult`, `isSidechain` and
+  the `subagents` folder), Codex session logs (`rollout-*.jsonl`, Codex
+  limits, prompts and work). If a field goes, wellness shows less.
 - `claude.ai/api/organizations/{org}/usage` and Claude Desktop's cookie
   store layout (Chromium `v10`, the `Claude Safe Storage` key).
 - `api.anthropic.com/api/oauth/usage` with `anthropic-beta: oauth-2025-04-20`

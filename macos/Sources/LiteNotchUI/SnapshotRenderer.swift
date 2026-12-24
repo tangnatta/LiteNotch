@@ -23,7 +23,7 @@ public enum SnapshotRenderer {
             section: SettingsSection = .general, pane: AgentsPane = .sessions,
             period: UsagePeriod = .now, group: UsageGroup = .projects,
             timerPane: TimerPane = .focus, clipPreview: Int? = nil,
-            calendarPage: CalendarPage = .list,
+            calendarPage: CalendarPage = .list, topic: WellnessTopic? = nil,
             accessibilityNeeded: Bool = false, notchless: Bool = false, homeEditing: Bool = false,
             sessionPage: String? = nil, macPage: MacPage = .main
         ) throws {
@@ -33,7 +33,7 @@ public enum SnapshotRenderer {
             let size = open ? canvas : CGSize(width: canvas.width, height: 110)
             if let u = try write(
                 vm, expanded: expanded, tab: tab, section: section, pane: pane, period: period, group: group,
-                timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage,
+                timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage, topic: topic,
                 accessibilityNeeded: accessibilityNeeded, notchless: notchless, homeEditing: homeEditing, sessionPage: sessionPage,
                 macPage: macPage, size: size,
                 to: outDir.appendingPathComponent("\(name).png"))
@@ -104,10 +104,32 @@ public enum SnapshotRenderer {
                 var islandCal = vm
                 islandCal.settings.appearance.notchStyle = .island
                 try add("island-calendar-expanded-home", islandCal)
+                // Seven pages: five icons, moved along with the page.
+                var seven = vm
+                seven.settings.notes.enabled = true
+                for t: Tab in [.home, .agents, .calendar] { try add("seven-pages-expanded-\(t.rawValue)", seven, tab: t) }
                 try add("calendar-expanded-calendar-new", vm, tab: .calendar, calendarPage: .new)
                 var light = vm
                 light.settings.appearance.theme = .light
                 try add("light-calendar-expanded-calendar", light, tab: .calendar)
+            }
+            if name == "wellness" {
+                try add("wellness-expanded-wellness", vm, tab: .wellness)
+                try add("wellness-expanded-wellness-numbers", vm, tab: .wellness, topic: .alone)
+                try add("wellness-expanded-settings-wellness", vm, tab: .settings, section: .wellness)
+                var other = vm
+                other.agents.hooksInstalled = false
+                try add("wellness-no-agents-expanded-wellness", other, tab: .wellness)
+                other = vm
+                other.settings.appearance.theme = .light
+                try add("light-wellness-expanded-wellness", other, tab: .wellness)
+                other.settings.appearance.theme = vm.settings.appearance.theme
+                other.settings.appearance.notchStyle = .island
+                try add("island-wellness-expanded-wellness", other, tab: .wellness)
+            }
+            if name == "wellness-wander" {
+                try add("wellness-wander-expanded-wellness", vm, tab: .wellness)
+                try add("wellness-wander-expanded-wellness-numbers", vm, tab: .wellness, topic: .wander)
             }
             if name == "calendar-detail", let d = vm.calendar.detail {
                 try add("calendar-detail-expanded-calendar-event", vm, tab: .calendar, calendarPage: .event(d.key))
@@ -144,7 +166,7 @@ public enum SnapshotRenderer {
                 music.settings.day.homeCard = .media
                 try add("day-music-card-expanded-home", music)
             }
-            if name == "body" || name == "body-water" {
+            if name == "body" || name == "body-water" || name == "body-wander" {
                 // The fixture is taken 5 min after a cup; move its times so
                 // "now" is that moment.
                 var at = vm
@@ -160,7 +182,22 @@ public enum SnapshotRenderer {
                 let (water, stretch) = (moved(vm.body?.water), moved(vm.body?.stretch))
                 at.body?.water = water
                 at.body?.stretch = stretch
+                at.body?.wander = moved(vm.body?.wander)
                 try add("\(name)-draining-expanded-home", at)
+                if name == "body-wander", let w = at.body?.wander {
+                    try add("body-wander-expanded-settings-day", at, tab: .settings, section: .day)
+                    var closed = at
+                    closed.compact = CompactView(
+                        kind: .body, title: "Wander", value: "", endsAtMs: w.emptyAtMs, totalSecs: w.spanMs / 1000, count: 0)
+                    closed.compactSecondary = nil
+                    try add("body-wander-closed-gauge", closed, expanded: false)
+                    var peek = at
+                    peek.compact = CompactView(
+                        kind: .nudge, title: "Wander", value: "+48% while you were away", endsAtMs: nil,
+                        totalSecs: nil, count: 0, peek: .move)
+                    peek.compactSecondary = nil
+                    try add("body-wander-peek-closed", peek, expanded: false)
+                }
                 if name == "body", let st = stretch {
                     // The closed notch with the gauge that empties first.
                     var closed = at
@@ -179,7 +216,7 @@ public enum SnapshotRenderer {
                     light.settings.appearance.theme = .light
                     try add("body-draining-light-expanded-home", light)
                     try add("body-draining-expanded-settings-day", at, tab: .settings, section: .day)
-                    try add("body-draining-expanded-settings-wellbeing", at, tab: .settings, section: .wellbeing)
+                    try add("body-draining-expanded-settings-wellbeing", at, tab: .settings, section: .wellness)
                 }
             }
             if name == "approval" {
@@ -509,7 +546,7 @@ public enum SnapshotRenderer {
         _ vm: ViewModel, expanded: Bool, tab: Tab, section: SettingsSection = .general,
         pane: AgentsPane = .sessions, period: UsagePeriod = .now, group: UsageGroup = .projects,
         timerPane: TimerPane = .focus, clipPreview: Int? = nil,
-        calendarPage: CalendarPage = .list, accessibilityNeeded: Bool = false, notchless: Bool = false,
+        calendarPage: CalendarPage = .list, topic: WellnessTopic? = nil, accessibilityNeeded: Bool = false, notchless: Bool = false,
         homeEditing: Bool = false,
         sessionPage: String? = nil, macPage: MacPage = .main,
         nowMs: Int = snapshotNowMs, backdrop: Bool = false,
@@ -539,6 +576,10 @@ public enum SnapshotRenderer {
         model.primary.sessionPage = sessionPage
         model.primary.usagePeriod = period
         model.primary.usageGroup = group
+        if let topic {
+            model.primary.wellnessTopic = topic
+            model.primary.wellnessNumbers = true
+        }
         // "System" renders dark; light variants set the theme explicitly.
         let scheme: ColorScheme = vm.settings.appearance.theme == .light ? .light : .dark
         let root = NotchRootView(model: model.primary)

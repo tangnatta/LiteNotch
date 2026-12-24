@@ -70,6 +70,7 @@ final class ClosedSpaceTests: XCTestCase {
             // A full gauge counting down, and one standing still.
             CompactView(kind: .body, title: "Water", value: "", endsAtMs: now + 5_400_000, totalSecs: 5400, count: 1),
             c(.body, "Stretch", "100%"),
+            c(.body, "Wander", "100%"),
             // Both limits full: the widest percentages.
             CompactView(
                 kind: .usage, title: "Claude", value: "", endsAtMs: nil, totalSecs: nil, count: 0,

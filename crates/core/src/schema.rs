@@ -139,8 +139,8 @@ pub fn schema() -> Value {
             "run_state": variants!(RunState: Stopped, Running, Paused),
             "update_status": variants!(UpdateStatus: Idle, Checking, UpToDate, Available, Failed),
             "update_channel": variants!(Channel: Stable, Beta),
-            "tab": variants!(Tab: Home, Music, Timer, Clipboard, Agents, Inbox, Settings, Calendar, Notes, Mac),
-            "bar_page": variants!(BarPage: Home, Music, Timer, Clipboard, Agents, Calendar, Notes, Mac, Unknown),
+            "tab": variants!(Tab: Home, Music, Timer, Clipboard, Agents, Inbox, Settings, Calendar, Notes, Mac, Wellness),
+            "bar_page": variants!(BarPage: Home, Music, Timer, Clipboard, Agents, Calendar, Notes, Mac, Wellness, Unknown),
             "bar_toggle": variants!(BarToggle: KeepAwake, Focus, Unknown),
             "tile_kind": variants!(TileKind: Card, NowPlaying, Timer, Agents, Body, Notes, Day, Usage,
                 Event, Clipboard, Notification, Awake, Disk, List, Unknown),
@@ -179,7 +179,7 @@ mod tests {
     #[test]
     fn every_enum_is_listed_without_its_unknown_case() {
         let e = &schema()["enums"];
-        assert_eq!(e["tab"].as_array().map(Vec::len), Some(10));
+        assert_eq!(e["tab"].as_array().map(Vec::len), Some(11));
         assert_eq!(
             e["attendee_status"],
             json!(["accepted", "declined", "tentative", "pending"])

@@ -9,11 +9,11 @@ extension SettingsSection {
         case .notch: return "Notch"
         case .day: return "Day"
         case .timer: return "Timer & breaks"
-        case .wellbeing: return "Wellbeing"
         case .music: return "Music"
         case .notifications: return "Notifications"
         case .calendar: return "Calendar"
         case .notes: return "Notes"
+        case .wellness: return "Wellness"
         case .clipboard: return "Clipboard"
         case .agents: return "Agents"
         case .keepAwake: return "Keep awake"
@@ -29,11 +29,11 @@ extension SettingsSection {
         case .notch: return "rectangle.topthird.inset.filled"
         case .day: return "sun.horizon"
         case .timer: return "timer"
-        case .wellbeing: return "heart"
         case .music: return "music.note"
         case .notifications: return "bell"
         case .calendar: return "calendar"
         case .notes: return "note.text"
+        case .wellness: return "figure.mind.and.body"
         case .clipboard: return "doc.on.clipboard"
         case .agents: return "terminal"
         case .keepAwake: return "cup.and.heat.waves"
@@ -81,10 +81,10 @@ enum SettingsSearch {
                 "Focus", "Pomodoro", "Short break", "Long break", "Rounds before a long break", "Auto-start breaks",
                 "Auto-start focus", "Briefly show time left", "Sound when time is up", "Sound",
             ]
-        case .wellbeing:
+        case .wellness:
             return [
-                "Briefly show a few words after a break", "Eye break", "Water", "Stretch", "Quiet during meetings",
-                "Notify me if I keep working on a break",
+                "Briefly show a few words after a break", "Eye break", "Water", "Stretch", "Wander", "Quiet during meetings",
+                "Notify me if I keep working on a break", "Show Wellness tab", "History",
             ]
         case .day:
             return ["Day progress", "Starts", "Ends", "Days", "Icon", "Animate", "Home's big card", "Water & stretch", "Show"]
@@ -263,11 +263,11 @@ struct SettingsTab: View {
         case .utilities: utilities
         case .day: day
         case .timer: timer
-        case .wellbeing: wellbeing
         case .music: music
         case .notifications: notifications
         case .calendar: calendar
         case .notes: notes
+        case .wellness: wellness
         case .clipboard: clipboard
         case .agents: agents
         case .keepAwake: keepAwake
@@ -658,7 +658,7 @@ struct SettingsTab: View {
         }
     }
 
-    @ViewBuilder private var wellbeing: some View {
+    @ViewBuilder private var wellness: some View {
         panel {
             toggle(
                 "Briefly show a few words after a break", $draft.peek.breakQuote,
@@ -675,11 +675,31 @@ struct SettingsTab: View {
                 "Stretch", gauge($draft.body.stretchMins, SettingsLimits.stretchMins),
                 caption: "Runs down as you work; tap once per stretch.")
             toggle(
+                "Wander", $draft.body.wander,
+                caption: "Runs down at the Mac, fills while you\u{2019}re away.")
+            toggle(
                 "Quiet during meetings", $draft.peek.quietInMeetings,
                 caption: "No wellbeing reminders during events. Needs Calendar.")
             toggle(
                 "Notify me if I keep working on a break", $draft.peek.stillWorking,
                 caption: "Checks for keyboard or mouse use during a break.")
+        }
+        header("Wellness tab")
+        panel {
+            toggle(
+                "Show Wellness tab", $draft.wellness.enabled,
+                caption:
+                    "Screen time, breaks, app switches, water and stretch, and what your agents did. Counted and kept on this Mac only.")
+            Text(
+                verbatim:
+                    "Agent numbers are counts and times read from the Claude Code and Codex session logs on this Mac, never their text."
+            )
+            .nfont(.caption).foregroundStyle(NB.text2).fixedSize(horizontal: false, vertical: true)
+            if vm.wellnessKept > 0 {
+                row("History", caption: "\(vm.wellnessKept) of the last 90 days. Turning Wellness off keeps it.") {
+                    ConfirmPill(title: "Delete history", question: "Delete for good?", height: NControl.small) { send(.wellnessClear) }
+                }
+            }
         }
     }
 
@@ -713,7 +733,7 @@ struct SettingsTab: View {
                     "Animate", $draft.day.motion,
                     caption: "The sun turns slowly, the tree sways.")
             }
-            // Home's big card shows the day, the gauges (Wellbeing) or the music.
+            // Home's big card shows the day, the gauges (Wellness) or the music.
         }
         header("Home")
         panel {
@@ -736,7 +756,7 @@ struct SettingsTab: View {
         }
     }
 
-    private var bodyOn: Bool { draft.body.waterMins > 0 || draft.body.stretchMins > 0 }
+    private var bodyOn: Bool { draft.body.waterMins > 0 || draft.body.stretchMins > 0 || draft.body.wander }
 
     /// The chosen big card has something to show.
     private var homeCardWorks: Bool {
@@ -750,7 +770,7 @@ struct SettingsTab: View {
     private var homeCardCaption: String {
         if !homeCardWorks {
             return draft.day.homeCard == .body
-                ? "Water and stretch are off (Wellbeing); it shows now playing."
+                ? "Water and stretch are off (Wellness); it shows now playing."
                 : "Day progress is off; until it is on, it shows now playing."
         }
         switch draft.day.homeCard {

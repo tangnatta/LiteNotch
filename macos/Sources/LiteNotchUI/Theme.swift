@@ -108,6 +108,36 @@ enum NT {
     /// The parts of a chart that are not the one pointed at or picked: far
     /// enough back to read the chosen series, still there as context.
     static let chartDim: Double = 0.25
+    /// A takeaway's tone on a `StatusTag`: green for good news, blue for an
+    /// invitation; darker on the light panel to read there (4.5:1).
+    static let cheer = dynamic(dark: rgb(0x30D158), light: rgb(0x0B6B2B))
+    static let invite = dynamic(dark: rgb(0x64B5FF), light: rgb(0x0055B8))
+    /// Wander's level: green, orange once it is low, as the Battery chart.
+    static let levelFull = Color(nsColor: rgb(0x30D158))
+    static let levelLow = Color(nsColor: rgb(0xFF9F0A))
+    /// One hue per wellness topic, for its bars.
+    static func topic(_ t: WellnessTopic) -> Color {
+        let hex: Int
+        switch t {
+        case .screen: hex = 0x0A84FF
+        case .wander: return levelFull
+        case .breaks: hex = 0x66D4CF
+        case .water: hex = 0x40C8E0
+        case .decisions: hex = 0xBF5AF2
+        case .switches: hex = 0x7D7AFF
+        case .run: hex = 0xFF9F0A
+        case .alone: hex = 0xFF6482
+        case .agentTime: hex = 0x64D2FF
+        case .output: hex = 0xFF7A50
+        case .commits: hex = 0xFFD426
+        }
+        return Color(nsColor: rgb(hex))
+    }
+    private static func rgb(_ hex: Int) -> NSColor {
+        NSColor(
+            srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
     /// Secondary text: subtitles, body copy.
     static let text2 = dynamic(.text2)
     /// Captions, timestamps, inactive icons. Still 4.5:1 on every surface
@@ -584,6 +614,10 @@ enum NMotion {
     static var fast: Animation? { reduced ? nil : .easeOut(duration: 0.15) }
     static var base: Animation? { reduced ? nil : .snappy(duration: 0.25) }
     static var spring: Animation? { reduced ? nil : NotchPresentation.spring }
+    /// A chart's bars rising from the baseline, once, left to right.
+    static func grow(_ index: Int) -> Animation? {
+        reduced ? nil : .timingCurve(0.2, 0.9, 0.2, 1, duration: 0.45).delay(0.025 * Double(index))
+    }
 }
 
 /// `NMotion.reduced`, published: the Core Animation views stop or start as
@@ -622,6 +656,14 @@ enum NPanel {
     static let leadCardGap: CGFloat = NSpace.l
     /// Space under a tab's content, the approval's included (it used 18).
     static let bottomInset: CGFloat = 20
+    /// Text on a wellness card, whose bars run to the edges under it.
+    static let insightInset = EdgeInsets(top: 11, leading: 14, bottom: 8, trailing: 12)
+    /// The bars at such a card's foot.
+    static let insightChartHeight: CGFloat = 70
+    /// A quarter of the 552 pt content less the three gaps.
+    static let smallCardWidth: CGFloat = 129
+    /// Wellness › All numbers: the list of topics.
+    static let topicListWidth: CGFloat = 146
 }
 
 /// Glyph sizes for SF Symbols that sit beside text.
@@ -920,7 +962,7 @@ struct MiniStepper: View {
 /// strong (working), accent (waits for the user's decision), accentOutline
 /// (waits for the user's words), warning.
 struct StatusTag: View {
-    enum Tone { case neutral, strong, accent, accentOutline, warning }
+    enum Tone { case neutral, strong, accent, accentOutline, warning, cheer, invite }
 
     let title: String
     var tone: Tone = .neutral
@@ -939,6 +981,8 @@ struct StatusTag: View {
         case .accent: return NT.onAccent
         case .accentOutline: return NT.accentText
         case .warning: return NT.warning
+        case .cheer: return NT.cheer
+        case .invite: return NT.invite
         }
     }
 
@@ -949,6 +993,8 @@ struct StatusTag: View {
         case .accent: return NT.accent
         case .accentOutline: return .clear
         case .warning: return NT.warning.opacity(0.16)
+        case .cheer: return NT.cheer.opacity(0.16)
+        case .invite: return NT.invite.opacity(0.16)
         }
     }
 }

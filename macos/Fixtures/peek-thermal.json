@@ -208,6 +208,8 @@
   },
   "day": null,
   "body": null,
+  "wellness": null,
+  "wellness_kept": 0,
   "colors": [],
   "analytics": [
     {
@@ -359,7 +361,8 @@
     "body": {
       "water_mins": 0,
       "stretch_mins": 0,
-      "show": "both"
+      "show": "both",
+      "wander": false
     },
     "notes": {
       "enabled": false
@@ -380,7 +383,8 @@
         "agents",
         "calendar",
         "notes",
-        "mac"
+        "mac",
+        "wellness"
       ],
       "hidden": [],
       "toggles": [
@@ -404,6 +408,9 @@
           "auto": false
         }
       ]
+    },
+    "wellness": {
+      "enabled": false
     }
   }
 }

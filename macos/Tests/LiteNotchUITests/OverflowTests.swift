@@ -69,6 +69,8 @@ final class OverflowTests: XCTestCase {
         vm.settings.peek.soundOutput = true
         vm.settings.peek.thermal = true
         vm.settings.peek.quietInMeetings = true
+        vm.settings.wellness.enabled = true
+        vm.wellnessKept = 90
         vm.settings.notify.system = true
         vm.settings.caffeine.lidClosed = true
         vm.settings.day.enabled = true
@@ -77,10 +79,11 @@ final class OverflowTests: XCTestCase {
         vm.settings.agent.currency = .thb
         vm.settings.agent.approvalRing = true
         vm.settings.notch.waitingCount = true
+        vm.settings.body.wander = true
     }
 
     func testEverySettingsSectionFitsThePanel() throws {
-        for name in ["idle", "media", "pair", "body"] {
+        for name in ["idle", "media", "pair", "body", "body-wander"] {
             for section in SettingsSection.allCases {
                 // Without a notch Look has rows of its own (Closed notch, Shrink in full screen).
                 for (icons, notch) in DayIcons.allCases.flatMap({ i in [true, false].map { (i, $0) } }) {
@@ -189,7 +192,7 @@ final class OverflowTests: XCTestCase {
     }
 
     func testEveryOtherTabFitsThePanel() throws {
-        for name in ["idle", "media", "pomodoro", "pair", "banner", "caffeine", "calendar", "day", "body", "body-water"] {
+        for name in ["idle", "media", "pomodoro", "pair", "banner", "caffeine", "calendar", "day", "body", "body-water", "body-wander"] {
             let (vm, p) = try panel(name)
             assertFits(HomeTab(vm: vm, model: p), "Home, \(name)")
             assertFits(MusicTab(vm: vm, model: p), "Music, \(name)")
@@ -234,6 +237,15 @@ final class OverflowTests: XCTestCase {
         }
     }
 
+    func testTheWellnessPagesFitThePanel() throws {
+        let (vm, p) = try panel("wellness-wander")
+        assertFits(WellnessTab(vm: vm, model: p), "Overview")
+        for t in WellnessTopic.allCases {
+            p.showWellness(numbers: true, topic: t)
+            assertFits(WellnessTab(vm: vm, model: p), "All numbers, \(t)")
+        }
+    }
+
     func testEveryCalendarPageFitsThePanel() throws {
         for name in ["calendar", "calendar-detail", "idle"] {
             let (vm, p) = try panel(name) { $0.settings.calendar.enabled = true }
@@ -272,7 +284,7 @@ final class OverflowTests: XCTestCase {
             p.hasNotch = true
             p.notch = CGSize(width: 185, height: 32)
             let fits = TabBar.fits(hasNotch: true, island: island)
-            XCTAssertEqual(TabBar.left(p.view?.settings, fits: fits).count, island ? 8 : 6)
+            XCTAssertEqual(TabBar.left(p.view?.settings, fits: fits).count, island ? TabBarConfig.allPages.count : 6)
             p.togglePin()
             p.moreOpen = true
             let bar = TabBar(model: p, ear: NotchGeometry.expandedEar).frame(height: 32)

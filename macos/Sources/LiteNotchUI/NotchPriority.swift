@@ -103,7 +103,7 @@ public enum NotchPriority {
         case .camera: return "Camera in use"
         case .agent: return "Agent working"
         case .day: return "Day progress"
-        case .body: return "Water and stretch"
+        case .body: return "Water, stretch and wander"
         default: return kind.rawValue
         }
     }

@@ -17,6 +17,7 @@
 #               gauges (their wave is a Core Animation loop)
 #   bodyclosed  the closed notch showing a water gauge (redrawn once per
 #               percent)
+#   wellness    the panel open on Wellness › Overview
 #   closedglass the closed notch drawn with Liquid Glass (Island, Match
 #               theme, light) with a countdown running; on a display with a
 #               notch it is drawn black, so measure it on one without
@@ -53,7 +54,7 @@ while :; do
 done
 WINDOW=20
 case "${1:-}" in ''|*[!0-9]*) ;; *) WINDOW=$1; shift ;; esac
-ALL="idle timer music panel island glass glassisland calendar pair body bodyclosed closedglass day dayanim treeanim daypanel daypanelanim dayover notes notestyping homemusic lyrics"
+ALL="idle timer music panel island glass glassisland calendar pair body bodyclosed closedglass day dayanim treeanim daypanel daypanelanim dayover notes notestyping wellness homemusic lyrics"
 # By name only (`scripts/bench.sh tabs`), not in CI: its panel is sometimes
 # not open while measuring, and switching tabs is not steady work.
 SCENARIOS=${*:-$ALL}
@@ -188,6 +189,8 @@ launch() {
         notes) start notes 1.5 40 '{"notes":{"enabled":true}}' LITENOTCH_BENCH_OPEN=1 LITENOTCH_BENCH_NOTES=1 ;;
         notestyping) start notestyping 8.0 40 '{"notes":{"enabled":true}}' LITENOTCH_BENCH_OPEN=1 \
             LITENOTCH_BENCH_NOTES=1 LITENOTCH_BENCH_NOTES_TYPE=0.15 ;;
+        wellness) start wellness 1.5 40 '{"wellness":{"enabled":true},"body":{"water_mins":90,"stretch_mins":60}}' \
+            LITENOTCH_BENCH_OPEN=1 LITENOTCH_BENCH_TAB=wellness ;;
         tabs) start tabs 10.0 40 "$QUIET" LITENOTCH_BENCH_OPEN=1 LITENOTCH_BENCH_TABS=1 ;;
         island) start island 1.0 30 '{"appearance":{"notch_style":"island"}}' \
             LITENOTCH_BENCH_COMMANDS="$TIMER" ;;

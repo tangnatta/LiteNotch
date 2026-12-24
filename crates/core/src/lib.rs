@@ -24,3 +24,4 @@ pub mod schema;
 pub mod state;
 pub mod update;
 pub mod usage;
+pub mod wellness;

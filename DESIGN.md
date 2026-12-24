@@ -27,16 +27,16 @@ counted per file and may only go down.
 | Kind | Use | Values |
 |---|---|---|
 | Type | `.nfont(NType.x)` | caption 10.5 · captionStrong 10.5 semibold · body 12 · bodyMedium 12 medium · emphasis 12 semibold · title 13.5 semibold · heading 17 semibold · display 30 semibold (the B hero: Timer and Meeting countdowns) · badge 9 bold · wing 12 semibold (closed notch, peeks) · hero 52 light + heroUnit 26 · heroSmall 36 + heroSmallUnit 18 (half-width card) · code 10.5 monospaced (an agent's reply: code blocks on `NB.tile`, inline code) · lyric 15 semibold + lyricDim 13 (the lyrics view's current and other lines; the spec's sizes, nothing else fit) |
-| Colour | `NT.x` | text1 · text2 · text3 · fill · fillHi · hairline · panel · glassDarkTint (Liquid Glass in the dark scheme only) · knob (a switched-off toggle) · skyInk and skyShade (stars, words, handles and dunes on the office-hours sky, the same in both schemes because the picture is opaque) · accent (user's; accentText for text and icons, onAccent on it) · allow (green) · deny (red) · warning · denyRGB, warningRGB (the same two as numbers, for contrast tests) · grow · agent(claude/codex/antigravity) (the usage chart's series: orange, teal, blue) |
+| Colour | `NT.x` | text1 · text2 · text3 · fill · fillHi · hairline · panel · glassDarkTint (Liquid Glass in the dark scheme only) · knob (a switched-off toggle) · skyInk and skyShade (stars, words, handles and dunes on the office-hours sky, the same in both schemes because the picture is opaque) · accent (user's; accentText for text and icons, onAccent on it) · allow (green) · deny (red) · warning · denyRGB, warningRGB (the same two as numbers, for contrast tests) · grow · agent(claude/codex/antigravity) (the usage chart's series: orange, teal, blue) · topic(x) (one hue per wellness topic, its bars) · cheer / invite (a takeaway's tone) · levelFull / levelLow (wander's day) |
 | Glyph | `.glyph(NGlyph.x)` | tiny 9 · small 11 · regular 12 · large 20 · wing 11.5 semibold (closed notch, peeks) |
 | Radius | `NT.x` | radiusContainer 14 · radiusControl 8 |
 | Chart dim | `NT.chartDim` | 0.25 for chart series or bars other than the one hovered or picked (was 0.45 by hand in the usage chart; too close to lit to read a single agent) |
 | Disabled | `.dimmedWhenDisabled(x)`, or `.opacity(NT.disabledOpacity)` when the control stays usable | 0.4 for anything that cannot be used right now |
-| Motion | `withAnimation(NMotion.x)`, `.animation(NMotion.x, value:)` | fast 0.15 s ease-out (hover, toggles, tabs) · base 0.25 s snappy (slides, scrolls) · spring (the notch opening); all `nil` under Reduce Motion (`reduced`) |
+| Motion | `withAnimation(NMotion.x)`, `.animation(NMotion.x, value:)` | fast 0.15 s ease-out (hover, toggles, tabs) · base 0.25 s snappy (slides, scrolls) · spring (the notch opening) · grow(i) 0.45 s, 25 ms later per bar (a chart rising, once); all `nil` under Reduce Motion (`reduced`) |
 | Spacing | `NSpace.x` | xxs 2 · xs 4 · s 6 · m 8 · l 12 · xl 16 · xxl 24 |
 | Control height | `NControl.x` | small 22 (pills in rows, Settings controls) · regular 24 (segmented controls, toolbars; the pills' default) · decision 34 (approval and question buttons) |
 | Direction B | `NB.x`, `squircle(r)` | "Cards on black" (Dec 2026), now on every open-panel page (Dec 2026, phase 5: `Card`, `TextPill`, `ConfirmPill`, `SegmentedPill`, `SearchField`, `ProgressBar`, `Hairline`, `StatusTag` draw from it, and the Timer, Meeting, Music, Clipboard, Inbox, Approval, Question, Calendar and Notes pages use `NB.tile`/`NB.control`; buttons are 8 pt squircles, segmented switches stay capsules; the decision sheet's content box is `NB.radiusCell`; big artwork `NB.radiusTile`). The closed notch and the toast are not changed. Dark: panel #000 · tile #1c1c1e · control #2c2c2e (selected tab, hovered row, hairline) · border #48484a · text1 #fff · text2 #b8b8bd · text3 #94949a; light keeps the old neutrals until every page moves. Radii tile 16 · popover 12 · Settings panel 12 · cell 10 · button 8, always `.continuous` corners (`squircle`). Bar button 26 (the grid 24 wide), its glyph 13, popover row 32. Why: opaque greys read the same over any wallpaper and under glass, where white at low alpha did not |
-| Panel | `NotchGeometry`, `NPanel` | 646 × 280 (600, then 630, Dec 2026: six pages beside a notch with the tab bar lined up with the content and 24 pt around the camera) · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 598 × 220 · lead card `NPanel.leadCardWidth` 226, gap `NPanel.leadCardGap` 12 |
+| Panel | `NotchGeometry`, `NPanel` | 646 × 280 (600, then 630, Dec 2026: six pages beside a notch with the tab bar lined up with the content and 24 pt around the camera) · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 598 × 220 · lead card `NPanel.leadCardWidth` 226, gap `NPanel.leadCardGap` 12 · wellness: text inset `insightInset` 11/14/8/12, bars `insightChartHeight` 70, small card `smallCardWidth` 129, topic list `topicListWidth` 146 |
 
 Text: SF Pro only. Hierarchy from size, weight and text1/2/3; never capitals
 or letter spacing. Labels in sentence case. Strings from the view model go
@@ -44,7 +44,7 @@ through `VText` / `Text(verbatim:)`.
 
 ## Panel templates
 
-Pick one; a seventh needs a reason.
+Pick one; an eighth needs a reason.
 
 1. **Lead card + list:** card 226 wide, gap 12, rows on the right (Timer, Meeting, Usage).
    Home is a **tile grid** instead: 4 × 2 units, gap `NSpace.s`, tiles on `NB.tile` with `NB.radiusTile`, padding `NSpace.m` (`NSpace.s` for the small music tile); Small and Big stack icon row over two lines, Wide and Strip lay out as a row (`HomeRow`, size from `\.homeTileSize`; `\.homeInList` draws it as a row of the Overview list, hairlines between, no tile). Edit mode: dim 45 % black, 24 pt targets; a stack's page dots are the big card's. Utilities: summary tiles on `NB.tile`/`NB.radiusTile`, padding `NSpace.l` × `NSpace.m`, icon and name row 18 pt in `text2`, a list page is 36 pt rows on one tile with `Hairline`s, `BackButton` before its title.
@@ -53,12 +53,27 @@ Pick one; a seventh needs a reason.
 4. **Detail with label column:** `BackButton` header, labels 62 wide in caption text3 (Calendar detail and edit).
 5. **Media hero:** artwork 150 (radius `NB.radiusTile` 16), heading 17 title (Music).
 6. **Decision sheet:** replaces the tab bar; content box on `NB.tile`, radius `NB.radiusCell` 10; three equal buttons 34 high (Approval, Question).
+7. **Insight cards:** two rows, gap 12: wide cards of half the width, a small
+   card and a list of a quarter each. A card is one topic and one takeaway,
+   and a button to its detail (template 3). Four topics or fewer: all wide.
+   A page that answers "what matters today?" fits none of the six
+   (Wellness › Overview).
 
 ## Components to reuse
 
-`BackButton` (the one way back from a page in a tab), `ApprovalDot` (the approval's dot, optionally with its countdown ring), `StatusTag` (a state word in a capsule; tones neutral, strong, accent, accentOutline, warning), `NotchToggle`, `IconButton`, `TextPill`, `ConfirmPill`, `SegmentedPill`, `TextSwitch` (a choice as plain words, the chosen one bold; for a choice inside a page that already has pills above it, so pills are not stacked),
+`BackButton` (the one way back from a page in a tab), `ApprovalDot` (the approval's dot, optionally with its countdown ring), `StatusTag` (a state word in a capsule; tones neutral, strong, accent, accentOutline, warning, cheer, invite), `NotchToggle`, `IconButton`, `TextPill`, `ConfirmPill`, `SegmentedPill`, `TextSwitch` (a choice as plain words, the chosen one bold; for a choice inside a page that already has pills above it, so pills are not stacked),
 `SearchField`, `MiniStepper`, `DayHoursPicker` (office hours: a strip of `DaySky` with two handles over a time ruler; drag or ←/→, half-hour steps), `ProgressBar`, `SectionLabel`, `Card`, `Hairline`,
 `ReplyView` (an agent's reply as Markdown: headings, lists, code on `NB.tile`; links are text, never live), `SessionListRow` (a row that opens a page, with a trailing `arrow.up.forward.app` button shown on hover or selection for the second action), `EmptyState` (a whole tab) and `EmptyRowText` (a row with nothing to show), `WarningText`, `NotchScroll`, `.rowHover()`, `.controlHover()`, `Chevron`, `roundButton` (a filled round icon button: Timer, Meeting; Home's small `playPause` is private to `HomeTab.swift`).
+
+`DayBars` (a week as bars, today last): today in the topic's colour fading to
+38 % at its foot, earlier days 26 %; with `labels` the weekday under each, its
+value on hover and a dashed line at the usual. No data has no bar, zero a
+3 pt sliver. `WanderChart` is a level through one day, like the Battery chart: a
+bar per 15 min, green, orange at 20 % and under; times away shaded 16 %,
+unknown time empty. A page passes a topic, never a colour. A takeaway is a
+`StatusTag` of at most 18 characters: green good news, blue an invitation,
+never red; in a list it is a 6 pt dot, green or amber. Green there is not
+Allow; it is never on a button.
 
 ## States
 
@@ -78,6 +93,9 @@ takes key focus except while a number is being typed.
 | `DayHoursPicker` handle | resize pointer | none | accent ring; ← / → move it | not used |
 | `MiniStepper` | `NT.fill` on − / + | none | while typing: the field has the keyboard; Escape restores, a click elsewhere ends it | not used |
 | Approval and question buttons | none | none | none | `NT.disabledOpacity`, never hidden except Allow on a truncated request |
+
+A wellness card is a button as a whole: it grows 1.2 % on hover and gives 1 %
+when pressed (`NMotion.fast`), as nothing else would show it can be clicked.
 
 A new pressed or focus look would be the first one: add it here and to the
 component, not to one screen.

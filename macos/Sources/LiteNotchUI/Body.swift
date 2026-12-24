@@ -17,6 +17,8 @@ public struct BodyConfig: Codable, Equatable {
     public var waterMins: Int = 0
     public var stretchMins: Int = 0
     public var show: BodyShow = .both
+    /// The wander gauge, off by default.
+    public var wander = false
 
     public static let `default` = BodyConfig()
 
@@ -28,6 +30,7 @@ extension BodyConfig {
         waterMins = (try? c.decodeIfPresent(Int.self, forKey: .waterMins)) ?? 0
         stretchMins = (try? c.decodeIfPresent(Int.self, forKey: .stretchMins)) ?? 0
         show = (try? c.decodeIfPresent(BodyShow.self, forKey: .show)) ?? .both
+        wander = (try? c.decodeIfPresent(Bool.self, forKey: .wander)) ?? false
     }
 }
 
@@ -53,6 +56,7 @@ public struct GaugeView: Codable, Equatable {
 public struct BodyView: Codable, Equatable {
     public var water: GaugeView?
     public var stretch: GaugeView?
+    public var wander: GaugeView?
 }
 
 /// The arithmetic the card draws with; pure so it can be tested.
@@ -87,16 +91,51 @@ public enum BodyMath {
 // MARK: - Card
 
 enum BodyKind {
-    case water, stretch
+    case water, stretch, wander
 
-    var title: String { self == .water ? "Water" : "Stretch" }
-    var symbol: String { self == .water ? "drop" : "figure.flexibility" }
+    var title: String {
+        switch self {
+        case .water: return "Water"
+        case .stretch: return "Stretch"
+        case .wander: return "Wander"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .water: return "drop"
+        case .stretch: return "figure.flexibility"
+        case .wander: return "lightbulb"
+        }
+    }
+    /// The closed notch's filled symbol.
+    var closedSymbol: String { self == .water ? "drop.fill" : symbol }
     var verb: String { self == .water ? "Drank" : "Stretched" }
     var none: String { self == .water ? "No cup yet" : "No stretch yet" }
     var button: String { self == .water ? "Drank" : "Stretch" }
-    var command: ShellCommand { self == .water ? .bodyDrink : .bodyStretch }
-    /// Blue water, orange stretch; the same at every level, never a warning.
-    var color: NSColor { self == .water ? .systemBlue : .systemOrange }
+    /// Wander has none: only time away fills it.
+    var command: ShellCommand? {
+        switch self {
+        case .water: return .bodyDrink
+        case .stretch: return .bodyStretch
+        case .wander: return nil
+        }
+    }
+    /// Blue water, orange stretch, green wander (#30d158 on dark); the same
+    /// at every level, never a warning.
+    var color: NSColor {
+        switch self {
+        case .water: return .systemBlue
+        case .stretch: return .systemOrange
+        case .wander: return .systemGreen
+        }
+    }
+
+    /// The tanks Home's big card draws, at most two (one for `.water`):
+    /// water and stretch first, wander where one of them is off.
+    static func shown(_ g: BodyView, _ show: BodyShow) -> [(BodyKind, GaugeView)] {
+        let all: [(BodyKind, GaugeView?)] = [(.water, g.water), (.stretch, g.stretch), (.wander, g.wander)]
+        return Array(all.compactMap { kind, gauge in gauge.map { (kind, $0) } }.prefix(show == .water ? 1 : 2))
+    }
 
     /// The "+200 ml" that floats up: the gauge's colour made lighter on dark
     /// and deeper on light, so it stands out from the water it rises over.
@@ -116,12 +155,7 @@ struct BodyCard: View {
     let send: (ShellCommand) -> Void
 
     var body: some View {
-        let columns: [(BodyKind, GaugeView)] = [
-            gauges.water.map { (BodyKind.water, $0) },
-            show == .both ? gauges.stretch.map { (BodyKind.stretch, $0) } : nil,
-        ].compactMap { $0 }
-        // Water alone, or stretch alone when water is off.
-        let shown = columns.isEmpty ? gauges.stretch.map { [(BodyKind.stretch, $0)] } ?? [] : columns
+        let shown = BodyKind.shown(gauges, show)
         HStack(spacing: NSpace.s) {
             ForEach(shown, id: \.0.title) { kind, gauge in
                 GaugeColumn(kind: kind, gauge: gauge, wide: shown.count == 1, send: send)
@@ -150,7 +184,11 @@ private struct GaugeColumn: View {
                 VStack(spacing: wide ? 6 : 4) {
                     Spacer(minLength: 0)
                     HStack(spacing: NSpace.xs) {
-                        Image(systemName: kind.symbol).glyph(NGlyph.small, .medium)
+                        if kind == .wander {
+                            WanderBulb(level: BodyMath.level(gauge, nowMs: now), size: NGlyph.small, weight: .medium)
+                        } else {
+                            Image(systemName: kind.symbol).glyph(NGlyph.small, .medium)
+                        }
                         Text(verbatim: kind.title).nfont(.caption)
                     }
                     .foregroundStyle(NT.text2)
@@ -159,19 +197,27 @@ private struct GaugeColumn: View {
                         + Text(verbatim: "%").font((wide ? NType.heroUnit : .heroSmallUnit).font))
                         .foregroundStyle(NT.text1).lineLimit(1).minimumScaleFactor(0.6)
                         .accessibilityLabel(Text(verbatim: "\(kind.title) \(p)%"))
-                    Text(verbatim: BodyMath.since(gauge.lastMs, nowMs: now, verb: kind.verb, none: kind.none))
-                        .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(
+                        verbatim: kind == .wander
+                            ? "Fills while you\u{2019}re away" : BodyMath.since(gauge.lastMs, nowMs: now, verb: kind.verb, none: kind.none)
+                    )
+                    .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.8)
                     Spacer(minLength: 0)
                     // The button sits at the bottom, the reading centred above it.
-                    TextPill(title: kind.button, tint: NT.text1, background: NT.fillHi, height: NControl.small) { send(kind.command) }
-                        // "+1 cup" rises from the button, past the number.
-                        .overlay {
-                            ForEach(floats) { f in
-                                FloatingText(label: f, reduceMotion: reduceMotion, color: kind.floatColor(dark: scheme == .dark)) {
-                                    floats.removeAll { $0.id == f.id }
+                    if let command = kind.command {
+                        TextPill(title: kind.button, tint: NT.text1, background: NT.fillHi, height: NControl.small) { send(command) }
+                            // "+1 cup" rises from the button, past the number.
+                            .overlay {
+                                ForEach(floats) { f in
+                                    FloatingText(label: f, reduceMotion: reduceMotion, color: kind.floatColor(dark: scheme == .dark)) {
+                                        floats.removeAll { $0.id == f.id }
+                                    }
                                 }
                             }
-                        }
+                    } else {
+                        // Wander's tank keeps its reading where the others' is.
+                        Color.clear.frame(height: NControl.small)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.horizontal, NSpace.s)
@@ -183,7 +229,7 @@ private struct GaugeColumn: View {
         // A click anywhere on the tank counts like its button: a near miss
         // used to open Settings instead.
         .contentShape(squircle(NB.radiusTile))
-        .onTapGesture { send(kind.command) }
+        .onTapGesture { if let command = kind.command { send(command) } }
         .onChange(of: gauge.lastMs) { _, _ in
             guard let label = gauge.lastLabel else { return }
             var text = label
@@ -517,21 +563,66 @@ private struct BodyReading<Content: View>: View {
 }
 
 extension BodyKind {
-    init(title: String) { self = title == "Stretch" ? .stretch : .water }
+    init(title: String) {
+        switch title {
+        case "Stretch": self = .stretch
+        case "Wander": self = .wander
+        default: self = .water
+        }
+    }
 }
 
 /// The gauge's own symbol in its colour: a drop for water, a stretching
 /// figure for stretch. (A battery filled to the level was tried and read as
-/// the Mac's battery.) Still: it never changes while shown.
+/// the Mac's battery.) Still, but for wander's bulb, which fills to its level.
 struct BodyIcon: View {
     let compact: CompactView
 
     var body: some View {
         let kind = BodyKind(title: compact.title)
-        Image(systemName: kind == .water ? "drop.fill" : "figure.flexibility")
-            .font(.system(size: NGlyph.wing, weight: .semibold))
-            .foregroundStyle(Color(nsColor: kind.color))
-            .accessibilityHidden(true)
+        Group {
+            if kind == .wander {
+                BodyReading(compact: compact) { g, now in
+                    WanderBulb(level: BodyMath.level(g, nowMs: now), size: NGlyph.wing)
+                }
+            } else {
+                Image(systemName: kind.closedSymbol).font(.system(size: NGlyph.wing, weight: .semibold))
+            }
+        }
+        .foregroundStyle(Color(nsColor: kind.color))
+        .accessibilityHidden(true)
+    }
+}
+
+/// Wander's icon: a light bulb that is a battery. The glass fills to
+/// `level`; over half, rays show around it.
+struct WanderBulb: View {
+    let level: Double
+    let size: CGFloat
+    var weight: Font.Weight = .semibold
+
+    static func symbol(_ level: Double) -> String { level > 0.5 ? "lightbulb.max" : "lightbulb" }
+
+    var body: some View {
+        // Where the glass begins and ends in each symbol, from its foot.
+        let glass = level > 0.5 ? 0.26...0.77 : 0.3...0.92
+        ZStack(alignment: .bottom) {
+            // Keeps its width, so the percent beside it stays put at half.
+            Image(systemName: "lightbulb.max").hidden()
+            Image(systemName: Self.symbol(level)).overlay {
+                Image(systemName: Self.symbol(level) + ".fill").mask {
+                    GeometryReader { g in
+                        let fill = level >= 1 ? 1 : glass.lowerBound + level * (glass.upperBound - glass.lowerBound)
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            Rectangle().frame(height: g.size.height * fill)
+                        }
+                    }
+                }
+            }
+        }
+        .font(.system(size: size, weight: weight))
+        .accessibilityHidden(true)
     }
 }
 

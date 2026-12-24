@@ -30,6 +30,7 @@ use crate::notify::{
 use crate::pomodoro::{Phase, Pomodoro, PomodoroConfig, PomodoroEvent, PomodoroStats, RunState};
 use crate::update::{Release, Update, UpdateView};
 use crate::usage::{local_day_start_ms, RateWindow, Usage, UsageRecord, UsageSnapshot, WebUsage};
+use crate::wellness::{SavedWellness, SessionEvent, Wellness, WellnessConfig, WellnessView};
 use std::collections::BTreeMap;
 
 mod presentation;
@@ -283,6 +284,7 @@ pub struct Settings {
     pub mac: MacConfig,
     pub tab_bar: TabBarConfig,
     pub home: crate::home::HomeConfig,
+    pub wellness: WellnessConfig,
 }
 
 /// The Utilities tab (saved as `mac`): free disk space, caches to clean, large downloads and
@@ -340,12 +342,13 @@ pub enum BarPage {
     Calendar,
     Notes,
     Mac,
+    Wellness,
     /// Saved by a newer version; dropped when loaded.
     #[serde(other)]
     Unknown,
 }
 
-pub const BAR_PAGES: [BarPage; 8] = [
+pub const BAR_PAGES: [BarPage; 9] = [
     BarPage::Home,
     BarPage::Music,
     BarPage::Timer,
@@ -354,6 +357,7 @@ pub const BAR_PAGES: [BarPage; 8] = [
     BarPage::Calendar,
     BarPage::Notes,
     BarPage::Mac,
+    BarPage::Wellness,
 ];
 
 /// A one-click switch on the right of the tab bar. Only behaviour the core
@@ -570,8 +574,12 @@ pub struct Persisted {
     pub colors: Vec<String>,
     /// The countdown timer's last length.
     pub timer_secs: Option<u32>,
-    /// The water and stretch levels.
-    pub body: SavedBody,
+    /// Wellness history by day number; its own section, never analytics.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wellness: Option<SavedWellness>,
+    /// The body gauges' levels, so a restart does not reset them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gauges: Option<SavedBody>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -587,6 +595,7 @@ pub enum Tab {
     Calendar,
     Notes,
     Mac,
+    Wellness,
 }
 
 /// Everything the shell can ask for. Serialized as `{"cmd": "...", ...}`.
@@ -770,6 +779,8 @@ pub enum Command {
         tab: Tab,
     },
     AnalyticsClear,
+    /// "Delete history"; turning wellness off keeps it.
+    WellnessClear,
     /// The system time zone's offset from UTC, for day boundaries.
     SetUtcOffset {
         secs: i32,
@@ -839,6 +850,12 @@ pub enum Input {
         day_start_ms: u64,
         day_end_ms: u64,
     },
+    /// The transcripts are read afresh from `since_ms`.
+    AgentRescan {
+        since_ms: u64,
+    },
+    /// What happened in agent sessions, from the transcripts.
+    AgentEvents(Vec<SessionEvent>),
     /// Codex's latest usage limits, read from its session logs.
     CodexLimits(crate::usage::AgentLimits),
     /// What the system reports as playing; `None` when nothing is.
@@ -1169,6 +1186,10 @@ pub struct ViewModel {
     pub day: Option<DayView>,
     /// The water and stretch gauges, while either is on.
     pub body: Option<BodyView>,
+    /// The user's own numbers, while wellness is on.
+    pub wellness: Option<WellnessView>,
+    /// Days of wellness history kept, on or off, for "Delete history".
+    pub wellness_kept: u32,
     /// Colours picked from the screen, newest first.
     pub colors: Vec<String>,
     pub analytics: Vec<FeatureCount>,
@@ -1270,6 +1291,7 @@ pub struct Core {
     idle_wanted: bool,
     /// Still-working reminders given in the current break.
     break_nags: u8,
+    wellness: Wellness,
 }
 
 impl Default for Core {
@@ -1314,7 +1336,8 @@ impl Core {
             meeting,
             colors,
             timer_secs,
-            body: levels,
+            wellness,
+            gauges,
             ..
         } = saved;
         // A Move reminder saved by an earlier version becomes both gauges.
@@ -1334,6 +1357,7 @@ impl Core {
             body,
             ..settings
         };
+        let wellness = Wellness::from_persisted(settings.wellness.clone(), wellness);
         let mut pomodoro = Pomodoro::new(settings.pomodoro.clone());
         pomodoro.restore_stats(stats);
         let mut body = Body::default();
@@ -1341,7 +1365,9 @@ impl Core {
         // emptied the gauges at once. The first settle starts them at the
         // real time.
         body.set_config(&settings.body, false, 0);
-        body.restore(levels);
+        if let Some(gauges) = gauges {
+            body.restore(gauges);
+        }
         let clipboard = match clipboard.filter(|_| settings.general.persist_clipboard) {
             Some(saved) => ClipboardHistory::from_persisted(settings.clipboard.clone(), saved),
             None => ClipboardHistory::new(settings.clipboard.clone()),
@@ -1406,6 +1432,7 @@ impl Core {
             update: Update::default(),
             idle_wanted: false,
             break_nags: 0,
+            wellness,
         }
     }
 
@@ -1423,7 +1450,8 @@ impl Core {
             meeting: Some(self.meeting.saved()),
             colors: self.colors.clone(),
             timer_secs: Some(self.timer.duration_secs()),
-            body: self.body.saved(self.settled_ms),
+            wellness: self.wellness.to_persisted(),
+            gauges: self.body.saved(),
         }
     }
 
@@ -1466,6 +1494,7 @@ impl Core {
             self.peek_deadline(),
             self.day_wake,
             self.usage_wake,
+            self.wellness.next_deadline(),
             self.update
                 .next_deadline(self.settings.general.check_updates),
         ]
@@ -1558,6 +1587,19 @@ impl Core {
                 day_end_ms,
             } => {
                 self.usage.ingest(&record, day_start_ms, day_end_ms);
+                // Antigravity's prompts are not read, so its tokens would
+                // count as the other agents' output per touch.
+                if record.agent != crate::usage::UsageAgent::Antigravity {
+                    let (key, at, output) = (record.key, record.ts_ms, record.output);
+                    self.dirty |=
+                        (self.wellness).agent_tokens(key, at, output, self.utc_offset_secs);
+                }
+            }
+            Input::AgentRescan { since_ms } => {
+                self.dirty |= self.wellness.agent_rescan(since_ms, self.utc_offset_secs);
+            }
+            Input::AgentEvents(events) => {
+                self.dirty |= self.wellness.agent_events(&events, self.utc_offset_secs);
             }
             Input::NowPlaying(playing) => {
                 let enabled = self.settings.media.enabled;
@@ -1924,12 +1966,16 @@ impl Core {
             }
             Command::FrontApp { bundle_id } => {
                 // Only a plausible bundle id is kept; it never leaves memory.
+                let before = self.front_app.take();
                 self.front_app = bundle_id.filter(|b| {
                     !b.is_empty()
                         && b.len() <= 255
                         && b.chars()
                             .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
                 });
+                if self.front_app.is_some() && self.front_app != before {
+                    self.dirty |= self.wellness.app_switch(now, self.utc_offset_secs);
+                }
             }
             Command::ClaudeOauthUsage { body, error } => {
                 if self.settings.agent.oauth_usage {
@@ -2059,10 +2105,16 @@ impl Core {
             Command::MicInUse { on } => self.mic_in_use = on,
             Command::CameraInUse { on } => self.camera_in_use = on,
             Command::BodyDrink => {
-                self.dirty |= self.body.drink(!self.is_away(), now).is_some();
+                if self.body.drink(!self.is_away(), now).is_some() {
+                    self.dirty = true;
+                    self.wellness.refill(now, self.utc_offset_secs);
+                }
             }
             Command::BodyStretch => {
-                self.dirty |= self.body.stretch(!self.is_away(), now).is_some();
+                if self.body.stretch(!self.is_away(), now).is_some() {
+                    self.dirty = true;
+                    self.wellness.refill(now, self.utc_offset_secs);
+                }
             }
             Command::PanelOpened => self.count(Feature::PanelOpen, now),
             Command::TabOpened { tab } => self.count(
@@ -2077,9 +2129,14 @@ impl Core {
                     Tab::Calendar => Feature::TabCalendar,
                     Tab::Notes => Feature::TabNotes,
                     Tab::Mac => Feature::TabMac,
+                    Tab::Wellness => Feature::TabWellness,
                 },
                 now,
             ),
+            Command::WellnessClear => {
+                self.wellness.clear(now);
+                self.dirty = true;
+            }
             Command::AnalyticsClear => {
                 self.analytics.clear();
                 self.dirty = true;
@@ -2127,6 +2184,7 @@ impl Core {
         settings.tab_bar = settings.tab_bar.normalized();
         settings.home = settings.home.normalized();
         self.body.set_config(&settings.body, !self.is_away(), now);
+        (self.wellness).set_config(settings.wellness.clone(), now, self.utc_offset_secs);
         if !settings.media.enabled {
             self.media.set(None);
         }
@@ -2199,6 +2257,10 @@ impl Core {
         let events = self.notify.tick(now);
         self.notify_events(events, now);
         self.settle_peeks(now);
+        let wander_pct = self.body.wander_pct(now);
+        self.dirty |= self
+            .wellness
+            .settle(now, self.utc_offset_secs, !self.is_away(), wander_pct);
         if self
             .update
             .auto_due(self.settings.general.check_updates, now)
@@ -2286,6 +2348,7 @@ impl Core {
                 }
                 Phase::ShortBreak | Phase::LongBreak => {
                     self.break_done(now);
+                    self.dirty |= self.wellness.break_done(now, self.utc_offset_secs);
                     self.ended = true;
                     ("Break over", "Ready for the next focus?")
                 }
@@ -2763,6 +2826,8 @@ impl Core {
             calendar: self.calendar.view(now),
             day: day::today(&self.settings.day, now, self.utc_offset_secs),
             body: self.body.view(),
+            wellness: self.wellness.view(now, self.utc_offset_secs),
+            wellness_kept: self.wellness.days_kept(),
             colors: self.colors.clone(),
             analytics: self
                 .analytics
@@ -5449,11 +5514,12 @@ mod tests {
             Tab::Calendar,
             Tab::Notes,
             Tab::Mac,
+            Tab::Wellness,
         ] {
             cmd(&mut c, Command::TabOpened { tab }, T0);
         }
         cmd(&mut c, Command::Refresh, T0);
-        assert_eq!(c.view(T0).analytics.len(), 11);
+        assert_eq!(c.view(T0).analytics.len(), 12);
         cmd(&mut c, Command::AnalyticsClear, T0);
         assert!(c.view(T0).analytics.is_empty());
         assert!(c.take_dirty());

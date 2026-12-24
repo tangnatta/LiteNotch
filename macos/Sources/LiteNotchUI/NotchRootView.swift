@@ -450,6 +450,7 @@ struct ClosedActivityView: View {
         switch compact.title {
         case "Stretch": return "figure.flexibility"
         case "Water": return "drop.fill"
+        case "Wander": return "lightbulb"
         default: return "figure.walk"
         }
     }
@@ -997,6 +998,7 @@ struct ExpandedView: View {
                         case .calendar: CalendarTab(vm: vm, model: model)
                         case .notes: NotesTab(model: model)
                         case .mac: MacTab(model: model)
+                        case .wellness: WellnessTab(vm: vm, model: model)
                         }
                     }
                     .id(model.tab)
@@ -1051,6 +1053,7 @@ extension Tab {
         case .calendar: return "calendar"
         case .notes: return "note.text"
         case .mac: return "wrench.and.screwdriver"
+        case .wellness: return "figure.mind.and.body"
         }
     }
 
@@ -1067,6 +1070,7 @@ extension Tab {
         case .calendar: return "Calendar: your next events"
         case .notes: return "Notes: your Apple Notes"
         case .mac: return "Utilities: sound devices, disk space, caches and updates"
+        case .wellness: return "Wellness: your day; swipe down for all numbers"
         }
     }
 
@@ -1082,6 +1086,7 @@ extension Tab {
         case .calendar: return "Calendar"
         case .notes: return "Notes"
         case .mac: return "Utilities"
+        case .wellness: return "Wellness"
         }
     }
 }
@@ -1109,6 +1114,7 @@ struct TabBar: View {
             case .calendar: return s?.calendar.enabled == true
             case .notes: return s?.notes.enabled == true
             case .mac: return s?.mac.enabled == true
+            case .wellness: return s?.wellness.enabled == true
             case .inbox, .settings: return false
             default: return true
             }

@@ -76,6 +76,76 @@ fn usage_week(c: &mut Core) {
     }
 }
 
+/// Wellness on: two weeks of days (one of them never seen), both gauges and
+/// Claude Code connected.
+fn wellness(wander: bool) -> Core {
+    use litenotch_core::wellness::agents::{AgentDay, DayWork};
+    use litenotch_core::wellness::WellnessDay;
+    const MIN: u64 = 60_000;
+    let today = litenotch_core::day::day_of(T0, 0);
+    // Minutes of screen time, breaks, refills, app switches, touches,
+    // minutes of agent work, the longest run, handed off, ran alone, commits.
+    let rows: [[u32; 10]; 14] = [
+        [410, 3, 4, 190, 42, 160, 21, 30, 6, 5],
+        [380, 4, 5, 170, 38, 150, 18, 28, 5, 4],
+        [120, 0, 1, 40, 0, 0, 0, 0, 0, 0],
+        [0; 10],
+        [440, 2, 3, 230, 55, 170, 16, 40, 5, 6],
+        [420, 3, 6, 210, 47, 190, 24, 33, 8, 7],
+        [395, 4, 5, 180, 40, 175, 22, 29, 7, 5],
+        [450, 3, 4, 220, 52, 180, 19, 37, 6, 6],
+        [400, 4, 6, 175, 36, 200, 28, 26, 7, 8],
+        [150, 1, 2, 60, 4, 30, 12, 3, 1, 0],
+        [110, 0, 1, 35, 0, 0, 0, 0, 0, 0],
+        [430, 3, 5, 205, 44, 210, 31, 31, 9, 7],
+        [390, 5, 6, 160, 33, 220, 34, 24, 8, 9],
+        [0, 4, 7, 95, 18, 205, 46, 14, 7, 6],
+    ];
+    let days = (0u32..).zip(rows).map(|(i, r)| {
+        let day = WellnessDay {
+            screen_ms: u64::from(r[0]) * MIN,
+            breaks: r[1],
+            refills: r[2],
+            app_switches: r[3],
+            agents: AgentDay {
+                touches: r[4],
+                commits: r[9],
+                output_tokens: u64::from(r[5]) * 2_400,
+                work: DayWork {
+                    ms: u64::from(r[5]) * MIN,
+                    longest_run_ms: u64::from(r[6]) * MIN,
+                    handoffs: r[7],
+                    ran_alone: r[8],
+                },
+            },
+        };
+        (today - 13 + i, day)
+    });
+    let mut saved = litenotch_core::state::Persisted {
+        wellness: Some(litenotch_core::wellness::SavedWellness {
+            days: days.collect(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    saved.settings.wellness.enabled = true;
+    saved.settings.body.water_mins = 90;
+    saved.settings.body.stretch_mins = 60;
+    saved.settings.body.wander = wander;
+    let mut c = Core::new(saved);
+    // At the screen for five hours today, away twice.
+    let (hours, away) = (T0 - 300 * MIN, |away| {
+        Input::Command(Command::ScreenAway { away })
+    });
+    c.apply(Input::Tick, hours);
+    for (from, to) in [(75, 87), (200, 222)] {
+        c.apply(away(true), hours + from * MIN);
+        c.apply(away(false), hours + to * MIN);
+    }
+    c.apply(Input::HooksInstalled(Some(true)), T0);
+    c
+}
+
 fn populated() -> Core {
     let mut c = Core::default();
     c.apply(Input::HooksInstalled(Some(true)), T0);
@@ -503,6 +573,8 @@ fn main() {
         T0,
     );
     out.push(("day", c));
+    out.push(("wellness", wellness(false)));
+    out.push(("wellness-wander", wellness(true)));
 
     // The Claude desktop app in front with limits reported: two gauges.
     let mut c = Core::default();
@@ -654,6 +726,28 @@ fn main() {
             b.apply(Input::Command(Command::BodyStretch), at + 1_000);
         }
         views.push((name, b.view(at + 5 * 60_000)));
+    }
+
+    // Water beside wander, which ten minutes away filled.
+    {
+        let mut b = populated();
+        let mut s = b.settings().clone();
+        s.body.water_mins = 60;
+        s.body.wander = true;
+        s.day.home_card = litenotch_core::day::HomeCard::Body;
+        b.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            T0,
+        );
+        let at = T0 + 40 * 60_000;
+        b.apply(Input::Tick, at);
+        b.apply(Input::Command(Command::ScreenAway { away: true }), at);
+        let back = at + 10 * 60_000;
+        b.apply(Input::Command(Command::ScreenAway { away: false }), back);
+        b.apply(Input::Command(Command::BodyDrink), back);
+        views.push(("body-wander", b.view(back + 5 * 60_000)));
     }
 
     // The eye break, five minutes of screen time in.

@@ -46,7 +46,8 @@
       "agents",
       "calendar",
       "notes",
-      "mac"
+      "mac",
+      "wellness"
     ],
     "bar_toggle": [
       "keep_awake",
@@ -143,7 +144,8 @@
       "settings",
       "calendar",
       "notes",
-      "mac"
+      "mac",
+      "wellness"
     ],
     "theme": [
       "system",

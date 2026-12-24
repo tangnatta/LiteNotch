@@ -113,6 +113,7 @@ public enum ShellCommand: Equatable {
     case panelOpened
     case tabOpened(Tab)
     case analyticsClear
+    case wellnessClear
     case setUtcOffset(secs: Int)
     case refresh
     /// The screen locked or slept, or the user is back (`ScreenPresence`).
@@ -217,6 +218,7 @@ public enum ShellCommand: Equatable {
         case .panelOpened: return c("panel_opened")
         case .tabOpened(let t): return c("tab_opened", ["tab": t.rawValue])
         case .analyticsClear: return c("analytics_clear")
+        case .wellnessClear: return c("wellness_clear")
         case .setUtcOffset(let s): return c("set_utc_offset", ["secs": s])
         case .refresh: return c("refresh")
         case .screenAway(let away): return c("screen_away", ["away": away])
@@ -260,7 +262,7 @@ public enum SettingsSection: String, CaseIterable, Equatable {
     // Grouped by task, most used first: with more sections than the panel's
     // height, the last ones sit below the fold. Raw values are deep-link
     // names (`OpenTarget`), so renaming a title does not rename a case.
-    case general, look, notch, agents, notifications, timer, wellbeing, day, music, calendar, clipboard, keepAwake
+    case general, look, notch, agents, notifications, timer, wellness, day, music, calendar, clipboard, keepAwake
     case notes, utilities, privacy
 }
 
@@ -683,6 +685,11 @@ public final class PanelState: ObservableObject {
         change(&s.home)
         send(.setSettings(s))
     }
+    /// The Wellness tab shows All numbers, on this topic.
+    @Published public var wellnessNumbers = false
+    @Published public var wellnessTopic: WellnessTopic = .screen
+    /// Its list of topics on screen: a swipe there only scrolls.
+    var wellnessSidebarFrame: CGRect = .null
     /// Which way the last card change went, for its slide.
     @Published public var homeCardForward = true
     /// Where Home's big card is, in the hosting view (top-left origin), so
@@ -1205,6 +1212,7 @@ public final class PanelState: ObservableObject {
             homeStackHeld = [:]
             macPage = .main
             endHomeEdit()
+            wellnessNumbers = false
             // An unsaved Calendar form is dropped: a later hover must not
             // land on it with a field ready to take the keyboard.
             switch calendarPage {

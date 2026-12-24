@@ -93,7 +93,7 @@ limit at 80 % gets a warning triangle.
 | List row (`.rowHover()`) | `NT.fill` behind, 6 pt past the edges, `NMotion.fast` | none | none | not used |
 | `IconButton`, `BackButton` | circle overlay | yes | none | `NT.disabledOpacity` where a screen sets it |
 | `TextPill` | overlay | yes | none | `NT.disabledOpacity` (e.g. Reset) |
-| `ConfirmPill` | overlay; first click arms it (red text, red tint) | yes | none | `enabled: false`: text3, no action |
+| `ConfirmPill` | `NB.control` fill like `TextPill` (bare text did not read as a button, Dec 2026); first click arms it (red text, red tint) | yes | none | `enabled: false`: text3, no action |
 | `SegmentedPill` | overlay on an option | yes | none | `NT.disabledOpacity` on the row |
 | `TextSwitch` | none | none | none | not used |
 | `NotchToggle` | overlay | yes | none | `NT.disabledOpacity` on the row |

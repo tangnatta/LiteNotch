@@ -1236,7 +1236,8 @@ struct ConfirmPill: View {
                 .lineLimit(1).fixedSize()
                 .padding(.horizontal, NSpace.m)
                 .frame(height: height)
-                .background(armed ? NT.deny.opacity(0.16) : Color.clear, in: squircle(NB.radiusButton))
+                // A fill like every other pill: bare text did not read as a button.
+                .background(armed ? NT.deny.opacity(0.16) : NB.control, in: squircle(NB.radiusButton))
                 .contentShape(squircle(NB.radiusButton))
         }
         .buttonStyle(NotchButtonStyle(shape: squircle(NB.radiusButton)))

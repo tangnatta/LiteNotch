@@ -7,6 +7,16 @@ the section in the pull request that bumps the version in `Cargo.toml`.
 ## 0.2.12-beta
 
 ### Improved
+- **Settings by task**: General, Look, Notch, Agents, Notifications, Timer &
+  breaks and so on, with a header over each group. Look choices have their
+  own section, every "Briefly show" note is in Notch, and eye break, water
+  and stretch are in Timer & breaks.
+- **The Mac tab is now Utilities**, with the speaker and microphone pickers at
+  the top (in Settings › Utilities while the tab is off).
+- **Settings › Notch** shows the preview first, then the order with an eye on
+  each row. The microphone and camera have one switch each, there.
+- **Microphone and camera in use rank first**, so a meeting or an event
+  cannot push them out of the closed notch.
 - **Clearer Settings**: brief notes start "Briefly show", alerts "Notify
   me", captions are one line; General's "Notch" row is now "Style" and the
   big card choice "Body" is "Water & stretch".

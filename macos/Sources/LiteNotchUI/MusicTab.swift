@@ -72,8 +72,12 @@ struct MusicTab: View {
                 .nfont(.body).foregroundStyle(NT.text3)
                 .fixedSize(horizontal: false, vertical: true)
                 if off {
-                    TextPill(title: "Turn on in Settings", height: NControl.regular) { model.openSettings(.music) }
-                        .padding(.top, NSpace.xs)
+                    TextPill(title: "Turn on", tint: NT.onAccent, background: NT.accent, weight: .semibold) {
+                        var s = vm.settings
+                        s.media.enabled = true
+                        model.send(.setSettings(s))
+                    }
+                    .padding(.top, NSpace.xs)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

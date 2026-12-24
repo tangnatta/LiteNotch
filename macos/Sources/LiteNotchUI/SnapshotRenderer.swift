@@ -100,6 +100,9 @@ public enum SnapshotRenderer {
             if name == "calendar" {
                 try add("calendar-expanded-settings-calendar", vm, tab: .settings, section: .calendar)
                 try add("calendar-expanded-calendar", vm, tab: .calendar)
+                var islandCal = vm
+                islandCal.settings.appearance.notchStyle = .island
+                try add("island-calendar-expanded-home", islandCal)
                 try add("calendar-expanded-calendar-new", vm, tab: .calendar, calendarPage: .new)
                 var light = vm
                 light.settings.appearance.theme = .light
@@ -175,6 +178,7 @@ public enum SnapshotRenderer {
                     light.settings.appearance.theme = .light
                     try add("body-draining-light-expanded-home", light)
                     try add("body-draining-expanded-settings-day", at, tab: .settings, section: .day)
+                    try add("body-draining-expanded-settings-wellbeing", at, tab: .settings, section: .wellbeing)
                 }
             }
             if name == "approval" {

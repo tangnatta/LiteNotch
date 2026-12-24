@@ -6,6 +6,10 @@ Your MacBook's notch as a small control centre: music, a focus timer, your
 next meeting, clipboard history, notifications, and your coding agents'
 sessions and approvals. Point at the notch to open it.
 
+<a href="https://tangnatta.github.io/LiteNotch/video/litenotch.mp4"><img src="docs/video/poster.jpg" width="680" alt="Play the LiteNotch video: the panel open under the notch of a MacBook"></a>
+
+*Watch the 50-second video (with sound).* A quick look without it:
+
 <img src="docs/preview/overview.gif" width="680" alt="The closed notch showing what's playing, then the panel opening on Home, Timer and Clipboard, then a Claude Code permission request">
 
 > **Early beta** for Apple silicon, macOS 14+. About 15 MB of memory and

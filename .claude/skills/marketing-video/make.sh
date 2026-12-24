@@ -42,14 +42,14 @@ video)
 web) # the README's poster and the small copy the project site serves
     ffmpeg -loglevel error -y -i "$1" -c:v libx264 -preset slow -crf 25 -maxrate 4M -bufsize 8M -pix_fmt yuv420p \
         -c:a aac -b:a 128k -movflags +faststart "$repo/docs/video/litenotch.mp4"
-    ffmpeg -loglevel error -y -ss 9.9 -i "$1" -frames:v 1 frame.png
+    ffmpeg -loglevel error -y -ss 12.7 -i "$1" -frames:v 1 frame.png
     uv run -q --with pillow python - "$repo/docs/video/poster.jpg" <<'P'
 import sys
 from PIL import Image, ImageDraw
 im = Image.open("frame.png").convert("RGB").resize((2560, 1440), Image.LANCZOS)
-d = ImageDraw.Draw(im, "RGBA"); x, y, r = 1280, 660, 130
+d = ImageDraw.Draw(im, "RGBA"); x, y, r = 1280, 555, 110
 d.ellipse((x-r, y-r, x+r, y+r), fill=(0, 0, 0, 170), outline=(255, 255, 255, 230), width=8)
-d.polygon([(x-42, y-66), (x-42, y+66), (x+72, y)], fill=(255, 255, 255, 255))
+d.polygon([(x-36, y-56), (x-36, y+56), (x+61, y)], fill=(255, 255, 255, 255))
 im.resize((1280, 720), Image.LANCZOS).save(sys.argv[1], quality=86)
 P
     ls -l "$repo"/docs/video ;;

@@ -482,6 +482,55 @@ enum NType: CaseIterable {
     }
 }
 
+/// Direction B, "Cards on black" (chosen Dec 2026): opaque greys on a black
+/// panel instead of white at low alpha, so tiles and controls read the same
+/// over any wallpaper and under glass. Dark values are the design's exact
+/// colours; the light scheme keeps the old neutral look until every page
+/// moves to B. Being adopted page by page: the tab bar first.
+enum NB {
+    private static func grey(_ hex: Int) -> NSColor {
+        NSColor(
+            srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+    private static func dynamic(_ dark: Int, light: NSColor) -> Color {
+        Color(
+            nsColor: NSColor(name: nil) { a in
+                a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? grey(dark) : light
+            })
+    }
+    /// The open panel.
+    static let panel = dynamic(0x000000, light: NSColor(white: 0.965, alpha: 1))
+    /// A tile or popover on the panel.
+    static let tile = dynamic(0x1C1C1E, light: NSColor(white: 0, alpha: 0.05))
+    /// A control on a tile, a selected tab, a hovered row; also the hairline.
+    static let control = dynamic(0x2C2C2E, light: NSColor(white: 0, alpha: 0.10))
+    /// The selected segment, a strong outline.
+    static let border = dynamic(0x48484A, light: NSColor(white: 0, alpha: 0.18))
+    static let text1 = dynamic(0xFFFFFF, light: NSColor(white: 0.07, alpha: 1))
+    static let text2 = dynamic(0xB8B8BD, light: NSColor(white: 0, alpha: 0.72))
+    static let text3 = dynamic(0x94949A, light: NSColor(white: 0, alpha: 0.58))
+
+    /// Radii, all drawn with `.continuous` corners (the Mac's squircle).
+    static let radiusTile: CGFloat = 16
+    static let radiusPopover: CGFloat = 12
+    static let radiusCell: CGFloat = 10
+    static let radiusButton: CGFloat = 8
+
+    /// A tab-bar button: 26 pt square, the "more" grid 24 wide.
+    static let barButton: CGFloat = 26
+    static let barMoreWidth: CGFloat = 24
+    /// A row in the "more" popover.
+    static let menuRow: CGFloat = 32
+    /// Each icon in the bar and the popover.
+    static let barGlyph: CGFloat = 13
+}
+
+/// A rounded box with the Mac's continuous corners.
+func squircle(_ radius: CGFloat) -> RoundedRectangle {
+    RoundedRectangle(cornerRadius: radius, style: .continuous)
+}
+
 /// The spacing scale for stacks and padding in the panel, the toast and
 /// Settings: 2, 4, 6, 8, 12, 16, 24. Fifteen loose values (1 to 18) were
 /// snapped onto it in Dec 2026, rounding down on a tie so nothing grows

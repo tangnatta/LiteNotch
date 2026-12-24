@@ -325,15 +325,16 @@ final class CalendarTests: XCTestCase {
         XCTAssertTrue(d.notes.contains("\n"))
     }
 
-    func testTheCalendarAndNotesTabsAreInTheBarOnlyWhileOn() throws {
+    func testTheCalendarAndNotesPagesAreInTheBarOnlyWhileOn() throws {
         var s = try fixture("idle").settings
-        XCTAssertEqual(TabBar.right(nil), [.inbox, .settings])
-        XCTAssertEqual(TabBar.right(s), [.inbox, .settings])
+        XCTAssertEqual(TabBar.pages(nil), [.home, .music, .timer, .clipboard, .agents])
+        XCTAssertEqual(TabBar.pages(s), [.home, .music, .timer, .clipboard, .agents])
         s.calendar.enabled = true
-        XCTAssertEqual(TabBar.right(s), [.calendar, .inbox, .settings])
         s.notes.enabled = true
-        XCTAssertEqual(TabBar.right(s), [.calendar, .notes, .inbox, .settings])
-        XCTAssertFalse(TabBar.left.contains(.calendar), "no room for a sixth icon left of a hardware notch")
+        XCTAssertEqual(TabBar.pages(s), [.home, .music, .timer, .clipboard, .agents, .calendar, .notes])
+        XCTAssertEqual(TabBar.left(s, fits: 5), [.home, .music, .timer, .clipboard, .agents])
+        XCTAssertEqual(TabBar.more(s, fits: 5), [.calendar, .notes], "beside a notch the rest go under the grid")
+        XCTAssertEqual(TabBar.more(s, fits: 8), [])
     }
 
     func testOpeningAnEventSendsItsDetailBoundedAndClosingSaysSo() throws {

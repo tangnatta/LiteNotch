@@ -139,7 +139,7 @@ final class CardSwipeTests: XCTestCase {
         XCTAssertEqual(p.tab, .music)
         p.selectTab(.agents)
         p.swiped(right, from: nil)
-        XCTAssertEqual(p.tab, p.swipeTabs[TabBar.left.count], "past the notch to the right side")
+        XCTAssertEqual(p.tab, .inbox, "past the notch to the right side")
         p.selectTab(.settings)
         p.swiped(right, from: nil)
         XCTAssertEqual(p.tab, .home, "and on from Settings is Home")

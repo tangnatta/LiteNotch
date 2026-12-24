@@ -798,6 +798,7 @@ public struct Settings: Codable, Equatable {
     public var body: BodyConfig = .default
     public var notes: NotesConfig = .default
     public var mac: MacConfig = .default
+    public var tabBar: TabBarConfig = .default
 }
 
 /// The Utilities tab (saved as `mac`): disk space, caches, large downloads, macOS updates.
@@ -809,6 +810,55 @@ public struct MacConfig: Codable, Equatable {
     public var buildRoot: String
     public static let `default` = MacConfig(
         enabled: false, brew: false, batteryHealth: false, buildFolders: false, buildRoot: "")
+}
+
+/// A one-click switch on the right of the tab bar (`settings.tab_bar.toggles`).
+public enum BarToggle: String, Codable, CaseIterable, Equatable {
+    case keepAwake = "keep_awake"
+    case focus
+}
+
+/// The tab bar's pages in order, those left out of it, and its switches
+/// (`settings.tab_bar`; the core repairs whatever is sent).
+public struct TabBarConfig: Codable, Equatable {
+    /// Every page, in the bar's order (`Tab` minus Inbox and Settings).
+    public var pages: [Tab]
+    /// Pages only in the "more" menu. Never Home.
+    public var hidden: [Tab]
+    /// The switches shown, at most `maxToggles`.
+    public var toggles: [BarToggle]
+    /// Mirrors the core's `BAR_PAGES` and `MAX_BAR_TOGGLES`.
+    public static let allPages: [Tab] = [.home, .music, .timer, .clipboard, .agents, .calendar, .notes, .mac]
+    public static let maxToggles = 3
+    public static let `default` = TabBarConfig(pages: allPages, hidden: [], toggles: [.keepAwake])
+}
+
+extension TabBarConfig {
+    /// Settings › Look › Tab bar's arrows: one place earlier (-1) or later.
+    public mutating func move(_ t: Tab, by d: Int) {
+        guard let i = pages.firstIndex(of: t), pages.indices.contains(i + d) else { return }
+        pages.swapAt(i, i + d)
+    }
+
+    /// Its eye. Home always stays in the bar.
+    public mutating func toggleHidden(_ t: Tab) {
+        guard t != .home else { return }
+        if let i = hidden.firstIndex(of: t) { hidden.remove(at: i) } else { hidden.append(t) }
+    }
+
+    /// Shows a switch at the end, or hides it; none past `maxToggles`.
+    public mutating func toggleShown(_ t: BarToggle) {
+        if let i = toggles.firstIndex(of: t) {
+            toggles.remove(at: i)
+        } else if toggles.count < Self.maxToggles {
+            toggles.append(t)
+        }
+    }
+
+    public mutating func move(_ t: BarToggle, by d: Int) {
+        guard let i = toggles.firstIndex(of: t), toggles.indices.contains(i + d) else { return }
+        toggles.swapAt(i, i + d)
+    }
 }
 
 public struct NotesConfig: Codable, Equatable {
@@ -836,6 +886,7 @@ extension Settings {
         body = (try? c.decodeIfPresent(BodyConfig.self, forKey: .body)) ?? .default
         notes = (try? c.decodeIfPresent(NotesConfig.self, forKey: .notes)) ?? .default
         mac = (try? c.decodeIfPresent(MacConfig.self, forKey: .mac)) ?? .default
+        tabBar = (try? c.decodeIfPresent(TabBarConfig.self, forKey: .tabBar)) ?? .default
     }
 }
 
@@ -1761,5 +1812,21 @@ extension ViewModel {
         let d = JSONDecoder()
         d.keyDecodingStrategy = .convertFromSnakeCase
         return try d.decode(ViewModel.self, from: data)
+    }
+}
+
+extension BarToggle {
+    var title: String {
+        switch self {
+        case .keepAwake: return "Keep awake"
+        case .focus: return "Focus"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .keepAwake: return "cup.and.heat.waves"
+        case .focus: return "timer"
+        }
     }
 }

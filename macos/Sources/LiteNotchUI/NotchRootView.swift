@@ -972,6 +972,7 @@ struct ExpandedView: View {
             } else {
                 TabBar(model: model, ear: ear)
                     .frame(height: headerHeight)
+                    .zIndex(1)
                 if let vm {
                     Group {
                         switch model.tab {
@@ -1074,36 +1075,134 @@ extension Tab {
     }
 }
 
-/// Icon-only tabs on both sides of the physical notch. Left: the pages.
-/// Right: the keep-awake switch, calendar (while it is on), inbox and
-/// settings. Calendar sits right because the left side has no room for a
-/// sixth icon beside a hardware notch.
+/// Icon-only tabs on both sides of the physical notch (direction B). Left:
+/// the user's pages (`settings.tab_bar`) as many as fit, then the "more"
+/// grid holding the rest. Right: up to three quick switches, then pin,
+/// Inbox and Settings, which never move.
 struct TabBar: View {
     @ObservedObject var model: PanelState
     let ear: CGFloat
     /// The selected tab's pill slides from tab to tab.
     @Namespace private var pill
 
-    static let left: [Tab] = [.home, .music, .timer, .clipboard, .agents]
-    static func right(_ s: Settings?) -> [Tab] {
-        (s?.calendar.enabled == true ? [.calendar] : []) + (s?.notes.enabled == true ? [.notes] : [])
-            + (s?.mac.enabled == true ? [.mac] : []) + [.inbox, .settings]
+    /// Beside a camera housing 5 pages fit with three switches (checked by
+    /// `OverflowTests`); without one, or in Island, all of them.
+    static func fits(hasNotch: Bool, island: Bool) -> Int {
+        hasNotch && !island ? 5 : TabBarConfig.allPages.count
     }
-    private var right: [Tab] { Self.right(model.view?.settings) }
+
+    /// Pages whose feature is on, in the user's order, hidden ones included.
+    static func pages(_ s: Settings?) -> [Tab] {
+        (s?.tabBar ?? .default).pages.filter { t in
+            switch t {
+            case .calendar: return s?.calendar.enabled == true
+            case .notes: return s?.notes.enabled == true
+            case .mac: return s?.mac.enabled == true
+            case .inbox, .settings: return false
+            default: return true
+            }
+        }
+    }
+
+    /// The pages in the bar itself.
+    static func left(_ s: Settings?, fits: Int) -> [Tab] {
+        let hidden = (s?.tabBar ?? .default).hidden
+        return Array(pages(s).filter { !hidden.contains($0) }.prefix(fits))
+    }
+
+    /// The pages in the "more" menu: hidden ones and those that did not fit.
+    static func more(_ s: Settings?, fits: Int) -> [Tab] {
+        let bar = left(s, fits: fits)
+        return pages(s).filter { !bar.contains($0) }
+    }
+
+    static let right: [Tab] = [.inbox, .settings]
+
+    private var settings: Settings? { model.view?.settings }
+    private var fits: Int { Self.fits(hasNotch: model.hasNotch, island: model.layout.island) }
 
     var body: some View {
-        HStack(spacing: NSpace.xxs) {
-            ForEach(Self.left, id: \.self) { tabButton($0) }
-            Spacer(minLength: model.layout.island ? 0 : model.notch.width + 24)
-            keepAwakeButton
-            ForEach(right, id: \.self) { tabButton($0) }
+        let more = Self.more(settings, fits: fits)
+        HStack(spacing: NSpace.xs) {
+            ForEach(Self.left(settings, fits: fits), id: \.self) { tabButton($0) }
+            moreButton(more)
+            Spacer(minLength: model.layout.island || !model.hasNotch ? 0 : model.notch.width + NSpace.xxl)
+            ForEach((settings?.tabBar ?? .default).toggles, id: \.self) { toggle($0) }
+            pinButton
+            ForEach(Self.right, id: \.self) { tabButton($0) }
         }
-        .padding(.horizontal, ear + 14)
+        .padding(.horizontal, ear + NSpace.s)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The strip itself (not its buttons) closes the panel on a click,
         // the counterpart of clicking the closed notch to open it.
         .contentShape(Rectangle())
         .onTapGesture { model.stripClicked() }
+        .overlay(alignment: .topLeading) {
+            if model.moreOpen {
+                MoreMenu(model: model, pages: more)
+                    .padding(.leading, ear + NSpace.s)
+                    .offset(y: NB.barButton + NSpace.s)
+            }
+        }
+    }
+
+    @ViewBuilder private func toggle(_ t: BarToggle) -> some View {
+        switch t {
+        case .keepAwake: keepAwakeButton
+        case .focus: focusButton
+        }
+    }
+
+    /// Accent while open, and while the page shown is one of its own.
+    private func moreButton(_ more: [Tab]) -> some View {
+        let lit = model.moreOpen || more.contains(model.tab)
+        return Button {
+            withAnimation(NMotion.fast) { model.moreOpen.toggle() }
+        } label: {
+            Image(systemName: "square.grid.2x2")
+                .glyph(NB.barGlyph)
+                .foregroundStyle(lit ? NT.accentText : NB.text3)
+                .frame(width: NB.barMoreWidth, height: NB.barButton)
+                .background(more.contains(model.tab) ? NB.control : Color.clear, in: squircle(NB.radiusButton))
+                .contentShape(squircle(NB.radiusButton))
+                .controlHover(squircle(NB.radiusButton))
+        }
+        .buttonStyle(.plain)
+        .help("More pages")
+        .accessibilityLabel(Text(verbatim: "More pages"))
+        .accessibilityValue(Text(verbatim: model.moreOpen ? "Open" : "Closed"))
+    }
+
+    /// Keeps the panel open when the pointer leaves; Esc or a click undoes it.
+    private var pinButton: some View {
+        let on = model.pinned
+        return barIcon(on ? "pin.fill" : "pin", on: on)
+            .wrapButton { model.togglePin() }
+            .help(on ? "Unpin: close when the pointer leaves" : "Pin: keep the panel open")
+            .accessibilityLabel(Text(verbatim: on ? "Unpin panel" : "Pin panel open"))
+            .accessibilityAddTraits(on ? [.isToggle, .isSelected] : .isToggle)
+    }
+
+    /// Starts or pauses the focus session.
+    private var focusButton: some View {
+        let on = model.view?.pomodoro.runState == .running && model.view?.pomodoro.phase == .focus
+        return barIcon("timer", on: on)
+            .wrapButton { model.send(.pomodoroToggle) }
+            .help(on ? "Pause the focus session" : "Start a focus session")
+            .accessibilityLabel(Text(verbatim: "Focus"))
+            .accessibilityValue(Text(verbatim: on ? "On" : "Off"))
+            .accessibilityAddTraits(.isToggle)
+    }
+
+    /// A switch's icon: the accent on the control grey while on.
+    private func barIcon(_ symbol: String, on: Bool) -> some View {
+        Image(systemName: symbol)
+            .glyph(NB.barGlyph)
+            .foregroundStyle(on ? NT.accentText : NB.text3)
+            .frame(width: NB.barButton, height: NB.barButton)
+            .background(on ? NB.control : Color.clear, in: squircle(NB.radiusButton))
+            .contentShape(squircle(NB.radiusButton))
+            .controlHover(squircle(NB.radiusButton))
     }
 
     private func badge(for tab: Tab) -> Int {
@@ -1130,22 +1229,12 @@ struct TabBar: View {
     }
 
     private func keepAwakeButton(on: Bool, help: String) -> some View {
-        Button {
-            model.send(.caffeineToggle)
-        } label: {
-            Image(systemName: on ? "cup.and.heat.waves.fill" : "cup.and.heat.waves")
-                .glyph(NGlyph.regular)
-                .foregroundStyle(on ? NT.accentText : NT.text3)
-                .frame(width: 30, height: 24)
-                .background(on ? NT.fillHi : Color.clear, in: Capsule())
-                .contentShape(Capsule())
-                .controlHover(Capsule())
-        }
-        .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(Text(verbatim: "Keep the Mac awake"))
-        .accessibilityValue(Text(verbatim: on ? "On" : "Off"))
-        .accessibilityAddTraits(.isToggle)
+        barIcon(on ? "cup.and.heat.waves.fill" : "cup.and.heat.waves", on: on)
+            .wrapButton { model.send(.caffeineToggle) }
+            .help(help)
+            .accessibilityLabel(Text(verbatim: "Keep the Mac awake"))
+            .accessibilityValue(Text(verbatim: on ? "On" : "Off"))
+            .accessibilityAddTraits(.isToggle)
     }
 
     private func tabButton(_ t: Tab) -> some View {
@@ -1154,12 +1243,12 @@ struct TabBar: View {
         return Button {
             model.selectTab(t)
         } label: {
-            Image(systemName: t.symbol).glyph(NGlyph.regular)
-                .foregroundStyle(selected ? NT.text1 : NT.text3)
-                .frame(width: 30, height: 24)
+            Image(systemName: t.symbol).glyph(NB.barGlyph)
+                .foregroundStyle(selected ? NB.text1 : NB.text3)
+                .frame(width: NB.barButton, height: NB.barButton)
                 .background {
                     if selected {
-                        Capsule().fill(NT.fillHi).matchedGeometryEffect(id: "pill", in: pill)
+                        squircle(NB.radiusButton).fill(NB.control).matchedGeometryEffect(id: "pill", in: pill)
                     }
                 }
                 .overlay(alignment: .topTrailing) {
@@ -1173,12 +1262,70 @@ struct TabBar: View {
                             .offset(x: 3, y: -2)
                     }
                 }
-                .contentShape(Capsule())
-                .controlHover(Capsule())
+                .contentShape(squircle(NB.radiusButton))
+                .controlHover(squircle(NB.radiusButton))
         }
         .buttonStyle(.plain)
         .help(t.help)
         .accessibilityLabel(Text(verbatim: count > 0 ? "\(t.title), \(count)" : t.title))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+extension View {
+    /// The view as a plain button's label.
+    fileprivate func wrapButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) { self }.buttonStyle(.plain)
+    }
+}
+
+/// The tab bar's "more" popover: the pages not in the bar, two to a row,
+/// then Edit tab bar. Opening one does not give it a place in the bar.
+struct MoreMenu: View {
+    @ObservedObject var model: PanelState
+    let pages: [Tab]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NSpace.xs) {
+            if !pages.isEmpty {
+                LazyVGrid(columns: [GridItem(.fixed(Self.cell)), GridItem(.fixed(Self.cell))], spacing: 0) {
+                    ForEach(pages, id: \.self) { t in
+                        row(t.symbol, t.title, selected: model.tab == t) {
+                            model.moreOpen = false
+                            model.selectTab(t)
+                        }
+                    }
+                }
+                Hairline()
+            }
+            row("slider.horizontal.3", "Edit tab bar", selected: false) {
+                model.moreOpen = false
+                model.openSettings(.look)
+            }
+            .frame(width: Self.cell)
+        }
+        .padding(NSpace.s)
+        .background(NB.tile, in: squircle(NB.radiusPopover))
+        .overlay(squircle(NB.radiusPopover).strokeBorder(NB.control))
+    }
+
+    static let cell: CGFloat = 132
+
+    private func row(_ symbol: String, _ title: String, selected: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: NSpace.m) {
+                Image(systemName: symbol).glyph(NB.barGlyph).foregroundStyle(NB.text3).frame(width: NB.barGlyph + NSpace.xs)
+                Text(verbatim: title).nfont(.bodyMedium).foregroundStyle(NB.text1).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, NSpace.m)
+            .frame(height: NB.menuRow)
+            .background(selected ? NB.control : Color.clear, in: squircle(NB.radiusButton))
+            .contentShape(squircle(NB.radiusButton))
+            .controlHover(squircle(NB.radiusButton))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: title))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

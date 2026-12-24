@@ -18,11 +18,11 @@ final class PanelKeyTests: XCTestCase {
     func testEscapeClosesAndDigitsFollowTheTabBar() throws {
         let (model, p) = try openPanel("idle")
         p.pickTab(number: 4)
-        XCTAssertEqual(p.tab, TabBar.left[3])
-        p.pickTab(number: TabBar.left.count + 1)
-        XCTAssertEqual(p.tab, TabBar.right(p.view?.settings)[0])
+        XCTAssertEqual(p.tab, .clipboard)
+        p.pickTab(number: p.swipeTabs.count - 1)
+        XCTAssertEqual(p.tab, .inbox)
         p.pickTab(number: 99)
-        XCTAssertEqual(p.tab, TabBar.right(p.view?.settings)[0])
+        XCTAssertEqual(p.tab, .inbox)
         p.escapePressed()
         XCTAssertFalse(p.expanded)
         _ = model
@@ -157,5 +157,98 @@ final class PanelKeyTests: XCTestCase {
         text.removeFromSuperview()
         panel.sendEvent(esc)
         XCTAssertEqual(escapes, 2)
+    }
+
+    /// Pinned, the pointer leaving and a click elsewhere leave it open; Esc
+    /// unpins first and closes on the second press.
+    func testAPinnedPanelStaysOpenUntilUnpinned() async throws {
+        let (model, p) = try openPanel("idle")
+        p.togglePin()
+        p.hoverChanged(true)
+        p.hoverChanged(false)
+        p.clickedOutside()
+        try await Task.sleep(for: .seconds(NotchPresentation.collapseDelay + 0.2))
+        XCTAssertTrue(p.expanded)
+        p.escapePressed()
+        XCTAssertFalse(p.pinned)
+        XCTAssertTrue(p.expanded)
+        p.escapePressed()
+        XCTAssertFalse(p.expanded)
+        p.open()
+        XCTAssertFalse(p.pinned, "not kept once closed")
+        _ = model
+    }
+
+    /// A page opened from the grid does not take a place in the bar.
+    func testAPageFromTheMoreMenuStaysOutOfTheBar() throws {
+        let (model, p) = try openPanel("idle")
+        var s = try XCTUnwrap(p.view?.settings)
+        s.mac.enabled = true
+        p.moreOpen = true
+        p.selectTab(.mac)
+        XCTAssertFalse(p.moreOpen)
+        XCTAssertEqual(p.tab, .mac)
+        XCTAssertEqual(TabBar.left(s, fits: 5), [.home, .music, .timer, .clipboard, .agents])
+        XCTAssertEqual(TabBar.more(s, fits: 5), [.mac])
+        _ = model
+    }
+
+    func testTheTabBarEditorKeepsHomeAndAtMostThreeSwitches() {
+        var c = TabBarConfig.default
+        c.toggleHidden(.home)
+        XCTAssertEqual(c.hidden, [])
+        c.toggleHidden(.music)
+        XCTAssertEqual(c.hidden, [.music])
+        c.move(.music, by: -1)
+        XCTAssertEqual(Array(c.pages.prefix(2)), [.music, .home])
+        c.move(.music, by: -1)
+        XCTAssertEqual(c.pages.first, .music, "nothing before the first")
+        c.toggleShown(.focus)
+        XCTAssertEqual(c.toggles, [.keepAwake, .focus])
+        c.move(BarToggle.focus, by: -1)
+        XCTAssertEqual(c.toggles, [.focus, .keepAwake])
+        c.toggleShown(.keepAwake)
+        XCTAssertEqual(c.toggles, [.focus])
+    }
+
+    /// Reported: ⌘A ⌘C ⌘V ⌘X ⌘Z did nothing in the panel's text fields (an
+    /// accessory app has no Edit menu to send them). Fails without the fix.
+    func testCommandAInAFieldSelectsAll() throws {
+        let panel = NotchPanel(contentRect: NSRect(x: 0, y: 0, width: 200, height: 40))
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 40))
+        text.string = "select me"
+        text.setSelectedRange(NSRange(location: 0, length: 0))
+        panel.contentView = text
+        panel.allowsKey = true
+        XCTAssertTrue(panel.makeFirstResponder(text))
+        let event = try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                windowNumber: panel.windowNumber, context: nil, characters: "a", charactersIgnoringModifiers: "a",
+                isARepeat: false, keyCode: UInt16(kVK_ANSI_A)))
+        XCTAssertTrue(panel.performKeyEquivalent(with: event))
+        XCTAssertEqual(text.selectedRange(), NSRange(location: 0, length: 9))
+    }
+
+    /// Copy, paste, cut, undo and redo go the same way (not sent here: the
+    /// test must not touch the real pasteboard).
+    func testTheEditKeysMapToTheStandardActions() {
+        let cmd = NSEvent.ModifierFlags.command
+        XCTAssertEqual(NotchPanel.editAction(keyCode: kVK_ANSI_C, flags: cmd), #selector(NSText.copy(_:)))
+        XCTAssertEqual(NotchPanel.editAction(keyCode: kVK_ANSI_V, flags: cmd), #selector(NSText.paste(_:)))
+        XCTAssertEqual(NotchPanel.editAction(keyCode: kVK_ANSI_X, flags: cmd), #selector(NSText.cut(_:)))
+        XCTAssertEqual(NotchPanel.editAction(keyCode: kVK_ANSI_Z, flags: cmd), Selector(("undo:")))
+        XCTAssertEqual(NotchPanel.editAction(keyCode: kVK_ANSI_Z, flags: [.command, .shift]), Selector(("redo:")))
+        XCTAssertNil(NotchPanel.editAction(keyCode: kVK_ANSI_A, flags: [.command, .option]))
+        XCTAssertNil(NotchPanel.editAction(keyCode: kVK_ANSI_1, flags: cmd), "digits still pick tabs")
+    }
+
+    /// Drag-select: the keyboard is taken on the press over a field.
+    func testAPressOnATextFieldTakesTheKeyboard() {
+        XCTAssertTrue(NotchPanel.takesTyping(NSTextField(string: "x")))
+        XCTAssertTrue(NotchPanel.takesTyping(NSTextView()))
+        XCTAssertFalse(NotchPanel.takesTyping(NSTextField(labelWithString: "label")))
+        XCTAssertFalse(NotchPanel.takesTyping(NSButton()))
+        XCTAssertFalse(NotchPanel.takesTyping(nil))
     }
 }

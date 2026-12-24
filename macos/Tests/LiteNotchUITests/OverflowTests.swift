@@ -224,29 +224,30 @@ final class OverflowTests: XCTestCase {
         assertFits(CalendarTab(vm: vm, model: p), "Calendar, the longest detail")
     }
 
-    /// Every right-side tab on (cup, calendar, notes, utilities, inbox,
-    /// settings) beside a 185 pt camera notch. The bar's smallest width holds
-    /// the spacer that keeps the icons off the camera. Island has no camera
-    /// to clear and fits; Attached is a known overflow, reported and left.
+    /// Every page on and the most switches beside a 185 pt camera notch.
+    /// The bar's smallest width holds the spacer that keeps the icons off
+    /// the camera. Five pages fit; the rest go under the grid button.
     func testTheTabBarWithEveryTabOnBesideACameraNotch() throws {
         for island in [false, true] {
             let (_, p) = try panel("idle") {
                 Self.everythingOn(&$0, icons: .sun)
                 $0.settings.appearance.notchStyle = island ? .island : .attached
+                $0.settings.tabBar.toggles = [.keepAwake, .focus]
             }
             p.hasNotch = true
             p.notch = CGSize(width: 185, height: 32)
-            XCTAssertEqual(TabBar.right(p.view?.settings), [.calendar, .notes, .mac, .inbox, .settings])
+            let fits = TabBar.fits(hasNotch: true, island: island)
+            XCTAssertEqual(TabBar.left(p.view?.settings, fits: fits).count, island ? 8 : 5)
+            p.togglePin()
+            p.moreOpen = true
             let bar = TabBar(model: p, ear: NotchGeometry.expandedEar).frame(height: 32)
             let smallest = NSHostingController(rootView: bar).sizeThatFits(in: CGSize(width: 0, height: 32)).width
-            print("tab bar, every tab, \(island ? "island" : "attached"): needs \(smallest) of \(NotchGeometry.expandedSize.width) pt")
-            if island {
-                XCTAssertLessThanOrEqual(smallest, NotchGeometry.expandedSize.width)
-            } else {
-                XCTExpectFailure("six icons right of a 185 pt notch do not fit; needs a layout decision") {
-                    XCTAssertLessThanOrEqual(smallest, NotchGeometry.expandedSize.width)
-                }
-            }
+            // Room for a third switch, which the core allows.
+            let third = NB.barButton + NSpace.xs
+            print(
+                "tab bar, every tab, \(island ? "island" : "attached"): needs \(smallest) + \(third) of \(NotchGeometry.expandedSize.width) pt"
+            )
+            XCTAssertLessThanOrEqual(smallest + third, NotchGeometry.expandedSize.width)
         }
     }
 

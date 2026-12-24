@@ -35,6 +35,30 @@ final class NotchPanel: NSPanel {
 
     override var canBecomeKey: Bool { allowsKey }
 
+    /// A press on a text field or text view while the panel has no keyboard.
+    var onTextPress: () -> Void = {}
+
+    /// Fields asked for the keyboard on a tap, i.e. on mouse up, so the
+    /// press of a drag-select reached a window that could not become key,
+    /// no field editor started and nothing was selected. Now the keyboard is
+    /// taken on the press itself, before AppKit hands it to the field.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown, !allowsKey, let content = contentView,
+            Self.takesTyping(content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow))
+        {
+            allowsKey = true
+            onTextPress()
+        }
+        super.sendEvent(event)
+    }
+
+    /// Something that edits text: AppKit's text views and editable fields.
+    static func takesTyping(_ view: NSView?) -> Bool {
+        if let v = view as? NSTextView { return v.isEditable }
+        if let f = view as? NSTextField { return f.isEditable }
+        return false
+    }
+
     /// Escape that no field took for itself (`onExitCommand`).
     var onEscape: () -> Void = {}
     /// ⌘1…⌘9.
@@ -64,8 +88,29 @@ final class NotchPanel: NSPanel {
         }
     }
 
+    /// ⌘A ⌘C ⌘V ⌘X ⌘Z ⇧⌘Z, by key like the digits. Normally the Edit
+    /// menu sends these; an accessory app has no main menu, so text fields
+    /// in the panel ignored them (reported Dec 2026).
+    static func editAction(keyCode: Int, flags: NSEvent.ModifierFlags) -> Selector? {
+        let f = flags.intersection([.command, .shift, .option, .control])
+        switch (keyCode, f) {
+        case (kVK_ANSI_A, .command): return #selector(NSResponder.selectAll(_:))
+        case (kVK_ANSI_C, .command): return #selector(NSText.copy(_:))
+        case (kVK_ANSI_V, .command): return #selector(NSText.paste(_:))
+        case (kVK_ANSI_X, .command): return #selector(NSText.cut(_:))
+        case (kVK_ANSI_Z, .command): return Selector(("undo:"))
+        case (kVK_ANSI_Z, [.command, .shift]): return Selector(("redo:"))
+        default: return nil
+        }
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if super.performKeyEquivalent(with: event) { return true }
+        if let action = Self.editAction(keyCode: Int(event.keyCode), flags: event.modifierFlags),
+            let responder = firstResponder, responder.tryToPerform(action, with: self)
+        {
+            return true
+        }
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         // Not mid-composition (Thai, Japanese input): the tab change would drop it.
         guard allowsKey, flags == .command, (firstResponder as? NSTextView)?.hasMarkedText() != true,
@@ -353,6 +398,7 @@ public final class NotchPanelController {
         window.onEscape = { [weak state] in state?.escapePressed() }
         window.onDigit = { [weak state] n in state?.pickTab(number: n) }
         window.onArrow = { [weak state] d in state?.stepApproval(d) }
+        window.onTextPress = { [weak state] in state?.requestKeyboard(true) }
         let entry = PanelEntry(window: window, state: state)
         // Active glass while open or showing a toast, never closed.
         // `receive(on:)` hops to the next turn, so `mode` is read after

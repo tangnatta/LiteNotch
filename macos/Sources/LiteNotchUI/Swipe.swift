@@ -96,9 +96,11 @@ public struct SwipeTracker {
 }
 
 extension PanelState {
-    /// Every tab in the bar's order, left to right.
+    /// Every tab in the bar's order, left to right: the pages in the bar,
+    /// then those in its "more" menu, then Inbox and Settings.
     public var swipeTabs: [Tab] {
-        TabBar.left + TabBar.right(view?.settings)
+        let fits = TabBar.fits(hasNotch: hasNotch, island: layout.island)
+        return TabBar.left(view?.settings, fits: fits) + TabBar.more(view?.settings, fits: fits) + TabBar.right
     }
 
     /// A finished step from `SwipeTracker`: left/right anywhere in the open

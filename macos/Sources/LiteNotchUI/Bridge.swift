@@ -721,6 +721,13 @@ public final class PanelState: ObservableObject {
     /// ⌘1…⌘9 changed the tab: the keyboard stays for the next key although the
     /// old page gives it back, until the pointer leaves or a field asks for it.
     private var keptByKeys = false
+    /// The tab bar's pin: the panel stays open when the pointer leaves or
+    /// a click lands elsewhere. Not saved; closing the panel drops it.
+    @Published public private(set) var pinned = false
+    /// The tab bar's "more" popover is showing.
+    @Published public var moreOpen = false
+
+    public func togglePin() { pinned.toggle() }
 
     init(app: AppModel) {
         self.app = app
@@ -813,6 +820,7 @@ public final class PanelState: ObservableObject {
         let fwd = forward ?? ((tabs.firstIndex(of: t) ?? 0) > (tabs.firstIndex(of: tab) ?? 0))
         tabForward = fwd
         tab = t
+        moreOpen = false
         clipPreview = nil
         send(.tabOpened(t))
     }
@@ -975,6 +983,12 @@ public final class PanelState: ObservableObject {
 
     public func escapePressed() {
         guard expanded, view?.agents.pending.isEmpty ?? true else { return }
+        // Esc unpins first and closes the popover first; the next one closes.
+        if moreOpen || pinned {
+            moreOpen = false
+            pinned = false
+            return
+        }
         // As in `stripClicked`: the pointer may still be over the notch.
         hoverSuppressed = pointerInside
         close()
@@ -992,7 +1006,7 @@ public final class PanelState: ObservableObject {
 
     /// A click somewhere else on screen (another app or another panel).
     public func clickedOutside() {
-        guard expanded, !(view?.agents.pending.isEmpty == false) else { return }
+        guard expanded, !pinned, !(view?.agents.pending.isEmpty == false) else { return }
         requestKeyboard(false)
         close()
     }
@@ -1025,9 +1039,9 @@ public final class PanelState: ObservableObject {
             }
         } else {
             hoverSuppressed = false
-            guard expanded, !keyboardRequested else { return }
+            guard expanded, !keyboardRequested, !pinned else { return }
             schedule(after: NotchPresentation.collapseDelay) { [weak self] in
-                guard let self, !self.pointerInside, !self.keyboardRequested else { return }
+                guard let self, !self.pointerInside, !self.keyboardRequested, !self.pinned else { return }
                 self.setExpanded(false)
             }
         }
@@ -1092,6 +1106,8 @@ public final class PanelState: ObservableObject {
         if !value {
             keyboardRequested = false
             keptByKeys = false
+            pinned = false
+            moreOpen = false
             hoverOpenedAt = nil
             homeCardHeld = nil
             // An unsaved Calendar form is dropped: a later hover must not

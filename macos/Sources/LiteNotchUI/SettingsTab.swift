@@ -54,7 +54,7 @@ enum SettingsSearch {
         case .look:
             return [
                 "Style", "Notch style", "Attached", "Island", "Closed notch", "Shrink", "Shrink in full screen", "Theme",
-                "Accent", "Custom", "Panel", "Liquid Glass",
+                "Accent", "Custom", "Panel", "Liquid Glass", "Tab bar", "Pages", "Quick switches",
             ]
         case .notch:
             return [
@@ -371,6 +371,54 @@ struct SettingsTab: View {
         }
         accentRow
         materialRow
+        tabBarEditor
+    }
+
+    /// Which pages the tab bar shows and in which order, and its switches.
+    @ViewBuilder private var tabBarEditor: some View {
+        let fits = TabBar.fits(hasNotch: model.hasNotch, island: draft.appearance.notchStyle == .island)
+        header("Tab bar")
+        Text(verbatim: "Pages: \(fits) fit in the bar; the rest are under the grid button.")
+            .nfont(.caption).foregroundStyle(NT.text3)
+        ForEach(draft.tabBar.pages, id: \.self) { t in
+            let shown = !draft.tabBar.hidden.contains(t)
+            editorRow(t.symbol, t.title, shown: shown, canShow: t != .home) {
+                draft.tabBar.toggleHidden(t)
+            } move: {
+                draft.tabBar.move(t, by: $0)
+            }
+        }
+        Text(verbatim: "Quick switches: up to \(TabBarConfig.maxToggles).")
+            .nfont(.caption).foregroundStyle(NT.text3)
+        let off = BarToggle.allCases.filter { !draft.tabBar.toggles.contains($0) }
+        ForEach(draft.tabBar.toggles + off, id: \.self) { t in
+            let shown = draft.tabBar.toggles.contains(t)
+            editorRow(
+                t.symbol, t.title, shown: shown,
+                canShow: shown || draft.tabBar.toggles.count < TabBarConfig.maxToggles
+            ) {
+                draft.tabBar.toggleShown(t)
+            } move: {
+                draft.tabBar.move(t, by: $0)
+            }
+        }
+    }
+
+    private func editorRow(
+        _ symbol: String, _ title: String, shown: Bool, canShow: Bool,
+        eye: @escaping () -> Void, move: @escaping (Int) -> Void
+    ) -> some View {
+        HStack(spacing: NSpace.m) {
+            Image(systemName: symbol).glyph(NGlyph.regular).foregroundStyle(NT.text3).frame(width: NControl.regular)
+            Text(verbatim: title).nfont(.body).foregroundStyle(shown ? NT.text1 : NT.text3)
+            Spacer(minLength: 0)
+            IconButton(
+                symbol: shown ? "eye" : "eye.slash", label: "\(shown ? "Hide" : "Show") \(title)", frame: NControl.regular, action: eye
+            )
+            .disabled(!canShow).opacity(canShow ? 1 : NT.disabledOpacity)
+            IconButton(symbol: "chevron.up", label: "Move up \(title)", frame: NControl.regular) { move(-1) }
+            IconButton(symbol: "chevron.down", label: "Move down \(title)", frame: NControl.regular) { move(1) }
+        }
     }
 
     @ViewBuilder private var notch: some View {

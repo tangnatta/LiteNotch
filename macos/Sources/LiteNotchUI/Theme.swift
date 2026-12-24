@@ -516,6 +516,14 @@ enum NB {
     static let radiusPopover: CGFloat = 12
     static let radiusCell: CGFloat = 10
     static let radiusButton: CGFloat = 8
+    /// A Settings panel: a group of rows on the tile colour.
+    static let radiusPanel: CGFloat = 12
+
+    /// Settings' sidebar: 150 pt wide, 28 pt rows, 15 pt icons (the
+    /// mockup's; the old 132 pt column with 11 pt icons read cramped).
+    static let sidebarWidth: CGFloat = 150
+    static let sidebarRow: CGFloat = 28
+    static let sidebarGlyph: CGFloat = 15
 
     /// A tab-bar button: 26 pt square, the "more" grid 24 wide.
     static let barButton: CGFloat = 26

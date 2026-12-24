@@ -35,7 +35,7 @@ counted per file and may only go down.
 | Motion | `withAnimation(NMotion.x)`, `.animation(NMotion.x, value:)` | fast 0.15 s ease-out (hover, toggles, tabs) · base 0.25 s snappy (slides, scrolls) · spring (the notch opening); all `nil` under Reduce Motion (`reduced`) |
 | Spacing | `NSpace.x` | xxs 2 · xs 4 · s 6 · m 8 · l 12 · xl 16 · xxl 24 |
 | Control height | `NControl.x` | small 22 (pills in rows, Settings controls) · regular 24 (segmented controls, toolbars; the pills' default) · decision 34 (approval and question buttons) |
-| Direction B | `NB.x`, `squircle(r)` | "Cards on black" (Dec 2026), adopted page by page, the tab bar first. Dark: panel #000 · tile #1c1c1e · control #2c2c2e (selected tab, hovered row, hairline) · border #48484a · text1 #fff · text2 #b8b8bd · text3 #94949a; light keeps the old neutrals until every page moves. Radii tile 16 · popover 12 · cell 10 · button 8, always `.continuous` corners (`squircle`). Bar button 26 (the grid 24 wide), its glyph 13, popover row 32. Why: opaque greys read the same over any wallpaper and under glass, where white at low alpha did not |
+| Direction B | `NB.x`, `squircle(r)` | "Cards on black" (Dec 2026), adopted page by page, the tab bar first. Dark: panel #000 · tile #1c1c1e · control #2c2c2e (selected tab, hovered row, hairline) · border #48484a · text1 #fff · text2 #b8b8bd · text3 #94949a; light keeps the old neutrals until every page moves. Radii tile 16 · popover 12 · Settings panel 12 · cell 10 · button 8, always `.continuous` corners (`squircle`). Bar button 26 (the grid 24 wide), its glyph 13, popover row 32. Why: opaque greys read the same over any wallpaper and under glass, where white at low alpha did not |
 | Panel | `NotchGeometry`, `NPanel` | 600 × 280 · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 552 × 220 · lead card `NPanel.leadCardWidth` 226, gap `NPanel.leadCardGap` 12 |
 
 Text: SF Pro only. Hierarchy from size, weight and text1/2/3; never capitals
@@ -48,7 +48,7 @@ Pick one; a seventh needs a reason.
 
 1. **Lead card + list:** card 226 wide, gap 12, rows on the right (Home, Timer, Meeting, Usage).
 2. **Full-width list:** top row of controls 24 high, rows with icon 20 + gap 8 (Sessions, Inbox, Clipboard, Calendar).
-3. **Sidebar + pane:** sidebar 132, hairline, pane with title + caption + control rows (Settings).
+3. **Sidebar + pane:** sidebar `NB.sidebarWidth` (150, rows `NB.sidebarRow` 28, icons `NB.sidebarGlyph` 15), no hairline; pane of `SectionLabel` headers over panels (`NB.tile`, `NB.radiusPanel` 12) of title + caption + control rows (Settings).
 4. **Detail with label column:** `BackButton` header, labels 62 wide in caption text3 (Calendar detail and edit).
 5. **Media hero:** artwork 150, heading 17 title (Music).
 6. **Decision sheet:** replaces the tab bar; content box radius 14; three equal buttons 34 high (Approval, Question).

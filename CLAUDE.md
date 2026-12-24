@@ -501,8 +501,13 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   then "Limits & cost" and "Approvals"), Notifications, Timer & breaks
   (pomodoro, timer, sound, eye break, water and stretch, quiet in meetings),
   Day, Music, Calendar, Clipboard, Keep awake, Notes, Utilities, Privacy &
-  updates. Groups inside a section are `header(_:)` (hairline and
-  `SectionLabel`). Dec 2026: one long General list with every look choice
+  updates. Direction B (Dec 2026): the sidebar is 150 pt, a search field
+  then 28 pt rows with a plain 15 pt icon (text3; white on `NB.control`
+  when selected, radius 8); each group of rows on the right is a
+  `panel { }` (`NB.tile`, radius 12, continuous) under a `header(_:)`
+  (`SectionLabel`), captions in `NB.text2`. Notch's order editor and
+  preview stay off a panel (it has its own preview card). Checked with
+  snapshots in dark and light, not yet in the running app. Dec 2026: one long General list with every look choice
   (the user's earlier pick over a "More options" fold) had grown to about 22
   mixed rows, and the user chose this split. The colour eyedropper is in
   the Clipboard tab, where picked colours land. The first launch opens the

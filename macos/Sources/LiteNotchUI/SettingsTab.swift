@@ -563,23 +563,9 @@ struct SettingsTab: View {
             "Day progress", $draft.day.enabled,
             caption: "How much of your working day has passed.")
         if draft.day.enabled {
-            row("Starts") {
-                TimeStepper(
-                    minutes: Binding(
-                        get: { draft.day.startMin },
-                        set: { start in
-                            draft.day.startMin = start
-                            // The core keeps the end at least a span after it.
-                            draft.day.endMin = max(draft.day.endMin, start + SettingsLimits.dayMinSpan)
-                        }),
-                    range: SettingsLimits.dayStart, label: "Starts")
-            }
-            row("Ends") {
-                TimeStepper(
-                    minutes: $draft.day.endMin,
-                    range: (draft.day.startMin + SettingsLimits.dayMinSpan)...SettingsLimits.dayEnd.upperBound,
-                    label: "Ends")
-            }
+            DayHoursPicker(
+                start: $draft.day.startMin, end: $draft.day.endMin,
+                requestKeyboard: { [weak model] on in model?.requestKeyboard(on) })
             row("Days") { WeekdayPicker(days: $draft.day.days) }
             wideRow(
                 "Icon",
@@ -1267,37 +1253,6 @@ public enum AgentsText {
         case (let m, _): gone = " \(m) of them no longer exist."
         }
         return "\(what) on every Claude Code event.\(gone)"
-    }
-}
-
-/// A time of day in half-hour steps: `−  10:00  +`.
-struct TimeStepper: View {
-    @Binding var minutes: Int
-    var range: ClosedRange<Int>
-    var step = 30
-    var label = ""
-
-    var body: some View {
-        HStack(spacing: NSpace.xxs) {
-            button("minus", -step, "Earlier")
-            Text(verbatim: Format.minutesOfDay(minutes))
-                .nfont(.body).monospacedDigit().foregroundStyle(NT.text1)
-                .frame(minWidth: 40)
-            button("plus", step, "Later")
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(verbatim: label))
-    }
-
-    private func button(_ symbol: String, _ delta: Int, _ name: String) -> some View {
-        Button {
-            minutes = min(max(minutes + delta, range.lowerBound), range.upperBound)
-        } label: {
-            Image(systemName: symbol).glyph(NGlyph.small).foregroundStyle(NT.text2)
-                .frame(width: 22, height: 22).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(verbatim: "\(name) \(label)"))
     }
 }
 

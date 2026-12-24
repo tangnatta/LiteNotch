@@ -178,7 +178,7 @@ struct LyricsPage: View {
     }
 
     private var song: some View {
-        VStack(alignment: .leading, spacing: NSpace.xxs) {
+        VStack(alignment: .center, spacing: NSpace.xxs) {
             ArtworkView(path: media.artworkPath, size: 72, radius: NT.radiusContainer)
                 .padding(.bottom, NSpace.s)
             VText(media.title.isEmpty ? "Unknown title" : media.title)

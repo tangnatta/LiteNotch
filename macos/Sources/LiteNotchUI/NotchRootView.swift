@@ -1343,6 +1343,8 @@ struct MoreMenu: View {
             }
             .frame(width: Self.cell * 2)
         }
+        // Its own width: the hairline would otherwise stretch it across the panel.
+        .frame(width: Self.cell * 2)
         .padding(NSpace.s)
         .tileBackground(squircle(NB.radiusPopover))
         .overlay(squircle(NB.radiusPopover).strokeBorder(NB.control))

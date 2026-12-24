@@ -91,4 +91,27 @@ final class HomeGridTests: XCTestCase {
         XCTAssertEqual(StackPick.pick([.timer, .agents], auto: false, vm, nowMs: 0, held: .agents), .agents)
         XCTAssertEqual(StackPick.pick([.timer, .agents], auto: false, vm, nowMs: 0, held: .day), .timer, "held but not in the stack")
     }
+
+    func testABigAgentsTileListsWhoNeedsTheUserFirst() {
+        func s(_ id: String, _ st: AgentStatus, _ t: Int) -> AgentSession {
+            AgentSession(id: id, project: id, cwd: "/", status: st, lastEventMs: t)
+        }
+        let all = [
+            s("old", .idle, 1), s("done", .ended, 9), s("work", .working, 5), s("ask", .waitingInput, 2),
+            s("idle", .idle, 8), s("perm", .waitingApproval, 1),
+        ]
+        XCTAssertEqual(Format.tileSessions(all).map(\.id), ["perm", "ask", "work", "idle"])
+        XCTAssertEqual(Format.tileSessions(all, max: 10).map(\.id), ["perm", "ask", "work", "idle", "old"], "never an ended one")
+    }
+
+    func testEditModeSaysWhyATileIsHidden() throws {
+        var vm = try fixture("idle")
+        vm.settings.day.enabled = false
+        let shown: (TileKind) -> Bool = { $0.shows(vm) }
+        XCTAssertEqual(HomeTile.hiddenReason(.init(.day, .small), vm, shown: shown), "Day progress is off")
+        XCTAssertNil(HomeTile.hiddenReason(.init(.timer, .small), vm, shown: shown))
+        vm.settings.day.enabled = true
+        vm.day = nil
+        XCTAssertEqual(HomeTile.hiddenReason(.init(.day, .small), vm, shown: { $0.shows(vm) }), "Nothing to show now")
+    }
 }

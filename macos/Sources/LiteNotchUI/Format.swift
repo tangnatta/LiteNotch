@@ -363,6 +363,21 @@ public enum Format {
         sessions.filter { $0.status != .ended && $0.status != .unknown }.count
     }
 
+    /// The sessions a big Agents tile lists: still going, the ones that need
+    /// the user first, then working, then idle, most recent first within each.
+    public static func tileSessions(_ sessions: [AgentSession], max: Int = 4) -> [AgentSession] {
+        func rank(_ s: AgentStatus) -> Int {
+            switch s {
+            case .waitingApproval: return 0
+            case .waitingInput: return 1
+            case .working: return 2
+            default: return 3
+            }
+        }
+        let live = sessions.filter { $0.status != .ended && $0.status != .unknown }
+        return Array(live.sorted { (rank($0.status), -$0.lastEventMs) < (rank($1.status), -$1.lastEventMs) }.prefix(max))
+    }
+
     /// One line for the Home tab: who is waiting, else how many are active.
     public static func agentsHeadline(_ sessions: [AgentSession]) -> String {
         if let s = sessions.first(where: { $0.status == .waitingApproval }) {

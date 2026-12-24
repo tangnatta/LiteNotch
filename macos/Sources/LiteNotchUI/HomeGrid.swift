@@ -82,6 +82,16 @@ public struct HomeConfig: Codable, Equatable {
     }
 }
 
+extension HomeTile {
+    /// Edit mode's note on a tile Home leaves out now: the feature to turn
+    /// on, or that it has nothing to show (day progress on a day off).
+    public static func hiddenReason(_ t: HomeTile, _ vm: ViewModel, shown: (TileKind) -> Bool) -> String? {
+        guard !t.kinds.contains(where: shown) else { return nil }
+        if let need = t.kinds.lazy.compactMap({ $0.needs(vm.settings) }).first { return "\(need) is off" }
+        return "Nothing to show now"
+    }
+}
+
 /// Where a tile sits: column and row of its top-left unit.
 public struct PlacedTile: Equatable {
     public var tile: HomeTile

@@ -40,7 +40,11 @@ struct HomeTab: View {
     /// a "+" in each free unit while editing.
     private var grid: some View {
         let tiles = vm.settings.home.tiles
-        let placed = HomeGrid.place(tiles.filter { $0.kinds.contains(where: shown) })
+        // While editing, a tile whose feature is off keeps its place and says
+        // why it is hidden: it used to vanish, so a preset looked half empty.
+        let editing = model.homeEditing
+        let visible: (TileKind) -> Bool = editing ? { TileKind.built.contains($0) } : shown
+        let placed = HomeGrid.place(tiles.filter { $0.kinds.contains(where: visible) })
         let gap = NSpace.s
         return GeometryReader { g in
             let w = (g.size.width - gap * CGFloat(HomeGrid.cols - 1)) / CGFloat(HomeGrid.cols)
@@ -60,7 +64,10 @@ struct HomeTab: View {
                                 }
                                 Text(verbatim: p.tile.kinds.map(\.title).joined(separator: " \u{00B7} "))
                                     .nfont(.emphasis).foregroundStyle(NB.text1).lineLimit(2).multilineTextAlignment(.center)
-                                if p.tile.auto {
+                                if let why = HomeTile.hiddenReason(p.tile, vm, shown: shown) {
+                                    Text(verbatim: why).nfont(.caption).foregroundStyle(NB.text3).lineLimit(2)
+                                        .multilineTextAlignment(.center)
+                                } else if p.tile.auto {
                                     Text(verbatim: "Auto").nfont(.caption).foregroundStyle(NB.text3)
                                 }
                             }
@@ -76,7 +83,7 @@ struct HomeTab: View {
                     .frame(width: f.width, height: f.height)
                     .overlay {
                         if model.homeEditing, let i = tiles.firstIndex(of: p.tile) {
-                            TileEditChrome(tiles: tiles, index: i, shown: shown, model: model)
+                            TileEditChrome(tiles: tiles, index: i, shown: visible, model: model)
                         }
                     }
                     .offset(x: f.minX, y: f.minY)
@@ -139,7 +146,7 @@ struct HomeTab: View {
                     .opens(.music, "Music", model)
             }
         case .timer: timerRow
-        case .agents: agentsRow
+        case .agents: agentsRow(list: t.size == .big)
         case .event: calendarRow
         case .notification: inboxRow
         case .day:
@@ -188,7 +195,7 @@ struct HomeTab: View {
             // Not until an agent is connected: "No coding agent yet" took a
             // row from three of five persona reviewers who use none (Dec 2026).
             if !vm.agents.sessions.isEmpty || AgentsText.anyConnected(vm.agents) {
-                agentsRow
+                agentsRow()
                 Hairline()
             }
             inboxRow
@@ -453,10 +460,27 @@ struct HomeTab: View {
         }
     }
 
-    private var agentsRow: some View {
+    /// `list`: a big tile names its sessions above the headline (it was a
+    /// headline under 150 pt of empty tile).
+    private func agentsRow(list: Bool = false) -> some View {
         let waiting = vm.agents.sessions.contains { $0.status == .waitingApproval || $0.status == .waitingInput }
         let detail = Format.agentsDetail(vm.usage, nowMs: clock.ms())
         return HomeRow(symbol: "terminal", tint: waiting ? NT.accentText : NT.text2) {
+            if list {
+                VStack(alignment: .leading, spacing: NSpace.xs) {
+                    ForEach(Format.tileSessions(vm.agents.sessions)) { s in
+                        let needs = s.status == .waitingApproval || s.status == .waitingInput
+                        HStack(spacing: NSpace.s) {
+                            VText(s.project).nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
+                            Spacer(minLength: NSpace.s)
+                            Text(verbatim: Format.statusLabel(s.status)).nfont(.caption)
+                                .foregroundStyle(needs ? NT.accentText : NT.text2).lineLimit(1).fixedSize()
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .padding(.bottom, NSpace.s)
+            }
             VText(Format.agentsHeadline(vm.agents.sessions))
                 .nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
             Text(verbatim: detail.tokens)
@@ -611,7 +635,7 @@ struct ScreenWeekBars: View {
 
     var body: some View {
         let top = max(minutes.compactMap { $0 }.max() ?? 1, 1)
-        HStack(alignment: .bottom, spacing: 3) {
+        HStack(alignment: .bottom, spacing: NSpace.xxs) {
             ForEach(Array(minutes.enumerated()), id: \.offset) { i, m in
                 let today = i == minutes.count - 1
                 Capsule()

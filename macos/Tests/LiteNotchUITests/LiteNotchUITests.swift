@@ -1146,7 +1146,8 @@ final class HoverAndClickTests: XCTestCase {
         XCTAssertEqual(model.tab, .settings)
         XCTAssertEqual(model.settingsSection, .timer)
         XCTAssertEqual(bridge.sent.last, #"{"cmd":"tab_opened","tab":"settings"}"#)
-        XCTAssertEqual(SettingsSection.allCases.count, 15)
+        XCTAssertEqual(SettingsSection.allCases.count, 14)
+        XCTAssertEqual(SettingsSection.day, .wellness, "old links to Day land in Wellness")
     }
 }
 

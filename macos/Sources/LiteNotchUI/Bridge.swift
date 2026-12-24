@@ -262,8 +262,11 @@ public enum SettingsSection: String, CaseIterable, Equatable {
     // Grouped by task, most used first: with more sections than the panel's
     // height, the last ones sit below the fold. Raw values are deep-link
     // names (`OpenTarget`), so renaming a title does not rename a case.
-    case general, look, notch, agents, notifications, timer, wellness, day, music, calendar, clipboard, keepAwake
+    case general, look, notch, agents, notifications, timer, wellness, music, calendar, clipboard, keepAwake
     case notes, utilities, privacy
+
+    /// Day was a section of its own; its links land in Wellness.
+    static var day: SettingsSection { .wellness }
 }
 
 /// What the Calendar tab shows.

@@ -856,13 +856,15 @@ struct SettingsTab: View {
                     set: { $0.apply(to: &draft.agent) }),
                 label: "Limits in the notch", height: NControl.small)
         }
-        row("Gauge colour", caption: "By usage: green while behind the reset line, orange past it, red when full.") {
-            SegmentedPill(
-                options: [(GaugeColors.accent, "Accent"), (.usage, "By usage")],
-                selection: Binding(
-                    get: { draft.agent.gaugeColors == .usage ? .usage : .accent },
-                    set: { draft.agent.gaugeColors = $0 }),
-                label: "Gauge colour", height: NControl.small)
+        if draft.agent.usageGauges {
+            row("Gauge colour", caption: "By usage: green while behind the reset line, orange past it, red when full.") {
+                SegmentedPill(
+                    options: [(GaugeColors.accent, "Accent"), (.usage, "By usage")],
+                    selection: Binding(
+                        get: { draft.agent.gaugeColors == .usage ? .usage : .accent },
+                        set: { draft.agent.gaugeColors = $0 }),
+                    label: "Gauge colour", height: NControl.small)
+            }
         }
         row("Show cost in", caption: "Estimated at API list prices, in Agents \u{203A} Usage.") {
             SegmentedPill(

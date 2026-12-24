@@ -7,7 +7,6 @@ extension SettingsSection {
         case .general: return "General"
         case .look: return "Look"
         case .notch: return "Notch"
-        case .day: return "Day"
         case .timer: return "Timer & breaks"
         case .music: return "Music"
         case .notifications: return "Notifications"
@@ -27,7 +26,6 @@ extension SettingsSection {
         case .general: return "gearshape"
         case .look: return "paintbrush"
         case .notch: return "rectangle.topthird.inset.filled"
-        case .day: return "sun.horizon"
         case .timer: return "timer"
         case .music: return "music.note"
         case .notifications: return "bell"
@@ -83,11 +81,11 @@ enum SettingsSearch {
             ]
         case .wellness:
             return [
+                "Day progress", "Starts", "Ends", "Days", "Icon", "Animate",
                 "Briefly show a few words after a break", "Eye break", "Water", "Stretch", "Wander", "Quiet during meetings",
-                "Notify me if I keep working on a break", "Show Wellness tab", "History",
+                "Notify me if I keep working on a break", "Big gauges card", "Water and stretch", "Show Wellness tab",
+                "History",
             ]
-        case .day:
-            return ["Day progress", "Starts", "Ends", "Days", "Icon", "Animate", "Big gauges card", "Water & stretch"]
         case .music:
             return [
                 "Show now playing", "Progress ring", "Lyrics",
@@ -261,7 +259,6 @@ struct SettingsTab: View {
         case .look: look
         case .notch: notch
         case .utilities: utilities
-        case .day: day
         case .timer: timer
         case .music: music
         case .notifications: notifications
@@ -659,6 +656,9 @@ struct SettingsTab: View {
     }
 
     @ViewBuilder private var wellness: some View {
+        header("Day")
+        dayProgress
+        header("Breaks and gauges")
         panel {
             toggle(
                 "Briefly show a few words after a break", $draft.peek.breakQuote,
@@ -703,7 +703,7 @@ struct SettingsTab: View {
         }
     }
 
-    @ViewBuilder private var day: some View {
+    @ViewBuilder private var dayProgress: some View {
         panel {
             toggle(
                 "Day progress", $draft.day.enabled,

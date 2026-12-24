@@ -303,7 +303,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (`Format.dayProgress`), and redraws only when the whole percent changes
   (`DaySchedule`). The day turns over at 03:00 local (`ROLLOVER_MS`), so a
   late night still counts as the day it started; the core wakes once then.
-  Settings › Day
+  Settings › Wellness
   holds it all; the hours are one strip (`DayHoursPicker`, from the owner's
   reference picture: Before work, Work hours, After work on `DaySky`
   gradients) with two handles, dragged or moved by ← / →, in half-hour steps
@@ -352,7 +352,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   text field is up. Direction follows the system's natural scrolling. The line under the
   number is one of `DAY_LINES`, one per day.
   With the sun icons Home's day card sits on a grainy sky gradient at 50 % (`DaySky.swift`): morning, day, evening, night follow `Format.daySymbol`; still, no animation.
-  Settings › Day › Animate (`day.motion`, off by default): the sun turns
+  Settings › Wellness › Animate (`day.motion`, off by default): the sun turns
   once a minute, horizon and moon bob 1 pt, the tree sways ±5° about its
   soil line while the soil stays (`DayMotion.swift`: the glyph is drawn
   once to a bitmap, cached in `GlyphCache`, that a Core Animation layer
@@ -588,7 +588,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (pomodoro, timer, sound), Wellness (eye break, water, stretch and wander, the
   line after a break, quiet in meetings, still working on a break; split
   from Timer at the owner's request, Dec 2026; then the Wellness tab's switch
-  and history, when main's Wellness section was merged in), Day, Music, Calendar, Clipboard, Keep awake, Notes, Utilities, Privacy &
+  and history, when main's Wellness section was merged in; and since Dec 2026
+what was Settings › Day, first in the section: two sections overlapped,
+`SettingsSection.day` stays as a name for links), Music, Calendar, Clipboard, Keep awake, Notes, Utilities, Privacy &
   updates. Direction B (Dec 2026): the sidebar is 150 pt, a search field
   then 28 pt rows with a plain 15 pt icon (text3; white on `NB.control`
   when selected, radius 8); each group of rows on the right is a
@@ -1861,7 +1863,8 @@ command after changing the core.
   version re-rendered the notch every frame and cost 9 % CPU while music
   played. `scripts/bench.sh` only measures idle, so check by hand with
   something playing after touching the closed-notch views.
-- Reduce Motion: the scrolling title, the equaliser and the eye-break face
+- Reduce Motion: the scrolling title, the equaliser, the eye-break face, the
+  progress ring (still, redrawn every 5 s), the day icon and the liquid wave
   observe `ReduceMotion.shared` (the system's change notification, no
   polling) and draw still while it is on; a long title is cut with an
   ellipsis. Unit tested with a stand-in notification; not tried in the

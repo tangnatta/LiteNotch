@@ -274,26 +274,33 @@ struct ProgressRing: View {
     /// Outer corner radius of the ring.
     let radius: CGFloat
     let line: CGFloat
+    @ObservedObject private var motion = ReduceMotion.shared
     @Environment(\.isSnapshot) private var snapshot
     @Environment(\.clock) private var clock
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let now = clock.ms()
         if snapshot {
-            ZStack {
-                RingShape(radius: radius - line / 2).stroke(NT.text1.opacity(0.2), lineWidth: line)
-                RingShape(radius: radius - line / 2)
-                    .trim(from: 0, to: mediaFraction(media, nowMs: now))
-                    .stroke(NT.accentText, lineWidth: line)
-            }
-            .padding(line / 2)
+            still(clock.ms())
+        } else if motion.on {
+            // Reduce Motion: a still ring, redrawn now and then to stay true.
+            EverySecond(interval: 5) { still($0) }
         } else {
             ProgressRingLayer(
-                media: media, nowMs: now, radius: radius, line: line,
+                media: media, nowMs: clock.ms(), radius: radius, line: line,
                 fill: NSColor(NT.accentText).resolved(dark: scheme == .dark),
                 track: NSColor(NT.text1).resolved(dark: scheme == .dark).copy(alpha: 0.2) ?? .clear)
         }
+    }
+
+    private func still(_ now: Int) -> some View {
+        ZStack {
+            RingShape(radius: radius - line / 2).stroke(NT.text1.opacity(0.2), lineWidth: line)
+            RingShape(radius: radius - line / 2)
+                .trim(from: 0, to: mediaFraction(media, nowMs: now))
+                .stroke(NT.accentText, lineWidth: line)
+        }
+        .padding(line / 2)
     }
 }
 

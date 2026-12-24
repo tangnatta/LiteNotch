@@ -607,13 +607,18 @@ enum NControl {
 /// reduce motion (`nil` means no animation): fast for hover, toggles and
 /// tab changes; base for things that slide or scroll into place; spring
 /// for the notch opening and closing. Was eight durations from 0.12 to
-/// 0.3 s. The float of a Drink or Stretch label (1.1 s) is an effect of
-/// its own and keeps its time.
+/// 0.3 s. The float of a Drink or Stretch label and the water's rise are
+/// effects of their own, with their own times.
 enum NMotion {
     static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     static var fast: Animation? { reduced ? nil : .easeOut(duration: 0.15) }
     static var base: Animation? { reduced ? nil : .snappy(duration: 0.25) }
     static var spring: Animation? { reduced ? nil : NotchPresentation.spring }
+    /// The "+200 ml" label rising from a gauge's button.
+    static let floatSecs = 1.1
+    static var float: Animation? { reduced ? nil : .easeOut(duration: floatSecs) }
+    /// The water rising after a tap (Core Animation).
+    static let riseSecs: CFTimeInterval = 0.6
     /// A chart's bars rising from the baseline, once, left to right.
     static func grow(_ index: Int) -> Animation? {
         reduced ? nil : .timingCurve(0.2, 0.9, 0.2, 1, duration: 0.45).delay(0.025 * Double(index))
@@ -623,7 +628,8 @@ enum NMotion {
 /// `NMotion.reduced`, published: the Core Animation views stop or start as
 /// soon as the user changes Reduce Motion, from the system's notification.
 final class ReduceMotion: ObservableObject {
-    static let shared = ReduceMotion()
+    /// Replaced only by tests.
+    static var shared = ReduceMotion()
     @Published private(set) var on: Bool
     private var observer: NSObjectProtocol?
     private let center: NotificationCenter
@@ -656,10 +662,8 @@ enum NPanel {
     static let leadCardGap: CGFloat = NSpace.l
     /// Space under a tab's content, the approval's included (it used 18).
     static let bottomInset: CGFloat = 20
-    /// Text on a wellness card, whose bars run to the edges under it.
+    /// Inside a wide wellness card.
     static let insightInset = EdgeInsets(top: 11, leading: 14, bottom: 8, trailing: 12)
-    /// The bars at such a card's foot.
-    static let insightChartHeight: CGFloat = 70
     /// A quarter of the 552 pt content less the three gaps.
     static let smallCardWidth: CGFloat = 129
     /// Wellness › All numbers: the list of topics.
@@ -966,12 +970,19 @@ struct StatusTag: View {
 
     let title: String
     var tone: Tone = .neutral
+    var symbol: String?
 
     var body: some View {
-        Text(verbatim: title).nfont(.captionStrong).foregroundStyle(foreground)
-            .padding(.horizontal, NSpace.s).frame(height: 17)
-            .background(background, in: Capsule())
-            .overlay { if tone == .accentOutline { Capsule().stroke(NT.accent, lineWidth: 1) } }
+        HStack(spacing: NSpace.xxs) {
+            if let symbol { Image(systemName: symbol).glyph(NGlyph.tiny).scaleEffect(symbol == "circle.fill" ? 0.6 : 1) }
+            Text(verbatim: title).nfont(.captionStrong)
+        }
+        .foregroundStyle(foreground)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: title))
+        .padding(.horizontal, NSpace.s).frame(height: 17)
+        .background(background, in: Capsule())
+        .overlay { if tone == .accentOutline { Capsule().stroke(NT.accent, lineWidth: 1) } }
     }
 
     private var foreground: Color {

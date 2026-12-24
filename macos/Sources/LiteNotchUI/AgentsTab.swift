@@ -227,7 +227,15 @@ struct StatusChip: View {
             case .working: .strong
             default: .neutral
             }
-        StatusTag(title: Format.statusLabel(status), tone: tone)
+        // A shape as well as the word and the tint.
+        let symbol: String? =
+            switch status {
+            case .waitingApproval: "exclamationmark"
+            case .waitingInput: "ellipsis"
+            case .working: "circle.fill"
+            default: nil
+            }
+        StatusTag(title: Format.statusLabel(status), tone: tone, symbol: symbol)
     }
 }
 

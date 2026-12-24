@@ -61,7 +61,7 @@ struct WellnessTab: View {
         let title = connected ? "Water and stretch" : "Agents"
         let line = connected ? "Two little gauges that remember for you." : "See how far your agents run without you."
         return Button {
-            model.openSettings(connected ? .day : .agents)
+            model.openSettings(connected ? .wellness : .agents)
         } label: {
             VStack(alignment: .leading, spacing: NSpace.xxs) {
                 Text(verbatim: title).nfont(.bodyMedium).foregroundStyle(NT.text2)
@@ -82,36 +82,33 @@ struct WellnessTab: View {
 
     private func open(_ t: WellnessTopic) { model.showWellness(numbers: true, topic: t) }
 
-    /// The bars fill the card's foot; the numbers stand on them.
+    /// Title, bars, numbers: each in a row of its own, so no text is on a bar.
     private func wide(_ i: WellnessPages.Item, _ bins: [WanderDay.Bin]) -> some View {
         let f = i.fact
         return Button {
             open(f.topic)
         } label: {
-            ZStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: NSpace.xxs) {
+                HStack(alignment: .top, spacing: NSpace.xs) {
+                    TopicTitle(topic: f.topic)
+                    Spacer(minLength: NSpace.xs)
+                    TakeawayTag(say: i.say)
+                }
                 Group {
                     if f.topic == .wander { WanderChart(bins: bins) } else { DayBars(fact: f) }
                 }
-                .frame(height: NPanel.insightChartHeight)
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .top, spacing: NSpace.xs) {
-                        TopicTitle(topic: f.topic)
-                        Spacer(minLength: NSpace.xs)
-                        TakeawayTag(say: i.say)
-                    }
+                .frame(maxHeight: .infinity)
+                HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
+                    if f.topic == .wander { Text(verbatim: "fills while you are away") }
+                    if let u = f.usual { Text(verbatim: "avg \(f.topic.shortText(u))") }
+                    if let y = f.yesterday { Text(verbatim: "yesterday \(f.topic.shortText(y))") }
                     Spacer(minLength: 0)
-                    HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
-                        if f.topic == .wander { Text(verbatim: "fills while you are away") }
-                        if let u = f.usual { Text(verbatim: "avg \(f.topic.shortText(u))") }
-                        if let y = f.yesterday { Text(verbatim: "yesterday \(f.topic.shortText(y))") }
-                        Spacer(minLength: 0)
-                        Text(verbatim: f.topic == .wander ? "now" : "today")
-                        Text(verbatim: f.today.map(f.topic.shortText) ?? "\u{2013}").nfont(.display).foregroundStyle(NT.text1)
-                    }
-                    .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.9)
+                    Text(verbatim: f.topic == .wander ? "now" : "today")
+                    Text(verbatim: f.today.map(f.topic.shortText) ?? "\u{2013}").nfont(.display).foregroundStyle(NT.text1)
                 }
-                .padding(NPanel.insightInset)
+                .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.9)
             }
+            .padding(NPanel.insightInset)
             .wellnessCard()
         }
         .buttonStyle(CardPress())
@@ -251,7 +248,9 @@ private struct AllNumbers: View {
                 Text(verbatim: title).nfont(on ? .emphasis : .body).lineLimit(1)
                 Spacer(minLength: 0)
                 if let tone, tone != .calm {
-                    Circle().fill(tone == .cheer ? NT.allow : NT.warning).frame(width: 6, height: 6)
+                    // Filled or a ring, so the two differ without colour.
+                    Circle().strokeBorder(tone == .cheer ? NT.allow : NT.warning, lineWidth: tone == .cheer ? 3 : 1.5)
+                        .frame(width: 6, height: 6)
                         .accessibilityLabel(Text(verbatim: tone == .cheer ? "Going well" : "Worth a look"))
                 }
             }
@@ -344,7 +343,7 @@ private struct TakeawayTag: View {
 }
 
 extension View {
-    /// A card whose picture runs to its edges, cut by its corners.
+    /// A full-size card, cut by its corners.
     fileprivate func wellnessCard() -> some View {
         frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(NT.fill)

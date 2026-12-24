@@ -160,7 +160,7 @@ even with the lid closed.
 Everything here is off until you turn it on, and none of it judges your
 time: no quotas, no overtime warnings.
 
-- **Day progress** (Settings › Day): how far through your working hours
+- **Day progress** (Settings › Wellness): how far through your working hours
   you are, as a sun or a growing tree.
 - **Water and stretch gauges** (Settings › Timer & breaks): two tanks that empty over
   screen time; tap Drink or Stretch to fill them. The notch says so once

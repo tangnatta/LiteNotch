@@ -5,6 +5,20 @@ import XCTest
 @testable import LiteNotchUI
 
 final class WellnessModelTests: XCTestCase {
+    func testScreenTimeNeverPassesTheDayAndTheWeekEndsOnTodayLive() {
+        let day = 1_000_000_000
+        var w = WellnessView(
+            dayMs: day, screenMs: 3_600_000, screenSinceMs: day, presence: [],
+            series: [WellnessSeries(metric: "screen", values: [nil, 100, 200, 300, 400, 500, 600, 700, 0])])
+        // Counting since the day began, read 3 days later: one day at most.
+        XCTAssertEqual(WellnessText.screenMs(w, nowMs: day + 3 * 86_400_000), 86_400_000)
+        // Ten minutes in: the counted hour cannot pass the ten minutes.
+        XCTAssertEqual(WellnessText.screenMs(w, nowMs: day + 600_000), 600_000)
+        w.screenSinceMs = nil
+        let week = WellnessText.screenWeek(w, nowMs: day + 7_200_000)
+        XCTAssertEqual(week, [200, 300, 400, 500, 600, 700, 60])
+    }
+
     func testHomesWellnessTileShowsOnlyWhileWellnessIsOn() throws {
         var vm = try fixture("wellness")
         XCTAssertTrue(TileKind.wellness.shows(vm))

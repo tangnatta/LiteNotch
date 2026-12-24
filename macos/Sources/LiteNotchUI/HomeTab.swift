@@ -555,19 +555,24 @@ struct HomeTab: View {
         .opens(.clipboard, "Clipboard", model)
     }
 
-    /// Screen time today, then the Wellness tab's top takeaway.
+    /// Screen time today, then the Wellness tab's top takeaway (a label in a
+    /// small tile, where the takeaway was always cut short); the week's
+    /// screen time as bars on the right.
     @ViewBuilder private var wellnessRow: some View {
         if let w = vm.wellness {
             EverySecond(interval: 60) { now in
                 let facts = WellnessPages.facts(w, body: vm.body, agents: AgentsText.anyConnected(vm.agents), nowMs: now)
                 let top = WellnessPages.pick(facts, at: WellnessPages.part(now, dayMs: w.dayMs)).wide.first
                 HomeRow(symbol: "figure.mind.and.body", tint: NT.text2) {
-                    Text(verbatim: WellnessText.duration(WellnessText.screenMs(w, nowMs: now)))
-                        .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1).lineLimit(1)
-                    Text(verbatim: top?.say.line ?? "Screen time today")
-                        .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+                    HStack(alignment: .firstTextBaseline, spacing: NSpace.xs) {
+                        Text(verbatim: WellnessText.duration(WellnessText.screenMs(w, nowMs: now)))
+                            .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1)
+                        Text(verbatim: "screen time").nfont(.caption).foregroundStyle(NT.text2)
+                    }
+                    .lineLimit(1)
+                    TakeawayLine(text: top?.say.line ?? "Today so far")
                 } trailing: {
-                    EmptyView()
+                    ScreenWeekBars(minutes: WellnessText.screenWeek(w, nowMs: now))
                 }
             }
             .opens(.wellness, "Wellness", model)
@@ -583,6 +588,40 @@ struct HomeTab: View {
             playPause(running: on, label: on ? "Let the Mac sleep" : "Keep the Mac awake") { model.send(.caffeineToggle) }
         }
         .opens("Keep awake settings", model) { model.openSettings(.keepAwake) }
+    }
+}
+
+/// The takeaway: two lines where the tile is wide enough to read it whole.
+private struct TakeawayLine: View {
+    let text: String
+    @Environment(\.homeTileSize) private var size
+    @Environment(\.homeInList) private var inList
+
+    var body: some View {
+        let roomy = size != .small && !inList
+        Text(verbatim: text).nfont(.caption).foregroundStyle(NT.text2)
+            .lineLimit(roomy ? 2 : 1).fixedSize(horizontal: false, vertical: roomy)
+    }
+}
+
+/// The week's screen time, one bar a day, today in the accent. Height is
+/// relative to the longest day; a day without data is a dot.
+struct ScreenWeekBars: View {
+    let minutes: [Double?]
+
+    var body: some View {
+        let top = max(minutes.compactMap { $0 }.max() ?? 1, 1)
+        HStack(alignment: .bottom, spacing: 3) {
+            ForEach(Array(minutes.enumerated()), id: \.offset) { i, m in
+                let today = i == minutes.count - 1
+                Capsule()
+                    .fill(today ? NT.accent : NT.text2.opacity(NT.ringTrack * 2))
+                    .frame(width: 4, height: max(4, 24 * CGFloat((m ?? 0) / top)))
+            }
+        }
+        .frame(height: 24, alignment: .bottom)
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: "Screen time, last \(minutes.count) days"))
     }
 }
 

@@ -301,8 +301,18 @@ public enum WellnessPages {
 /// Text for the wellness views.
 public enum WellnessText {
     /// Screen time up to `nowMs`: the counted part plus the time since.
+    /// Never more than the day so far, nor than a day: a stale day once read 1040 h.
     public static func screenMs(_ w: WellnessView, nowMs: Int) -> Int {
-        w.screenMs + max(0, nowMs - (w.screenSinceMs ?? nowMs))
+        min(w.screenMs + max(0, nowMs - (w.screenSinceMs ?? nowMs)), min(max(0, nowMs - w.dayMs), 86_400_000))
+    }
+
+    /// The last `days` of screen time in minutes, oldest first, today live.
+    /// nil is a day without data.
+    public static func screenWeek(_ w: WellnessView, nowMs: Int, days: Int = 7) -> [Double?] {
+        var v = w.series.first { $0.metric == "screen" }?.values ?? []
+        let today = Double(screenMs(w, nowMs: nowMs)) / 60_000
+        if v.isEmpty { v = [today] } else { v[v.count - 1] = today }
+        return Array(v.suffix(days))
     }
 
     /// `4.5 h`, `40 min`.

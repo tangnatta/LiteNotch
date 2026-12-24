@@ -496,15 +496,30 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Tab bar, pin and both fixes are unit-tested and seen in snapshots only,
   not yet in the running app.
   **Home tiles** (`settings.home.tiles`, `core::home`, Dec 2026): Home is
-  an ordered list of `{kind, size}` on a 4 × 2 grid (gap 8; sizes Small
+  an ordered list of stacks `{kinds, size, auto}` on a 4 × 2 grid (older
+  saves of `{kind, size}` load as a stack of one, `RawTile`; gap 8; sizes Small
   1 × 1, Wide 2 × 1, Big 2 × 2, Strip 4 × 1, each kind offering only some,
   `TileKind::sizes`). The core repairs the list on load and save
-  (`HomeConfig::normalized`: unknown kinds and repeats dropped, a size the
-  kind lacks becomes the largest it has that is no larger, tiles past 8
-  units dropped). The default is the big card (`card`, still chosen by
-  `day.home_card`, dots and swipe as before) plus timer, agents, latest notification
-  and keep awake as small tiles (next event left a hole with the calendar off): the old right-hand list as
-  tiles, not pixel-identical. Presets Developer, Focus, Music are core
+  (`HomeConfig::normalized`: unknown kinds and repeats dropped, a kind once
+  on Home, a size the first kind lacks becomes the largest it has that is
+  no larger, later kinds of a stack lacking that size dropped, the card and
+  the list alone, `auto` only with two kinds or more, tiles past 8 units
+  dropped). The default is the Home of before the tiles, so an update
+  changes nobody's Home (owner, Dec 2026): the big card (`card`, still
+  chosen by `day.home_card`, dots and swipe as before) and `list`
+  ("Overview", Big only), the old right-hand list (timer, next event, day
+  unless the card shows it, agents once one is connected, inbox) drawn by
+  the same `HomeRow` in its row form (`\.homeInList`). The grid of the
+  first tile builds (card plus timer, agents, notification, keep awake) is
+  preset General. **Stacks**: a tile shows one kind of its stack at a
+  time, with the card's dots (`AutoHidingDots`, now generic) and an up/down
+  two-finger swipe over it (`homeStackFrames`, `PanelState.stepStack`);
+  a pick holds until the panel closes (`homeStackHeld`, by the stack's
+  first kind). With Auto, `StackPick.auto` runs the card's order (gauge
+  under 20 %, new track for a minute, gauge under 50 %, day, music playing,
+  gauges, now playing) over the stack's kinds, else its first; the card's
+  own Auto now calls the same function, and a stack redraws at the same
+  moments (`HomeCardPick.autoTimesMs`, no timer). Presets General, Developer, Focus, Music are core
   constants (`PRESETS`), mirrored in the shell (`HomeConfig.presets`,
   checked by `ParityTests` against `schema.json`'s `home`). Placement
   (`HomeGrid.place`): list order, each tile at the first spot, row by row,
@@ -519,8 +534,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   and disk; the core keeps them, the catalogue leaves them out.
   **Edit Home** (the grid popover's row, or right click on Home): tiles
   become a plain stand-in (icon and name; dimmed real content under the
-  controls read as broken) and get remove, earlier / later arrows and a size button that steps
-  to the next size that still fits (a SwiftUI `Menu` was the spec; it does
+  controls read as broken; a stack names every kind and says Auto) and get remove, earlier / later arrows, a size button that steps
+  to the next size that still fits (for a stack, one all its kinds offer) and a stack
+  menu (Add to stack, Remove from stack, Auto; the only `Menu` there, it
+  draws in snapshots as a glyph) (a SwiftUI `Menu` was the spec; it does
   not draw in `ImageRenderer` snapshots and a click sweep could open a real
   one, so a button); free units are dashed "+" cells; the tab bar's
   switches give way to + (catalogue) and Done; Esc or closing the panel
@@ -1118,7 +1135,16 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   app: typing, the toolbar, Delete.
 - **Utilities tab** (`settings.mac.enabled`, off by default, Settings ›
   Utilities › Show Utilities tab; called the Mac tab until Dec 2026, and the
-  code and saved settings keep `mac`; renamed so sound devices could live there; the icon sits right, after Notes): the startup disk's free
+  code and saved settings keep `mac`; renamed so sound devices could live there; the icon sits right, after Notes).
+  Layout (Dec 2026, from the B2 Utilities mockups): summary tiles that
+  fill the 220 pt (audio and disk 90 pt, then macOS updates, Homebrew and
+  "can be cleaned" 78 pt, then Downloads and build folders as 36 pt
+  strips); each list opens as its own page (`MacPage`, `PanelState.macPage`,
+  back to the summary on close) with a back chevron, the total on the right
+  and 36 pt rows on one tile. Fixture `utilities` turns every part on; its
+  readings in snapshots are `MacStore.sample()` and a stand-in audio
+  system (`StandInAudio`); a `Menu` (the device pickers) draws as a
+  placeholder there. Contents: the startup disk's free
   space, whether macOS has an update (`softwareupdate -l`, at most every
   6 h, 60 s cap; the button opens System Settings › Software Update; the
   line under it says "Checked 3h ago", worked out when drawn, with a

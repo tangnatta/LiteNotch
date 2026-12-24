@@ -47,7 +47,7 @@ through `VText` / `Text(verbatim:)`.
 Pick one; a seventh needs a reason.
 
 1. **Lead card + list:** card 226 wide, gap 12, rows on the right (Timer, Meeting, Usage).
-   Home is a **tile grid** instead: 4 × 2 units, gap `NSpace.s`, tiles on `NB.tile` with `NB.radiusTile`, padding `NSpace.m` (`NSpace.s` for the small music tile); Small and Big stack icon row over two lines, Wide and Strip lay out as a row (`HomeRow`, size from `\.homeTileSize`). Edit mode: dim 45 % black, 24 pt targets.
+   Home is a **tile grid** instead: 4 × 2 units, gap `NSpace.s`, tiles on `NB.tile` with `NB.radiusTile`, padding `NSpace.m` (`NSpace.s` for the small music tile); Small and Big stack icon row over two lines, Wide and Strip lay out as a row (`HomeRow`, size from `\.homeTileSize`; `\.homeInList` draws it as a row of the Overview list, hairlines between, no tile). Edit mode: dim 45 % black, 24 pt targets; a stack's page dots are the big card's. Utilities: summary tiles on `NB.tile`/`NB.radiusTile`, padding `NSpace.l` × `NSpace.m`, icon and name row 18 pt in `text2`, a list page is 36 pt rows on one tile with `Hairline`s, `BackButton` before its title.
 2. **Full-width list:** top row of controls 24 high, rows with icon 20 + gap 8 (Sessions, Inbox, Clipboard, Calendar).
 3. **Sidebar + pane:** sidebar `NB.sidebarWidth` (150, rows `NB.sidebarRow` 28, icons `NB.sidebarGlyph` 15), no hairline; pane of `SectionLabel` headers over panels (`NB.tile`, `NB.radiusPanel` 12) of title + caption + control rows (Settings).
 4. **Detail with label column:** `BackButton` header, labels 62 wide in caption text3 (Calendar detail and edit).

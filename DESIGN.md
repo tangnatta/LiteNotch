@@ -27,7 +27,7 @@ counted per file and may only go down.
 | Kind | Use | Values |
 |---|---|---|
 | Type | `.nfont(NType.x)` | caption 10.5 · captionStrong 10.5 semibold · body 12 · bodyMedium 12 medium · emphasis 12 semibold · title 13.5 semibold · heading 17 semibold · display 30 semibold (the B hero: Timer and Meeting countdowns) · badge 9 bold · wing 12 semibold (closed notch, peeks) · hero 52 light + heroUnit 26 · heroSmall 36 + heroSmallUnit 18 (half-width card) · code 10.5 monospaced (an agent's reply: code blocks on `NB.tile`, inline code) · lyric 15 semibold + lyricDim 13 (the lyrics view's current and other lines; the spec's sizes, nothing else fit) |
-| Colour | `NT.x` | text1 · text2 · text3 · fill · fillHi · hairline · panel · glassDarkTint (Liquid Glass in the dark scheme only) · knob (a switched-off toggle) · skyInk and skyShade (stars, words, handles and dunes on the office-hours sky, the same in both schemes because the picture is opaque) · accent (user's; accentText for text and icons, onAccent on it) · allow (green) · deny (red) · warning · denyRGB, warningRGB (the same two as numbers, for contrast tests) · grow · agent(claude/codex/antigravity) (the usage chart's series: orange, teal, blue) · topic(x) (one hue per wellness topic, its bars) · cheer / invite (a takeaway's tone) · levelFull / levelLow (wander's day) |
+| Colour | `NT.x` | text1 · text2 · text3 · fill · fillHi · hairline · panel · glassDarkTint (Liquid Glass in the dark scheme only) · knob (a switched-off toggle) · skyInk and skyShade (stars, words, handles and dunes on the office-hours sky, the same in both schemes because the picture is opaque) · accent (user's; a fill only, with onAccent on it; accentText for every text, icon, dot and stroke: mixed toward white or black until 4.5:1 on a control; accentEdge is the 1 pt light-scheme edge of an accent fill under 3:1, `.accentEdged`) · allowFill (the Allow button, under black text) · allow (green marks and gauges, darker on light) · warningFill (amber gauge rings) · deny (red) · warning · denyRGB, warningRGB (the same two as numbers, for contrast tests) · grow · agent(claude/codex/antigravity) (the usage chart's series: orange, teal, blue) · topic(x) (one hue per wellness topic, its bars) · cheer / invite (a takeaway's tone) · levelFull / levelLow (wander's day) |
 | Glyph | `.glyph(NGlyph.x)` | tiny 9 · small 11 · regular 12 · large 20 · wing 11.5 semibold (closed notch, peeks) |
 | Radius | `NT.x` | radiusContainer 14 · radiusControl 8 · radiusBar 3 (chart bars: a control's radius would round a thin one away) |
 | Opacity | `NT.x` | secondaryDim 0.7 (the second activity in the closed notch) · ringTrack 0.2 (the unfilled part of a progress ring) |
@@ -36,7 +36,7 @@ counted per file and may only go down.
 | Motion | `withAnimation(NMotion.x)`, `.animation(NMotion.x, value:)` | fast 0.15 s ease-out (hover, toggles, tabs) · base 0.25 s snappy (slides, scrolls) · spring (the notch opening) · grow(i) 0.45 s, 25 ms later per bar (a chart rising, once); all `nil` under Reduce Motion (`reduced`) |
 | Spacing | `NSpace.x` | xxs 2 · xs 4 · s 6 · m 8 · l 12 · xl 16 · xxl 24 |
 | Control height | `NControl.x` | small 22 (pills in rows, Settings controls) · regular 24 (segmented controls, toolbars; the pills' default) · decision 34 (approval and question buttons) |
-| Direction B | `NB.x`, `squircle(r)` | "Cards on black" (Dec 2026), now on every open-panel page (Dec 2026, phase 5: `Card`, `TextPill`, `ConfirmPill`, `SegmentedPill`, `SearchField`, `ProgressBar`, `Hairline`, `StatusTag` draw from it, and the Timer, Meeting, Music, Clipboard, Inbox, Approval, Question, Calendar and Notes pages use `NB.tile`/`NB.control`; buttons are 8 pt squircles, segmented switches stay capsules; the decision sheet's content box is `NB.radiusCell`; big artwork `NB.radiusTile`). The closed notch and the toast are not changed. Dark: panel #000 · tile #1c1c1e · control #2c2c2e (selected tab, hovered row, hairline) · border #48484a · text1 #fff · text2 #b8b8bd · text3 #94949a; light keeps the old neutrals until every page moves. Radii tile 16 · popover 12 · Settings panel 12 · cell 10 · button 8, always `.continuous` corners (`squircle`). Bar button 26 (the grid 24 wide), its glyph 13, popover row 32. Why: opaque greys read the same over any wallpaper and under glass, where white at low alpha did not |
+| Direction B | `NB.x`, `squircle(r)` | "Cards on black" (Dec 2026), now on every open-panel page (Dec 2026, phase 5: `Card`, `TextPill`, `ConfirmPill`, `SegmentedPill`, `SearchField`, `ProgressBar`, `Hairline`, `StatusTag` draw from it, and the Timer, Meeting, Music, Clipboard, Inbox, Approval, Question, Calendar and Notes pages use `NB.tile`/`NB.control`; buttons are 8 pt squircles, segmented switches stay capsules; the decision sheet's content box is `NB.radiusCell`; big artwork `NB.radiusTile`). The closed notch and the toast are not changed. Dark: panel #000 · tile #1c1c1e · control #2c2c2e (selected tab, hovered row, hairline) · border #48484a · text1 #fff · text2 #b8b8bd · text3 #94949a; light: panel #F2F2F4 · tile white with the 8 % hairline NB.edge (`.tileBackground`, since white on that panel barely parts) · control black 10 %. With Increase Contrast, text3 reads as text2, and fills, hairlines, control and border are stronger. Radii tile 16 · popover 12 · Settings panel 12 · cell 10 · button 8, always `.continuous` corners (`squircle`). Bar button 26 (the grid 24 wide), its glyph 13, popover row 32. Why: opaque greys read the same over any wallpaper and under glass, where white at low alpha did not |
 | Panel | `NotchGeometry`, `NPanel` | 646 × 280 (600, then 630, Dec 2026: six pages beside a notch with the tab bar lined up with the content and 24 pt around the camera) · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 598 × 220 · lead card `NPanel.leadCardWidth` 226, gap `NPanel.leadCardGap` 12 · wellness: text inset `insightInset` 11/14/8/12, bars `insightChartHeight` 70, small card `smallCardWidth` 129, topic list `topicListWidth` 146 |
 
 Text: SF Pro only. Hierarchy from size, weight and text1/2/3; never capitals
@@ -78,27 +78,33 @@ Allow; it is never on a button.
 
 ## States
 
-Read from the code (Dec 2026); none of it is drawn twice. Buttons use
-`.buttonStyle(.plain)`, so nothing has a pressed look, and the panel never
-takes key focus except while a number is being typed.
+The pill, icon, round, segmented, toggle and decision buttons share
+`NotchButtonStyle(shape:)` (Dec 2026, theme review: a 5 % hover was not
+seen): text1 at `NPress.hover` 10 % under the pointer, `NPress.pressed`
+18 % and `NPress.scale` 0.97 while held (no scale under Reduce Motion).
+Other rows use `.buttonStyle(.plain)`. The panel never takes key focus
+except while a number is being typed. A state shown by colour also has a
+shape: a toolbar toggle that is on gets a filled circle
+(`IconButton(selected:)`), and with Differentiate Without Color a usage
+limit at 80 % gets a warning triangle.
 
 | Component | Hover | Pressed | Focus | Disabled |
 |---|---|---|---|---|
 | List row (`.rowHover()`) | `NT.fill` behind, 6 pt past the edges, `NMotion.fast` | none | none | not used |
-| `IconButton`, `BackButton` | `NT.fill` circle (`.controlHover`) | none | none | `NT.disabledOpacity` where a screen sets it |
-| `TextPill` | `NT.fill` capsule | none | none | `NT.disabledOpacity` (e.g. Reset) |
-| `ConfirmPill` | `NT.fill` capsule; first click arms it (red text, red tint) | none | none | `enabled: false`: text3, no action |
-| `SegmentedPill` | `NT.fill` on an option | none | none | `NT.disabledOpacity` on the row |
+| `IconButton`, `BackButton` | circle overlay | yes | none | `NT.disabledOpacity` where a screen sets it |
+| `TextPill` | overlay | yes | none | `NT.disabledOpacity` (e.g. Reset) |
+| `ConfirmPill` | overlay; first click arms it (red text, red tint) | yes | none | `enabled: false`: text3, no action |
+| `SegmentedPill` | overlay on an option | yes | none | `NT.disabledOpacity` on the row |
 | `TextSwitch` | none | none | none | not used |
-| `NotchToggle` | none | none | none | `NT.disabledOpacity` on the row |
+| `NotchToggle` | overlay | yes | none | `NT.disabledOpacity` on the row |
 | `DayHoursPicker` handle | resize pointer | none | accent ring; ← / → move it | not used |
 | `MiniStepper` | `NT.fill` on − / + | none | while typing: the field has the keyboard; Escape restores, a click elsewhere ends it | not used |
-| Approval and question buttons | none | none | none | `NT.disabledOpacity`, never hidden except Allow on a truncated request |
+| Approval and question buttons | overlay | yes | none | `NT.disabledOpacity`, never hidden except Allow on a truncated request |
 
 A wellness card is a button as a whole: it grows 1.2 % on hover and gives 1 %
 when pressed (`NMotion.fast`), as nothing else would show it can be clicked.
 
-A new pressed or focus look would be the first one: add it here and to the
+A new focus look or another pressed look would be the first one: add it here and to the
 component, not to one screen.
 
 ## Why the values are what they are
@@ -125,6 +131,8 @@ component, not to one screen.
   both are `BackButton` (the chevron) now.
 - **Disabled:** was 0.35 (Settings › Notch arrows), 0.4 (approval and
   question buttons) or 0.5 (Reset, Settings rows); 0.4 everywhere now.
+- **Usage at 80 %** is amber (`warning`), not the accent: with a mono or
+  green accent it was no warning at all.
 - **Motion:** eight durations from 0.12 to 0.3 s became fast and base;
   some of them ignored Reduce Motion, which every token now honours.
   Continuous motion (equaliser, marquee, the wave) stays Core Animation.

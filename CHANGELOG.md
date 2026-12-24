@@ -4,6 +4,32 @@ What changed in each release. The release workflow copies the section whose
 heading is the version (`## 0.2.4`) into the GitHub release notes, so add
 the section in the pull request that bumps the version in `Cargo.toml`.
 
+## 0.2.12
+
+The second stable release this month. It brings everything from
+0.2.11-beta and 0.2.12-beta; those sections below have the details.
+
+### New
+- **Lid mode limit** (Settings › Keep awake › Lid mode ends after): 4, 8,
+  12 or 24 hours, counted only while the lid is closed or nobody is using
+  the Mac.
+- **Antigravity limits** in Agents › Usage and the closed notch, and
+  **spend by agent** with a Tokens | Cost switch.
+- **Clipboard shortcut** (off by default, Settings › Clipboard): a key
+  such as ⇧⌘V opens your clipboard history at the pointer.
+- **Tab changes slide** from the side of their tab.
+
+### Improved
+- Approvals name the agent that asked; Antigravity on Turbo no longer
+  holds every command in the notch.
+
+### Fixed
+- **Keep awake with the lid closed** ended 12 hours after it was turned
+  on, even if the lid had been opened and used since.
+
+### Removed
+- **Gemini CLI**, now replaced by Antigravity.
+
 ## 0.2.12-beta
 
 ### New

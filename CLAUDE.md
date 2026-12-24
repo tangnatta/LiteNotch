@@ -492,6 +492,41 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   now takes the keyboard on a press over an editable field or text view.
   Tab bar, pin and both fixes are unit-tested and seen in snapshots only,
   not yet in the running app.
+  **Home tiles** (`settings.home.tiles`, `core::home`, Dec 2026): Home is
+  an ordered list of `{kind, size}` on a 4 × 2 grid (gap 8; sizes Small
+  1 × 1, Wide 2 × 1, Big 2 × 2, Strip 4 × 1, each kind offering only some,
+  `TileKind::sizes`). The core repairs the list on load and save
+  (`HomeConfig::normalized`: unknown kinds and repeats dropped, a size the
+  kind lacks becomes the largest it has that is no larger, tiles past 8
+  units dropped). The default is the big card (`card`, still chosen by
+  `day.home_card`, dots and swipe as before) plus timer, agents, next event
+  and latest notification as small tiles: the old right-hand list as
+  tiles, not pixel-identical. Presets Developer, Focus, Music are core
+  constants (`PRESETS`), mirrored in the shell (`HomeConfig.presets`,
+  checked by `ParityTests` against `schema.json`'s `home`). Placement
+  (`HomeGrid.place`): list order, each tile at the first spot, row by row,
+  left to right, where all its units are free; one with no spot, or whose
+  feature is off (`TileKind.needs`: Now playing, Calendar, Day progress,
+  Water and stretch) or whose data is missing (day off today, no gauges),
+  is not drawn but stays in the list. Built: card, now playing (Big = the
+  old card; Small, Wide, Strip = artwork inside the closed notch's
+  `ProgressRing`, time left redrawn once a second only while playing and on
+  screen), timer, agents, body, day, usage, event, clipboard, notification,
+  keep awake. Not built (need data Home lacks): notes (last opened note)
+  and disk; the core keeps them, the catalogue leaves them out.
+  **Edit Home** (the grid popover's row, or right click on Home): tiles
+  dim and get remove, earlier / later arrows and a size button that steps
+  to the next size that still fits (a SwiftUI `Menu` was the spec; it does
+  not draw in `ImageRenderer` snapshots and a click sweep could open a real
+  one, so a button); free units are dashed "+" cells; the tab bar's
+  switches give way to + (catalogue) and Done; Esc or closing the panel
+  ends it. The catalogue (`HomeCatalogue`) lists the built kinds three to a
+  row, greyed with On Home, Turn on X to add, or No room, then the presets
+  (choosing one replaces the list). No drag reorder. Every change is one
+  `set_settings`. Bench `homemusic` (wide music tile playing, panel open):
+  0.05–0.10 %, the same as `panel`; whether the bench panel really showed
+  the tile was not checked. Snapshots only (`home-*` in
+  `LiteNotchSnapshot`, four layouts); not yet seen in the running app.
   Settings is a sidebar of sections (`AppModel.settingsSection`,
   so other tabs can deep-link), grouped by task and ordered most used first
   since the last ones sit below the fold: General (launch at login, hover,
@@ -1744,6 +1779,7 @@ alone and only that result counts. `--serial` runs them one at a time:
 | pair | two countdowns side by side in the closed notch | ≤ 1.0 % | ≤ 30 MB |
 | body | the panel open on Home showing the water and stretch gauges (wave animating) | ≤ 1.5 % | ≤ 40 MB |
 | bodyclosed | the closed notch showing the water gauge (redrawn once per percent) | ≤ 1.0 % | ≤ 30 MB |
+| homemusic | the panel open on Home with a wide music tile playing (progress ring, time left each second). Dec 2026: 0.05–0.10 %, 26 MB | ≤ 1.5 % | ≤ 40 MB |
 | dayover | the closed notch on day progress after the day ended (every icon change past; `ChangeSchedule` hands SwiftUI only times to come, `.explicit` with past ones redrew nonstop) | ≤ 1.0 % | ≤ 30 MB |
 | notes | the panel open on the Notes tab, a 200-line note (styles, three lists, a table; `BenchNotesSource`, never the real Notes) in the editor, keyboard held as after a click. Dec 2026: 0.05 %, 28 MB | ≤ 1.5 % | ≤ 40 MB |
 | notestyping | the same, typing a key every 0.15 s (a Return every 40, `LITENOTCH_BENCH_NOTES_TYPE`). Dec 2026: 4.9–5.6 %, 28 MB; restyling the whole note on each key measured 16.8 %, so only the edited paragraphs are restyled (`RichNoteText.restyle(_:in:)`). CI's runner then measured 8.05 % alone and 20 % beside the others; most of it was SwiftUI rebuilding the Notes pane on every key, because typing republished the open note. Typing now publishes only when the title line (the header) changes (`NotesStore.changed`): 1.5–2.3 % here. Without the keyboard held the panel closed whenever the pointer was elsewhere and the run measured nothing | ≤ 8.0 % | ≤ 40 MB |

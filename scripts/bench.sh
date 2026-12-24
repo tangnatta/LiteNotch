@@ -52,7 +52,7 @@ while :; do
 done
 WINDOW=20
 case "${1:-}" in ''|*[!0-9]*) ;; *) WINDOW=$1; shift ;; esac
-ALL="idle timer music panel island glass glassisland calendar pair body bodyclosed closedglass day dayanim treeanim daypanel daypanelanim dayover notes notestyping"
+ALL="idle timer music panel island glass glassisland calendar pair body bodyclosed closedglass day dayanim treeanim daypanel daypanelanim dayover notes notestyping homemusic"
 # By name only (`scripts/bench.sh tabs`), not in CI: its panel is sometimes
 # not open while measuring, and switching tabs is not steady work.
 SCENARIOS=${*:-$ALL}
@@ -172,6 +172,10 @@ launch() {
         timer) start timer 1.0 30 "$QUIET" LITENOTCH_BENCH_COMMANDS="$TIMER" ;;
         music) start music 1.0 30 "$QUIET" LITENOTCH_BENCH_NOWPLAYING_LIB="$FAKE_LIB" ;;
         panel) start panel 1.5 40 "$QUIET" LITENOTCH_BENCH_OPEN=1 ;;
+        # Home with the small and wide music tiles playing: two progress
+        # rings (Core Animation) and time left redrawn once a second.
+        homemusic) start homemusic 1.5 40 '{"home":{"tiles":[{"kind":"now_playing","size":"wide"},{"kind":"timer","size":"wide"},{"kind":"event","size":"small"}]}}' \
+            LITENOTCH_BENCH_OPEN=1 LITENOTCH_BENCH_NOWPLAYING_LIB="$FAKE_LIB" ;;
         notes) start notes 1.5 40 '{"notes":{"enabled":true}}' LITENOTCH_BENCH_OPEN=1 LITENOTCH_BENCH_NOTES=1 ;;
         notestyping) start notestyping 8.0 40 '{"notes":{"enabled":true}}' LITENOTCH_BENCH_OPEN=1 \
             LITENOTCH_BENCH_NOTES=1 LITENOTCH_BENCH_NOTES_TYPE=0.15 ;;

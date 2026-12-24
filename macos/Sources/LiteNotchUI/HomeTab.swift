@@ -893,17 +893,10 @@ struct HomeCatalogue: View {
     var body: some View {
         let tiles = vm.settings.home.tiles
         VStack(alignment: .leading, spacing: NSpace.s) {
-            Button {
-                model.homeCatalogue = false
-            } label: {
-                HStack(spacing: NSpace.xs) {
-                    Image(systemName: "chevron.left").glyph(NGlyph.small, .semibold)
-                    Text(verbatim: "Add a tile").nfont(.heading)
-                }
-                .foregroundStyle(NT.text1)
-                .contentShape(Rectangle())
+            HStack(spacing: NSpace.xs) {
+                BackButton(label: "Back to Home") { model.homeCatalogue = false }
+                Text(verbatim: "Add a tile").nfont(.heading).foregroundStyle(NT.text1)
             }
-            .buttonStyle(.plain)
             NotchScroll {
                 VStack(alignment: .leading, spacing: NSpace.s) {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: NSpace.s), count: 3), spacing: NSpace.s) {

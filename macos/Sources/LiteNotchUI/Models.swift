@@ -59,6 +59,8 @@ public enum BannerAction: String, LenientEnum {
     case skipBreak = "skip_break"
     /// Start the finished countdown again.
     case timerAgain = "timer_again"
+    /// Open the finished session's page on its last reply.
+    case readReply = "read_reply"
     case unknown
     static var unknownCase: BannerAction { .unknown }
     public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
@@ -1266,6 +1268,28 @@ public struct AgentsView: Codable, Equatable {
     public var otherCopiesMissing: Int? = nil
     /// Codex and Antigravity; nil from a core that predates them.
     public var connectors: [ConnectorView]? = nil
+    /// Steps and last reply by session id, as last read from the
+    /// transcript (Claude Code sessions only); in memory only.
+    public var activity: [String: SessionActivity]? = nil
+}
+
+/// One tool call a session made: `Bash` and its one-line argument.
+public struct ActivityStep: Codable, Equatable {
+    public var tool: String
+    public var text: String
+    public var atMs: Int
+}
+
+/// What a session did and said last, read from its transcript's tail.
+public struct SessionActivity: Codable, Equatable {
+    /// Newest first.
+    public var steps: [ActivityStep]
+    public var reply: String?
+    public var replyCut: Bool? = nil
+    /// A prompt came after the reply: it is the previous turn's.
+    public var replyPrevious: Bool? = nil
+    public var lastMs: Int?
+    public var readMs: Int
 }
 
 /// One of the other agents Settings can connect.

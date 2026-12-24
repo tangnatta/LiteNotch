@@ -921,6 +921,11 @@ struct ToastView: View {
                         act(.timerAgain)
                     }
                     .help("Start the same countdown again")
+                } else if banner.action == .readReply {
+                    TextPill(title: "Read reply", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
+                        act(.readReply)
+                    }
+                    .help("Open this session\u{2019}s last reply")
                 } else if let tag = Format.sourceTag(banner.source) {
                     VText(tag).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
                 }

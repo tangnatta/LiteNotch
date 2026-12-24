@@ -4,6 +4,7 @@ struct AgentsTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
     @Environment(\.clock) private var clock
+    @AppStorage(SessionActivityText.terminalHintKey) private var hintSeen = false
 
     private var send: (ShellCommand) -> Void { model.send }
     private var anyConnected: Bool { AgentsText.anyConnected(vm.agents) }
@@ -71,23 +72,116 @@ struct AgentsTab: View {
         .help("Opens Settings \u{203A} Agents, with every agent LiteNotch can connect to")
     }
 
-    private var sessions: some View {
-        let now = clock.ms()
-        return NotchScroll {
-            ForEach(Array(vm.agents.sessions.enumerated()), id: \.element.id) { i, s in
-                Button {
-                    model.openSession(s)
-                } label: {
-                    SessionRow(session: s, now: now)
-                }
-                .buttonStyle(.plain)
-                .rowHover()
-                .help(s.app == nil ? "Its terminal is not known yet" : "Show this session\u{2019}s window")
-                if i < vm.agents.sessions.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
-            }
-            .padding(.horizontal, NSpace.s)
+    @ViewBuilder private var sessions: some View {
+        if let id = model.sessionPage, let s = vm.agents.sessions.first(where: { $0.id == id }) {
+            SessionPage(session: s, activity: vm.agents.activity?[id], model: model)
+                .onDisappear { send(.agentActivityClose) }
+                .onKeyPress(.escape) { back() }
+                .onKeyPress(.leftArrow) { back() }
+                .onKeyPress(.return) { terminal(s) }
+        } else {
+            sessionList
         }
-        .padding(.horizontal, -6)
+    }
+
+    private func back() -> KeyPress.Result {
+        model.closeSessionPage()
+        return .handled
+    }
+
+    private func terminal(_ s: AgentSession) -> KeyPress.Result {
+        guard s.app != nil else { return .ignored }
+        model.openSession(s)
+        return .handled
+    }
+
+    private var sessionList: some View {
+        let now = clock.ms()
+        let list = vm.agents.sessions
+        return VStack(alignment: .leading, spacing: NSpace.xs) {
+            if showHint && list.contains(where: { $0.app != nil }) {
+                Text(verbatim: SessionActivityText.terminalHint).nfont(.caption).foregroundStyle(NT.text3)
+                    .padding(.horizontal, NSpace.xs)
+                    .onDisappear { hintSeen = true }
+            }
+            NotchScroll {
+                ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
+                    SessionListRow(
+                        session: s, activity: vm.agents.activity?[s.id], now: now,
+                        selected: model.sessionSelection == s.id,
+                        open: { model.openSessionPage(s.id) },
+                        terminal: { model.openSession(s) })
+                    if i < list.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
+                }
+                .padding(.horizontal, NSpace.s)
+            }
+            .padding(.horizontal, -6)
+        }
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(.downArrow) { move(1, list) }
+        .onKeyPress(.upArrow) { move(-1, list) }
+        .onKeyPress(keys: [.space, .rightArrow]) { _ in
+            guard let id = model.sessionSelection else { return .ignored }
+            model.openSessionPage(id)
+            return .handled
+        }
+        .onKeyPress(.return) {
+            guard let s = list.first(where: { $0.id == model.sessionSelection }) else { return .ignored }
+            return terminal(s)
+        }
+        // The list's second lines: read once as it opens, never on a timer.
+        .onAppear { send(.agentActivity(sessionId: nil)) }
+    }
+
+    private func move(_ by: Int, _ list: [AgentSession]) -> KeyPress.Result {
+        guard !list.isEmpty else { return .ignored }
+        let i = list.firstIndex { $0.id == model.sessionSelection }.map { $0 + by } ?? (by > 0 ? 0 : list.count - 1)
+        model.sessionSelection = list[min(max(i, 0), list.count - 1)].id
+        return .handled
+    }
+
+    /// The one-time hint above the list; never in a benchmark run.
+    private var showHint: Bool {
+        #if LITENOTCH_BENCH
+            return false
+        #else
+            return !hintSeen
+        #endif
+    }
+}
+
+/// A row opens the session's page; the arrow at its end (shown on hover and
+/// on the selected row) or a double click opens its terminal.
+struct SessionListRow: View {
+    let session: AgentSession
+    let activity: SessionActivity?
+    let now: Int
+    var selected = false
+    let open: () -> Void
+    let terminal: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: open) {
+                SessionRow(session: session, now: now, line: SessionActivityText.rowLine(session, activity))
+            }
+            .buttonStyle(.plain)
+            .simultaneousGesture(TapGesture(count: 2).onEnded { if session.app != nil { terminal() } })
+            .help("Show this session")
+            if session.app != nil {
+                IconButton(
+                    symbol: "arrow.up.forward.app", label: "Open terminal for \(session.project)",
+                    size: NGlyph.small, action: terminal
+                )
+                .opacity(hover || selected ? 1 : 0)
+            }
+        }
+        .rowHover()
+        .onHover { hover = $0 }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: Text(verbatim: "Open terminal")) { if session.app != nil { terminal() } }
     }
 }
 
@@ -95,6 +189,8 @@ struct AgentsTab: View {
 struct SessionRow: View {
     let session: AgentSession
     let now: Int
+    /// The latest step, or the agent's last words.
+    var line: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: NSpace.xxs) {
@@ -104,15 +200,11 @@ struct SessionRow: View {
                 Spacer(minLength: 0)
                 Text(verbatim: Format.relative(from: session.lastEventMs, nowMs: now))
                     .nfont(.caption).foregroundStyle(NT.text3)
-                if session.app != nil {
-                    Image(systemName: "arrow.up.forward").glyph(NGlyph.tiny)
-                        .foregroundStyle(NT.text3)
-                }
             }
             HStack(spacing: NSpace.s) {
                 Text(verbatim: Format.agentName(sessionId: session.id))
                     .nfont(.captionStrong).foregroundStyle(NT.text3).fixedSize()
-                if let m = session.lastMessage, !m.isEmpty {
+                if let m = line ?? session.lastMessage, !m.isEmpty {
                     VText(m).nfont(.body).foregroundStyle(NT.text2).lineLimit(1)
                 }
             }

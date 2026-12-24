@@ -220,6 +220,20 @@ final class OverflowTests: XCTestCase {
         }
     }
 
+    func testEverySessionPageFitsThePanel() throws {
+        let (vm, p) = try panel("agent-activity") {
+            // As long as the core lets through: a cut reply, every step.
+            $0.agents.activity?["s1"]?.reply = String(repeating: "word ", count: 800)
+            $0.agents.activity?["s1"]?.replyCut = true
+        }
+        p.agentsPane = .sessions
+        assertFits(AgentsTab(vm: vm, model: p), "Sessions with activity")
+        for s in vm.agents.sessions {
+            p.sessionPage = s.id
+            assertFits(AgentsTab(vm: vm, model: p), "Session page \(s.id)")
+        }
+    }
+
     func testEveryCalendarPageFitsThePanel() throws {
         for name in ["calendar", "calendar-detail", "idle"] {
             let (vm, p) = try panel(name) { $0.settings.calendar.enabled = true }

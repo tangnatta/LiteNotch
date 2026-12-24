@@ -23,7 +23,8 @@ public enum SnapshotRenderer {
             period: UsagePeriod = .now, group: UsageGroup = .projects,
             timerPane: TimerPane = .focus, clipPreview: Int? = nil,
             calendarPage: CalendarPage = .list,
-            accessibilityNeeded: Bool = false, notchless: Bool = false, homeEditing: Bool = false
+            accessibilityNeeded: Bool = false, notchless: Bool = false, homeEditing: Bool = false,
+            sessionPage: String? = nil
         ) throws {
             // A pending approval opens the panel whatever `expanded` says;
             // a short canvas would show it cut off.
@@ -32,7 +33,8 @@ public enum SnapshotRenderer {
             if let u = try write(
                 vm, expanded: expanded, tab: tab, section: section, pane: pane, period: period, group: group,
                 timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage,
-                accessibilityNeeded: accessibilityNeeded, notchless: notchless, homeEditing: homeEditing, size: size,
+                accessibilityNeeded: accessibilityNeeded, notchless: notchless, homeEditing: homeEditing, sessionPage: sessionPage,
+                size: size,
                 to: outDir.appendingPathComponent("\(name).png"))
             {
                 written.append(u)
@@ -233,6 +235,11 @@ public enum SnapshotRenderer {
                 try add("\(name)-expanded-\(tab.rawValue)", vm, tab: tab)
             }
             try add("\(name)-expanded-agents-usage", vm, tab: .agents, pane: .usage)
+            if name == "agent-activity" {
+                try add("agent-activity-page-working", vm, tab: .agents, sessionPage: "s1")
+                try add("agent-activity-page-reply", vm, tab: .agents, sessionPage: "s2")
+                try add("agent-activity-page-codex", vm, tab: .agents, sessionPage: "codex:c1")
+            }
             if name == "media" {
                 // Home's tiles: a preset, edit mode, in the four layouts.
                 var island = vm
@@ -479,6 +486,7 @@ public enum SnapshotRenderer {
         timerPane: TimerPane = .focus, clipPreview: Int? = nil,
         calendarPage: CalendarPage = .list, accessibilityNeeded: Bool = false, notchless: Bool = false,
         homeEditing: Bool = false,
+        sessionPage: String? = nil,
         nowMs: Int = snapshotNowMs, backdrop: Bool = false,
         zoom: CGFloat = 1, marqueeShift: Int = 0,
         size: CGSize, to url: URL
@@ -494,6 +502,7 @@ public enum SnapshotRenderer {
             timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage,
             accessibilityNeeded: accessibilityNeeded)
         model.primary.homeEditing = homeEditing
+        model.primary.sessionPage = sessionPage
         model.primary.usagePeriod = period
         model.primary.usageGroup = group
         // "System" renders dark; light variants set the theme explicitly.

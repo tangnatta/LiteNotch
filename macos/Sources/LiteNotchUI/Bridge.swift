@@ -87,6 +87,10 @@ public enum ShellCommand: Equatable {
     case agentAnswer(requestId: String, answers: [[String]])
     /// The user went to this session: it no longer needs the waiting dot.
     case agentSeen(sessionId: String)
+    /// Read sessions' steps and replies: one (its page) or, with nil, all (the list).
+    case agentActivity(sessionId: String?)
+    /// The session page closed.
+    case agentActivityClose
     /// The app now in front, so the closed notch can show its usage gauges.
     case frontApp(bundleId: String?)
     /// Antigravity's quota summary, read from its local process.
@@ -183,6 +187,8 @@ public enum ShellCommand: Equatable {
             return c("calendar_range", ["from_ms": from, "to_ms": to, "events": events.map(\.object)])
         case .calendarRangeClose: return c("calendar_range_close")
         case .agentSeen(let id): return c("agent_seen", ["session_id": id])
+        case .agentActivity(let id): return c("agent_activity", ["session_id": id ?? NSNull()])
+        case .agentActivityClose: return c("agent_activity_close")
         case .frontApp(let id): return c("front_app", ["bundle_id": id ?? NSNull()])
         case .antigravityQuota(let body): return c("antigravity_quota", ["body": body])
         case .antigravityPermissions(let preset): return c("antigravity_permissions", ["preset": preset])
@@ -616,6 +622,10 @@ public final class PanelState: ObservableObject {
     /// `openSettings(_:)`.
     @Published public var settingsSection: SettingsSection = .general
     @Published public var agentsPane: AgentsPane = .sessions
+    /// The session whose page Agents › Sessions shows; nil for the list.
+    @Published public var sessionPage: String?
+    /// The row the arrow keys are on in the sessions list.
+    @Published var sessionSelection: String?
     @Published public var usagePeriod: UsagePeriod = .now
     @Published var usageGroup: UsageGroup = .projects
     @Published public var timerPane: TimerPane = .focus
@@ -944,10 +954,33 @@ public final class PanelState: ObservableObject {
         case .skipBreak: send(.pomodoroSkip)
         // Offered only while the countdown is done, where toggle restarts it.
         case .timerAgain: send(.timerToggle)
+        case .readReply:
+            send(.notifyOpened(id: n.id))
+            send(.notifyDismissBanner)
+            if let id = AgentAttention.session(of: n) { openSessionPage(id) }
+            return
         case .unknown: return
         }
         send(.notifyOpened(id: n.id))
         send(.notifyDismissBanner)
+    }
+
+    /// A session's page in Agents › Sessions (a row, the finished notice's
+    /// Read reply): its steps and last reply are read as it opens.
+    public func openSessionPage(_ id: String) {
+        send(.agentSeen(sessionId: id))
+        agentsPane = .sessions
+        sessionPage = id
+        sessionSelection = id
+        if !expanded { open(landing: false) }
+        selectTab(.agents)
+        send(.agentActivity(sessionId: id))
+    }
+
+    /// Back from a session page to the list, which reads every session again.
+    public func closeSessionPage() {
+        sessionPage = nil
+        send(.agentActivity(sessionId: nil))
     }
 
     /// A click on a session row: brings its terminal forward when known.

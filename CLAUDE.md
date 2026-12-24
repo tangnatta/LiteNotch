@@ -671,6 +671,42 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (macOS 27.2) with live renders of each look; snapshots never draw glass.
   While an approval is waiting the panel is drawn Solid even with Glass
   chosen: its text is contrast-tested against the solid colour only.
+- **Session activity and last reply** (Agents › Sessions, Dec 2026):
+  a row opens the session's page (`PanelState.sessionPage`, back with
+  the chevron, Esc or ←); its trailing `arrow.up.forward.app` button
+  (on hover and on the selected row, VoiceOver action "Open terminal"),
+  a double click or Return opens the terminal; ↑↓ select, Space or →
+  open the page. A one-time "↗ opens the terminal" line sits above the
+  list (`sessionTerminalHintSeen` in UserDefaults; never in a bench
+  build). The row's second line is the latest step (`Bash · cargo
+  test`), an idle row keeps its last words. The page: header (agent dot,
+  project, status, age, Read again, Open terminal), the last reply as
+  Markdown (`ReplyView`, `ReplyMarkdown`: headings, lists, code blocks in
+  `NType.code` on `NB.tile`; links lose their target, images are never
+  loaded) with Copy, labelled "previous turn" while a new prompt runs,
+  then the steps folded. "No activity for 10m" is worked out from the
+  newest entry at the last read (`readMs - lastMs`), never counted up.
+  How it is read: `agent_activity {session_id}` (the page; that session
+  is then read again on each of its hook events until
+  `agent_activity_close`) or with none (the list, as it opens) makes
+  `Effect::ReadActivity`; the runtime reads the last 256 KB
+  (`activity::TAIL_BYTES`) of `~/.claude/projects/<dir>/<id>.jsonl` on a
+  thread of its own (`transcripts::read_activity`): the id must be
+  letters, digits and `-` (`valid_session_id`), the folder a real
+  directory and the file a regular file (no links), so no path from a
+  hook payload is ever used. `agent::activity::parse_tail` keeps 7 steps
+  (one line each, `summarize`, sanitized) and the reply (sanitized, 4000
+  chars, `reply_cut`). In memory only (`Core::activity`, the view model's
+  `agents.activity`), never saved or in `litenotch status`. No timer and
+  no new hooks: without `PreToolUse` the step is as of the last read.
+  Codex and Antigravity sessions show "Activity isn't available for
+  this agent" (their log formats are unverified for this). The finished
+  notice's banner offers Read reply (`BannerAction::ReadReply`), which
+  opens the page. Not built: the branch in the header (`platform::git`
+  is not on this branch). Checked with unit tests, `OverflowTests` and
+  snapshots (`agent-activity` fixture); not yet in the running app, and
+  the read's cost not measured on a large `projects` folder (one
+  directory listing per session read).
 - **Agent integration** is Claude Code hooks → `litenotch hook` (reads the
   hook JSON on stdin) → Unix socket → runtime. A `PermissionRequest` is held
   open until the user clicks Allow/Deny in the notch, the request expires

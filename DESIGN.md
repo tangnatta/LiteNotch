@@ -26,7 +26,7 @@ counted per file and may only go down.
 
 | Kind | Use | Values |
 |---|---|---|
-| Type | `.nfont(NType.x)` | caption 10.5 · captionStrong 10.5 semibold · body 12 · bodyMedium 12 medium · emphasis 12 semibold · title 13.5 semibold · heading 17 semibold · display 26 semibold · badge 9 bold · wing 12 semibold (closed notch, peeks) · hero 52 light + heroUnit 26 · heroSmall 36 + heroSmallUnit 18 (half-width card) |
+| Type | `.nfont(NType.x)` | caption 10.5 · captionStrong 10.5 semibold · body 12 · bodyMedium 12 medium · emphasis 12 semibold · title 13.5 semibold · heading 17 semibold · display 26 semibold · badge 9 bold · wing 12 semibold (closed notch, peeks) · hero 52 light + heroUnit 26 · heroSmall 36 + heroSmallUnit 18 (half-width card) · code 10.5 monospaced (an agent's reply: code blocks on `NB.tile`, inline code) |
 | Colour | `NT.x` | text1 · text2 · text3 · fill · fillHi · hairline · panel · glassDarkTint (Liquid Glass in the dark scheme only) · knob (a switched-off toggle) · skyInk and skyShade (stars, words, handles and dunes on the office-hours sky, the same in both schemes because the picture is opaque) · accent (user's; accentText for text and icons, onAccent on it) · allow (green) · deny (red) · warning · denyRGB, warningRGB (the same two as numbers, for contrast tests) · grow · agent(claude/codex/antigravity) (the usage chart's series: orange, teal, blue) |
 | Glyph | `.glyph(NGlyph.x)` | tiny 9 · small 11 · regular 12 · large 20 · wing 11.5 semibold (closed notch, peeks) |
 | Radius | `NT.x` | radiusContainer 14 · radiusControl 8 |
@@ -58,7 +58,7 @@ Pick one; a seventh needs a reason.
 
 `BackButton` (the one way back from a page in a tab), `ApprovalDot` (the approval's dot, optionally with its countdown ring), `StatusTag` (a state word in a capsule; tones neutral, strong, accent, accentOutline, warning), `NotchToggle`, `IconButton`, `TextPill`, `ConfirmPill`, `SegmentedPill`, `TextSwitch` (a choice as plain words, the chosen one bold; for a choice inside a page that already has pills above it, so pills are not stacked),
 `SearchField`, `MiniStepper`, `DayHoursPicker` (office hours: a strip of `DaySky` with two handles over a time ruler; drag or ←/→, half-hour steps), `ProgressBar`, `SectionLabel`, `Card`, `Hairline`,
-`EmptyState` (a whole tab) and `EmptyRowText` (a row with nothing to show), `WarningText`, `NotchScroll`, `.rowHover()`, `.controlHover()`, `Chevron`, `roundButton` (a filled round icon button: Timer, Meeting; Home's small `playPause` is private to `HomeTab.swift`).
+`ReplyView` (an agent's reply as Markdown: headings, lists, code on `NB.tile`; links are text, never live), `SessionListRow` (a row that opens a page, with a trailing `arrow.up.forward.app` button shown on hover or selection for the second action), `EmptyState` (a whole tab) and `EmptyRowText` (a row with nothing to show), `WarningText`, `NotchScroll`, `.rowHover()`, `.controlHover()`, `Chevron`, `roundButton` (a filled round icon button: Timer, Meeting; Home's small `playPause` is private to `HomeTab.swift`).
 
 ## States
 

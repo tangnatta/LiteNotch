@@ -446,10 +446,12 @@ enum NType: CaseIterable {
     /// A hero number in a card half as wide (two gauges side by side).
     case heroSmall
     case heroSmallUnit
+    /// Code in an agent's reply (blocks and inline), monospaced at caption size.
+    case code
 
     var size: CGFloat {
         switch self {
-        case .caption, .captionStrong: return 10.5
+        case .caption, .captionStrong, .code: return 10.5
         case .body, .bodyMedium, .emphasis: return 12
         case .title: return 13.5
         case .heading: return 17
@@ -465,7 +467,7 @@ enum NType: CaseIterable {
 
     var weight: Font.Weight {
         switch self {
-        case .caption, .body: return .regular
+        case .caption, .body, .code: return .regular
         case .bodyMedium: return .medium
         case .captionStrong, .emphasis, .title, .heading, .display, .wing: return .semibold
         case .badge: return .bold
@@ -477,6 +479,7 @@ enum NType: CaseIterable {
         let f = Font.system(size: size, weight: weight)
         switch self {
         case .display, .badge, .wing, .hero, .heroSmall: return f.monospacedDigit()
+        case .code: return .system(size: size, weight: weight, design: .monospaced)
         default: return f
         }
     }

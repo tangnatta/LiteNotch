@@ -282,4 +282,37 @@ final class OffscreenViewTests: XCTestCase {
         XCTAssertGreaterThan(sky.blueComponent - sky.redComponent, 0.1, "the day sky is blue: \(sky)")
         XCTAssertNotEqual(sky, tile)
     }
+
+    /// Every Home tile kind at every size it offers, in every fixture's
+    /// state (music, timer, agents, wellness…), light and dark, so no tile
+    /// view is left unbuilt.
+    func testEveryHomeTileKindAndSizeDraws() throws {
+        let names = try FileManager.default.contentsOfDirectory(atPath: fixtureDir.path)
+            .filter { $0.hasSuffix(".json") && $0 != "schema.json" }.map { String($0.dropLast(5)) }.sorted()
+        for name in names {
+            for kind in TileKind.allCases where kind != .card {
+                for size in HomeConfig.sizes(kind) {
+                    let (_, p, _) = try panel(name) { vm in
+                        vm.settings.home.tiles = [HomeTile(kind, size)]
+                        vm.settings.appearance.theme = name.count % 2 == 0 ? .dark : .light
+                    }
+                    p.open()
+                    p.tab = .home
+                    draw(NotchRootView(model: p), "\(name) \(kind) \(size)", size: CGSize(width: 700, height: 300))
+                }
+            }
+            keep.removeAll()
+        }
+        // Edit mode (stand-ins, edit chrome, the free "+" cells) and the welcome, for each preset.
+        for preset in HomeConfig.presets {
+            for editing in [true, false] {
+                let (_, p, _) = try panel("media") { $0.settings.home.tiles = preset.tiles }
+                p.open()
+                p.tab = .home
+                p.homeEditing = editing
+                p.welcome = !editing
+                draw(NotchRootView(model: p), "\(preset.name) editing \(editing)", size: CGSize(width: 700, height: 300))
+            }
+        }
+    }
 }

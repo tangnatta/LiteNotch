@@ -67,7 +67,7 @@ struct HomeTab: View {
                             .padding(.horizontal, NSpace.s)
                             .padding(.bottom, 24 + NSpace.s)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(NB.tile, in: squircle(NB.radiusTile))
+                            .tileBackground(squircle(NB.radiusTile))
                         } else {
                             tile(p.tile)
                         }
@@ -516,7 +516,7 @@ struct HomeTab: View {
                 EmptyView()
             }
         }
-        .opens("Day settings", model) { model.openSettings(.day) }
+        .opens("Wellness settings", model) { model.openSettings(.wellness) }
     }
 
     /// The 5-hour limit's share, then today's tokens.
@@ -641,7 +641,7 @@ private struct HomeRow<Lines: View, Trailing: View>: View {
         }
         .padding(NSpace.m)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(NB.tile, in: squircle(NB.radiusTile))
+        .tileBackground(squircle(NB.radiusTile))
         .clipShape(squircle(NB.radiusTile))
     }
 
@@ -789,9 +789,10 @@ private func playPause(running: Bool, label: String, action: @escaping () -> Voi
             .glyph(NGlyph.small, .bold).foregroundStyle(NT.onAccent)
             .frame(width: 28, height: 28)
             .background(NT.accent, in: Circle())
+            .accentEdged(Circle())
             .contentShape(Circle())
     }
-    .buttonStyle(.plain)
+    .buttonStyle(NotchButtonStyle(shape: Circle()))
     .accessibilityLabel(Text(verbatim: label))
 }
 
@@ -844,7 +845,7 @@ struct MusicTile: View {
         }
         .padding(small ? NSpace.s : NSpace.m)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(NB.tile, in: squircle(NB.radiusTile))
+        .tileBackground(squircle(NB.radiusTile))
     }
 
     @ViewBuilder private func art(_ ring: CGFloat) -> some View {
@@ -1053,7 +1054,7 @@ struct HomeCatalogue: View {
                                     Spacer(minLength: 0)
                                 }
                                 .padding(NSpace.s)
-                                .background(NB.tile, in: squircle(NB.radiusCell))
+                                .tileBackground(squircle(NB.radiusCell))
                                 .opacity(note == nil ? 1 : 0.5)
                                 .contentShape(squircle(NB.radiusCell))
                             }
@@ -1075,7 +1076,7 @@ struct HomeCatalogue: View {
                                 Text(verbatim: "Replaces Home").nfont(.caption).foregroundStyle(NT.text3)
                             }
                             .padding(NSpace.s)
-                            .background(NB.tile, in: squircle(NB.radiusCell))
+                            .tileBackground(squircle(NB.radiusCell))
                             .contentShape(squircle(NB.radiusCell))
                         }
                         .buttonStyle(.plain)

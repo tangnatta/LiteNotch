@@ -11,14 +11,12 @@ struct MacTab: View {
 
     var body: some View {
         if model.view?.settings.mac.enabled != true {
-            EmptyState(
+            OffState(
                 symbol: "internaldrive", title: "Utilities is off", hint: "Turn it on for sound devices, free space, caches and updates."
             ) {
-                TextPill(title: "Turn on", tint: NT.onAccent, background: NT.accent, weight: .semibold) {
-                    guard var s = model.view?.settings else { return }
-                    s.mac.enabled = true
-                    model.send(.setSettings(s))
-                }
+                guard var s = model.view?.settings else { return }
+                s.mac.enabled = true
+                model.send(.setSettings(s))
             }
         } else if let store = model.app?.mac {
             MacPane(
@@ -129,7 +127,7 @@ struct MacPane: View {
                     }
                 }
                 if let d = store.disk, d.total > 0 {
-                    ProgressBar(value: 1 - Double(d.free) / Double(d.total), tint: d.free < d.total / 10 ? NT.accent : NT.text1)
+                    ProgressBar(value: 1 - Double(d.free) / Double(d.total), tint: d.free < d.total / 10 ? NT.accentText : NT.text1)
                 }
                 if battery, let b = store.battery {
                     Text(verbatim: MacText.battery(b)).nfont(.caption).monospacedDigit().foregroundStyle(NT.text2).lineLimit(1)
@@ -247,7 +245,7 @@ struct MacPane: View {
         }
         .padding(.horizontal, NSpace.l).padding(.vertical, NSpace.m)
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
-        .background(NB.tile, in: squircle(NB.radiusTile))
+        .tileBackground(squircle(NB.radiusTile))
     }
 
     /// One line of the summary: icon, name over a note, a button.
@@ -263,7 +261,7 @@ struct MacPane: View {
         }
         .padding(.horizontal, NSpace.l)
         .frame(maxWidth: .infinity, minHeight: Self.stripHeight, maxHeight: Self.stripHeight)
-        .background(NB.tile, in: squircle(NB.radiusTile))
+        .tileBackground(squircle(NB.radiusTile))
     }
 
     // MARK: Pages
@@ -283,7 +281,7 @@ struct MacPane: View {
             NotchScroll {
                 VStack(alignment: .leading, spacing: 0) { rows() }
                     .padding(.horizontal, NSpace.l)
-                    .background(NB.tile, in: squircle(NB.radiusTile))
+                    .tileBackground(squircle(NB.radiusTile))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

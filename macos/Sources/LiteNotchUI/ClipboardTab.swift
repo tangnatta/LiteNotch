@@ -161,6 +161,7 @@ struct ClipboardTab: View {
                         Circle().fill(NT.color(hex))
                             .frame(width: 18, height: 18)
                             .overlay(Circle().strokeBorder(NT.hairline, lineWidth: 1))
+                            .frame(width: NControl.regular, height: NControl.regular)
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
@@ -173,7 +174,7 @@ struct ClipboardTab: View {
                 }
             }
             .padding(.horizontal, NSpace.xs)
-            .frame(height: 20)
+            .frame(height: NControl.regular)
         }
     }
 
@@ -258,7 +259,7 @@ struct ClipboardTab: View {
                         Image(systemName: icon(item.kind))
                             .glyph(NGlyph.small, .medium).foregroundStyle(NT.text2)
                             .frame(width: 24, height: 24)
-                            .background(NB.tile, in: squircle(NB.radiusButton))
+                            .tileBackground(squircle(NB.radiusButton))
                             // Same column as the thumbnails.
                             .frame(width: 34, alignment: .leading)
                     }
@@ -312,7 +313,7 @@ struct ClipboardTab: View {
             let actions = ClipActions.of(item, hasPreview: source != nil)
             if actions.contains(.copyPlain) {
                 IconButton(
-                    symbol: "textformat", label: "Copy as plain text", size: NGlyph.small,
+                    symbol: "doc.plaintext", label: "Copy as plain text", size: NGlyph.small,
                     tint: item.rich ? NT.text2 : NT.text3, help: "Copy without formatting"
                 ) {
                     copyPlain(item)
@@ -326,7 +327,7 @@ struct ClipboardTab: View {
             }
             IconButton(
                 symbol: item.pinned ? "pin.fill" : "pin", label: item.pinned ? "Unpin" : "Pin",
-                size: NGlyph.small, tint: item.pinned ? NT.accent : NT.text3,
+                size: NGlyph.small, tint: item.pinned ? NT.accentText : NT.text3,
                 help: item.pinned ? "Unpin" : "Pin: keep it when the history is cleared"
             ) {
                 model.send(.clipPin(id: item.id, pinned: !item.pinned))

@@ -310,7 +310,7 @@ struct NotchPriorityPane: View {
         Button(action: action) {
             Image(systemName: symbol).glyph(NGlyph.tiny, .bold)
                 .foregroundStyle(NT.text2)
-                .frame(width: 22, height: 22)
+                .frame(width: NControl.regular, height: NControl.regular)
                 .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
                 .contentShape(Rectangle())
                 .controlHover(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))

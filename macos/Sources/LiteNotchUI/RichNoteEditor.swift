@@ -50,7 +50,7 @@ public enum RichNoteText {
     static func display(_ s: NoteStyle) -> [NSAttributedString.Key: Any] {
         [
             .font: font(s),
-            .foregroundColor: s.link != nil ? NSColor(NT.accent) : s.color.flatMap(color(hex:)) ?? NSColor(NT.text1),
+            .foregroundColor: s.link != nil ? NSColor(NT.accentText) : s.color.flatMap(color(hex:)) ?? NSColor(NT.text1),
             .underlineStyle: s.underline || s.link != nil ? NSUnderlineStyle.single.rawValue : 0,
             .strikethroughStyle: s.strike ? NSUnderlineStyle.single.rawValue : 0,
         ]
@@ -488,7 +488,7 @@ struct RichNoteEditor: NSViewRepresentable {
         tv.isAutomaticQuoteSubstitutionEnabled = false
         tv.isAutomaticDashSubstitutionEnabled = false
         tv.isAutomaticLinkDetectionEnabled = false
-        tv.insertionPointColor = NSColor(NT.accent)
+        tv.insertionPointColor = NSColor(NT.accentText)
         tv.delegate = context.coordinator
         tv.onClick = onClick
         tv.controller = controller

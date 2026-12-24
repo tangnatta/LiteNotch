@@ -16,7 +16,7 @@ struct ApprovalHeader: View {
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: NSpace.s) {
-                ApprovalDot(size: 8, color: NT.accent, countdown: countdown)
+                ApprovalDot(size: 8, color: NT.accentText, countdown: countdown)
                 Text(verbatim: isQuestion ? "Question" : "Approval needed").nfont(.emphasis).foregroundStyle(NT.text1)
             }
             Spacer(minLength: gap)
@@ -71,12 +71,12 @@ struct ApprovalView: View {
                 EverySecond { now in
                     let left = Format.secondsLeft(until: request.expiresMs, nowMs: now)
                     // Not "Expires": nothing is refused, the terminal asks instead.
-                    Text(verbatim: "Back to \(place) in \(Format.countdown(seconds: left))")
+                    Text(verbatim: "Passes to \(place) in \(Format.countdown(seconds: left))")
                         .nfont(.bodyMedium).monospacedDigit()
                         .foregroundStyle(left <= 15 ? NT.warning : NT.text2)
                         .fixedSize()
                         .help("If you don\u{2019}t answer here, \(agent) asks in \(place == "terminal" ? "its terminal" : place) instead")
-                        .accessibilityLabel(Text(verbatim: "Back to \(place) in \(left) seconds"))
+                        .accessibilityLabel(Text(verbatim: "Passes to \(place) in \(left) seconds"))
                 }
             }
 
@@ -92,7 +92,7 @@ struct ApprovalView: View {
                         .padding(NSpace.m)
                 }
                 .frame(maxWidth: .infinity, minHeight: 36, maxHeight: .infinity)
-                .background(NB.tile, in: squircle(NB.radiusCell))
+                .tileBackground(squircle(NB.radiusCell))
                 .clipShape(squircle(NB.radiusCell))
 
                 if p.showTruncatedNotice {
@@ -105,7 +105,10 @@ struct ApprovalView: View {
                 }
 
                 HStack(spacing: NSpace.m) {
-                    ForEach(p.offeredDecisions, id: \.self) { d in
+                    // Off to the side and smaller: between Deny and Allow it
+                    // was hit by mistake.
+                    passButton
+                    ForEach(p.mainDecisions, id: \.self) { d in
                         decisionButton(d)
                     }
                 }
@@ -117,6 +120,13 @@ struct ApprovalView: View {
             try? await Task.sleep(nanoseconds: UInt64(Self.armDelay * 1_000_000_000))
             armed = true
         }
+    }
+
+    private var passButton: some View {
+        TextPill(title: title(.pass), tint: NT.text2) {
+            send(.agentDecide(requestId: request.id, decision: .pass))
+        }
+        .help(help(.pass))
     }
 
     @ViewBuilder
@@ -134,9 +144,8 @@ struct ApprovalView: View {
                 .background(background(d), in: squircle(NB.radiusButton))
                 .opacity(enabled ? 1 : NT.disabledOpacity)
                 .contentShape(Rectangle())
-                .controlHover(squircle(NB.radiusButton))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NotchButtonStyle(shape: squircle(NB.radiusButton)))
         .disabled(!enabled)
         .help(help(d))
         // Deliberately no `.keyboardShortcut` on any decision.
@@ -169,7 +178,7 @@ struct ApprovalView: View {
     }
     private func background(_ d: Decision) -> Color {
         switch d {
-        case .allow: return NT.allow
+        case .allow: return NT.allowFill
         case .deny: return NT.deny.opacity(0.16)
         case .pass: return NB.control
         }

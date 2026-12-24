@@ -573,6 +573,9 @@ public struct ApprovalPresentation: Equatable {
         return showAllow ? [.deny, .pass, .allow] : [.deny, .pass]
     }
 
+    /// The equal-weight buttons; Pass is drawn apart and smaller.
+    public var mainDecisions: [Decision] { offeredDecisions.filter { $0 != .pass } }
+
     /// Replaces bidirectional-override and other invisible formatting scalars
     /// so a command cannot be visually reordered to disguise what it does.
     public static func visible(_ s: String) -> String {

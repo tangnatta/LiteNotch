@@ -133,7 +133,7 @@ struct ReplyView: View {
                     Text(verbatim: c).nfont(.code).foregroundStyle(NT.text1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(NSpace.s)
-                        .background(NB.tile, in: RoundedRectangle(cornerRadius: NB.radiusCell, style: .continuous))
+                        .tileBackground(squircle(NB.radiusCell))
                 case .paragraph(let t):
                     Text(ReplyMarkdown.inline(t)).nfont(.body).foregroundStyle(NT.text2)
                 }

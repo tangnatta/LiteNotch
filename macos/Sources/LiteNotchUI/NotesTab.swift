@@ -9,12 +9,10 @@ struct NotesTab: View {
 
     var body: some View {
         if model.view?.settings.notes.enabled != true {
-            EmptyState(symbol: "note.text", title: "Notes is off", hint: "Turn it on to read and edit your Apple Notes here.") {
-                TextPill(title: "Turn on", tint: NT.onAccent, background: NT.accent, weight: .semibold) {
-                    guard var s = model.view?.settings else { return }
-                    s.notes.enabled = true
-                    model.send(.setSettings(s))
-                }
+            OffState(symbol: "note.text", title: "Notes is off", hint: "Turn it on to read and edit your Apple Notes here.") {
+                guard var s = model.view?.settings else { return }
+                s.notes.enabled = true
+                model.send(.setSettings(s))
             }
         } else if let store = model.app?.notes {
             NotesPane(store: store, model: model)
@@ -161,7 +159,7 @@ struct NotesPane: View {
                 Button("Monostyled") { rich.paragraph(.mono) }
             } label: {
                 Image(systemName: "textformat").glyph(NGlyph.small)
-                    .foregroundStyle(rich.current.size > 0 || rich.current.mono ? NT.accent : NT.text2)
+                    .foregroundStyle(rich.current.size > 0 || rich.current.mono ? NT.accentText : NT.text2)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -169,40 +167,49 @@ struct NotesPane: View {
             .help("Title (⇧⌘T), heading (⇧⌘H), body (⇧⌘B) or monostyled (⇧⌘M)")
             .accessibilityLabel(Text(verbatim: "Text style"))
             IconButton(
-                symbol: "bold", label: "Bold", size: NGlyph.small, tint: rich.current.bold ? NT.accent : NT.text2,
-                frame: NControl.regular, help: "Bold (⌘B)"
+                symbol: "bold", label: "Bold", size: NGlyph.small, tint: rich.current.bold ? NT.accentText : NT.text2,
+                frame: NControl.regular, help: "Bold (⌘B)",
+                selected: rich.current.bold
             ) { rich.toggle(\.bold) }
             IconButton(
-                symbol: "italic", label: "Italic", size: NGlyph.small, tint: rich.current.italic ? NT.accent : NT.text2,
-                frame: NControl.regular, help: "Italic (⌘I)"
+                symbol: "italic", label: "Italic", size: NGlyph.small, tint: rich.current.italic ? NT.accentText : NT.text2,
+                frame: NControl.regular, help: "Italic (⌘I)",
+                selected: rich.current.italic
             ) { rich.toggle(\.italic) }
             IconButton(
-                symbol: "underline", label: "Underline", size: NGlyph.small, tint: rich.current.underline ? NT.accent : NT.text2,
-                frame: NControl.regular, help: "Underline (⌘U)"
+                symbol: "underline", label: "Underline", size: NGlyph.small, tint: rich.current.underline ? NT.accentText : NT.text2,
+                frame: NControl.regular, help: "Underline (⌘U)",
+                selected: rich.current.underline
             ) {
                 rich.toggle(\.underline)
             }
             IconButton(
-                symbol: "strikethrough", label: "Strikethrough", size: NGlyph.small, tint: rich.current.strike ? NT.accent : NT.text2,
-                frame: NControl.regular, help: "Strikethrough (⇧⌘X)"
+                symbol: "strikethrough", label: "Strikethrough", size: NGlyph.small, tint: rich.current.strike ? NT.accentText : NT.text2,
+                frame: NControl.regular, help: "Strikethrough (⇧⌘X)",
+                selected: rich.current.strike
             ) {
                 rich.toggle(\.strike)
             }
             IconButton(
-                symbol: "list.bullet", label: "Bulleted list", size: NGlyph.small, tint: rich.currentList == .bullet ? NT.accent : NT.text2,
-                frame: NControl.regular, help: "Bulleted list (⇧⌘7)"
+                symbol: "list.bullet", label: "Bulleted list", size: NGlyph.small,
+                tint: rich.currentList == .bullet ? NT.accentText : NT.text2,
+                frame: NControl.regular, help: "Bulleted list (⇧⌘7)",
+                selected: rich.currentList == .bullet
             ) {
                 rich.list(.bullet)
             }
             IconButton(
-                symbol: "list.dash", label: "Dashed list", size: NGlyph.small, tint: rich.currentList == .dash ? NT.accent : NT.text2,
-                frame: NControl.regular, help: "Dashed list (⇧⌘8)"
+                symbol: "list.dash", label: "Dashed list", size: NGlyph.small, tint: rich.currentList == .dash ? NT.accentText : NT.text2,
+                frame: NControl.regular, help: "Dashed list (⇧⌘8)",
+                selected: rich.currentList == .dash
             ) {
                 rich.list(.dash)
             }
             IconButton(
-                symbol: "list.number", label: "Numbered list", size: NGlyph.small, tint: rich.currentList == .number ? NT.accent : NT.text2,
-                frame: NControl.regular, help: "Numbered list (⇧⌘9)"
+                symbol: "list.number", label: "Numbered list", size: NGlyph.small,
+                tint: rich.currentList == .number ? NT.accentText : NT.text2,
+                frame: NControl.regular, help: "Numbered list (⇧⌘9)",
+                selected: rich.currentList == .number
             ) {
                 rich.list(.number)
             }
@@ -256,7 +263,7 @@ struct NotesPane: View {
         }
         .padding(.horizontal, NSpace.m)
         .frame(height: 30)
-        .background(NB.tile, in: squircle(NB.radiusButton))
+        .tileBackground(squircle(NB.radiusButton))
     }
 }
 

@@ -72,7 +72,7 @@ struct UsageGauge: View {
     /// the reset time unknown, green until full.
     static func usageTint(usedPct: Double, elapsed: Double?) -> Color {
         if usedPct >= 100 { return NT.deny }
-        if let elapsed, usedPct / 100 > elapsed { return NT.warning }
+        if let elapsed, usedPct / 100 > elapsed { return NT.warningFill }
         return NT.allow
     }
 

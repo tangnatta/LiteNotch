@@ -321,7 +321,7 @@ struct HomeTab: View {
     private var countdownRow: some View {
         let t = vm.timer
         let running = t.runState == .running
-        return HomeRow(symbol: "hourglass", tint: NT.accent) {
+        return HomeRow(symbol: "hourglass", tint: NT.accentText) {
             EverySecond { now in
                 let left = Format.secondsLeft(running: running, endsAtMs: t.endsAtMs, remaining: t.remainingSecs, nowMs: now)
                 Text(verbatim: Format.countdown(seconds: left))
@@ -340,7 +340,7 @@ struct HomeTab: View {
     private var meetingRow: some View {
         let m = vm.meeting
         let running = m.runState == .running
-        return HomeRow(symbol: "person.2.fill", tint: NT.accent) {
+        return HomeRow(symbol: "person.2.fill", tint: NT.accentText) {
             if running {
                 EverySecond { now in meetingClock(MeetingMath.currentLeft(m, nowMs: now)) }
             } else {
@@ -367,7 +367,7 @@ struct HomeTab: View {
         let p = vm.pomodoro
         let running = p.runState == .running
         let onBreak = p.phase == .shortBreak || p.phase == .longBreak
-        return HomeRow(symbol: onBreak ? "leaf.fill" : "timer", tint: p.phase == .focus ? NT.accent : NT.text2) {
+        return HomeRow(symbol: onBreak ? "leaf.fill" : "timer", tint: p.phase == .focus ? NT.accentText : NT.text2) {
             EverySecond { now in
                 let left = Format.secondsLeft(running: running, endsAtMs: p.endsAtMs, remaining: p.remainingSecs, nowMs: now)
                 Text(verbatim: Format.countdown(seconds: left))
@@ -413,7 +413,7 @@ struct HomeTab: View {
             let later = vm.calendar.later(nowMs: now)
             let denied = model.calendarAccess == .denied
             let near = event.map { $0.startMs - now <= max(1, vm.settings.calendar.alertMinutes) * 60_000 } ?? false
-            HomeRow(symbol: "calendar", tint: near ? NT.accent : NT.text2) {
+            HomeRow(symbol: "calendar", tint: near ? NT.accentText : NT.text2) {
                 if denied {
                     EmptyRowText(title: "Calendar needs permission", hint: "Open Settings \u{203A} Calendar")
                 } else if let e = event {
@@ -456,7 +456,7 @@ struct HomeTab: View {
     private var agentsRow: some View {
         let waiting = vm.agents.sessions.contains { $0.status == .waitingApproval || $0.status == .waitingInput }
         let detail = Format.agentsDetail(vm.usage, nowMs: clock.ms())
-        return HomeRow(symbol: "terminal", tint: waiting ? NT.accent : NT.text2) {
+        return HomeRow(symbol: "terminal", tint: waiting ? NT.accentText : NT.text2) {
             VText(Format.agentsHeadline(vm.agents.sessions))
                 .nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
             Text(verbatim: detail.tokens)
@@ -475,7 +475,7 @@ struct HomeTab: View {
     private var inboxRow: some View {
         let latest = vm.inbox.banner ?? vm.inbox.history.first
         let now = clock.ms()
-        return HomeRow(symbol: "bell", tint: vm.inbox.unread > 0 ? NT.accent : NT.text2) {
+        return HomeRow(symbol: "bell", tint: vm.inbox.unread > 0 ? NT.accentText : NT.text2) {
             if let n = latest {
                 VText(n.title).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
                 VText(Format.sourceTag(n.source) ?? "LiteNotch").nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
@@ -576,7 +576,7 @@ struct HomeTab: View {
 
     private var awakeRow: some View {
         let on = vm.caffeine.mode != .off
-        return HomeRow(symbol: on ? "cup.and.heat.waves.fill" : "cup.and.heat.waves", tint: on ? NT.accent : NT.text2) {
+        return HomeRow(symbol: on ? "cup.and.heat.waves.fill" : "cup.and.heat.waves", tint: on ? NT.accentText : NT.text2) {
             Text(verbatim: "Keep awake").nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
             Text(verbatim: on ? "On" : "Off").nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
         } trailing: {

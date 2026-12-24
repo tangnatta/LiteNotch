@@ -9,24 +9,14 @@ struct AgentsTab: View {
     private var send: (ShellCommand) -> Void { model.send }
     private var anyConnected: Bool { AgentsText.anyConnected(vm.agents) }
 
+    /// One session's page is open: it has its own header, so no switch above it.
+    private var drilledIn: Bool {
+        model.agentsPane == .sessions && vm.agents.sessions.contains { $0.id == model.sessionPage }
+    }
+
     var body: some View {
         VStack(spacing: NSpace.m) {
-            HStack(spacing: NSpace.m) {
-                SegmentedPill(
-                    options: [(AgentsPane.sessions, "Sessions"), (AgentsPane.usage, "Usage")],
-                    selection: $model.agentsPane, label: "Agents view")
-                Spacer(minLength: 4)
-                if model.agentsPane == .usage && UsagePane.hasAnything(vm.usage) {
-                    SegmentedPill(
-                        options: [(UsagePeriod.now, "Now"), (.week, "7 days"), (.month, "30 days")],
-                        selection: $model.usagePeriod, label: "Period")
-                }
-                // Disconnecting lives in Settings › Agents; here only the way in.
-                if model.agentsPane == .sessions && !anyConnected && !vm.agents.sessions.isEmpty {
-                    connectButton
-                }
-            }
-            .frame(height: NControl.regular)
+            if !drilledIn { switcher }
             switch model.agentsPane {
             case .sessions:
                 if vm.agents.sessions.isEmpty {
@@ -48,6 +38,25 @@ struct AgentsTab: View {
                 }
             }
         }
+    }
+
+    private var switcher: some View {
+        HStack(spacing: NSpace.m) {
+            SegmentedPill(
+                options: [(AgentsPane.sessions, "Sessions"), (AgentsPane.usage, "Usage")],
+                selection: $model.agentsPane, label: "Agents view")
+            Spacer(minLength: 4)
+            if model.agentsPane == .usage && UsagePane.hasAnything(vm.usage) {
+                SegmentedPill(
+                    options: [(UsagePeriod.now, "Now"), (.week, "7 days"), (.month, "30 days")],
+                    selection: $model.usagePeriod, label: "Period")
+            }
+            // Disconnecting lives in Settings › Agents; here only the way in.
+            if model.agentsPane == .sessions && !anyConnected && !vm.agents.sessions.isEmpty {
+                connectButton
+            }
+        }
+        .frame(height: NControl.regular)
     }
 
     @ViewBuilder private var empty: some View {
@@ -242,10 +251,10 @@ struct StatusChip: View {
 // MARK: - Usage
 
 enum UsageText {
-    /// A limit bar's colour in the panel: the text colour, the accent from
+    /// A limit bar's colour in the panel: the text colour, amber from
     /// 80 %, red from 95 % (the notch's own gauges are styled apart).
     static func limitTint(_ pct: Double) -> Color {
-        pct >= 95 ? NT.deny : (pct >= 80 ? NT.accent : NT.text1)
+        pct >= 95 ? NT.deny : (pct >= 80 ? NT.warning : NT.text1)
     }
 
     static let offer = "Show your Claude Code usage limits here."
@@ -422,6 +431,11 @@ struct UsagePane: View {
             let reset = c.resetsAt.map { $0 <= now } ?? false
             VStack(alignment: .leading, spacing: NSpace.xxs) {
                 HStack(alignment: .firstTextBaseline, spacing: NSpace.xs) {
+                    // Near the limit is otherwise only the colour.
+                    if !reset && c.pct >= 80 && NT.differentiateWithoutColor() {
+                        Image(systemName: "exclamationmark.triangle.fill").glyph(NGlyph.small)
+                            .foregroundStyle(UsageText.limitTint(c.pct)).accessibilityHidden(true)
+                    }
                     Text(verbatim: reset ? "\u{2013}" : "\(Format.percent(c.pct)) used")
                         .nfont(.emphasis).monospacedDigit().foregroundStyle(reset ? NT.text2 : UsageText.limitTint(c.pct))
                     Spacer(minLength: NSpace.xs)
@@ -466,6 +480,10 @@ struct UsagePane: View {
                 .help(UsageText.costHint)
                 .accessibilityLabel(Text(verbatim: "Estimated cost \(cost)"))
                 .accessibilityHint(Text(verbatim: UsageText.costHint))
+            if costMicros > 0 {
+                Text(verbatim: "API-price estimate").nfont(.caption).foregroundStyle(NT.text3)
+                    .help(UsageText.costHint)
+            }
         }
         .lineLimit(1).fixedSize()
     }
@@ -629,7 +647,7 @@ struct WeekChart: View {
                 let height = max(2, barHeight * CGFloat(amount(d)) / CGFloat(peak))
                 VStack(spacing: NSpace.xxs) {
                     bar(d, height: height)
-                        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: NT.radiusBar, style: .continuous))
                         .frame(height: barHeight, alignment: .bottom)
                     Text(verbatim: Self.label(i, of: days) ?? " ")
                         .nfont(today ? .captionStrong : .caption)

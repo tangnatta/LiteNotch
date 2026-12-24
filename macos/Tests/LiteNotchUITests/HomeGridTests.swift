@@ -44,7 +44,7 @@ final class HomeGridTests: XCTestCase {
         s.calendar.enabled = false
         XCTAssertEqual(HomeCatalogue.note(.timer, tiles: s.home.tiles, settings: s, room: true), "On Home")
         XCTAssertEqual(HomeCatalogue.note(.day, tiles: [], settings: s, room: true), "Turn on Day progress to add")
-        XCTAssertEqual(HomeCatalogue.note(.awake, tiles: [], settings: s, room: false), "No room")
-        XCTAssertNil(HomeCatalogue.note(.awake, tiles: [], settings: s, room: true))
+        XCTAssertEqual(HomeCatalogue.note(.usage, tiles: [], settings: s, room: false), "No room")
+        XCTAssertNil(HomeCatalogue.note(.usage, tiles: [], settings: s, room: true))
     }
 }

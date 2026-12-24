@@ -822,53 +822,51 @@ private struct TileEditChrome: View {
 
     var body: some View {
         let t = tiles[index]
-        ZStack {
-            squircle(NB.radiusTile).fill(Color.black.opacity(0.45))
-                .contentShape(squircle(NB.radiusTile)).onTapGesture {}
-            VStack {
-                HStack {
-                    IconButton(
-                        symbol: "minus.circle.fill", label: "Remove \(t.kind.title)", size: NGlyph.regular, tint: NT.text1, frame: 24
-                    ) {
-                        model.setHome { $0.tiles.remove(at: index) }
+        // The tile's own content is dimmed and takes no clicks; the controls
+        // sit on the corner and in one pill at the bottom, never on content.
+        squircle(NB.radiusTile).fill(Color.black.opacity(0.7))
+            .contentShape(squircle(NB.radiusTile)).onTapGesture {}
+            .overlay(alignment: .topLeading) {
+                IconButton(
+                    symbol: "minus.circle.fill", label: "Remove \(t.kind.title)", size: NGlyph.regular, tint: NT.text1, frame: 24
+                ) {
+                    model.setHome { $0.tiles.remove(at: index) }
+                }
+                .offset(x: -NSpace.s, y: -NSpace.s)
+            }
+            .overlay(alignment: .bottom) {
+                HStack(spacing: 0) {
+                    IconButton(symbol: "chevron.left", label: "Move \(t.kind.title) earlier", size: NGlyph.small, tint: NT.text1, frame: 24)
+                    {
+                        model.setHome { $0.move(index, by: -1) }
                     }
-                    Spacer(minLength: 0)
+                    .disabled(index == 0)
                     if let next = HomeGrid.nextSize(tiles, shown: shown, index: index) {
                         // A button, not a menu: one click steps to the next size that fits.
                         Button {
                             model.setHome { $0.tiles[index].size = next }
                         } label: {
                             Text(verbatim: t.size.title).nfont(.captionStrong).foregroundStyle(NT.text1)
-                                .padding(.horizontal, NSpace.s).frame(height: 24)
-                                .background(NB.control, in: Capsule())
-                                .contentShape(Capsule())
+                                .padding(.horizontal, NSpace.xs).frame(height: 24).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .help("Make it \(next.title)")
                         .accessibilityLabel(Text(verbatim: "Size of \(t.kind.title): \(t.size.title). Make it \(next.title)"))
+                    } else {
+                        Text(verbatim: t.size.title).nfont(.captionStrong).foregroundStyle(NT.text3).padding(.horizontal, NSpace.xs)
                     }
-                }
-                Spacer(minLength: 0)
-                HStack {
-                    IconButton(symbol: "chevron.left", label: "Move \(t.kind.title) earlier", size: NGlyph.small, tint: NT.text1, frame: 24)
-                    {
-                        model.setHome { $0.move(index, by: -1) }
-                    }
-                    .disabled(index == 0)
-                    Spacer(minLength: 0)
                     IconButton(symbol: "chevron.right", label: "Move \(t.kind.title) later", size: NGlyph.small, tint: NT.text1, frame: 24)
                     {
                         model.setHome { $0.move(index, by: 1) }
                     }
                     .disabled(index == tiles.count - 1)
                 }
+                .background(NB.control, in: Capsule())
+                .padding(.bottom, NSpace.s)
             }
-            .padding(NSpace.xs)
-        }
     }
 }
 
-/// A free unit while editing: a dashed "+" that opens the catalogue.
 private struct AddTileCell: View {
     let action: () -> Void
     var body: some View {

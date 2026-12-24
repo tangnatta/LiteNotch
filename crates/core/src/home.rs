@@ -112,13 +112,14 @@ const fn t(kind: TileKind, size: TileSize) -> Tile {
     Tile { kind, size }
 }
 
-/// Today's Home: the big card and four small tiles.
+/// Today's Home: the big card and four small tiles. Keep awake, not the
+/// next event: that needs the calendar on and left a hole without it.
 pub const DEFAULT_TILES: [Tile; 5] = [
     t(TileKind::Card, TileSize::Big),
     t(TileKind::Timer, TileSize::Small),
     t(TileKind::Agents, TileSize::Small),
-    t(TileKind::Event, TileSize::Small),
     t(TileKind::Notification, TileSize::Small),
+    t(TileKind::Awake, TileSize::Small),
 ];
 
 /// The catalogue's presets: (name, tiles). Choosing one replaces the list.

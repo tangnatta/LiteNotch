@@ -395,11 +395,11 @@
           "size": "small"
         },
         {
-          "kind": "event",
+          "kind": "notification",
           "size": "small"
         },
         {
-          "kind": "notification",
+          "kind": "awake",
           "size": "small"
         }
       ]

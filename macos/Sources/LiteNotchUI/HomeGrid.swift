@@ -37,8 +37,8 @@ public struct HomeConfig: Codable, Equatable {
     /// Mirrors the core's `DEFAULT_TILES`, `PRESETS` and `TileKind::sizes`
     /// (checked by `ParityTests`).
     public static let `default` = HomeConfig(tiles: [
-        .init(.card, .big), .init(.timer, .small), .init(.agents, .small), .init(.event, .small),
-        .init(.notification, .small),
+        .init(.card, .big), .init(.timer, .small), .init(.agents, .small), .init(.notification, .small),
+        .init(.awake, .small),
     ])
     public static let presets: [(name: String, tiles: [HomeTile])] = [
         ("developer", [.init(.agents, .big), .init(.usage, .wide), .init(.timer, .small), .init(.event, .small)]),

@@ -499,8 +499,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (`HomeConfig::normalized`: unknown kinds and repeats dropped, a size the
   kind lacks becomes the largest it has that is no larger, tiles past 8
   units dropped). The default is the big card (`card`, still chosen by
-  `day.home_card`, dots and swipe as before) plus timer, agents, next event
-  and latest notification as small tiles: the old right-hand list as
+  `day.home_card`, dots and swipe as before) plus timer, agents, latest notification
+  and keep awake as small tiles (next event left a hole with the calendar off): the old right-hand list as
   tiles, not pixel-identical. Presets Developer, Focus, Music are core
   constants (`PRESETS`), mirrored in the shell (`HomeConfig.presets`,
   checked by `ParityTests` against `schema.json`'s `home`). Placement

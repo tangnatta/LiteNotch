@@ -140,7 +140,8 @@ struct InboxTab: View {
         // In the gutter, so the text lines up with the header.
         .overlay(alignment: .topLeading) {
             Circle().fill(n.read ? Color.clear : NT.accentText).frame(width: NSpace.s, height: NSpace.s)
-                .offset(x: -NSpace.s, y: NSpace.m)
+                // 4 pt clear of the title: flush against it, it read as a stray mark.
+                .offset(x: -(NSpace.s + NSpace.xs), y: NSpace.m)
                 .accessibilityLabel(Text(verbatim: n.read ? "Read" : "Unread"))
         }
         .rowHover()

@@ -534,6 +534,8 @@ public enum SnapshotRenderer {
             model.audio = audio
             model.primary.macPage = macPage
         }
+        // A view model carries lyrics only while their view is on screen.
+        if vm.lyrics != nil, tab == .music { model.primary.setLyrics(true) }
         model.primary.sessionPage = sessionPage
         model.primary.usagePeriod = period
         model.primary.usageGroup = group

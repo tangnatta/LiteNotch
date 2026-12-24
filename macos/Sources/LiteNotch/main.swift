@@ -118,6 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let dataDir = Bench.dataDir {
             config["data_dir"] = dataDir
             if let lib = Bench.nowPlayingLib { config["nowplaying_lib"] = lib }
+            if let lyrics = Bench.lyricsFile { config["lyrics_file"] = lyrics }
         }
         guard let data = try? JSONSerialization.data(withJSONObject: config),
             let json = String(data: data, encoding: .utf8)
@@ -170,9 +171,26 @@ enum Bench {
             enabled ? env["LITENOTCH_BENCH_NOWPLAYING_LIB"].flatMap { $0.isEmpty ? nil : $0 } : nil
         }
 
+        /// Stand-in lyrics (LRCLIB-shaped JSON) the core gets instead of asking
+        /// lrclib.net; with it the panel opens on Music with lyrics showing.
+        static var lyricsFile: String? {
+            enabled ? env["LITENOTCH_BENCH_LYRICS"].flatMap { $0.isEmpty ? nil : $0 } : nil
+        }
+
         /// Commands to send at start (JSON array) and whether to open the panel.
         static func run(model: AppModel) {
             guard enabled else { return }
+            if lyricsFile != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                    MainActor.assumeIsolated {
+                        model.primary.open()
+                        model.primary.selectTab(.music)
+                        model.primary.setLyrics(true)
+                        // As after a click: the panel stays open wherever the pointer is.
+                        model.primary.requestKeyboard(true)
+                    }
+                }
+            }
             if let json = env["LITENOTCH_BENCH_COMMANDS"],
                 let list = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]]
             {
@@ -230,6 +248,7 @@ enum Bench {
         static let enabled = false
         static let scripted = false
         static let nowPlayingLib: String? = nil
+        static let lyricsFile: String? = nil
         static func run(model: AppModel) {}
     #endif
 }

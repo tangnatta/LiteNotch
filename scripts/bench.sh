@@ -5,6 +5,7 @@
 #   idle        nothing happening (the main budget)
 #   timer       countdown running: the closed notch redraws its digits once a second
 #   music       a track playing: artwork and pulsing bars in the closed notch
+#   lyrics      the panel on Music showing stand-in synced lyrics (no network)
 #   panel       the panel open on Home
 #   island      the Island notch style with a countdown running
 #   glass       the panel open on Home, drawn with Liquid Glass (macOS 26)
@@ -52,7 +53,7 @@ while :; do
 done
 WINDOW=20
 case "${1:-}" in ''|*[!0-9]*) ;; *) WINDOW=$1; shift ;; esac
-ALL="idle timer music panel island glass glassisland calendar pair body bodyclosed closedglass day dayanim treeanim daypanel daypanelanim dayover notes notestyping homemusic"
+ALL="idle timer music panel island glass glassisland calendar pair body bodyclosed closedglass day dayanim treeanim daypanel daypanelanim dayover notes notestyping homemusic lyrics"
 # By name only (`scripts/bench.sh tabs`), not in CI: its panel is sometimes
 # not open while measuring, and switching tabs is not steady work.
 SCENARIOS=${*:-$ALL}
@@ -70,6 +71,11 @@ WORK=$(mktemp -d /tmp/ln-bench.XXXXXX)
 # The stand-in player for the music scenarios.
 FAKE_LIB="$WORK/libnowplaying-fake.dylib"
 clang -dynamiclib -o "$FAKE_LIB" scripts/bench/nowplaying-fake.c
+
+# Stand-in synced lyrics for the stand-in track: a line every 4 s for its
+# 10 minutes. The lyrics scenario never asks lrclib.net.
+LYRICS="$WORK/lyrics.json"
+python3 -c 'import json; print(json.dumps({"syncedLyrics": "\n".join("[%02d:%02d.00]Line %d of the benchmark song" % (s // 60, s % 60, s // 4) for s in range(0, 600, 4))}))' > "$LYRICS"
 
 FAILED=0
 # One line per running scenario: name pid cpu-budget memory-budget cpu-before
@@ -176,6 +182,9 @@ launch() {
         # rings (Core Animation) and time left redrawn once a second.
         homemusic) start homemusic 1.5 40 '{"home":{"tiles":[{"kind":"now_playing","size":"wide"},{"kind":"timer","size":"wide"},{"kind":"event","size":"small"}]}}' \
             LITENOTCH_BENCH_OPEN=1 LITENOTCH_BENCH_NOWPLAYING_LIB="$FAKE_LIB" ;;
+        # The lyrics view on the stand-in track: the current line moves every 4 s.
+        lyrics) start lyrics 1.5 40 '{"media":{"enabled":true,"progress_ring":true,"lyrics":true}}' \
+            LITENOTCH_BENCH_NOWPLAYING_LIB="$FAKE_LIB" LITENOTCH_BENCH_LYRICS="$LYRICS" ;;
         notes) start notes 1.5 40 '{"notes":{"enabled":true}}' LITENOTCH_BENCH_OPEN=1 LITENOTCH_BENCH_NOTES=1 ;;
         notestyping) start notestyping 8.0 40 '{"notes":{"enabled":true}}' LITENOTCH_BENCH_OPEN=1 \
             LITENOTCH_BENCH_NOTES=1 LITENOTCH_BENCH_NOTES_TYPE=0.15 ;;

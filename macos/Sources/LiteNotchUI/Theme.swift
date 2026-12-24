@@ -448,6 +448,10 @@ enum NType: CaseIterable {
     case heroSmallUnit
     /// Code in an agent's reply (blocks and inline), monospaced at caption size.
     case code
+    /// The line being sung in the lyrics view.
+    case lyric
+    /// The other lines of the lyrics view.
+    case lyricDim
 
     var size: CGFloat {
         switch self {
@@ -462,14 +466,16 @@ enum NType: CaseIterable {
         case .heroUnit: return 26
         case .heroSmall: return 36
         case .heroSmallUnit: return 18
+        case .lyric: return 15
+        case .lyricDim: return 13
         }
     }
 
     var weight: Font.Weight {
         switch self {
-        case .caption, .body, .code: return .regular
+        case .caption, .body, .code, .lyricDim: return .regular
         case .bodyMedium: return .medium
-        case .captionStrong, .emphasis, .title, .heading, .display, .wing: return .semibold
+        case .captionStrong, .emphasis, .title, .heading, .display, .wing, .lyric: return .semibold
         case .badge: return .bold
         case .hero, .heroUnit, .heroSmall, .heroSmallUnit: return .light
         }

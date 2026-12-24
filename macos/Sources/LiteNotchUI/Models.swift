@@ -369,21 +369,26 @@ public struct MediaConfig: Codable, Equatable {
     public var enabled: Bool
     /// A ring around the closed notch's artwork that fills as the song plays.
     public var progressRing: Bool = true
+    /// Lyrics from lrclib.net on the Music page; off by default (it sends
+    /// the song's title and artist out).
+    public var lyrics: Bool = false
 
     public static let `default` = MediaConfig(enabled: true, progressRing: true)
 
-    enum CodingKeys: String, CodingKey { case enabled, progressRing }
+    enum CodingKeys: String, CodingKey { case enabled, progressRing, lyrics }
 
     // The ring is newer than the rest.
-    public init(enabled: Bool, progressRing: Bool = true) {
+    public init(enabled: Bool, progressRing: Bool = true, lyrics: Bool = false) {
         self.enabled = enabled
         self.progressRing = progressRing
+        self.lyrics = lyrics
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try c.decode(Bool.self, forKey: .enabled)
         progressRing = (try? c.decodeIfPresent(Bool.self, forKey: .progressRing)) ?? true
+        lyrics = (try? c.decodeIfPresent(Bool.self, forKey: .lyrics)) ?? false
     }
 }
 
@@ -1836,7 +1841,51 @@ public struct ViewModel: Codable, Equatable {
     public var analytics: [FeatureCount]
     /// This build's version and the state of the check for a newer one.
     public var update: UpdateView = .none
+    /// Only while the Music page's lyrics view is on screen.
+    public var lyrics: LyricsView? = nil
     public var settings: Settings
+}
+
+/// The lyrics view's state (`lyrics::LyricsView`).
+public struct LyricsView: Codable, Equatable {
+    public enum State: String, Codable, CaseIterable {
+        case off, noTrack = "no_track", loading, notFound = "not_found", failed, instrumental, synced, plain
+    }
+    public struct Line: Equatable {
+        /// When it is sung; nil for plain lyrics.
+        public var atMs: Int?
+        public var text: String
+    }
+    public var state: State
+    public var lines: [Line] = []
+
+    private struct Synced: Codable { var atMs: Int; var text: String }
+    enum CodingKeys: String, CodingKey { case state, lines }
+
+    public init(state: State, lines: [Line] = []) {
+        self.state = state
+        self.lines = lines
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        state = try c.decode(State.self, forKey: .state)
+        if let synced = try? c.decode([Synced].self, forKey: .lines) {
+            lines = synced.map { Line(atMs: $0.atMs, text: $0.text) }
+        } else {
+            lines = ((try? c.decode([String].self, forKey: .lines)) ?? []).map { Line(atMs: nil, text: $0) }
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(state, forKey: .state)
+        if state == .synced {
+            try c.encode(lines.map { Synced(atMs: $0.atMs ?? 0, text: $0.text) }, forKey: .lines)
+        } else if state == .plain {
+            try c.encode(lines.map(\.text), forKey: .lines)
+        }
+    }
 }
 
 extension ViewModel {
@@ -1864,6 +1913,7 @@ extension ViewModel {
         colors = (try? c.decodeIfPresent([String].self, forKey: .colors)) ?? []
         analytics = try c.decode([FeatureCount].self, forKey: .analytics)
         update = (try? c.decodeIfPresent(UpdateView.self, forKey: .update)) ?? .none
+        lyrics = try? c.decodeIfPresent(LyricsView.self, forKey: .lyrics)
         settings = try c.decode(Settings.self, forKey: .settings)
     }
 }

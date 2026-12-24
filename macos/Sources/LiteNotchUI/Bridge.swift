@@ -72,6 +72,9 @@ public enum ShellCommand: Equatable {
     case notifyClear
     case media(MediaAction)
     case mediaSeek(secs: Double)
+    /// The Music page's lyrics view is on screen or not (`lyrics_show`).
+    case lyricsShow(on: Bool)
+    case lyricsRetry
     /// Another app's notification, captured by `SystemNotificationObserver`.
     case notifySystem(app: String, title: String, body: String)
     /// The upcoming events, read by `CalendarObserver`; replaces the last list.
@@ -178,6 +181,8 @@ public enum ShellCommand: Equatable {
         case .notifyClear: return c("notify_clear")
         case .media(let a): return c("media", ["action": a.rawValue])
         case .mediaSeek(let secs): return c("media_seek", ["secs": secs])
+        case .lyricsShow(let on): return c("lyrics_show", ["on": on])
+        case .lyricsRetry: return c("lyrics_retry")
         case .notifySystem(let app, let title, let body):
             return c("notify_system", ["app": app, "title": title, "body": body])
         case .calendarEvents(let events): return c("calendar_events", ["events": events.map(\.object)])
@@ -773,6 +778,16 @@ public final class PanelState: ObservableObject {
 
     public func togglePin() { pinned.toggle() }
 
+    /// The Music page shows lyrics in place of the tab bar. Not saved;
+    /// closing the panel, leaving the page or Esc ends it.
+    @Published public private(set) var lyricsOpen = false
+
+    public func setLyrics(_ on: Bool) {
+        guard on != lyricsOpen else { return }
+        lyricsOpen = on
+        send(.lyricsShow(on: on))
+    }
+
     init(app: AppModel) {
         self.app = app
         uptime = { [weak app] in app?.uptime() ?? ProcessInfo.processInfo.systemUptime }
@@ -866,6 +881,7 @@ public final class PanelState: ObservableObject {
         tab = t
         moreOpen = false
         clipPreview = nil
+        setLyrics(false)
         send(.tabOpened(t))
     }
 
@@ -1055,6 +1071,10 @@ public final class PanelState: ObservableObject {
             endHomeEdit()
             return
         }
+        if lyricsOpen {
+            setLyrics(false)
+            return
+        }
         if moreOpen || pinned {
             moreOpen = false
             pinned = false
@@ -1174,6 +1194,7 @@ public final class PanelState: ObservableObject {
         guard expanded != value else { return }
         if value && land { landing() }
         withAnimation(NMotion.spring) { expanded = value }
+        if !value { setLyrics(false) }
         if !value {
             keyboardRequested = false
             keptByKeys = false

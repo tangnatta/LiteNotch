@@ -840,6 +840,40 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Agents › Remove them) takes them out while leaving this copy and
   everything that is not LiteNotch's alone. A command counts as
   LiteNotch's only in exactly the form LiteNotch writes it.
+- **Lyrics** (`settings.media.lyrics`, off by default, Settings › Music;
+  `core::lyrics`, `platform::lyrics`, `MusicTab.swift`). A Cover | Lyrics
+  switch beside the track's title swaps the Music page for the lyrics view
+  (`PanelState.lyricsOpen`, not saved): the tab bar gives way to the switch
+  (`LyricsBar`), the song on the left (72 pt artwork, title, artist,
+  `MediaProgress`, controls), the words on the right. Esc, the switch,
+  another tab or closing the panel ends it (`setLyrics(false)` sends
+  `lyrics_show`). The core carries `lyrics` in the view model only while
+  the view is on screen. **When it asks:** once the view has been opened
+  in this run and the setting is on, at most one request per track (title +
+  artist + album; needs a title and an artist), one at a time
+  (`Lyrics::wanted`, checked at the end of every `apply`). So with lyrics on,
+  each new track is asked for even while the view is closed, so it is ready
+  when the view opens; before the first opening nothing is sent. Answers
+  (lines, not found, instrumental) are kept in memory for the last 50 tracks
+  (`CACHE_TRACKS`), never on disk. A failure is not retried until the user
+  presses Try again or the track changes; a 429 blocks every request for
+  `Retry-After` seconds, at least 60, at most an hour. **Parsing** in the
+  core: LRC `[mm:ss.xx]` stamps, several per line, `[offset:]` and other tags
+  and unstamped lines skipped, sorted; else `plainLyrics`; else the
+  `instrumental` flag; each line sanitized (`agent::sanitize`), 400 lines of
+  200 chars at most. **The shell** works out the current line from the
+  position and redraws only at the next line's start (`ChangeSchedule` with
+  future times only, none while paused); the scroll to it is one SwiftUI
+  `scrollTo` animation per line, none with Reduce Motion. Plain lyrics are a
+  list the user scrolls. States: off (with the privacy sentence and Turn
+  on), looking up, none found, failed (Try again), instrumental, nothing to
+  look up. Text is `Text(verbatim:)`. Deviations from the spec: no pin in
+  the lyrics top row, the time is `MediaProgress`'s two ends rather than
+  "1:42 / 3:58", and the lyrics start at the page's top, not 36 pt down.
+  Checked with snapshots, unit tests and the `lyrics` bench (stand-in
+  lyrics from `LITENOTCH_BENCH_LYRICS`, read by `MacPorts::lyrics_file`
+  from the start config, which only the bench shell fills in); never
+  against the real lrclib.net, and not yet seen in the running app.
 - **Progress ring** (`settings.media.progress_ring`, on by default, Settings ›
   Music): while a track with a known length plays, the closed notch's artwork
   sits inside a ring that fills clockwise from the top (`ClosedArtwork`,
@@ -1807,7 +1841,7 @@ command after changing the core.
 - Tests must not write to the user's real pasteboard, `~/.claude`, or
   `~/Library/Application Support/LiteNotch`; use `store::temp_dir` and the
   `FakePorts` harness in `crates/app/src/runtime.rs`.
-- **Outgoing requests: the update check, claude.ai once Claude Desktop is connected, and api.anthropic.com once Claude Code is connected from Settings › Agents; Apple's software update and Homebrew (formulae.brew.sh, only when its cache is missing) from the Utilities tab, each only when its switch is on** (Connect is the consent; see the usage notes). The update check (`core::update`,
+- **Outgoing requests: lrclib.net once Lyrics is on (Settings › Music, off by default; owner-approved Dec 2026): `GET https://lrclib.net/api/get` with `track_name`, `artist_name`, `album_name` and `duration` (whole seconds, when known), through `/usr/bin/curl` (`platform::lyrics`): HTTPS only, no redirects followed, TLS 1.2+, 10 s, 256 KB (`--max-filesize` and checked again on what came back), values passed as separate `--data-urlencode name=value` arguments (curl encodes them; never through a shell; `name=` keeps a value starting with `@` from being read as a file), user agent `LiteNotch (https://github.com/tangnatta/LiteNotch)` and nothing about the user or the build. 200 = lyrics, 404 = none found, 429 = wait `Retry-After` (at least 60 s), anything else = failed; never retried in a loop (see Lyrics above). Settings › Privacy lists it under Sent out. The update check, claude.ai once Claude Desktop is connected, and api.anthropic.com once Claude Code is connected from Settings › Agents; Apple's software update and Homebrew (formulae.brew.sh, only when its cache is missing) from the Utilities tab, each only when its switch is on** (Connect is the consent; see the usage notes). The update check (`core::update`,
   `platform::update`): `Effect::CheckUpdate` runs `/usr/bin/curl` (HTTPS only,
   10 s, size-limited, a generic user agent, no identifier or version sent) against
   GitHub's releases API for this repository only, from the "Check for updates"
@@ -1857,6 +1891,7 @@ alone and only that result counts. `--serial` runs them one at a time:
 | pair | two countdowns side by side in the closed notch | ≤ 1.0 % | ≤ 30 MB |
 | body | the panel open on Home showing the water and stretch gauges (wave animating) | ≤ 1.5 % | ≤ 40 MB |
 | bodyclosed | the closed notch showing the water gauge (redrawn once per percent) | ≤ 1.0 % | ≤ 30 MB |
+| lyrics | the panel open on Music in the lyrics view, a stand-in track with stand-in synced lyrics (a line every 4 s; no network). Dec 2026: 0.65 %, 28 MB | ≤ 1.5 % | ≤ 40 MB |
 | homemusic | the panel open on Home with a wide music tile playing (progress ring, time left each second). Dec 2026: 0.05–0.10 %, 26 MB | ≤ 1.5 % | ≤ 40 MB |
 | dayover | the closed notch on day progress after the day ended (every icon change past; `ChangeSchedule` hands SwiftUI only times to come, `.explicit` with past ones redrew nonstop) | ≤ 1.0 % | ≤ 30 MB |
 | notes | the panel open on the Notes tab, a 200-line note (styles, three lists, a table; `BenchNotesSource`, never the real Notes) in the editor, keyboard held as after a click. Dec 2026: 0.05 %, 28 MB | ≤ 1.5 % | ≤ 40 MB |
@@ -1947,6 +1982,25 @@ Other vendors' undocumented formats and endpoints (see How it works):
   and the `Claude Code-credentials` Keychain item.
 
 ## Decisions and why
+
+- Lyrics come from LRCLIB (Dec 2026, owner-approved): free, no key, synced
+  LRC. The request goes through `/usr/bin/curl` like the update check, so
+  no HTTP library is added; parsing is in the core so it is tested without
+  the network. Fetched once the view has been opened in the run, not only
+  while it is on screen, so the next song's words are there when the user
+  looks; before the first opening nothing leaves the Mac. Kept in memory
+  only (50 tracks): lyrics are someone else's text and need no history.
+- The tab bar's outer glyphs line up with the page content (Dec 2026,
+  reported): its inset is `ear + 8` (`TabBar.inset`), the 13 pt glyph
+  centred in a 26 pt button then sits 1.5 pt inside the content's
+  `ear + 14` edge (it was 3 pt outside on the left, 2 pt past on the right).
+  To keep six pages beside a notch (`OverflowTests`, 629 of 630 pt), the
+  gap around the camera went from 24 to 20 pt (10 each side). Checked with
+  snapshots of all four layouts, not in the running app.
+- Home's day card draws its sky again (Dec 2026, reported): the opaque
+  `NB.tile` fill of Direction B's `Card` covered the `DaySky` behind it;
+  `Card(tile:)` leaves the fill out under the sky
+  (`testTheDayCardWithSunIconsDrawsTheSky`).
 
 - SwiftUI shell instead of a Rust GUI toolkit or Tauri: the notch needs an
   `NSPanel` above the menu bar with native animation, and a webview would

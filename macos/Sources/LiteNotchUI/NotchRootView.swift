@@ -975,9 +975,15 @@ struct ExpandedView: View {
                     .padding(.top, NSpace.m)
                     .padding(.bottom, NPanel.bottomInset)
             } else {
-                TabBar(model: model, ear: ear)
-                    .frame(height: headerHeight)
-                    .zIndex(1)
+                Group {
+                    if model.lyricsOpen && model.tab == .music {
+                        LyricsBar(model: model).padding(.horizontal, TabBar.inset(ear))
+                    } else {
+                        TabBar(model: model, ear: ear)
+                    }
+                }
+                .frame(height: headerHeight)
+                .zIndex(1)
                 if let vm {
                     Group {
                         switch model.tab {
@@ -1133,7 +1139,9 @@ struct TabBar: View {
         HStack(spacing: NSpace.xs) {
             ForEach(Self.left(settings, fits: fits), id: \.self) { tabButton($0) }
             moreButton(more)
-            Spacer(minLength: model.layout.island || !model.hasNotch ? 0 : model.notch.width + NSpace.xxl)
+            // 10 pt each side of the camera (12 before the outer insets grew by 2
+            // to line up with the page; six pages beside a notch need it).
+            Spacer(minLength: model.layout.island || !model.hasNotch ? 0 : model.notch.width + NSpace.xxl - NSpace.xs)
             if model.homeEditing {
                 // While Home is edited the switches give way to Add and Done.
                 barIcon("plus", on: model.homeCatalogue)

@@ -289,6 +289,49 @@ fn main() {
     media(&mut c);
     out.push(("peek-track", c));
 
+    // The Music page's lyrics view: off, synced (a minute in), plain.
+    for (name, body) in [
+        ("lyrics-off", None),
+        (
+            "lyrics",
+            Some(
+                r#"{"syncedLyrics":"[02:40.00]The river runs below the hill\n[02:46.50]And carries what the morning brings\n[02:53.00]I count the stones, I hold them still\n[02:59.20]While somewhere far a blackbird sings\n[03:05.80]\n[03:12.00]So let the water find its way\n[03:18.40]Past every gate we thought we'd keep\n[03:24.90]And if you ask me why I stay\n[03:31.30]It's for the quiet, not the sleep"}"#,
+            ),
+        ),
+        (
+            "lyrics-plain",
+            Some(
+                r#"{"syncedLyrics":null,"plainLyrics":"The river runs below the hill\nAnd carries what the morning brings\n\nI count the stones, I hold them still\nWhile somewhere far a blackbird sings"}"#,
+            ),
+        ),
+    ] {
+        let mut c = populated();
+        media(&mut c);
+        after_peek(&mut c);
+        let mut s = c.settings().clone();
+        s.media.lyrics = body.is_some();
+        c.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            T0 + 1,
+        );
+        let fx = c.apply(Input::Command(Command::LyricsShow { on: true }), T0 + 1);
+        if let (Some(body), Some(litenotch_core::state::Effect::FetchLyrics(track))) =
+            (body, fx.first())
+        {
+            let answer = litenotch_core::lyrics::Answer::Body(body.to_string());
+            c.apply(
+                Input::LyricsFetched {
+                    track: track.clone(),
+                    answer,
+                },
+                T0 + 1,
+            );
+        }
+        out.push((name, c));
+    }
+
     let mut c = populated();
     media(&mut c);
     c.apply(Input::Command(Command::PomodoroToggle), T0);

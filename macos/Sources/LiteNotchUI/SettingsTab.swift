@@ -90,7 +90,7 @@ enum SettingsSearch {
             return ["Day progress", "Starts", "Ends", "Days", "Icon", "Animate", "Home's big card", "Water & stretch", "Show"]
         case .music:
             return [
-                "Show now playing", "Progress ring",
+                "Show now playing", "Progress ring", "Lyrics",
             ]
         case .calendar: return ["Show calendar events", "Notify me before it starts", "Notify me when it starts"]
         case .clipboard:
@@ -769,6 +769,7 @@ struct SettingsTab: View {
             toggle(
                 "Progress ring", $draft.media.progressRing,
                 caption: "Fills around the artwork as the song plays.")
+            toggle("Lyrics", $draft.media.lyrics, caption: LyricsText.privacy)
         }
     }
 
@@ -1133,6 +1134,7 @@ struct SettingsTab: View {
                 "Sent out",
                 caption: """
                     GitHub: update checks, from the button or Check automatically.
+                    lrclib.net: the song\u{2019}s title, artist, album and length, only with Lyrics on.
                     claude.ai: usage limits, once Claude Desktop is connected.
                     api.anthropic.com: usage limits, once Claude Code is connected.
                     Apple software update: the Utilities tab\u{2019}s update check.

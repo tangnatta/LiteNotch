@@ -11,12 +11,13 @@ struct ApprovalHeader: View {
     /// The shown request's countdown, with `agent.approval_ring`.
     var countdown: (endsAtMs: Int, totalSecs: Int)?
     var step: (Int) -> Void = { _ in }
+    var isQuestion = false
 
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: NSpace.s) {
                 ApprovalDot(size: 8, color: NT.accent, countdown: countdown)
-                Text(verbatim: "Approval needed").nfont(.emphasis).foregroundStyle(NT.text1)
+                Text(verbatim: isQuestion ? "Question" : "Approval needed").nfont(.emphasis).foregroundStyle(NT.text1)
             }
             Spacer(minLength: gap)
             if total > 1 {

@@ -957,8 +957,9 @@ struct ExpandedView: View {
                 let ring = vm?.settings.agent.approvalRing ?? false
                 ApprovalHeader(
                     index: i + 1, total: pending.count, gap: headerGap, ear: ear,
-                    countdown: ring ? (request.expiresMs, vm?.settings.agent.approvalTimeoutSecs ?? 0) : nil
-                ) { model.stepApproval($0) }
+                    countdown: ring ? (request.expiresMs, vm?.settings.agent.approvalTimeoutSecs ?? 0) : nil,
+                    step: { model.stepApproval($0) }, isQuestion: !request.questions.isEmpty
+                )
                 // Each request's ring starts from its own level.
                 .id(request.id)
                 .frame(height: headerHeight)

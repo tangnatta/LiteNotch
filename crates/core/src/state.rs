@@ -2916,10 +2916,9 @@ impl Core {
             .iter()
             .filter(|s| s.status != AgentStatus::Ended && s.app.as_deref() == Some(front))
             .max_by_key(|s| s.last_event_ms);
-        let Some(session) = session else {
-            // A known terminal with no session heard from yet: Claude Code.
-            return TERMINAL_APPS.contains(&front).then_some(Agent::Claude);
-        };
+        // A terminal with no session heard from shows nothing: falling back
+        // to Claude put Claude's gauges over every terminal (reported Dec 2026).
+        let session = session?;
         match session.id.split_once(':').map(|(p, _)| p) {
             Some("codex") => codex.then_some(Agent::Codex),
             Some("antigravity") => antigravity.then_some(Agent::Antigravity),
@@ -6642,6 +6641,16 @@ mod tests {
     }
 
     /// The app in front, with the gauges turned on (off by default).
+    /// A Claude Code session heard from Terminal, so its gauges show there.
+    fn terminal_session(c: &mut Core) {
+        c.hook(
+            &json!({"hook_event_name":"Stop","session_id":"t1","cwd":"/w",
+                    "litenotch_app":"com.apple.Terminal"})
+            .to_string(),
+            T0,
+        );
+    }
+
     fn front(c: &mut Core, app: &str) {
         if !c.settings().agent.usage_gauges {
             set(c, |s| s.agent.usage_gauges = true);
@@ -6683,8 +6692,8 @@ mod tests {
     #[test]
     fn the_core_wakes_when_a_shown_gauge_resets() {
         let mut c = core();
-        front(&mut c, "com.apple.Terminal");
-        claude_limits(&mut c);
+        front(&mut c, "com.anthropic.claudefordesktop");
+        desktop_limits(&mut c);
         let reset = 1_700_010_000_000;
         assert_eq!(c.next_deadline(), Some(reset), "wakes at the 5h reset");
         c.apply(Input::Tick, reset);
@@ -6693,11 +6702,8 @@ mod tests {
             0.0,
             "the 5h gauge drops to 0 %"
         );
-        assert_eq!(
-            c.next_deadline(),
-            Some(1_700_500_000_000),
-            "then the weekly reset"
-        );
+        let weekly = 1_700_500_000_000;
+        assert_eq!(c.next_deadline(), Some(weekly), "then the weekly reset");
     }
 
     #[test]
@@ -6737,6 +6743,7 @@ mod tests {
     #[test]
     fn a_login_reading_past_its_reset_gives_way_to_the_new_window() {
         let mut c = core();
+        terminal_session(&mut c);
         set(&mut c, |s| s.agent.oauth_usage = true);
         front(&mut c, "com.apple.Terminal");
         let reset = 1_700_017_200_000; // 2023-11-15T03:00:00Z
@@ -6915,11 +6922,14 @@ mod tests {
         front(&mut c, "com.example.editor");
         assert_eq!(c.gauge_agent(), None, "not a terminal, no session there");
         front(&mut c, "com.mitchellh.ghostty");
+        assert_eq!(c.gauge_agent(), None, "a terminal before any hook");
+        front(&mut c, "com.apple.Terminal");
         assert_eq!(
             c.gauge_agent(),
-            Some(Agent::Claude),
-            "a terminal before any hook"
+            None,
+            "another terminal, no session of its own"
         );
+        front(&mut c, "com.mitchellh.ghostty");
         session(&mut c, "s1", T0);
         assert_eq!(c.gauge_agent(), Some(Agent::Claude));
         session(&mut c, "codex:s2", T0 + 10);

@@ -1342,9 +1342,11 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   polled; kept in memory only). `Core::gauge_agent` picks whose limits to
   show: Claude for Claude Desktop (`CLAUDE_APPS`), Codex for OpenAI's app
   (`CODEX_APPS`, only with `codex_usage`), and for any other app the agent
-  of its most recent session (`litenotch_app`), or Claude for a known
-  terminal or editor with no session heard from yet (`TERMINAL_APPS`,
-  mirrored in the shell, checked by `ParityTests`). The closed notch then
+  of its most recent session (`litenotch_app`); a terminal or editor
+  with no session heard from there shows none. It used to fall back to
+  Claude for a known terminal (`TERMINAL_APPS`, still mirrored in the
+  shell for the login reading, checked by `ParityTests`), which put
+  Claude's gauges over every terminal (reported Dec 2026). The closed notch then
   shows `ActivityKind::Usage` alone: two gauges, the short window left and
   the long one right (`UsageGauge.swift`), a ring with the percentage or a
   bar (`gauge_style`), each marked with its window (`UsageGauge.mark`:

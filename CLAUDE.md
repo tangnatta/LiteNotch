@@ -304,7 +304,13 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (`DaySchedule`). The day turns over at 03:00 local (`ROLLOVER_MS`), so a
   late night still counts as the day it started; the core wakes once then.
   Settings › Day
-  holds it all. The icon (`day.icons`) is Default, the time of day
+  holds it all; the hours are one strip (`DayHoursPicker`, from the owner's
+  reference picture: Before work, Work hours, After work on `DaySky`
+  gradients) with two handles, dragged or moved by ← / →, in half-hour steps
+  at least an hour apart (the core still keeps 30 minutes, so nothing saved
+  changes until a handle moves). It replaced the two − / + rows. Unit tests
+  and snapshots only; dragging and the arrow keys have not been tried in the
+  running app. The icon (`day.icons`) is Default, the time of day
   (`Format.daySymbol`): horizon before the start, sun until 3 h before
   the end, horizon, then moon; or Grow a tree (`GrowthIcon.swift`,
   `Format.growthStage`): seed before the start, two leaves to 33 %,

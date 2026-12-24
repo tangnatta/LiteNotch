@@ -125,6 +125,11 @@ enum NT {
     /// Tint of Liquid Glass in the dark scheme only (`PanelFill`): untinted
     /// dark glass let a bright window behind wash out the panel's text.
     static let glassDarkTint = Color(white: 0.08).opacity(0.4)
+    /// Stars, words and handles drawn on a sky picture (`DayHoursPicker`),
+    /// which is opaque and so the same in both schemes.
+    static let skyInk = Color.white
+    /// A dune on that sky; two overlap under the words so they read on day blue.
+    static let skyShade = Color.black.opacity(0.25)
     /// Knob of a switched-off toggle.
     static let knob = dynamic(dark: NSColor(white: 1, alpha: 0.85), light: .white)
 

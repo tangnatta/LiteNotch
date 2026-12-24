@@ -27,7 +27,7 @@ counted per file and may only go down.
 | Kind | Use | Values |
 |---|---|---|
 | Type | `.nfont(NType.x)` | caption 10.5 · captionStrong 10.5 semibold · body 12 · bodyMedium 12 medium · emphasis 12 semibold · title 13.5 semibold · heading 17 semibold · display 26 semibold · badge 9 bold · wing 12 semibold (closed notch, peeks) · hero 52 light + heroUnit 26 · heroSmall 36 + heroSmallUnit 18 (half-width card) |
-| Colour | `NT.x` | text1 · text2 · text3 · fill · fillHi · hairline · panel · glassDarkTint (Liquid Glass in the dark scheme only) · knob (a switched-off toggle) · accent (user's; accentText for text and icons, onAccent on it) · allow (green) · deny (red) · warning · denyRGB, warningRGB (the same two as numbers, for contrast tests) · grow · agent(claude/codex/antigravity) (the usage chart's series: orange, teal, blue) |
+| Colour | `NT.x` | text1 · text2 · text3 · fill · fillHi · hairline · panel · glassDarkTint (Liquid Glass in the dark scheme only) · knob (a switched-off toggle) · skyInk and skyShade (stars, words, handles and dunes on the office-hours sky, the same in both schemes because the picture is opaque) · accent (user's; accentText for text and icons, onAccent on it) · allow (green) · deny (red) · warning · denyRGB, warningRGB (the same two as numbers, for contrast tests) · grow · agent(claude/codex/antigravity) (the usage chart's series: orange, teal, blue) |
 | Glyph | `.glyph(NGlyph.x)` | tiny 9 · small 11 · regular 12 · large 20 · wing 11.5 semibold (closed notch, peeks) |
 | Radius | `NT.x` | radiusContainer 14 · radiusControl 8 |
 | Chart dim | `NT.chartDim` | 0.25 for chart series or bars other than the one hovered or picked (was 0.45 by hand in the usage chart; too close to lit to read a single agent) |
@@ -55,7 +55,7 @@ Pick one; a seventh needs a reason.
 ## Components to reuse
 
 `BackButton` (the one way back from a page in a tab), `ApprovalDot` (the approval's dot, optionally with its countdown ring), `StatusTag` (a state word in a capsule; tones neutral, strong, accent, accentOutline, warning), `NotchToggle`, `IconButton`, `TextPill`, `ConfirmPill`, `SegmentedPill`, `TextSwitch` (a choice as plain words, the chosen one bold; for a choice inside a page that already has pills above it, so pills are not stacked),
-`SearchField`, `MiniStepper`, `ProgressBar`, `SectionLabel`, `Card`, `Hairline`,
+`SearchField`, `MiniStepper`, `DayHoursPicker` (office hours: a strip of `DaySky` with two handles over a time ruler; drag or ←/→, half-hour steps), `ProgressBar`, `SectionLabel`, `Card`, `Hairline`,
 `EmptyState` (a whole tab) and `EmptyRowText` (a row with nothing to show), `WarningText`, `NotchScroll`, `.rowHover()`, `.controlHover()`, `Chevron`, `roundButton` (a filled round icon button: Timer, Meeting; Home's small `playPause` is private to `HomeTab.swift`).
 
 ## States
@@ -73,6 +73,7 @@ takes key focus except while a number is being typed.
 | `SegmentedPill` | `NT.fill` on an option | none | none | `NT.disabledOpacity` on the row |
 | `TextSwitch` | none | none | none | not used |
 | `NotchToggle` | none | none | none | `NT.disabledOpacity` on the row |
+| `DayHoursPicker` handle | resize pointer | none | accent ring; ← / → move it | not used |
 | `MiniStepper` | `NT.fill` on − / + | none | while typing: the field has the keyboard; Escape restores, a click elsewhere ends it | not used |
 | Approval and question buttons | none | none | none | `NT.disabledOpacity`, never hidden except Allow on a truncated request |
 

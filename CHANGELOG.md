@@ -31,6 +31,8 @@ the section in the pull request that bumps the version in `Cargo.toml`.
   it out of the bars.
 
 ### New
+- **Office hours as a strip** (Settings › Day): drag the two handles over
+  a day-and-night sky, or focus one and press ← / →.
 - **Lid mode limit** (Settings › Keep awake › Lid mode ends after): 4, 8,
   12 or 24 hours. It counts only while the lid is closed or nobody is
   using the Mac; opening the lid or typing starts it over.

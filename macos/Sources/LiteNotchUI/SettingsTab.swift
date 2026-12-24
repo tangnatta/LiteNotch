@@ -46,9 +46,9 @@ enum SettingsSearch {
             return [
                 "Launch at login", "Open on hover", "Show on every display", "Show Mac tab", "Homebrew updates", "Battery health",
                 "Build folders",
-                "Open the panel with a shortcut", "Latest screenshot in Clipboard", "Battery in the notch",
-                "Warn when the Mac is hot", "Announce for VoiceOver", "Theme", "Accent", "Notch style", "Attached", "Island",
-                "Notch", "Closed notch", "Shrink", "Custom", "Keys", "Check automatically",
+                "Open the panel with a shortcut", "Latest screenshot in Clipboard", "Briefly show battery changes",
+                "Briefly show when the Mac is hot", "Announce for VoiceOver", "Theme", "Accent", "Notch style", "Attached", "Island",
+                "Style", "Closed notch", "Shrink", "Custom", "Keys", "Check automatically",
                 "Shrink in full screen", "Panel", "Liquid Glass", "Check for updates", "Show welcome again", "Quit LiteNotch",
             ]
         case .notch:
@@ -58,33 +58,33 @@ enum SettingsSearch {
         case .day:
             return [
                 "Day progress", "Starts", "Ends", "Days", "Icon", "Animate", "Eye break", "Water", "Stretch",
-                "Home's big card", "Show",
+                "Home's big card", "Water & stretch", "Show",
             ]
         case .timer:
             return [
                 "Focus", "Pomodoro", "Short break", "Long break", "Rounds before a long break", "Auto-start breaks",
-                "Auto-start focus", "Heads-up before it ends", "Sound when time is up", "Sound", "A few words after a break",
-                "Remind me if I keep working on a break", "Quiet during meetings",
+                "Auto-start focus", "Briefly show time left", "Sound when time is up", "Sound", "Briefly show a few words after a break",
+                "Notify me if I keep working on a break", "Quiet during meetings",
             ]
         case .music:
             return [
-                "Show now playing", "Progress ring", "Show a new song for a moment", "Speaker", "Microphone", "Camera",
+                "Show now playing", "Progress ring", "Briefly show a new song", "Speaker", "Microphone", "Camera",
                 "Headphones",
-                "Show when the microphone is on", "Show when the camera is on", "Show a new speaker for a moment",
+                "Show when the microphone is on", "Show when the camera is on", "Briefly show a new speaker",
             ]
         case .notifications:
             return [
                 "Show notifications", "Notifications from other apps", "Accessibility", "Banner stays for",
                 "Hold during focus", "Already allowed it?",
             ]
-        case .calendar: return ["Show calendar events", "Remind before it starts", "Tell me when it starts"]
+        case .calendar: return ["Show calendar events", "Notify me before it starts", "Notify me when it starts"]
         case .notes: return ["Show Notes tab", "Shortcuts while typing in a note"]
         case .clipboard:
             return ["Clipboard history", "Keep after restart", "History size", "Skip passwords", "Open history with a shortcut", "Keys"]
         case .agents:
             return [
                 "Claude Code", "Claude Desktop", "Codex", "Antigravity", "Hooks", "Limits in the notch", "Usage gauges",
-                "Gauge colour", "Show cost in", "Baht to a dollar", "Alert near the limit", "Show agent activity",
+                "Gauge colour", "Show cost in", "Baht to a dollar", "Notify me near a usage limit", "Show agent activity",
                 "Wait for my answer", "Countdown ring", "Approval",
             ]
         case .keepAwake:
@@ -270,10 +270,10 @@ struct SettingsTab: View {
             caption: "Clicking the notch always opens it.")
         toggle(
             "Show on every display", $draft.general.allScreens,
-            caption: "When off, it shows on the built-in or main display only.")
+            caption: "Off: the built-in or main display only.")
         toggle(
             "Show Mac tab", $draft.mac.enabled,
-            caption: "Free space, caches to clean, large downloads and macOS updates.")
+            caption: "Free space, caches, big downloads and macOS updates.")
         if draft.mac.enabled {
             toggle(
                 "Homebrew updates", $draft.mac.brew,
@@ -282,10 +282,10 @@ struct SettingsTab: View {
             )
             toggle(
                 "Battery health", $draft.mac.batteryHealth,
-                caption: "The Mac tab shows the battery\u{2019}s capacity and charge cycles.")
+                caption: "Capacity and charge cycles, in the Mac tab.")
             toggle(
                 "Build folders", $draft.mac.buildFolders,
-                caption: "The Mac tab lists node_modules, target and .build folders in a folder you choose.")
+                caption: "Lists build folders inside a folder you choose.")
         }
         toggle(
             "Open the panel with a shortcut", $draft.general.panelShortcut,
@@ -295,13 +295,13 @@ struct SettingsTab: View {
         }
         toggle(
             "Latest screenshot in Clipboard", $draft.clipboard.screenshots,
-            caption: "The newest screenshot from the last 10 minutes, to copy or drag into another app.")
+            caption: "The last 10 minutes\u{2019} newest, to copy or drag out.")
         toggle(
-            "Battery in the notch", $draft.peek.battery,
-            caption: "A moment\u{2019}s note when the charger goes in or out, and at 20% and 10% left.")
+            "Briefly show battery changes", $draft.peek.battery,
+            caption: "Charger in or out, and 20% and 10% left.")
         toggle(
-            "Warn when the Mac is hot", $draft.peek.thermal,
-            caption: "A moment\u{2019}s note when macOS reports the Mac running warm or hot.")
+            "Briefly show when the Mac is hot", $draft.peek.thermal,
+            caption: "When macOS reports it running warm or hot.")
         toggle(
             "Announce for VoiceOver", $draft.general.announce,
             caption: "Says when an agent needs approval (name and tool) or a notification shows (title only).")
@@ -333,7 +333,7 @@ struct SettingsTab: View {
     }
 
     @ViewBuilder private var moreLookRows: some View {
-        row("Notch", caption: "Attached hangs from the top edge. Island floats inside the menu bar.") {
+        row("Style", caption: "Attached hangs from the top. Island floats in the menu bar.") {
             SegmentedPill(
                 options: [(NotchStyle.attached, "Attached"), (NotchStyle.island, "Island")],
                 selection: Binding(
@@ -352,7 +352,7 @@ struct SettingsTab: View {
                         set: { draft.appearance.closedNotch = $0 }),
                     label: "Closed notch", height: NControl.small)
             }
-            wideRow("Shrink", caption: "A thin strip at the top edge instead of the closed notch.") {
+            wideRow("Shrink", caption: "A thin strip instead of the closed notch.") {
                 SegmentedPill(
                     options: [
                         (ShrinkChoice.off, "Default"), (ShrinkChoice.whenEmpty, "When empty"),
@@ -365,11 +365,11 @@ struct SettingsTab: View {
             }
             toggle(
                 "Shrink in full screen", $draft.general.shrinkFullScreen,
-                caption: "A thin strip while a video or app is full screen. Peeks and notifications still show.")
+                caption: "A thin strip in full screen; notes still show.")
         } else {
             // Beside a camera housing the only useful choice is to keep
             // the sides clear: an empty notch already is just the notch.
-            row("Shrink", caption: "Nothing beside the notch while closed. Peeks and notifications still show.") {
+            row("Shrink", caption: "Nothing beside the notch; notes still show.") {
                 SegmentedPill(
                     options: [(ShrinkChoice.off, "Default"), (ShrinkChoice.always, "Always")],
                     selection: Binding(
@@ -459,7 +459,7 @@ struct SettingsTab: View {
         let reason = GlassSupport.unavailableReason
         let caption =
             reason.map { "Liquid Glass: \($0)" }
-            ?? (model.hasNotch ? "" : "Glass also covers the closed notch when it matches the theme.")
+            ?? (model.hasNotch ? "" : "Also covers a closed notch that matches the theme.")
         return row("Panel", caption: caption) {
             SegmentedPill(
                 options: [(MaterialChoice.solid, "Solid"), (MaterialChoice.glass, "Glass")],
@@ -533,10 +533,10 @@ struct SettingsTab: View {
         toggle("Auto-start breaks", $draft.pomodoro.autoStartBreaks)
         toggle("Auto-start focus", $draft.pomodoro.autoStartFocus)
         Hairline().padding(.vertical, NSpace.xxs)
-        wideRow("Heads-up before it ends", caption: "Focus sessions and the timer show the time left for a moment.") {
+        wideRow("Briefly show time left", caption: "Before a focus session or the timer ends.") {
             SegmentedPill(
                 options: SettingsLimits.timeWarningSecs.map { ($0, $0 == 0 ? "Off" : $0 == 600 ? "10 min" : "\($0 / 60)") },
-                selection: $draft.peek.timeWarningSecs, label: "Heads-up before it ends", height: NControl.small)
+                selection: $draft.peek.timeWarningSecs, label: "Time left heads-up", height: NControl.small)
         }
         toggle(
             "Sound when time is up", $draft.sound.enabled,
@@ -548,20 +548,20 @@ struct SettingsTab: View {
         }
         Hairline().padding(.vertical, NSpace.xxs)
         toggle(
-            "A few words after a break", $draft.peek.breakQuote,
-            caption: "The closed notch shows a short line of encouragement when a break ends.")
+            "Briefly show a few words after a break", $draft.peek.breakQuote,
+            caption: "A short line of encouragement.")
         toggle(
-            "Remind me if I keep working on a break", $draft.peek.stillWorking,
-            caption: "Checks a few times during a break whether the keyboard or mouse is in use.")
+            "Notify me if I keep working on a break", $draft.peek.stillWorking,
+            caption: "Checks for keyboard or mouse use during a break.")
         toggle(
             "Quiet during meetings", $draft.peek.quietInMeetings,
-            caption: "No eye, water, stretch or break reminders while a calendar event is on. Needs Calendar.")
+            caption: "No wellbeing reminders during events. Needs Calendar.")
     }
 
     @ViewBuilder private var day: some View {
         toggle(
             "Day progress", $draft.day.enabled,
-            caption: "Shows how much of your working day has passed, in the closed notch and on Home.")
+            caption: "How much of your working day has passed.")
         if draft.day.enabled {
             row("Starts") {
                 TimeStepper(
@@ -584,7 +584,7 @@ struct SettingsTab: View {
             wideRow(
                 "Icon",
                 caption: draft.day.icons == .tree
-                    ? "A plant that grows through the day, green in the closed notch."
+                    ? "A plant that grows through the day."
                     : "Sun and moon by the time of day."
             ) {
                 SegmentedPill(
@@ -599,28 +599,28 @@ struct SettingsTab: View {
             }
             toggle(
                 "Animate", $draft.day.motion,
-                caption: "The sun turns slowly, the tree sways. Off, the icon is still and costs nothing.")
+                caption: "The sun turns slowly, the tree sways.")
         }
         // Eye break, water and stretch: like day progress, a quiet reading
         // of the day that Home can show; on or off apart from it.
         Hairline().padding(.vertical, NSpace.xxs)
-        wideRow("Eye break", caption: "A quick blink and look away, every so many minutes at the Mac.") {
+        wideRow("Eye break", caption: "Blink and look away, every so many minutes.") {
             SegmentedPill(
                 options: SettingsLimits.eyeBreakMins.map { ($0, $0 == 0 ? "Off" : $0 == 20 ? "20 min" : "\($0)") },
                 selection: $draft.peek.eyeBreakMins, label: "Eye break", height: NControl.small)
         }
         toggle(
             "Water", gauge($draft.body.waterMins, SettingsLimits.waterMins),
-            caption: "Runs down while you\u{2019}re at the Mac. A 200 ml cup fills half; spaced-out cups count more.")
+            caption: "Runs down as you work; tap a cup to refill.")
         toggle(
             "Stretch", gauge($draft.body.stretchMins, SettingsLimits.stretchMins),
-            caption: "Tap once for each stretch. The notch says so at 20 % and when either runs out.")
+            caption: "Runs down as you work; tap once per stretch.")
         // Home's big card shows the day, the gauges or the music; all three
         // are set on this page, so the choice lives here too.
         Hairline().padding(.vertical, NSpace.xxs)
         wideRow("Home's big card", caption: homeCardCaption) {
             SegmentedPill(
-                options: [(HomeCard.auto, "Auto"), (.day, "Day"), (.media, "Music"), (.body, "Body")],
+                options: [(HomeCard.auto, "Auto"), (.day, "Day"), (.media, "Music"), (.body, "Water & stretch")],
                 selection: $draft.day.homeCard, label: "Home's big card", height: NControl.small,
                 symbols: ["wand.and.stars", "sun.max", "music.note", "figure.mind.and.body"])
         }
@@ -655,7 +655,7 @@ struct SettingsTab: View {
         }
         switch draft.day.homeCard {
         case .body: return "Water and stretch gauges, always."
-        case .auto: return "Water and stretch when low, a new song for a minute, then the day or music."
+        case .auto: return "Low gauges or a new song first, then the day or music."
         case .day: return "How far through the day, always."
         case .media: return "Now playing, always."
         }
@@ -664,13 +664,13 @@ struct SettingsTab: View {
     @ViewBuilder private var music: some View {
         toggle(
             "Show now playing", $draft.media.enabled,
-            caption: "Shows and controls what\u{2019}s playing in any app.")
+            caption: "See and control what\u{2019}s playing in any app.")
         toggle(
             "Progress ring", $draft.media.progressRing,
-            caption: "A ring around the artwork in the closed notch fills as the song plays.")
+            caption: "Fills around the artwork as the song plays.")
         toggle(
-            "Show a new song for a moment", $draft.peek.trackChange,
-            caption: "The closed notch shows the title when the song changes.")
+            "Briefly show a new song", $draft.peek.trackChange,
+            caption: "Its title, when the song changes.")
         if let audio = model.app?.audio {
             Hairline().padding(.vertical, NSpace.xxs)
             row("Speaker") { AudioDevicePicker(devices: audio, output: true) }
@@ -678,13 +678,13 @@ struct SettingsTab: View {
         }
         toggle(
             "Show when the microphone is on", $draft.notch.micInUse,
-            caption: "An orange microphone in the closed notch while any app is using one.")
+            caption: "An orange microphone while any app uses one.")
         toggle(
             "Show when the camera is on", $draft.notch.cameraInUse,
-            caption: "A green camera in the closed notch while any app is using one.")
+            caption: "A green camera while any app uses one.")
         toggle(
-            "Show a new speaker for a moment", $draft.peek.soundOutput,
-            caption: "The closed notch names the speaker or headphones when they change, as when AirPods connect.")
+            "Briefly show a new speaker", $draft.peek.soundOutput,
+            caption: "Its name, as when AirPods connect.")
     }
 
     @ViewBuilder private var notifications: some View {
@@ -730,9 +730,9 @@ struct SettingsTab: View {
         }
         Group {
             stepper(
-                "Remind before it starts", $draft.calendar.alertMinutes, SettingsLimits.alertMinutes, unit: "min",
+                "Notify me before it starts", $draft.calendar.alertMinutes, SettingsLimits.alertMinutes, unit: "min",
                 caption: draft.calendar.alertMinutes == 0 ? "No reminder." : "0 turns the reminder off.")
-            toggle("Tell me when it starts", $draft.calendar.alertAtStart)
+            toggle("Notify me when it starts", $draft.calendar.alertAtStart)
         }
         .dimmedWhenDisabled(!draft.calendar.enabled)
     }
@@ -740,7 +740,7 @@ struct SettingsTab: View {
     @ViewBuilder private var notes: some View {
         toggle(
             "Show Notes tab", $draft.notes.enabled,
-            caption: "Read and edit your Apple Notes from the notch. Asks to control Notes.")
+            caption: "Your Apple Notes in the notch. Asks to control Notes.")
         Hairline().padding(.vertical, NSpace.xxs)
         Text(verbatim: "Shortcuts while typing in a note").nfont(.captionStrong).foregroundStyle(NT.text2)
         ForEach(NotesText.shortcuts, id: \.keys) { s in
@@ -757,11 +757,11 @@ struct SettingsTab: View {
 
     private var calendarCaption: String {
         if !draft.calendar.enabled {
-            return "A Calendar tab, your next event on Home and a reminder before it starts. Asks to see your calendars."
+            return "A Calendar tab and reminders. Asks to see your calendars."
         }
         switch model.calendarAccess {
         case .granted:
-            return "Events from the calendars in the Calendar app; add or change them in the Calendar tab. All-day events get no reminder."
+            return "From the Calendar app. All-day events get no reminder."
         case .denied: return "Waiting for permission."
         case .unknown: return "Asking for permission\u{2026}"
         }
@@ -772,7 +772,7 @@ struct SettingsTab: View {
         Group {
             toggle(
                 "Keep after restart", $draft.general.persistClipboard,
-                caption: "Saved on this Mac; when off, history is gone when LiteNotch quits.")
+                caption: "Saved on this Mac. Off: gone when LiteNotch quits.")
             stepper("History size", $draft.clipboard.maxItems, SettingsLimits.clipboardItems, step: 10, unit: "items")
             toggle(
                 "Skip passwords", $draft.clipboard.ignoreConcealed,
@@ -786,7 +786,7 @@ struct SettingsTab: View {
             SectionLabel(text: "Shortcut")
             toggle(
                 "Open history with a shortcut", $draft.clipboard.shortcut,
-                caption: "A small list at the pointer; Return pastes into the app you were in.")
+                caption: "A list at the pointer; Return pastes.")
             if draft.clipboard.shortcut {
                 keysRow(\.clipboard.shortcutKey).dimmedWhenDisabled(!draft.clipboard.enabled)
             }
@@ -848,7 +848,7 @@ struct SettingsTab: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         Hairline().padding(.vertical, NSpace.xxs)
-        row("Limits in the notch", caption: "While that agent\u{2019}s app or terminal is in front.") {
+        row("Limits in the notch", caption: "While that agent is in front.") {
             SegmentedPill(
                 options: [(UsageNotchChoice.off, "Off"), (.ring, "Ring"), (.bar, "Bar")],
                 selection: Binding(
@@ -857,7 +857,7 @@ struct SettingsTab: View {
                 label: "Limits in the notch", height: NControl.small)
         }
         if draft.agent.usageGauges {
-            row("Gauge colour", caption: "By usage: green while behind the reset line, orange past it, red when full.") {
+            row("Gauge colour", caption: "By usage: green, orange when running fast, red when full.") {
                 SegmentedPill(
                     options: [(GaugeColors.accent, "Accent"), (.usage, "By usage")],
                     selection: Binding(
@@ -880,17 +880,16 @@ struct SettingsTab: View {
                 caption: "Your own rate; LiteNotch fetches none.")
         }
         toggle(
-            "Alert near the limit", $draft.general.usageAlerts,
-            caption: "A notification when a limit is close.")
+            "Notify me near a usage limit", $draft.general.usageAlerts)
         toggle(
             "Show agent activity", $draft.agent.enabled,
-            caption: "Sessions and requests from connected agents appear in the notch.")
+            caption: "Sessions and requests from connected agents.")
         stepper(
             "Wait for my answer", $draft.agent.approvalTimeoutSecs, SettingsLimits.approvalSecs, step: 15, unit: "s",
             caption: "Then the agent asks in its terminal instead.")
         toggle(
             "Countdown ring", $draft.agent.approvalRing,
-            caption: "A ring round the approval dot drains as that wait runs out.")
+            caption: "A ring round the approval dot drains as time runs out.")
     }
 
     @ViewBuilder private var keepAwake: some View {
@@ -912,7 +911,7 @@ struct SettingsTab: View {
         if draft.caffeine.lidClosed {
             row(
                 "Lid mode ends after",
-                caption: "With the lid closed, or with nobody using the Mac. Opening the lid or typing starts it over."
+                caption: "Counts only with the lid shut or nobody there."
             ) {
                 SegmentedPill(
                     options: SettingsLimits.lidLimitHours.map { ($0, "\($0)h") },
@@ -925,7 +924,7 @@ struct SettingsTab: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         stepper("Stop keeping awake below", $draft.caffeine.batteryFloorPct, SettingsLimits.batteryFloor, step: 5, unit: "%")
-        VText("One limit for every mode, with the lid open or closed. 0 % means no limit: the Mac stays awake until the battery runs out.")
+        VText("0 % means no limit: awake until the battery runs out.")
             .nfont(.caption).foregroundStyle(NT.text2)
             .fixedSize(horizontal: false, vertical: true)
         if c.mode != .off && c.mode != .unknown && c.untilMs != nil {

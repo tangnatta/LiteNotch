@@ -186,14 +186,14 @@ struct NotchPriorityPane: View {
             Hairline().padding(.vertical, NSpace.xxs)
             option("Show two at once", "The second activity sits beside the first.", $config.twoPlaces)
             option(
-                "Dot when an agent is waiting", "A small dot until you open the session or its notice, or its terminal comes to the front.",
+                "Dot when an agent is waiting", "Until you open the session or go to its terminal.",
                 $config.waitingDot)
             option("Count the waiting agents", "Only on displays without a notch.", $config.waitingCount)
             Hairline().padding(.vertical, NSpace.xxs)
             HStack {
                 VStack(alignment: .leading, spacing: NSpace.xxs) {
                     Text(verbatim: "Order").nfont(.body).foregroundStyle(NT.text1)
-                    Text(verbatim: "The highest one running gets the notch. Switch one off to keep it on Home only.")
+                    Text(verbatim: "Highest running wins. Off keeps it on Home only.")
                         .nfont(.caption).foregroundStyle(NT.text3)
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 }

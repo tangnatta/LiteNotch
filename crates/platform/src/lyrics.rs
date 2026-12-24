@@ -7,11 +7,14 @@
 //! 10 s, 256 KB. Values go to curl as separate arguments, which encodes them;
 //! nothing is put through a shell.
 
+use std::io::Read;
 use std::process::{Command, Stdio};
 
 const CURL: &str = "/usr/bin/curl";
 const API: &str = "https://lrclib.net/api/get";
 pub const MAX_BYTES: usize = 256 * 1024;
+/// The body's cap plus room for the headers.
+const MAX_REPLY: usize = MAX_BYTES + 16 * 1024;
 const USER_AGENT: &str = "LiteNotch (https://github.com/tangnatta/LiteNotch)";
 
 /// What came back.
@@ -31,6 +34,7 @@ pub fn curl_args(
     duration_secs: Option<u64>,
 ) -> Vec<String> {
     let mut args: Vec<String> = [
+        "-q", // must be first: no ~/.curlrc
         "--silent",
         "--include",
         "--proto",
@@ -64,7 +68,7 @@ pub fn curl_args(
 
 /// Reads curl's `--include` output: the status line, headers, then the body.
 pub fn parse_reply(out: &[u8]) -> Reply {
-    if out.len() > MAX_BYTES + 16 * 1024 {
+    if out.len() > MAX_REPLY {
         return Reply::Failed;
     }
     let text = String::from_utf8_lossy(out);
@@ -93,15 +97,36 @@ pub fn parse_reply(out: &[u8]) -> Reply {
 
 /// Blocks for up to ten seconds; call it off the runtime thread.
 pub fn fetch(title: &str, artist: &str, album: &str, duration_secs: Option<u64>) -> Reply {
-    match Command::new(CURL)
-        .args(curl_args(title, artist, album, duration_secs))
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-    {
-        Ok(out) if out.status.success() => parse_reply(&out.stdout),
-        _ => Reply::Failed,
+    let mut curl = Command::new(CURL);
+    curl.args(curl_args(title, artist, album, duration_secs));
+    match output_capped(curl) {
+        Some(out) => parse_reply(&out),
+        None => Reply::Failed,
     }
+}
+
+/// The command's stdout, never holding more than `MAX_REPLY + 1` bytes:
+/// `--max-filesize` need not stop a reply that declares no length. `None`
+/// when it says more (it is killed) or fails.
+fn output_capped(mut command: Command) -> Option<Vec<u8>> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut out = Vec::new();
+    let read = child
+        .stdout
+        .take()?
+        .take(MAX_REPLY as u64 + 1)
+        .read_to_end(&mut out);
+    let fits = read.is_ok() && out.len() <= MAX_REPLY;
+    if !fits {
+        let _ = child.kill();
+    }
+    let ok = child.wait().ok()?.success();
+    (fits && ok).then_some(out)
 }
 
 #[cfg(test)]
@@ -111,6 +136,7 @@ mod tests {
     #[test]
     fn the_request_is_https_only_with_values_as_separate_arguments() {
         let args = curl_args("A & B?", "@etc/passwd", "x=y", Some(200));
+        assert_eq!(args[0], "-q", "~/.curlrc is not read");
         let has = |a: &str, b: &str| args.windows(2).any(|w| w == [a, b]);
         assert!(has("--proto", "=https"));
         assert!(
@@ -130,6 +156,16 @@ mod tests {
         for private in ["Authorization", "Cookie", "--cookie"] {
             assert!(!joined.contains(private), "{private}");
         }
+    }
+
+    #[test]
+    fn output_is_cut_off_at_the_cap() {
+        // `yes` never ends: without the cap this would fill memory.
+        assert_eq!(output_capped(Command::new("/usr/bin/yes")), None);
+        let mut echo = Command::new("/bin/echo");
+        echo.arg("hi");
+        assert_eq!(output_capped(echo), Some(b"hi\n".to_vec()));
+        assert_eq!(output_capped(Command::new("/usr/bin/false")), None);
     }
 
     #[test]

@@ -870,12 +870,16 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   `MediaProgress`, controls), the words on the right. Esc, the switch,
   another tab or closing the panel ends it (`setLyrics(false)` sends
   `lyrics_show`). The core carries `lyrics` in the view model only while
-  the view is on screen. **When it asks:** once the view has been opened
-  in this run and the setting is on, at most one request per track (title +
-  artist + album; needs a title and an artist), one at a time
-  (`Lyrics::wanted`, checked at the end of every `apply`). So with lyrics on,
-  each new track is asked for even while the view is closed, so it is ready
-  when the view opens; before the first opening nothing is sent. Answers
+  the view is on screen. **When it asks:** only while the view is on screen
+  and the setting is on, at most one request per track (title + artist +
+  album; needs a title and an artist), one at a time (`Lyrics::wanted`,
+  checked at the end of every `apply`). A track that plays with the view
+  closed is never sent. Asking for every later track once the view had been
+  opened, so it would be ready, was tried and dropped (security review,
+  Dec 2026): it kept sending titles, browser tabs' included, with the panel
+  closed. The reply is read through a capped pipe and curl is killed past
+  256 KB plus headers (`output_capped`), since `--max-filesize` need not
+  bind a reply with no length. Answers
   (lines, not found, instrumental) are kept in memory for the last 50 tracks
   (`CACHE_TRACKS`), never on disk. A failure is not retried until the user
   presses Try again or the track changes; a 429 blocks every request for
@@ -1863,7 +1867,7 @@ command after changing the core.
 - Tests must not write to the user's real pasteboard, `~/.claude`, or
   `~/Library/Application Support/LiteNotch`; use `store::temp_dir` and the
   `FakePorts` harness in `crates/app/src/runtime.rs`.
-- **Outgoing requests: lrclib.net once Lyrics is on (Settings › Music, off by default; owner-approved Dec 2026): `GET https://lrclib.net/api/get` with `track_name`, `artist_name`, `album_name` and `duration` (whole seconds, when known), through `/usr/bin/curl` (`platform::lyrics`): HTTPS only, no redirects followed, TLS 1.2+, 10 s, 256 KB (`--max-filesize` and checked again on what came back), values passed as separate `--data-urlencode name=value` arguments (curl encodes them; never through a shell; `name=` keeps a value starting with `@` from being read as a file), user agent `LiteNotch (https://github.com/tangnatta/LiteNotch)` and nothing about the user or the build. 200 = lyrics, 404 = none found, 429 = wait `Retry-After` (at least 60 s), anything else = failed; never retried in a loop (see Lyrics above). Settings › Privacy lists it under Sent out. The update check, claude.ai once Claude Desktop is connected, and api.anthropic.com once Claude Code is connected from Settings › Agents; Apple's software update and Homebrew (formulae.brew.sh, only when its cache is missing) from the Utilities tab, each only when its switch is on** (Connect is the consent; see the usage notes). The update check (`core::update`,
+- **Outgoing requests: lrclib.net once Lyrics is on (Settings › Music, off by default; owner-approved Dec 2026): `GET https://lrclib.net/api/get` with `track_name`, `artist_name`, `album_name` and `duration` (whole seconds, when known), through `/usr/bin/curl` (`platform::lyrics`; `-q` first, here and in the update check, so no `~/.curlrc` can add a proxy or redirects): HTTPS only, no redirects followed, TLS 1.2+, 10 s, 256 KB (`--max-filesize` and checked again on what came back), values passed as separate `--data-urlencode name=value` arguments (curl encodes them; never through a shell; `name=` keeps a value starting with `@` from being read as a file), user agent `LiteNotch (https://github.com/tangnatta/LiteNotch)` and nothing about the user or the build. 200 = lyrics, 404 = none found, 429 = wait `Retry-After` (at least 60 s), anything else = failed; never retried in a loop (see Lyrics above). Settings › Privacy lists it under Sent out. The update check, claude.ai once Claude Desktop is connected, and api.anthropic.com once Claude Code is connected from Settings › Agents; Apple's software update and Homebrew (formulae.brew.sh, only when its cache is missing) from the Utilities tab, each only when its switch is on** (Connect is the consent; see the usage notes). The update check (`core::update`,
   `platform::update`): `Effect::CheckUpdate` runs `/usr/bin/curl` (HTTPS only,
   10 s, size-limited, a generic user agent, no identifier or version sent) against
   GitHub's releases API for this repository only, from the "Check for updates"

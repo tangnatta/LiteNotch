@@ -71,6 +71,7 @@ dependencies = [
 name = "litenotch-app"
 version = "0.2.12-beta"
 dependencies = [
+ "libc",
  "litenotch-core",
  "litenotch-files",
  "litenotch-platform",

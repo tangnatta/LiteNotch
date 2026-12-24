@@ -89,15 +89,12 @@ pub struct Lyrics {
     pending: Option<Track>,
     failed: Option<Track>,
     blocked_until_ms: u64,
-    /// The view was opened this run: from then on each new track is asked for.
-    wanted: bool,
     showing: bool,
 }
 
 impl Lyrics {
     pub fn set_showing(&mut self, on: bool) {
         self.showing = on;
-        self.wanted |= on;
     }
 
     pub fn showing(&self) -> bool {
@@ -113,7 +110,7 @@ impl Lyrics {
     pub fn wanted(&mut self, track: Option<Track>, on: bool, now: u64) -> Option<Track> {
         let track = track?;
         if !on
-            || !self.wanted
+            || !self.showing
             || self.pending.is_some()
             || now < self.blocked_until_ms
             || self.failed.as_ref().is_some_and(|t| t.same(&track))
@@ -320,9 +317,9 @@ mod tests {
     }
 
     #[test]
-    fn asks_once_per_track_only_after_the_view_was_opened() {
+    fn asks_once_per_track_only_while_the_view_shows() {
         let mut l = Lyrics::default();
-        assert_eq!(l.wanted(Some(track("x")), true, 0), None, "never opened");
+        assert_eq!(l.wanted(Some(track("x")), true, 0), None, "not showing");
         l.set_showing(true);
         assert_eq!(l.wanted(Some(track("x")), false, 0), None, "setting off");
         assert_eq!(l.wanted(Some(track("x")), true, 0), Some(track("x")));
@@ -333,11 +330,7 @@ mod tests {
         assert_eq!(l.view(Some(track("x")), true), Some(LyricsView::NotFound));
         l.set_showing(false);
         assert_eq!(l.view(Some(track("x")), true), None);
-        assert_eq!(
-            l.wanted(Some(track("y")), true, 0),
-            Some(track("y")),
-            "still wanted"
-        );
+        assert_eq!(l.wanted(Some(track("y")), true, 0), None, "view closed");
     }
 
     #[test]

@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::hash::{Hash, Hasher};
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -474,6 +475,18 @@ fn recent_logs(sessions_dir: &Path, max: usize) -> Vec<PathBuf> {
     out
 }
 
+/// Opens a regular file and gives its length. Checked on the open handle, so
+/// a link or pipe swapped in after an earlier look is refused too.
+fn open_regular(path: &Path) -> Option<(File, u64)> {
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .ok()?;
+    let meta = file.metadata().ok()?;
+    meta.is_file().then_some((file, meta.len()))
+}
+
 /// The steps and last reply of one Claude Code session, from the tail of its
 /// transcript. The file is looked for only as `<projects>/<dir>/<id>.jsonl`,
 /// a regular file in a real directory (no links), so a hook payload cannot
@@ -494,8 +507,7 @@ pub fn read_activity(
         .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
         .map(|e| e.path().join(&name))
         .find(|p| fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_file()))?;
-    let mut file = File::open(&path).ok()?;
-    let len = file.metadata().ok()?.len();
+    let (mut file, len) = open_regular(&path)?;
     let start = len.saturating_sub(TAIL_BYTES);
     file.seek(SeekFrom::Start(start)).ok()?;
     let mut bytes = Vec::new();
@@ -539,6 +551,21 @@ mod tests {
         std::os::unix::fs::symlink(other.join("t.jsonl"), other.join("cd-2.jsonl")).unwrap();
         assert_eq!(read_activity(&dir, "ab-1"), None, "a linked file");
         assert_eq!(read_activity(&dir, "t"), None, "a linked folder");
+    }
+
+    #[test]
+    fn a_link_or_pipe_swapped_in_is_not_opened() {
+        let dir = temp_dir("activity-swap");
+        append(&dir.join("t.jsonl"), "x\n");
+        assert_eq!(open_regular(&dir.join("t.jsonl")).map(|f| f.1), Some(2));
+        std::os::unix::fs::symlink(dir.join("t.jsonl"), dir.join("link")).unwrap();
+        assert!(open_regular(&dir.join("link")).is_none(), "a link");
+        let made = std::process::Command::new("/usr/bin/mkfifo")
+            .arg(dir.join("fifo"))
+            .status()
+            .unwrap();
+        assert!(made.success());
+        assert!(open_regular(&dir.join("fifo")).is_none(), "a pipe");
     }
 
     #[test]

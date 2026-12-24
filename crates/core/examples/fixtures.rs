@@ -218,6 +218,49 @@ fn after_peek(c: &mut Core) {
     c.apply(Input::Tick, T0 + PEEK_MS);
 }
 
+/// Steps and last replies as a transcript read would give them.
+fn activity(c: &mut Core) {
+    use litenotch_core::agent::activity::parse_tail;
+    let line = |v: serde_json::Value| v.to_string() + "\n";
+    let tool = |name: &str, input: serde_json::Value, s: u64| {
+        line(
+            json!({"type":"assistant","timestamp":format!("2026-11-11T12:{:02}:{:02}Z", 20 + s / 60, s % 60),
+            "message":{"content":[{"type":"tool_use","name":name,"input":input}]}}),
+        )
+    };
+    let text = |t: &str| {
+        line(
+            json!({"type":"assistant","timestamp":"2026-11-11T12:19:00Z","message":{"content":[{"type":"text","text":t}]}}),
+        )
+    };
+    let prompt = |t: &str| {
+        line(json!({"type":"user","timestamp":"2026-11-11T12:19:30Z","message":{"content":t}}))
+    };
+    let s1 = [
+        text("## Summary\nAdded the **activity** reader.\n\n- reads the tail\n- keeps it in memory\n\n```sh\ncargo test --workspace\n```\nSee [the docs](https://example.com)."),
+        prompt("add tests"),
+        tool("Read", json!({"file_path":"/Users/me/Github/LiteNotch/crates/core/src/state.rs"}), 40),
+        tool("Grep", json!({"pattern":"gauge_agent"}), 70),
+        tool("Edit", json!({"file_path":"/Users/me/Github/LiteNotch/crates/core/src/state.rs"}), 95),
+        tool("Bash", json!({"command":"cargo test -p litenotch-core"}), 130),
+    ]
+    .concat();
+    let s2 = [
+        tool("Bash", json!({"command":"npm test"}), 20),
+        text("All 42 tests pass. The flaky `login` test now waits for the form."),
+    ]
+    .concat();
+    for (id, tail) in [("s1", s1), ("s2", s2)] {
+        c.apply(
+            Input::AgentActivity {
+                session_id: id.into(),
+                activity: Some(parse_tail(&tail, false, T0)),
+            },
+            T0,
+        );
+    }
+}
+
 fn main() {
     let dir = std::env::args().nth(1).unwrap_or_else(|| ".".into());
     let mut out: Vec<(&str, Core)> = Vec::new();
@@ -227,6 +270,10 @@ fn main() {
     let mut c = populated();
     c.apply(Input::Command(Command::PomodoroToggle), T0);
     out.push(("pomodoro", c));
+
+    let mut c = populated();
+    activity(&mut c);
+    out.push(("agent-activity", c));
 
     let mut c = populated();
     c.apply(Input::Command(Command::PomodoroToggle), T0);

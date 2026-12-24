@@ -111,6 +111,10 @@ pub fn parse_tail(tail: &str, partial: bool, read_ms: u64) -> Activity {
                     let name = b.get("name").and_then(Value::as_str).unwrap_or("tool");
                     let input = b.get("input").cloned().unwrap_or(Value::Null);
                     let (summary, _) = summarize(name, &input);
+                    // The tool is shown beside it: no "Grep: " in front.
+                    let summary = summary
+                        .strip_prefix(&format!("{}: ", sanitize(name)))
+                        .map_or(summary.clone(), str::to_string);
                     steps.push(Step {
                         tool: sanitize(name).chars().take(40).collect(),
                         text: summary,

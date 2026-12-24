@@ -252,7 +252,8 @@ private struct SyncedLyrics: View {
     private var scrolling: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: NSpace.s) {
+                // Lazy: a song has 100+ lines and each line change scrolls with animation.
+                LazyVStack(alignment: .leading, spacing: NSpace.s) {
                     ForEach(lines.indices, id: \.self) { line($0).id($0) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

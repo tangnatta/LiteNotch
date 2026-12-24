@@ -1181,12 +1181,18 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (`PanelState.usagePeriod`). Now is today's tokens and estimated cost,
   then every limit in one grid, an agent (or Antigravity group) per row with
   its 5-hour and 7-day window ("42% used", reset time, the bar with the
-  reset line). 7 and 30 days group by Projects | Models | Agents | Days
-  (`UsageGroup`, `PanelState.usageGroup`, not saved): a table of tokens and
-  estimated cost with an "All …" total, most expensive first
-  (`UsagePane.rows`), or the days as bars by cost (`WeekChart`, stacked by
-  agent, the hovered day in place of the total; 30 bars are dated every
-  seventh day back from today, `WeekChart.label`). A cost-per-1M-tokens
+  reset line). 7 and 30 days are one view (Dec 2026: the owner found three stacked
+  switches, captions under them and repeated totals confusing): a line with
+  the period's tokens and "≈" estimated cost (the only place it is called an
+  estimate, in that figure's tooltip and hint) and the chart's legend, which
+  is also the split by agent (hover or click one to dim the others); a bar a
+  day by cost, by tokens when no price is known (`WeekChart`, 30 bars dated
+  every seventh day back from today, `WeekChart.label`; hovering a bar puts
+  its day in the line above); then one list, Projects | Models as plain
+  words (`TextSwitch`, `UsageGroup`, `PanelState.usageGroup`, not saved),
+  most expensive first (`UsagePane.rows`), with no total row. Checked with
+  tests and snapshots only; hover and click not tried in the running app.
+  A cost-per-1M-tokens
   column was left out: two of five reviewers did not understand it. The
   core keeps 30 days (`HISTORY_DAYS`; `week` is the last `WEEK_DAYS` = 7,
   `month` all 30 and empty when none has any use, so an idle view model

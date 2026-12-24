@@ -26,6 +26,9 @@ the section in the pull request that bumps the version in `Cargo.toml`.
 - An agent connected without limits has an "Add limits" button, and the
   Music tab's "Turn on" turns now playing on where you are.
 - The Inbox offers other apps' notifications only while it is empty.
+- **A calmer Agents > Usage**: 7 and 30 days are one view, a bar a day over
+  a list by project or model; the legend shows each agent's cost and picks
+  it out of the bars.
 
 ### New
 - **Lid mode limit** (Settings › Keep awake › Lid mode ends after): 4, 8,

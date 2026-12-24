@@ -151,17 +151,14 @@ enum UsageText {
     static let offer = "Show your Claude Code usage limits here."
     static let waiting = "Usage limits appear after your next Claude Code message."
     static let tokensHint = "Use by Claude Code, Codex or Antigravity appears on its own."
-    static let costHint =
-        "What this use would cost at API list prices, from the agents\u{2019} own logs. A plan bills differently; Gemini has no price here."
+    static let costHint = "Estimated at API list price, not your bill. A model with no known price shows a dash."
     static let codexWaiting = "Limits reset. They update after Codex\u{2019}s next reply."
-    static let estimated = "estimated cost, not your bill"
     static let weekOnly = "Only the last 7 days are recorded yet"
-    static let costFoot = "Estimated at API list prices, not your bill. Gemini has no known price, so it shows a dash."
 }
 
 /// One section at a time (the user's choice, Dec 2026): Now is every
 /// limit with today's tokens and cost on top; 7 and 30 days are a history
-/// by project, model, agent or day, with tokens and estimated cost.
+/// with a bar a day (stacked by agent) over one list, by project or model.
 struct UsagePane: View {
     let usage: UsageSnapshot
     /// Whether LiteNotch is Claude Code's status line; nil when unknown.
@@ -170,10 +167,14 @@ struct UsagePane: View {
     /// Costs in baht at this rate; dollars when nil.
     var thbPerUsd: Int? = nil
     var send: (ShellCommand) -> Void = { _ in }
-    /// How the history is grouped. Not saved.
+    /// What the history's list shows. Not saved.
     var group: Binding<UsageGroup> = .constant(.projects)
     /// The bar under the pointer; its day replaces the total.
     @State private var hoveredDay: Int?
+    /// The legend's agent under the pointer, and the one clicked; the other
+    /// agents' parts of the bars are dimmed.
+    @State private var hoveredAgent: UsageAgent?
+    @State private var pinnedAgent: UsageAgent?
     @Environment(\.clock) private var clock
 
     private var hasClaudeLimits: Bool {
@@ -238,15 +239,7 @@ struct UsagePane: View {
         return VStack(alignment: .leading, spacing: NSpace.m) {
             if Format.hasTokenData(usage), !usage.week.isEmpty {
                 let today = Self.today(usage.week, nowMs: now)
-                HStack(alignment: .firstTextBaseline, spacing: NSpace.xs) {
-                    Text(verbatim: "Today").nfont(.captionStrong).foregroundStyle(NT.text2)
-                    Text(verbatim: Format.tokens(today.tokens)).nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1)
-                    Text(verbatim: "tokens").nfont(.caption).foregroundStyle(NT.text2)
-                    Text(verbatim: money(today.costMicros, tokens: today.tokens))
-                        .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1).padding(.leading, NSpace.s)
-                    Text(verbatim: UsageText.estimated).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
-                }
-                .help(UsageText.costHint)
+                summary("Today", tokens: today.tokens, costMicros: today.costMicros)
             } else {
                 Text(verbatim: UsageText.tokensHint).nfont(.caption).foregroundStyle(NT.text3)
             }
@@ -258,6 +251,7 @@ struct UsagePane: View {
                         Text(verbatim: "7-day limit").frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .nfont(.caption).foregroundStyle(NT.text2)
+                    Hairline()
                     limitRow(
                         "Claude Code", nil, usage.fiveHour.map { ($0.usedPct, $0.resetsAtMs, 300) },
                         usage.sevenDay.map { ($0.usedPct, $0.resetsAtMs, 10_080) }, now,
@@ -358,60 +352,63 @@ struct UsagePane: View {
         .help("Makes LiteNotch Claude Code\u{2019}s status line, keeping the one you have")
     }
 
+    /// `Today 1.2M tokens  ≈ $30.81`: the one place a cost is marked as an
+    /// estimate.
+    private func summary(_ label: String?, tokens: Int, costMicros: Int) -> some View {
+        let cost = money(costMicros, tokens: tokens)
+        return HStack(alignment: .firstTextBaseline, spacing: NSpace.xs) {
+            if let label { Text(verbatim: label).nfont(.captionStrong).foregroundStyle(NT.text2) }
+            Text(verbatim: Format.tokens(tokens)).nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1)
+            Text(verbatim: "tokens").nfont(.caption).foregroundStyle(NT.text2)
+            Text(verbatim: costMicros > 0 ? "\u{2248} \(cost)" : cost)
+                .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1)
+                .padding(.leading, NSpace.s)
+                .help(UsageText.costHint)
+                .accessibilityLabel(Text(verbatim: "Estimated cost \(cost)"))
+                .accessibilityHint(Text(verbatim: UsageText.costHint))
+        }
+        .lineLimit(1).fixedSize()
+    }
+
     // MARK: History
 
-    @ViewBuilder private func history(days: [UsageDay]) -> some View {
-        VStack(alignment: .leading, spacing: NSpace.s) {
+    /// Tokens and cost over `days`, of one agent or of all of them.
+    static func totals(_ days: [UsageDay], agent: UsageAgent?) -> (tokens: Int, costMicros: Int) {
+        if let agent {
+            let a = Format.agentTotals(days).first { $0.agent == agent }
+            return (a?.tokens ?? 0, a?.costMicros ?? 0)
+        }
+        return (days.reduce(0) { $0 + $1.tokens }, days.reduce(0) { $0 + $1.costMicros })
+    }
+
+    private func history(days: [UsageDay]) -> some View {
+        let agents = Format.agentTotals(days).map(\.agent)
+        let focus = (hoveredAgent ?? pinnedAgent).flatMap { agents.contains($0) ? $0 : nil }
+        let day = hoveredDay.flatMap { days.indices.contains($0) ? days[$0] : nil }
+        let scope = day.map { [$0] } ?? days
+        let total = Self.totals(scope, agent: focus)
+        let shown = Self.shown(period, usage: usage)
+        let rows = Self.rows(group.wrappedValue, usage: usage, month: shown.month)
+        return VStack(alignment: .leading, spacing: NSpace.s) {
+            HStack(alignment: .firstTextBaseline, spacing: NSpace.l) {
+                summary(
+                    day.map { Format.usageDay(dayStartMs: $0.dayStartMs) }, tokens: total.tokens,
+                    costMicros: total.costMicros)
+                Spacer(minLength: 0)
+                ForEach(agents, id: \.self) { legend($0, in: scope, focus: focus) }
+            }
+            // By cost; by tokens when no price is known, or the bars would be flat.
+            WeekChart(
+                days: days, cost: days.contains { $0.costMicros > 0 }, hovered: $hoveredDay, focus: focus,
+                barHeight: 44, thbPerUsd: thbPerUsd)
+            Hairline()
             HStack(spacing: NSpace.m) {
-                SegmentedPill(
-                    options: UsageGroup.allCases.map { ($0, $0.title) }, selection: group, label: "Group by",
-                    height: NControl.small)
+                TextSwitch(options: UsageGroup.allCases.map { ($0, $0.title) }, selection: group, label: "List by")
                 Spacer(minLength: NSpace.m)
-                Text(verbatim: Self.orderNote(group.wrappedValue, usage: usage, days: days, month: Self.shown(period, usage: usage).month))
-                    .nfont(.caption).foregroundStyle(NT.text2)
+                if shown.fallback {
+                    Text(verbatim: UsageText.weekOnly).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+                }
             }
-            if Self.shown(period, usage: usage).fallback {
-                Text(verbatim: UsageText.weekOnly).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
-            }
-            if group.wrappedValue == .days {
-                dayChart(days)
-            } else {
-                table(days)
-            }
-            Text(verbatim: UsageText.costFoot).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
-        }
-    }
-
-    /// What the history's order is: with no price known, rows rank by tokens.
-    static func orderNote(_ group: UsageGroup, usage: UsageSnapshot, days: [UsageDay], month: Bool) -> String {
-        if group == .days { return "Bars show cost per day" }
-        let priced = rows(group, usage: usage, days: days, month: month).contains { $0.costMicros > 0 }
-        return priced ? "Most expensive first" : "Most used first"
-    }
-
-    /// The rows of the chosen grouping, most expensive first.
-    static func rows(_ group: UsageGroup, usage: UsageSnapshot, days: [UsageDay], month: Bool) -> [UsageShare] {
-        let shares: [UsageShare]
-        switch group {
-        case .projects: shares = month ? usage.monthProjects : usage.weekProjects
-        case .models: shares = month ? usage.monthModels : usage.weekModels
-        case .agents:
-            shares = Format.agentTotals(days).map {
-                UsageShare(name: Format.usageAgentName($0.agent), tokens: $0.tokens, costMicros: $0.costMicros)
-            }
-        case .days: shares = []
-        }
-        return shares.sorted { ($0.costMicros, $0.tokens) > ($1.costMicros, $1.tokens) }
-    }
-
-    private func table(_ days: [UsageDay]) -> some View {
-        let rows = Self.rows(group.wrappedValue, usage: usage, days: days, month: Self.shown(period, usage: usage).month)
-        let tokens = days.reduce(0) { $0 + $1.tokens }
-        let cost = days.reduce(0) { $0 + $1.costMicros }
-        return VStack(spacing: NSpace.xxs) {
-            tableRow(group.wrappedValue.title, "Tokens", "Est. cost", style: .caption, tint: NT.text2)
-            tableRow("All \(group.wrappedValue.title.lowercased())", Format.tokens(tokens), money(cost, tokens: tokens), style: .emphasis)
-            Divider().overlay(NT.hairline)
             NotchScroll {
                 VStack(spacing: NSpace.xxs) {
                     if rows.isEmpty {
@@ -419,69 +416,93 @@ struct UsagePane: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
-                        tableRow(r.name, Format.tokens(r.tokens), money(r.costMicros, tokens: r.tokens), style: .body)
-                            .help(Format.shareDetail(r))
+                        tableRow(r)
                     }
                 }
             }
         }
     }
 
-    private func tableRow(_ name: String, _ tokens: String, _ cost: String, style: NType, tint: Color = NT.text1)
-        -> some View
-    {
-        HStack(spacing: NSpace.m) {
-            VText(name).foregroundStyle(style == .body ? NT.text2 : tint).lineLimit(1).truncationMode(.middle)
-            Spacer(minLength: NSpace.m)
-            Text(verbatim: tokens).frame(width: 90, alignment: .trailing)
-            Text(verbatim: cost).frame(width: 100, alignment: .trailing)
+    /// One agent in the chart's key, which is also the split by agent: its
+    /// colour, name and cost. Hover or click to pick its share out of the bars.
+    private func legend(_ a: UsageAgent, in days: [UsageDay], focus: UsageAgent?) -> some View {
+        let t = Self.totals(days, agent: a)
+        let cost = money(t.costMicros, tokens: t.tokens)
+        let detail = "\(Format.tokens(t.tokens)) tokens, \(cost)"
+        return Button {
+            pinnedAgent = pinnedAgent == a ? nil : a
+        } label: {
+            HStack(spacing: NSpace.xs) {
+                Circle().fill(NT.agent(a)).frame(width: 6, height: 6)
+                Text(verbatim: Format.usageAgentName(a)).nfont(.caption).foregroundStyle(NT.text2)
+                Text(verbatim: cost).nfont(.captionStrong).monospacedDigit().foregroundStyle(NT.text1)
+            }
+            .lineLimit(1).fixedSize()
+            .contentShape(Rectangle())
+            .opacity(focus == nil || focus == a ? 1 : NT.chartDim)
         }
-        .nfont(style).monospacedDigit().foregroundStyle(tint)
+        .buttonStyle(.plain)
+        .onHover { inside in
+            if inside {
+                hoveredAgent = a
+            } else if hoveredAgent == a {
+                hoveredAgent = nil
+            }
+        }
+        .help("\(detail). Click to keep it picked out.")
+        .accessibilityLabel(Text(verbatim: "\(Format.usageAgentName(a)), \(detail)"))
+        .accessibilityHint(Text(verbatim: "Picks its share out of the bars"))
+        .accessibilityAddTraits(pinnedAgent == a ? .isSelected : [])
     }
 
-    private func dayChart(_ days: [UsageDay]) -> some View {
-        let shown = hoveredDay.flatMap { days.indices.contains($0) ? days[$0] : nil }
-        let tokens = shown?.tokens ?? days.reduce(0) { $0 + $1.tokens }
-        let cost = shown?.costMicros ?? days.reduce(0) { $0 + $1.costMicros }
-        return VStack(alignment: .leading, spacing: NSpace.s) {
-            HStack(alignment: .firstTextBaseline, spacing: NSpace.xs) {
-                Text(verbatim: shown.map { Format.usageDay(dayStartMs: $0.dayStartMs) } ?? "Total")
-                    .nfont(.emphasis).foregroundStyle(NT.text1)
-                Spacer(minLength: NSpace.m)
-                Text(verbatim: Format.tokens(tokens)).nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1)
-                Text(verbatim: "tokens").nfont(.caption).foregroundStyle(NT.text2)
-                Text(verbatim: money(cost, tokens: tokens)).nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1)
-                    .padding(.leading, NSpace.s)
-                Text(verbatim: "est. cost").nfont(.caption).foregroundStyle(NT.text2)
-            }
-            WeekChart(days: days, cost: true, hovered: $hoveredDay, barHeight: 84, thbPerUsd: thbPerUsd)
+    /// The rows of the chosen list, most expensive first.
+    static func rows(_ group: UsageGroup, usage: UsageSnapshot, month: Bool) -> [UsageShare] {
+        let shares: [UsageShare]
+        switch group {
+        case .projects: shares = month ? usage.monthProjects : usage.weekProjects
+        case .models: shares = month ? usage.monthModels : usage.weekModels
         }
-        .frame(maxHeight: .infinity, alignment: .top)
+        return shares.sorted { ($0.costMicros, $0.tokens) > ($1.costMicros, $1.tokens) }
+    }
+
+    private func tableRow(_ r: UsageShare) -> some View {
+        let tokens = Format.tokens(r.tokens)
+        let cost = money(r.costMicros, tokens: r.tokens)
+        return HStack(spacing: NSpace.m) {
+            VText(r.name).foregroundStyle(NT.text2).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: NSpace.m)
+            Text(verbatim: tokens).foregroundStyle(NT.text2).frame(width: 90, alignment: .trailing)
+            Text(verbatim: cost).foregroundStyle(NT.text1).frame(width: 100, alignment: .trailing)
+        }
+        .nfont(.body).monospacedDigit()
+        .help(Format.shareDetail(r))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(r.name), \(tokens) tokens, \(cost)"))
     }
 }
 
-/// How Agents › Usage › history is grouped.
+/// What Agents › Usage › history lists under the chart.
 enum UsageGroup: CaseIterable, Hashable {
-    case projects, models, agents, days
+    case projects, models
 
     var title: String {
         switch self {
         case .projects: return "Projects"
         case .models: return "Models"
-        case .agents: return "Agents"
-        case .days: return "Days"
         }
     }
 }
 
-/// Seven bars, oldest first, each stacked by agent in its colour
-/// (`NT.agent`); today is the last one and the only one with a number on
-/// it, in the chosen unit.
+/// A bar a day, oldest first, each stacked by agent in its colour
+/// (`NT.agent`); today is the last one. No numbers on the bars: the line
+/// above them shows the hovered day's.
 struct WeekChart: View {
     let days: [UsageDay]
     /// Bars by estimated cost instead of tokens.
     var cost = false
     var hovered: Binding<Int?> = .constant(nil)
+    /// Only this agent's parts stay bright.
+    var focus: UsageAgent? = nil
     var barHeight: CGFloat = 34
     /// Costs in baht at this rate; dollars when nil.
     var thbPerUsd: Int? = nil
@@ -507,24 +528,16 @@ struct WeekChart: View {
                 let today = i == days.count - 1
                 let height = max(2, barHeight * CGFloat(amount(d)) / CGFloat(peak))
                 VStack(spacing: NSpace.xxs) {
-                    VStack(spacing: NSpace.xxs) {
-                        Spacer(minLength: 0)
-                        if today {
-                            Text(verbatim: cost ? Format.cost(micros: d.costMicros, thbPerUsd: thbPerUsd) : Format.tokens(d.tokens))
-                                .nfont(.captionStrong).monospacedDigit()
-                                .foregroundStyle(NT.text1).lineLimit(1).fixedSize()
-                        }
-                        bar(d, height: height)
-                            .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-                    }
-                    .frame(height: barHeight + 13)
+                    bar(d, height: height)
+                        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                        .frame(height: barHeight, alignment: .bottom)
                     Text(verbatim: Self.label(i, of: days) ?? " ")
                         .nfont(today ? .captionStrong : .caption)
                         .foregroundStyle(today ? NT.text1 : NT.text3)
                         .lineLimit(1).fixedSize()
                 }
                 .frame(maxWidth: .infinity)
-                .opacity(hovered.wrappedValue == nil || hovered.wrappedValue == i ? 1 : 0.45)
+                .opacity(hovered.wrappedValue == nil || hovered.wrappedValue == i ? 1 : NT.chartDim)
                 .contentShape(Rectangle())
                 .onHover { inside in
                     if inside {
@@ -534,7 +547,7 @@ struct WeekChart: View {
                     }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: today ? "Today" : Format.weekdayInitial(dayStartMs: d.dayStartMs)))
+                .accessibilityLabel(Text(verbatim: today ? "Today" : Format.usageDay(dayStartMs: d.dayStartMs)))
                 .accessibilityValue(Text(verbatim: Self.spoken(d, thbPerUsd: thbPerUsd)))
             }
         }
@@ -549,6 +562,7 @@ struct WeekChart: View {
             VStack(spacing: 0) {
                 ForEach(d.agents.reversed(), id: \.agent) { a in
                     Rectangle().fill(NT.agent(a.agent))
+                        .opacity(focus == nil || focus == a.agent ? 1 : NT.chartDim)
                         .frame(height: height * CGFloat(amount(a)) / CGFloat(amount(d)))
                 }
             }

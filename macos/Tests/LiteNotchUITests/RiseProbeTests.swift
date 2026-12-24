@@ -43,10 +43,10 @@ final class LiquidRiseTests: XCTestCase {
         let midway = shown()
         // A busy CI machine can stall past the whole rise before the run
         // loop returns; the mid-way check only means something if it did not.
-        if Date().timeIntervalSince(tapped) < LiquidNSView.riseSecs * 0.5 {
+        if Date().timeIntervalSince(tapped) < NMotion.riseSecs * 0.5 {
             XCTAssertLessThan(midway, target - 3, "still on its way up")
         }
-        RunLoop.main.run(until: Date().addingTimeInterval(LiquidNSView.riseSecs))
+        RunLoop.main.run(until: Date().addingTimeInterval(NMotion.riseSecs))
         XCTAssertEqual(shown(), target, accuracy: 1, "arrived")
     }
 }

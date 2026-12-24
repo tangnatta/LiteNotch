@@ -171,7 +171,7 @@ private struct GaugeColumn: View {
     let wide: Bool
     let send: (ShellCommand) -> Void
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var motion = ReduceMotion.shared
     @State private var floats: [FloatingLabel] = []
     /// Stretch taps in a row, for "+2", "+3" …
     @State private var combo = 0
@@ -179,7 +179,7 @@ private struct GaugeColumn: View {
 
     var body: some View {
         ZStack {
-            Liquid(gauge: gauge, color: kind.color, scheme: scheme, animated: !reduceMotion)
+            Liquid(gauge: gauge, color: kind.color, scheme: scheme, animated: !motion.on)
             EverySecond(interval: BodyMath.redrawSecs(gauge)) { now in
                 VStack(spacing: wide ? 6 : 4) {
                     Spacer(minLength: 0)
@@ -209,7 +209,7 @@ private struct GaugeColumn: View {
                             // "+1 cup" rises from the button, past the number.
                             .overlay {
                                 ForEach(floats) { f in
-                                    FloatingText(label: f, reduceMotion: reduceMotion, color: kind.floatColor(dark: scheme == .dark)) {
+                                    FloatingText(label: f, color: kind.floatColor(dark: scheme == .dark)) {
                                         floats.removeAll { $0.id == f.id }
                                     }
                                 }
@@ -251,7 +251,6 @@ struct FloatingLabel: Identifiable, Equatable {
 /// "+1 cup" rising from the button and fading, once.
 private struct FloatingText: View {
     let label: FloatingLabel
-    let reduceMotion: Bool
     let color: Color
     let done: () -> Void
     @State private var up = false
@@ -265,8 +264,8 @@ private struct FloatingText: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .onAppear {
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 1.1)) { up = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: done)
+                withAnimation(NMotion.float) { up = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + NMotion.floatSecs + 0.1, execute: done)
             }
     }
 }
@@ -326,9 +325,6 @@ final class LiquidNSView: NSView {
     /// One wave length, so the wave slides seamlessly by this much.
     private static let waveLength: CGFloat = 40
     private static let waveSecs: CFTimeInterval = 3.2
-    /// How long the water takes to rise after a tap.
-    static let riseSecs: CFTimeInterval = 0.6
-
     /// Body and wave move together.
     let water = CALayer()
     /// Holds the water; only the rise after a tap moves it, so the rise and
@@ -495,7 +491,7 @@ final class LiquidNSView: NSView {
             let up = CABasicAnimation(keyPath: "transform.translation.y")
             up.fromValue = from - drop(level)
             up.toValue = 0
-            up.duration = Self.riseSecs
+            up.duration = NMotion.riseSecs
             up.timingFunction = CAMediaTimingFunction(name: .easeOut)
             lift.add(up, forKey: "rise")
         }

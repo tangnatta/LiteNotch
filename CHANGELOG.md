@@ -7,6 +7,13 @@ the section in the pull request that bumps the version in `Cargo.toml`.
 ## 0.2.12-beta
 
 ### Improved
+- **Day is part of Wellness** in Settings: day progress, office hours and
+  icons sit with the gauges and the eye break.
+- Wellness cards give their numbers a row of their own, and the wander chart
+  uses the card's width.
+- Reduce Motion now also stills the progress ring and the day icon.
+- Session states and usage gauges near their limit are marked by shape as
+  well as colour.
 - **Settings by task**: General, Look, Notch, Agents, Notifications, Timer &
   breaks and so on, with a header over each group. Look choices have their
   own section, every "Briefly show" note is in Notch, and eye break, water
@@ -19,7 +26,7 @@ the section in the pull request that bumps the version in `Cargo.toml`.
   cannot push them out of the closed notch.
 - **Clearer Settings**: brief notes start "Briefly show", alerts "Notify
   me", captions are one line; General's "Notch" row is now "Style" and the
-  big card choice "Body" is "Water & stretch".
+  big card choice "Body" is "Water and stretch".
 - A question from an agent is headed "Question", not "Approval needed".
 - Settings > Notch shows its switches first; "Gauge colour" shows only while
   limits are in the notch.

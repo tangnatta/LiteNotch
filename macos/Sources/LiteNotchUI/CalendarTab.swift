@@ -505,7 +505,7 @@ private struct DateCircle: View, Equatable {
             // ring either way, so it can be found while scrolling.
             .background(Circle().fill(NB.tile).opacity(lit ? 0 : 1))
             .overlay(
-                Circle().strokeBorder(lit ? NT.onAccent.opacity(0.55) : NT.accent, lineWidth: 1.5)
+                Circle().strokeBorder(lit ? NT.onAccent.opacity(0.55) : NT.accentText, lineWidth: 1.5)
                     .opacity(today ? 1 : 0)
             )
             .contentShape(Circle())
@@ -962,7 +962,7 @@ private struct EventForm: View {
         content
             .padding(.horizontal, NSpace.s)
             .frame(height: NControl.regular)
-            .background(NB.tile, in: squircle(NB.radiusButton))
+            .tileBackground(squircle(NB.radiusButton))
     }
 
     /// Several lines; Return starts a new one (Save is the button).
@@ -980,7 +980,7 @@ private struct EventForm: View {
                         .lineLimit(1...5)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, NSpace.s).padding(.vertical, NSpace.xs)
-                        .background(NB.tile, in: squircle(NB.radiusButton))
+                        .tileBackground(squircle(NB.radiusButton))
                 } else {
                     TextField(
                         "", text: $draft.notes,
@@ -994,7 +994,7 @@ private struct EventForm: View {
                     .simultaneousGesture(TapGesture().onEnded { model.requestKeyboard(true) })
                     .accessibilityLabel(Text(verbatim: "Notes"))
                     .padding(.horizontal, NSpace.s).padding(.vertical, NSpace.xs)
-                    .background(NB.tile, in: squircle(NB.radiusButton))
+                    .tileBackground(squircle(NB.radiusButton))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

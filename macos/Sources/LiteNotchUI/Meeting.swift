@@ -305,7 +305,7 @@ struct AgendaList: View {
                 if done {
                     Image(systemName: "checkmark").glyph(NGlyph.tiny, .bold).foregroundStyle(NT.text2)
                 } else if current {
-                    Circle().fill(NT.accent).frame(width: 7, height: 7)
+                    Circle().fill(NT.accentText).frame(width: 7, height: 7)
                 } else {
                     Circle().stroke(NT.text3, lineWidth: 1).frame(width: 7, height: 7)
                 }
@@ -449,7 +449,7 @@ struct AgendaEditor: View {
             }
             .padding(.horizontal, NSpace.s)
             .frame(height: NControl.regular)
-            .background(NB.tile, in: squircle(NB.radiusButton))
+            .tileBackground(squircle(NB.radiusButton))
             MiniStepper(value: line.minutes, range: MeetingMath.minutes, label: "Minutes")
             Text(verbatim: "min").nfont(.caption).foregroundStyle(NT.text3)
             IconButton(symbol: "minus.circle", label: "Remove item", size: NGlyph.small, tint: NT.text3) {

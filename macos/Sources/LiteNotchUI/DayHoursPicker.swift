@@ -138,7 +138,7 @@ struct DayHoursPicker: View {
                         }
                     }
                 }
-                .overlay { if focused == which { Capsule().stroke(NT.accent, lineWidth: 2) } }
+                .overlay { if focused == which { Capsule().stroke(NT.accentText, lineWidth: 2) } }
         }
         .frame(width: 22, height: Self.skyHeight)
         .contentShape(Rectangle())

@@ -432,6 +432,22 @@ public enum SnapshotRenderer {
                 mono.settings.appearance.accent = "mono"
                 try add("accent-mono-expanded-settings-look", mono, tab: .settings, section: .look)
                 try add("accent-mono-expanded-home", mono)
+                // The awkward accents in both themes, panel and closed notch.
+                for (label, hex) in [
+                    ("orange", "#FF9E0A"), ("navy", "#0A1F5C"), ("yellow", "#FFFF26"), ("strip", "#2626FF"), ("green", "#30D158"),
+                ] {
+                    for theme: ThemeChoice in [.dark, .light] {
+                        var v = vm
+                        v.settings.appearance.accent = hex
+                        v.settings.appearance.theme = theme
+                        let n = "accent-\(label)-\(theme == .dark ? "dark" : "light")"
+                        try add("\(n)-home", v)
+                        try add("\(n)-timer", v, tab: .timer)
+                        try add("\(n)-settings", v, tab: .settings)
+                        try add("\(n)-usage", v, tab: .agents, pane: .usage)
+                        try add("\(n)-closed", v, expanded: false)
+                    }
+                }
                 var monoLight = light
                 monoLight.settings.appearance.accent = "mono"
                 try add("accent-mono-light-expanded-settings-look", monoLight, tab: .settings, section: .look)

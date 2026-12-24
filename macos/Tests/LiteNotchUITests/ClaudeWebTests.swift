@@ -186,7 +186,7 @@ final class ClaudeWebTests: XCTestCase {
 
     func testGaugeColoursByUsage() {
         XCTAssertEqual(UsageGauge.usageTint(usedPct: 30, elapsed: 0.5), NT.allow, "behind the reset line")
-        XCTAssertEqual(UsageGauge.usageTint(usedPct: 60, elapsed: 0.5), NT.warning, "past it")
+        XCTAssertEqual(UsageGauge.usageTint(usedPct: 60, elapsed: 0.5), NT.warningFill, "past it")
         XCTAssertEqual(UsageGauge.usageTint(usedPct: 100, elapsed: 0.99), NT.deny, "full")
         XCTAssertEqual(UsageGauge.usageTint(usedPct: 40, elapsed: nil), NT.allow, "reset time unknown")
     }

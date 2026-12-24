@@ -119,7 +119,7 @@ struct InboxTab: View {
         }
         .padding(.leading, NSpace.m).padding(.trailing, NSpace.xs)
         .frame(height: 32)
-        .background(NB.tile, in: squircle(NB.radiusButton))
+        .tileBackground(squircle(NB.radiusButton))
     }
 
     private func row(_ n: NotificationItem, isBanner: Bool, now: Int) -> some View {
@@ -139,7 +139,7 @@ struct InboxTab: View {
         .padding(.vertical, NSpace.s)
         // In the gutter, so the text lines up with the header.
         .overlay(alignment: .topLeading) {
-            Circle().fill(n.read ? Color.clear : NT.accent).frame(width: NSpace.s, height: NSpace.s)
+            Circle().fill(n.read ? Color.clear : NT.accentText).frame(width: NSpace.s, height: NSpace.s)
                 .offset(x: -NSpace.s, y: NSpace.m)
                 .accessibilityLabel(Text(verbatim: n.read ? "Read" : "Unread"))
         }

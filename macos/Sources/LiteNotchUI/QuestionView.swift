@@ -172,7 +172,7 @@ struct QuestionForm: View {
                     .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .frame(maxWidth: .infinity, minHeight: 36, maxHeight: .infinity)
-            .background(NB.tile, in: squircle(NB.radiusCell))
+            .tileBackground(squircle(NB.radiusCell))
             .clipShape(squircle(NB.radiusCell))
 
             HStack(spacing: NSpace.m) {
@@ -187,13 +187,13 @@ struct QuestionForm: View {
                 if !draft.answersOnClick {
                     if draft.isLast {
                         button(
-                            sendTitle, fg: .black, bg: NT.allow,
+                            sendTitle, fg: .black, bg: NT.allowFill,
                             enabled: draft.isComplete && live
                         ) { submit() }
                         .help("Send these answers to Claude Code")
                     } else {
                         button(
-                            "Next", fg: .black, bg: NT.allow,
+                            "Next", fg: .black, bg: NT.allowFill,
                             enabled: draft.currentAnswered
                         ) { draft.next() }
                     }
@@ -216,7 +216,7 @@ struct QuestionForm: View {
             HStack(spacing: NSpace.xs) {
                 ForEach(0..<draft.count, id: \.self) { i in
                     Circle()
-                        .fill(i == draft.step ? NT.accent : (draft.given(i) > 0 ? NT.text2 : NB.control))
+                        .fill(i == draft.step ? NT.accentText : (draft.given(i) > 0 ? NT.text2 : NB.control))
                         .frame(width: 6, height: 6)
                 }
             }
@@ -290,7 +290,7 @@ struct QuestionForm: View {
         if QuestionDraft.isLongQuestion(text) {
             var more = AttributedString(draft.isQuestionExpanded(q) ? " Less" : " More")
             more.font = NType.captionStrong.font
-            more.foregroundColor = NT.accent
+            more.foregroundColor = NT.accentText
             more.link = URL(string: "litenotch-question://\(q)")
             out.append(more)
         }
@@ -313,7 +313,7 @@ struct QuestionForm: View {
         if QuestionDraft.isLongNote(option.description) {
             var more = AttributedString(draft.isExpanded(q, i) ? " Less" : " More")
             more.font = NType.captionStrong.font
-            more.foregroundColor = NT.accent
+            more.foregroundColor = NT.accentText
             more.link = URL(string: "litenotch-note://\(q).\(i)")
             label.append(more)
         }
@@ -323,7 +323,7 @@ struct QuestionForm: View {
     /// An answer of the user's own, added to a multiple-choice question.
     private func extraRow(_ q: Int, _ i: Int, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
-            Image(systemName: "checkmark.square.fill").glyph(NGlyph.regular, .regular).foregroundStyle(NT.accent)
+            Image(systemName: "checkmark.square.fill").glyph(NGlyph.regular, .regular).foregroundStyle(NT.accentText)
             VText(ApprovalPresentation.visible(text)).nfont(.bodyMedium).foregroundStyle(NT.text1)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -349,7 +349,7 @@ struct QuestionForm: View {
         return
             HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
                 Image(systemName: symbol).glyph(NGlyph.regular, .regular)
-                    .foregroundStyle(on ? NT.accent : NT.text2)
+                    .foregroundStyle(on ? NT.accentText : NT.text2)
                 // Label and its note share a line (and wrap together): a
                 // list of choices has to fit the panel without scrolling.
                 Text(optionText(q, i, option))
@@ -418,7 +418,7 @@ struct QuestionForm: View {
         }
         .padding(.horizontal, NSpace.m).padding(.vertical, roomy ? 6 : 0)
         .frame(minHeight: roomy ? 58 : 26, alignment: roomy ? .top : .center)
-        .background(NB.tile, in: squircle(NB.radiusButton))
+        .tileBackground(squircle(NB.radiusButton))
     }
 
     private func button(
@@ -431,14 +431,9 @@ struct QuestionForm: View {
                 .frame(maxWidth: .infinity).frame(height: NControl.decision)
                 .background(enabled ? bg : NB.control, in: squircle(NB.radiusButton))
                 .contentShape(Rectangle())
-                .controlHover(squircle(NB.radiusButton))
         }
         // Not `.plain`: it dims a disabled label again, over the grey chosen above.
-        .buttonStyle(AsDrawn()).disabled(!enabled)
+        .buttonStyle(NotchButtonStyle(shape: squircle(NB.radiusButton))).disabled(!enabled)
         .accessibilityLabel(Text(verbatim: title))
     }
-}
-
-private struct AsDrawn: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { configuration.label }
 }

@@ -39,8 +39,25 @@ final class DesignTokenTests: XCTestCase {
         }
     }
 
+    /// The raw accent is a fill: as text, an icon or a stroke it is lost
+    /// (yellow on white, navy on black), so those take `NT.accentText`.
+    func testTheRawAccentIsNeverAForeground() throws {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../Sources/LiteNotchUI").standardized
+        let regex = try NSRegularExpression(
+            pattern: #"(foregroundStyle\(|foregroundColor = |stroke(Border)?\(|tint: |color: |NSColor\()[^,)]*NT\.accent\b"#)
+        let files = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".swift") }
+        for file in files where !Self.exempt.contains(file) {
+            let text = try String(contentsOf: dir.appendingPathComponent(file), encoding: .utf8)
+            let hits = text.components(separatedBy: "\n").filter {
+                regex.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) != nil
+            }
+            XCTAssertEqual(hits, [], file)
+        }
+    }
+
     /// State and test hooks in the token enums, not tokens.
-    static let notTokens: Set<String> = ["accentHex", "systemAccent"]
+    static let notTokens: Set<String> = ["accentHex", "systemAccent", "increaseContrast", "differentiateWithoutColor"]
 
     func testDesignDocNamesEveryToken() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()

@@ -243,10 +243,10 @@ struct StatusChip: View {
 // MARK: - Usage
 
 enum UsageText {
-    /// A limit bar's colour in the panel: the text colour, the accent from
+    /// A limit bar's colour in the panel: the text colour, amber from
     /// 80 %, red from 95 % (the notch's own gauges are styled apart).
     static func limitTint(_ pct: Double) -> Color {
-        pct >= 95 ? NT.deny : (pct >= 80 ? NT.accent : NT.text1)
+        pct >= 95 ? NT.deny : (pct >= 80 ? NT.warning : NT.text1)
     }
 
     static let offer = "Show your Claude Code usage limits here."
@@ -423,6 +423,11 @@ struct UsagePane: View {
             let reset = c.resetsAt.map { $0 <= now } ?? false
             VStack(alignment: .leading, spacing: NSpace.xxs) {
                 HStack(alignment: .firstTextBaseline, spacing: NSpace.xs) {
+                    // Near the limit is otherwise only the colour.
+                    if !reset && c.pct >= 80 && NT.differentiateWithoutColor() {
+                        Image(systemName: "exclamationmark.triangle.fill").glyph(NGlyph.small)
+                            .foregroundStyle(UsageText.limitTint(c.pct)).accessibilityHidden(true)
+                    }
                     Text(verbatim: reset ? "\u{2013}" : "\(Format.percent(c.pct)) used")
                         .nfont(.emphasis).monospacedDigit().foregroundStyle(reset ? NT.text2 : UsageText.limitTint(c.pct))
                     Spacer(minLength: NSpace.xs)

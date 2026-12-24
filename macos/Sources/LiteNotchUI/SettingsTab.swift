@@ -288,7 +288,7 @@ struct SettingsTab: View {
             .padding(.horizontal, NSpace.l)
             .padding(.vertical, NSpace.m)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(NB.tile, in: squircle(NB.radiusPanel))
+            .tileBackground(squircle(NB.radiusPanel))
     }
 
     @ViewBuilder private var general: some View {
@@ -540,7 +540,7 @@ struct SettingsTab: View {
         if u.status == .available, let latest = u.latest {
             row("Version \(latest) is available") {
                 HStack(spacing: NSpace.s) {
-                    TextPill(title: "Copy update command", tint: .black, background: NT.allow, height: NControl.small) {
+                    TextPill(title: "Copy update command", tint: .black, background: NT.allowFill, height: NControl.small) {
                         model.app?.copyText(UpdateText.command(u))
                     }
                     .help(UpdateText.command(u))
@@ -1426,6 +1426,7 @@ struct WeekdayPicker: View {
                         .foregroundStyle(on ? NT.onAccent : NT.text2)
                         .frame(width: 20, height: 20)
                         .background(on ? NT.accent : NT.hairline, in: Circle())
+                        .accentEdged(Circle(), on)
                         .frame(width: NControl.regular, height: NControl.regular)
                         .contentShape(Rectangle())
                 }

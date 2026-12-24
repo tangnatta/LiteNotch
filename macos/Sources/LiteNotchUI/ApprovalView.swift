@@ -16,7 +16,7 @@ struct ApprovalHeader: View {
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: NSpace.s) {
-                ApprovalDot(size: 8, color: NT.accent, countdown: countdown)
+                ApprovalDot(size: 8, color: NT.accentText, countdown: countdown)
                 Text(verbatim: isQuestion ? "Question" : "Approval needed").nfont(.emphasis).foregroundStyle(NT.text1)
             }
             Spacer(minLength: gap)
@@ -92,7 +92,7 @@ struct ApprovalView: View {
                         .padding(NSpace.m)
                 }
                 .frame(maxWidth: .infinity, minHeight: 36, maxHeight: .infinity)
-                .background(NB.tile, in: squircle(NB.radiusCell))
+                .tileBackground(squircle(NB.radiusCell))
                 .clipShape(squircle(NB.radiusCell))
 
                 if p.showTruncatedNotice {
@@ -144,9 +144,8 @@ struct ApprovalView: View {
                 .background(background(d), in: squircle(NB.radiusButton))
                 .opacity(enabled ? 1 : NT.disabledOpacity)
                 .contentShape(Rectangle())
-                .controlHover(squircle(NB.radiusButton))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NotchButtonStyle(shape: squircle(NB.radiusButton)))
         .disabled(!enabled)
         .help(help(d))
         // Deliberately no `.keyboardShortcut` on any decision.
@@ -179,7 +178,7 @@ struct ApprovalView: View {
     }
     private func background(_ d: Decision) -> Color {
         switch d {
-        case .allow: return NT.allow
+        case .allow: return NT.allowFill
         case .deny: return NT.deny.opacity(0.16)
         case .pass: return NB.control
         }

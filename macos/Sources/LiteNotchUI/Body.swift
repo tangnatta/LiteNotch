@@ -225,7 +225,7 @@ private struct GaugeColumn: View {
             }
         }
         .clipShape(squircle(NB.radiusTile))
-        .background(NB.tile, in: squircle(NB.radiusTile))
+        .tileBackground(squircle(NB.radiusTile))
         // A click anywhere on the tank counts like its button: a near miss
         // used to open Settings instead.
         .contentShape(squircle(NB.radiusTile))

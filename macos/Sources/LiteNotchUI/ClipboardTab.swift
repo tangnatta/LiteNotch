@@ -259,7 +259,7 @@ struct ClipboardTab: View {
                         Image(systemName: icon(item.kind))
                             .glyph(NGlyph.small, .medium).foregroundStyle(NT.text2)
                             .frame(width: 24, height: 24)
-                            .background(NB.tile, in: squircle(NB.radiusButton))
+                            .tileBackground(squircle(NB.radiusButton))
                             // Same column as the thumbnails.
                             .frame(width: 34, alignment: .leading)
                     }
@@ -327,7 +327,7 @@ struct ClipboardTab: View {
             }
             IconButton(
                 symbol: item.pinned ? "pin.fill" : "pin", label: item.pinned ? "Unpin" : "Pin",
-                size: NGlyph.small, tint: item.pinned ? NT.accent : NT.text3,
+                size: NGlyph.small, tint: item.pinned ? NT.accentText : NT.text3,
                 help: item.pinned ? "Unpin" : "Pin: keep it when the history is cleared"
             ) {
                 model.send(.clipPin(id: item.id, pinned: !item.pinned))

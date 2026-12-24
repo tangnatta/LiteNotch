@@ -1350,7 +1350,7 @@ struct MoreMenu: View {
             .frame(width: Self.cell * 2)
         }
         .padding(NSpace.s)
-        .background(NB.tile, in: squircle(NB.radiusPopover))
+        .tileBackground(squircle(NB.radiusPopover))
         .overlay(squircle(NB.radiusPopover).strokeBorder(NB.control))
     }
 

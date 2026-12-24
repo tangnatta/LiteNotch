@@ -19,6 +19,14 @@ enum NT {
     /// The accent for text and icons: on the light panel a pale accent
     /// (the default orange is one) is darkened until it reads.
     private(set) static var accentText = accentForeground(AppearanceConfig.defaultAccent)
+    /// A 1 pt edge on accent fills, on the light panel, when the accent is
+    /// too pale there (under 3:1) for the shape to be seen; clear otherwise.
+    private(set) static var accentEdge = accentOutline(AppearanceConfig.defaultAccent)
+    /// System Settings › Accessibility. Tests replace them.
+    static var increaseContrast: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
+    static var differentiateWithoutColor: () -> Bool = {
+        NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor
+    }
 
     /// Sets the accent from a settings string: a colour, `system` (the
     /// operating system's accent, as it is now) or `mono`; an invalid one
@@ -33,6 +41,7 @@ enum NT {
             // The primary text colour of each scheme, and its opposite on it.
             accent = text1
             accentText = text1
+            accentEdge = .clear
             onAccent = dynamic(dark: .black, light: .white)
             return true
         case .system: hex = systemAccent().flatMap(ColorMath.normalize) ?? AppearanceConfig.defaultAccent
@@ -44,26 +53,24 @@ enum NT {
         let dark = ColorMath.parse(hex).map { ColorMath.prefersDarkText(on: $0) } ?? true
         onAccent = dark ? .black : .white
         accentText = accentForeground(hex)
+        accentEdge = accentOutline(hex)
         return true
     }
 
+    /// The accent mixed toward white (dark) or black (light) until it reads
+    /// at 4.5:1 on the hardest surface of that scheme: a control on the panel.
     private static func accentForeground(_ hex: String) -> Color {
         let c = ColorMath.parse(hex) ?? ColorMath.RGB(r: 1, g: 0.62, b: 0.04)
-        let base = NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1)
-        // Darken toward black until the colour has at least 4.5:1 contrast
-        // with the light panel (WCAG AA for text).
-        var light = base
-        for step in stride(from: 0.0, through: 0.8, by: 0.05) {
-            let k = 1 - step
-            light = NSColor(srgbRed: c.r * k, green: c.g * k, blue: c.b * k, alpha: 1)
-            if ColorMath.contrast(
-                ColorMath.RGB(r: c.r * k, g: c.g * k, b: c.b * k),
-                ColorMath.RGB(r: 0.965, g: 0.965, b: 0.965)) >= 4.5
-            {
-                break
-            }
-        }
-        return dynamic(dark: base, light: light)
+        func ns(_ c: ColorMath.RGB) -> NSColor { NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1) }
+        return dynamic(
+            dark: ns(ColorMath.readable(c, on: NB.darkControlRGB)),
+            light: ns(ColorMath.readable(c, on: NB.lightControlRGB)))
+    }
+
+    private static func accentOutline(_ hex: String) -> Color {
+        let c = ColorMath.parse(hex) ?? ColorMath.RGB(r: 1, g: 0.62, b: 0.04)
+        let pale = ColorMath.contrast(c, NB.lightPanelRGB) < 3
+        return dynamic(dark: .clear, light: pale ? NSColor(white: 0, alpha: 0.25) : .clear)
     }
 
     static func color(_ hex: String) -> Color {
@@ -71,7 +78,13 @@ enum NT {
         return Color(.sRGB, red: c.r, green: c.g, blue: c.b, opacity: 1)
     }
 
-    static let allow = Color(red: 0.20, green: 0.80, blue: 0.40)
+    /// The Allow button's fill, under black text, in both schemes.
+    static let allowFill = Color(red: 0.20, green: 0.80, blue: 0.40)
+    /// Green for marks, gauges and glyphs; darker on the light panel.
+    static let allow = dynamic(dark: rgb(0x33CC66), light: rgb(0x1B7F3F))
+    /// Amber for gauge rings: the light `warning` is made for text and
+    /// reads brown on a ring.
+    static let warningFill = dynamic(dark: rgb(0xFFB840), light: rgb(0xB45F00))
     static let deny = dynamic(
         dark: NSColor(srgbRed: denyRGB.dark.r, green: denyRGB.dark.g, blue: denyRGB.dark.b, alpha: 1),
         light: NSColor(srgbRed: denyRGB.light.r, green: denyRGB.light.g, blue: denyRGB.light.b, alpha: 1))
@@ -88,7 +101,7 @@ enum NT {
     /// Over-time and destructive text; `denyRGB` is what the test checks.
     static let denyRGB = (
         dark: ColorMath.RGB(r: 1.0, g: 0.40, b: 0.36),
-        light: ColorMath.RGB(r: 0.80, g: 0.13, b: 0.10)
+        light: ColorMath.RGB(r: 0.66, g: 0.10, b: 0.08)
     )
 
     /// Primary text: titles, values.
@@ -198,7 +211,19 @@ enum NT {
             case (.hairline, true): return (1, 0.12)
             case (.hairline, false): return (0, 0.10)
             case (.panel, true): return (0, 1)
-            case (.panel, false): return (0.965, 1)
+            case (.panel, false): return (0.949, 1)
+            }
+        }
+
+        /// With Increase Contrast: quiet text reads as secondary, and the
+        /// fills and lines that separate things are twice as strong.
+        func increased(dark: Bool) -> (white: Double, alpha: Double) {
+            switch self {
+            case .text3: return Tone.text2.value(dark: dark)
+            case .fill, .fillHi, .hairline:
+                let v = value(dark: dark)
+                return (v.white, v.alpha * 2)
+            default: return value(dark: dark)
             }
         }
 
@@ -210,11 +235,12 @@ enum NT {
     }
 
     private static func dynamic(_ t: Tone) -> Color {
-        let d = t.value(dark: true)
-        let l = t.value(dark: false)
-        return dynamic(
-            dark: NSColor(srgbRed: d.white, green: d.white, blue: d.white, alpha: d.alpha),
-            light: NSColor(srgbRed: l.white, green: l.white, blue: l.white, alpha: l.alpha))
+        Color(
+            nsColor: NSColor(name: nil) { a in
+                let dark = a.bestMatch(from: [.darkAqua, .aqua]) != .aqua
+                let v = increaseContrast() ? t.increased(dark: dark) : t.value(dark: dark)
+                return NSColor(srgbRed: v.white, green: v.white, blue: v.white, alpha: v.alpha)
+            })
     }
 
     private static func dynamic(dark: NSColor, light: NSColor) -> Color {
@@ -556,23 +582,40 @@ enum NB {
             srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
             blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
     }
-    private static func dynamic(_ dark: Int, light: NSColor) -> Color {
+    /// `hiDark` / `hiLight` replace the colour with Increase Contrast on.
+    private static func dynamic(_ dark: Int, light: NSColor, hiDark: Int? = nil, hiLight: NSColor? = nil) -> Color {
         Color(
             nsColor: NSColor(name: nil) { a in
-                a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? grey(dark) : light
+                let hi = NT.increaseContrast()
+                return a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                    ? grey(hi ? hiDark ?? dark : dark) : (hi ? hiLight ?? light : light)
             })
     }
+    /// The hardest surfaces accent text sits on, and the light panel, as
+    /// numbers: a control on the panel in each scheme.
+    static let darkControlRGB = ColorMath.parse("#2C2C2E")!
+    static let lightPanelRGB = ColorMath.parse("#F2F2F4")!
+    static let lightControlRGB = ColorMath.over(ColorMath.RGB(r: 0, g: 0, b: 0), alpha: 0.10, lightPanelRGB)
     /// The open panel.
-    static let panel = dynamic(0x000000, light: NSColor(white: 0.965, alpha: 1))
+    static let panel = dynamic(0x000000, light: grey(0xF2F2F4))
     /// A tile or popover on the panel.
-    static let tile = dynamic(0x1C1C1E, light: NSColor(white: 0, alpha: 0.05))
+    static let tile = dynamic(0x1C1C1E, light: .white)
+    /// The hairline round a light tile (`tileBackground`); none on black.
+    static let edge = Color(
+        nsColor: NSColor(name: nil) { a in
+            a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? .clear : NSColor(white: 0, alpha: NT.increaseContrast() ? 0.3 : 0.08)
+        })
     /// A control on a tile, a selected tab, a hovered row; also the hairline.
-    static let control = dynamic(0x2C2C2E, light: NSColor(white: 0, alpha: 0.10))
+    static let control = dynamic(
+        0x2C2C2E, light: NSColor(white: 0, alpha: 0.10), hiDark: 0x48484A, hiLight: NSColor(white: 0, alpha: 0.18))
     /// The selected segment, a strong outline.
-    static let border = dynamic(0x48484A, light: NSColor(white: 0, alpha: 0.18))
+    static let border = dynamic(
+        0x48484A, light: NSColor(white: 0, alpha: 0.18), hiDark: 0x6E6E73, hiLight: NSColor(white: 0, alpha: 0.35))
     static let text1 = dynamic(0xFFFFFF, light: NSColor(white: 0.07, alpha: 1))
     static let text2 = dynamic(0xB8B8BD, light: NSColor(white: 0, alpha: 0.72))
-    static let text3 = dynamic(0x94949A, light: NSColor(white: 0, alpha: 0.58))
+    static let text3 = dynamic(
+        0x94949A, light: NSColor(white: 0, alpha: 0.58), hiDark: 0xB8B8BD, hiLight: NSColor(white: 0, alpha: 0.72))
 
     /// Radii, all drawn with `.continuous` corners (the Mac's squircle).
     static let radiusTile: CGFloat = 16
@@ -738,20 +781,54 @@ private struct RowHover: ViewModifier {
     }
 }
 
-/// Fill shown under a control while the pointer is on it.
+/// What shows over a control under the pointer, and while it is held: the
+/// text colour at a tenth, so it is seen on accent fills and in both schemes.
+enum NPress {
+    static let hover: Double = 0.10
+    static let pressed: Double = 0.18
+    static let scale: CGFloat = 0.97
+}
+
 private struct ControlHover<S: Shape>: ViewModifier {
     let shape: S
+    var pressed = false
     @State private var hover = false
+    @Environment(\.isEnabled) private var enabled
 
     func body(content: Content) -> some View {
         content
-            .overlay(shape.fill(hover ? NT.fill : Color.clear).allowsHitTesting(false))
+            .overlay(
+                shape.fill(NT.text1.opacity(!enabled ? 0 : pressed ? NPress.pressed : hover ? NPress.hover : 0))
+                    .allowsHitTesting(false)
+            )
+            .scaleEffect(pressed && !NMotion.reduced ? NPress.scale : 1)
             .onHover { h in withAnimation(NMotion.fast) { hover = h } }
     }
 }
 
+/// The one button look: hover and pressed over the control's own shape.
+/// Unlike `.plain` it does not dim a disabled label; the control does.
+struct NotchButtonStyle<S: Shape>: ButtonStyle {
+    let shape: S
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.modifier(ControlHover(shape: shape, pressed: configuration.isPressed))
+    }
+}
+
 extension View {
+    /// Hover only, for what is not a `Button`'s label.
     func controlHover<S: Shape>(_ shape: S) -> some View { modifier(ControlHover(shape: shape)) }
+
+    /// The edge of an accent fill that would otherwise be lost on the light
+    /// panel (`NT.accentEdge`).
+    func accentEdged<S: InsettableShape>(_ shape: S, _ on: Bool = true) -> some View {
+        overlay(shape.strokeBorder(on ? NT.accentEdge : Color.clear, lineWidth: 1).allowsHitTesting(false))
+    }
+
+    /// A tile's background, with its hairline on the light panel.
+    func tileBackground<S: InsettableShape>(_ shape: S, _ fill: Color = NB.tile) -> some View {
+        background(shape.fill(fill).overlay(shape.strokeBorder(fill == .clear ? .clear : NB.edge, lineWidth: 1)))
+    }
 }
 
 // MARK: - Controls
@@ -766,14 +843,14 @@ struct NotchToggle: View {
             isOn.toggle()
         } label: {
             ZStack(alignment: isOn ? .trailing : .leading) {
-                Capsule().fill(isOn ? NT.accent : NT.fillHi)
+                Capsule().fill(isOn ? NT.accent : NT.fillHi).accentEdged(Capsule(), isOn)
                 Circle().fill(isOn ? NT.onAccent : NT.knob)
                     .padding(NSpace.xxs)
             }
             .frame(width: 30, height: 18)
             .animation(NMotion.fast, value: isOn)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NotchButtonStyle(shape: Capsule()))
         .accessibilityLabel(Text(verbatim: label))
         .accessibilityValue(Text(verbatim: isOn ? "On" : "Off"))
         .accessibilityAddTraits(.isToggle)
@@ -995,7 +1072,7 @@ struct StatusTag: View {
         Text(verbatim: title).nfont(.captionStrong).foregroundStyle(foreground)
             .padding(.horizontal, NSpace.s).frame(height: 17)
             .background(background, in: Capsule())
-            .overlay { if tone == .accentOutline { Capsule().stroke(NT.accent, lineWidth: 1) } }
+            .overlay { if tone == .accentOutline { Capsule().stroke(NT.accentText, lineWidth: 1) } }
     }
 
     private var foreground: Color {
@@ -1041,6 +1118,8 @@ struct IconButton: View {
     var tint: Color = NT.text2
     var frame: CGFloat = 28
     var help: String?
+    /// A toggle that is on: a filled circle, so colour is not the only sign.
+    var selected = false
     let action: () -> Void
 
     var body: some View {
@@ -1050,10 +1129,11 @@ struct IconButton: View {
                 .glyph(size)
                 .foregroundStyle(tint)
                 .frame(width: side, height: side)
+                .background(selected ? NB.control : Color.clear, in: Circle())
                 .contentShape(Rectangle())
-                .controlHover(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NotchButtonStyle(shape: Circle()))
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .help(help ?? label)
         .accessibilityLabel(Text(verbatim: label))
     }
@@ -1076,10 +1156,10 @@ struct TextPill: View {
                 .padding(.horizontal, NSpace.m)
                 .frame(height: height)
                 .background(background, in: squircle(NB.radiusButton))
+                .accentEdged(squircle(NB.radiusButton), background == NT.accent)
                 .contentShape(squircle(NB.radiusButton))
-                .controlHover(squircle(NB.radiusButton))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NotchButtonStyle(shape: squircle(NB.radiusButton)))
     }
 }
 
@@ -1141,9 +1221,8 @@ struct ConfirmPill: View {
                 .frame(height: height)
                 .background(armed ? NT.deny.opacity(0.16) : Color.clear, in: squircle(NB.radiusButton))
                 .contentShape(squircle(NB.radiusButton))
-                .controlHover(squircle(NB.radiusButton))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NotchButtonStyle(shape: squircle(NB.radiusButton)))
         .disabled(!enabled)
         .help(armed ? "Click again to confirm" : help)
         .accessibilityLabel(Text(verbatim: armed ? "\(question) Activate again to confirm." : title))
@@ -1224,7 +1303,7 @@ struct Card<Content: View>: View {
         content
             .frame(maxWidth: .infinity, maxHeight: expand ? .infinity : nil)
             .padding(padding)
-            .background(tile ? NB.tile : Color.clear, in: squircle(NB.radiusTile))
+            .tileBackground(squircle(NB.radiusTile), tile ? NB.tile : .clear)
     }
 }
 
@@ -1270,9 +1349,8 @@ struct SegmentedPill<Value: Hashable>: View {
                     .frame(height: height - 4)
                     .background(on ? NB.border : Color.clear, in: Capsule())
                     .contentShape(Capsule())
-                    .controlHover(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NotchButtonStyle(shape: Capsule()))
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
@@ -1361,7 +1439,7 @@ struct SearchField: View {
         }
         .padding(.horizontal, NSpace.m)
         .frame(height: height)
-        .background(NB.tile, in: squircle(NB.radiusButton))
+        .tileBackground(squircle(NB.radiusButton))
     }
 }
 
@@ -1456,10 +1534,10 @@ func roundButton(
             .foregroundStyle(tint)
             .frame(width: size, height: size)
             .background(fill, in: Circle())
+            .accentEdged(Circle(), fill == NT.accent)
             .contentShape(Circle())
-            .controlHover(Circle())
     }
-    .buttonStyle(.plain)
+    .buttonStyle(NotchButtonStyle(shape: Circle()))
     .help(label)
     .accessibilityLabel(Text(verbatim: label))
 }

@@ -2213,6 +2213,43 @@ final class ContrastTests: XCTestCase {
         let orange = ColorMath.RGB(r: 1, g: 0.62, b: 0.04)
         XCTAssertLessThan(ColorMath.contrast(orange, ColorMath.RGB(r: 0.965, g: 0.965, b: 0.965)), 4.5)
     }
+
+    /// Navy, yellow and the hue strip's blue, as accent text, on black, the
+    /// panel, a tile and a control, in both schemes.
+    func testAccentTextReadsOnEverySurface() throws {
+        let black = ColorMath.RGB(r: 0, g: 0, b: 0)
+        defer { _ = NT.setAccent(AppearanceConfig.defaultAccent) }
+        for hex in AccentPresets.all + ["#0A1F5C", "#FFFF26", "#2626FF", "#000000", "#FFFFFF"] {
+            _ = NT.setAccent(hex)
+            for dark in [true, false] {
+                let panel = dark ? black : NB.lightPanelRGB
+                let tile = dark ? try XCTUnwrap(ColorMath.parse("#1C1C1E")) : ColorMath.RGB(r: 1, g: 1, b: 1)
+                let control = dark ? NB.darkControlRGB : NB.lightControlRGB
+                let text = try XCTUnwrap(ColorMath.parse(try XCTUnwrap(ColorMath.hex(of: NSColor(NT.accentText).in(dark: dark)))))
+                for bg in [black, panel, tile, control] where dark || bg != black {
+                    // The hex round trip costs up to a hundredth.
+                    XCTAssertGreaterThanOrEqual(ColorMath.contrast(text, bg), 4.45, "\(hex) \(dark ? "dark" : "light")")
+                }
+            }
+        }
+    }
+
+    func testReadableLeavesAColourThatAlreadyReads() {
+        let white = ColorMath.RGB(r: 1, g: 1, b: 1)
+        let black = ColorMath.RGB(r: 0, g: 0, b: 0)
+        XCTAssertEqual(ColorMath.readable(white, on: black), white)
+        XCTAssertGreaterThanOrEqual(ColorMath.contrast(ColorMath.readable(black, on: black), black), 4.5)
+    }
+
+    func testDenyLabelPassesAAOnItsFillAndIncreaseContrastStrengthens() {
+        let panel = NB.lightPanelRGB
+        let fill = ColorMath.over(NT.denyRGB.light, alpha: 0.16, panel)
+        XCTAssertGreaterThanOrEqual(ColorMath.contrast(NT.denyRGB.light, fill), 4.5)
+        for dark in [true, false] {
+            XCTAssertEqual(NT.Tone.text3.increased(dark: dark).alpha, NT.Tone.text2.value(dark: dark).alpha)
+            XCTAssertGreaterThan(NT.Tone.hairline.increased(dark: dark).alpha, NT.Tone.hairline.value(dark: dark).alpha)
+        }
+    }
 }
 
 final class CountdownAndPlainCopyTests: XCTestCase {
@@ -3119,5 +3156,16 @@ final class SecondsLeftTests: XCTestCase {
         XCTAssertEqual(Format.secondsLeft(running: false, endsAtMs: 10_500, remaining: 99, nowMs: 1_000), 99)
         XCTAssertEqual(Format.secondsLeft(running: true, endsAtMs: nil, remaining: 7, nowMs: 1_000), 7)
         XCTAssertEqual(Format.secondsLeft(running: true, endsAtMs: 500, remaining: 7, nowMs: 1_000), 0)
+    }
+}
+
+extension NSColor {
+    /// A dynamic colour as it is drawn in one scheme.
+    fileprivate func `in`(dark: Bool) -> NSColor {
+        var out = self
+        NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+            out = usingColorSpace(.sRGB) ?? self
+        }
+        return out
     }
 }

@@ -117,7 +117,7 @@ struct PomodoroCard: View {
         }
     }
 
-    private var tint: Color { p.phase == .focus ? NT.accent : NT.text1 }
+    private var tint: Color { p.phase == .focus ? NT.accentText : NT.text1 }
 
     private var ring: some View {
         EverySecond { now in
@@ -152,7 +152,7 @@ struct PomodoroCard: View {
             ForEach(0..<max(1, min(p.roundsBeforeLong, 12)), id: \.self) { i in
                 TomatoIcon(
                     size: 14,
-                    tint: i < p.round ? nil : (i == p.round && p.phase == .focus ? NT.accent : NB.control))
+                    tint: i < p.round ? nil : (i == p.round && p.phase == .focus ? NT.accentText : NB.control))
             }
         }
         .accessibilityElement(children: .ignore)
@@ -241,7 +241,7 @@ struct CountdownPane: View {
                     ZStack {
                         Circle().stroke(NB.control, lineWidth: 5)
                         Circle().trim(from: 0, to: max(0, min(1, progress)))
-                            .stroke(NT.accent, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                            .stroke(NT.accentText, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                         VStack(spacing: NSpace.xxs) {
                             if typed != nil {

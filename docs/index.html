@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-site-verification" content="Yi4zV2qFxh7BAY5ycVJZHksxdajlbmCJbonktNkRulM" />
   <title>LiteNotch — Quiet macOS notch for coding agents and daily utilities</title>
-  <meta name="description" content="A lightweight native Rust + SwiftUI macOS notch app for Claude Code, Codex, and Antigravity approvals, usage limits, music, timers, calendar, and clipboard history. ~15 MB memory, GPL-3.0.">
+  <meta name="description" content="A lightweight native Rust + SwiftUI macOS notch app for Claude Code, Codex, and Antigravity approvals, usage limits, music, timers, calendar, clipboard history, Apple Notesy. ~15 MB memory, GPL-3.0.">
   <link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -18,7 +18,7 @@
         <img src="icon-256.png" alt="LiteNotch icon" width="28" height="28">
         <span>LiteNotch</span>
         <span class="brand-badge" id="navStableBadge" title="Latest stable release">Stable</span>
-        <span class="brand-badge" id="navBetaBadge" title="Latest beta release" style="color:var(--nt-accent);border-color:rgba(255,159,10,0.35)">Beta · v0.2.9-beta</span>
+        <span class="brand-badge" id="navBetaBadge" title="Latest beta release" style="color:var(--nt-accent);border-color:rgba(255,159,10,0.35)">Beta · v0.2.13-beta</span>
       </a>
       <nav class="nav-links" aria-label="Primary">
         <a href="#agents">Coding agents</a>
@@ -41,7 +41,7 @@
         </div>
         <h1>Approve coding agents from the notch. Stay in flow.</h1>
         <p class="hero-sub">
-          LiteNotch turns your MacBook notch into a quiet, ~15 MB control surface for Claude Code, Codex, and Antigravity—alongside music, timers, calendar, clipboard history, and inbox.
+          LiteNotch turns your MacBook notch into a quiet, ~15 MB control surface for Claude Code, Codex, and Antigravity—alongside music, timers, calendar, clipboard history, Apple Notes, and inbox.
         </p>
         <div class="hero-ctas">
           <a class="btn btn-primary btn-lg" href="#install">Install on macOS</a>
@@ -55,7 +55,7 @@
         <div class="hero-preview-wrap">
           <div class="hero-preview-frame">
             <div class="hero-preview-media">
-              <img src="preview/overview.gif" alt="LiteNotch running on a MacBook notch showing Home, coding agents, music, timer, and calendar">
+              <video src="video/litenotch.mp4" poster="video/still.jpg" controls playsinline preload="metadata" aria-label="50-second LiteNotch video: approving coding agents from the notch, the panel's pages, Notes and Wellness, and the install command"></video>
             </div>
           </div>
         </div>
@@ -204,6 +204,26 @@
             </div>
           </article>
 
+          <article class="bento-card">
+            <div class="bento-preview" data-lightbox>
+              <img src="video/notes.jpg" alt="An Apple Note open in LiteNotch's editor, with styles, lists and a toolbar" loading="lazy">
+            </div>
+            <div>
+              <h3>Apple Notes <span class="brand-badge">New in beta</span></h3>
+              <p>Read and edit every Apple Note from the notch: styles, lists, tables, Notes' own shortcuts and <strong>Copy as Markdown</strong>. If a note changed in both places you choose which to keep. Notes with pictures and locked notes stay read-only. Off until you turn it on.</p>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-preview" data-lightbox>
+              <img src="video/wellness.jpg" alt="The Wellness tab: screen time, agent time and breaks beside your usual" loading="lazy">
+            </div>
+            <div>
+              <h3>Wellness &amp; Wander <span class="brand-badge">New in beta</span></h3>
+              <p>Your day in numbers beside your usual: screen time, breaks, app switches, and how long your agents ran without you. The Wander gauge fills only while you are away from the Mac. Kept on this Mac, off until you turn it on.</p>
+            </div>
+          </article>
+
           <article class="bento-card span-2">
             <div class="bento-preview" data-lightbox>
               <img src="preview/body.gif" alt="Water and stretch gauges in the closed notch and on Home" loading="lazy">
@@ -260,12 +280,13 @@
         <div class="equal-col">
           <div class="panel-card">
             <div>
-              <h3 style="margin:0 0 14px;font-size:17px">5 optional permissions (0 required)</h3>
+              <h3 style="margin:0 0 14px;font-size:17px">7 optional permissions (0 required)</h3>
               <ul class="kv-list">
-                <li><strong>Accessibility</strong><span>Read notifications from other apps for Inbox</span></li>
+                <li><strong>Accessibility</strong><span>Read notifications from other apps for Inbox; paste from the clipboard shortcut</span></li>
                 <li><strong>Terminal / iTerm2</strong><span>Raise the matching terminal tab on click</span></li>
+                <li><strong>Notes</strong><span>Read and edit your Apple Notes (Notes tab)</span></li>
                 <li><strong>Calendar Full Access</strong><span>Show upcoming meetings and join links</span></li>
-                <li><strong>Admin password</strong><span>Keep awake with lid closed (auto-off 12h)</span></li>
+                <li><strong>Admin password</strong><span>Keep awake with lid closed (ends after 4–24 h, your choice)</span></li>
                 <li><strong>Keychain access</strong><span>Read Claude Code / Desktop usage limits</span></li>
               </ul>
             </div>

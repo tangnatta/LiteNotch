@@ -676,6 +676,7 @@ footer { border-top: 1px solid var(--border); padding: 44px 0 52px; margin-top: 
   overflow: hidden;
   background: linear-gradient(118deg, #3e5078 0%, #6d598a 48%, #c7867c 100%);
 }
+.hero-preview-media video { display: block; width: 100%; height: auto; background: #000; }
 .hero-preview-media img {
   display: block;
   width: 100%;

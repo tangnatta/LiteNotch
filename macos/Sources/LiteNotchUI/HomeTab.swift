@@ -864,8 +864,9 @@ private func playPause(running: Bool, label: String, action: @escaping () -> Voi
         Image(systemName: running ? "pause.fill" : "play.fill")
             .glyph(NGlyph.small, .bold).foregroundStyle(NT.onAccent)
             .frame(width: 28, height: 28)
+            // No accentEdge (the user's choice, Dec 2026): the dark ring read as an
+            // outline; the glyph on the fill is what has to be seen.
             .background(NT.accent, in: Circle())
-            .accentEdged(Circle())
             .contentShape(Circle())
     }
     .buttonStyle(NotchButtonStyle(shape: Circle()))

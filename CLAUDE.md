@@ -1495,6 +1495,12 @@ what was Settings › Day, first in the section: two sections overlapped,
   and Yarn's, so they are not listed apart) with the Trash opened in Finder,
   and the five largest files over 100 MB in Downloads (Show in Finder; bidi and invisible
   characters in a name show as U+FFFD, `MacText.name`).
+  The walks (`SystemMacProbe.size`, `bigFiles`, `buildFolders`) drain an
+  autorelease pool per file: without it every file's URL and resource values
+  stayed until the walk of `~/Library/Caches` ended, so showing the tab with
+  the developer's real home peaked at 113-133 MB, again at each re-measure
+  (Dec 2026, bench build with a copy of the real data dir). The open
+  panel's own ~105 MB peak stayed (Liquid Glass, below).
   Chosen by persona review (Dec 2026) from eight candidates seen in other
   notch and utility apps (NotchNook, TopOff, ClearDisk, MacWrench): Homebrew
   updates (one persona of five, left out then and added later behind a
@@ -2234,12 +2240,12 @@ alone and only that result counts. `--serial` runs them one at a time:
 
 | Scenario | What runs | CPU | Memory |
 |---|---|---|---|
-| idle | nothing | ≤ 0.5 % | ≤ 30 MB |
+| idle | nothing; also a peak budget of 80 MB (Dec 2026: 25 MB peak empty, 28-30 MB with a copy of the developer's real data dir and real transcripts) | ≤ 0.5 % | ≤ 30 MB |
 | timer | countdown running (digits redraw each second) | ≤ 1.0 % | ≤ 30 MB |
 | music | a stand-in track playing (`scripts/bench/nowplaying-fake.c`) | ≤ 1.0 % | ≤ 30 MB |
 | panel | the panel open on Home | ≤ 1.5 % | ≤ 40 MB |
 | island | the Island style with a countdown running | ≤ 1.0 % | ≤ 30 MB |
-| glass | the panel open on Home, drawn with Liquid Glass | ≤ 1.5 % | ≤ 40 MB |
+| glass | the panel open on Home, drawn with Liquid Glass. Opening it peaks at ~103 MB even on an empty data dir (Solid: ~30 MB): ~58 MB of graphics memory (vmmap "Owned physical footprint (graphics)") the system's glass takes while the shape grows, freed within a second; no peak budget for it | ≤ 1.5 % | ≤ 40 MB |
 | glassisland | the panel open on Home in the Island style, drawn with Liquid Glass | ≤ 1.5 % | ≤ 40 MB |
 | calendar | an event about to start (the closed notch counts down to it) | ≤ 1.0 % | ≤ 30 MB |
 | pair | two countdowns side by side in the closed notch | ≤ 1.0 % | ≤ 30 MB |

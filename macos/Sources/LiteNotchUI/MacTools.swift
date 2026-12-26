@@ -490,9 +490,13 @@ public struct SystemMacProbe: MacProbe {
         guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true })
         else { return nil }
         var total: Int64 = 0
-        for case let f as URL in e {
-            if let v = try? f.resourceValues(forKeys: Set(keys)), v.isRegularFile == true {
-                total += Int64(v.totalFileAllocatedSize ?? 0)
+        // Each file's URL and values are autoreleased: without a pool per file a
+        // walk of ~/Library/Caches held them all until it ended (130 MB peaks).
+        while let f = autoreleasepool(invoking: { e.nextObject() as? URL }) {
+            autoreleasepool {
+                if let v = try? f.resourceValues(forKeys: Set(keys)), v.isRegularFile == true {
+                    total += Int64(v.totalFileAllocatedSize ?? 0)
+                }
             }
         }
         return total
@@ -506,11 +510,13 @@ public struct SystemMacProbe: MacProbe {
                 errorHandler: { _, _ in true })
         else { return [] }
         var found: [BigFile] = []
-        for case let f as URL in e {
-            guard let v = try? f.resourceValues(forKeys: Set(keys)), v.isRegularFile == true, v.isSymbolicLink != true,
-                let n = v.totalFileAllocatedSize, Int64(n) >= min
-            else { continue }
-            found.append(BigFile(url: f, bytes: Int64(n)))
+        while let f = autoreleasepool(invoking: { e.nextObject() as? URL }) {
+            autoreleasepool {
+                guard let v = try? f.resourceValues(forKeys: Set(keys)), v.isRegularFile == true, v.isSymbolicLink != true,
+                    let n = v.totalFileAllocatedSize, Int64(n) >= min
+                else { return }
+                found.append(BigFile(url: f, bytes: Int64(n)))
+            }
         }
         return Array(found.sorted { $0.bytes > $1.bytes }.prefix(limit))
     }
@@ -523,16 +529,18 @@ public struct SystemMacProbe: MacProbe {
                 errorHandler: { _, _ in true })
         else { return [] }
         var found: [BigFile] = []
-        for case let f as URL in e {
-            guard let v = try? f.resourceValues(forKeys: Set(keys)), v.isDirectory == true, v.isSymbolicLink != true else { continue }
-            if isOffLimits(f) {
-                e.skipDescendants()
-            } else if MacText.isBuildFolder(f) {
-                e.skipDescendants()
-                if let n = size(of: f) { found.append(BigFile(url: f, bytes: n)) }
-            } else if f.lastPathComponent.hasPrefix(".") || e.level >= MacText.buildDepth {
-                // Hidden folders are passed over, as in the Downloads scan.
-                e.skipDescendants()
+        while let f = autoreleasepool(invoking: { e.nextObject() as? URL }) {
+            autoreleasepool {
+                guard let v = try? f.resourceValues(forKeys: Set(keys)), v.isDirectory == true, v.isSymbolicLink != true else { return }
+                if isOffLimits(f) {
+                    e.skipDescendants()
+                } else if MacText.isBuildFolder(f) {
+                    e.skipDescendants()
+                    if let n = size(of: f) { found.append(BigFile(url: f, bytes: n)) }
+                } else if f.lastPathComponent.hasPrefix(".") || e.level >= MacText.buildDepth {
+                    // Hidden folders are passed over, as in the Downloads scan.
+                    e.skipDescendants()
+                }
             }
         }
         return Array(found.sorted { $0.bytes > $1.bytes }.prefix(limit))

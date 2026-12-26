@@ -32,6 +32,9 @@ struct HomeTab: View {
                 grid
             }
         }
+        // An empty Home has nothing to right-click without this.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
         .contextMenu {
             Button("Edit Home") { model.editHome() }
         }
@@ -152,8 +155,9 @@ struct HomeTab: View {
                 MusicTile(media: vm.media, size: t.size, enabled: vm.settings.media.enabled) { model.send($0) }
                     .opens(.music, "Music", model)
             }
-        case .timer: timerRow
-        case .agents: agentsRow(list: t.size == .big)
+        case .timer:
+            if t.size == .big && !MeetingMath.isActive(vm.meeting) && !vm.timer.isActive { pomodoroCard } else { timerRow }
+        case .agents: if t.size == .big { agentsCard } else { agentsRow() }
         case .event: calendarRow
         case .notification: inboxRow
         case .day:
@@ -169,12 +173,15 @@ struct HomeTab: View {
                         model.send(command)
                     }
                 } else {
-                    bodyRow(gauges)
+                    bodyTile(gauges, .body, [.water, .stretch, .wander], t.size, stack: stack)
                 }
             }
+        case .water, .stretch:
+            if let gauges = vm.body { bodyTile(gauges, t.kind, [t.kind == .water ? .water : .stretch], t.size, stack: stack) }
+        case .eyeBreak: eyeBreakRow
         case .usage: usageRow
         case .clipboard: clipboardRow
-        case .awake: awakeRow
+        case .awake: awakeRow(t.size)
         case .wellness: wellnessRow
         case .list: listTile
         case .notes, .disk: EmptyView()
@@ -272,21 +279,27 @@ struct HomeTab: View {
     private var nowPlaying: some View {
         Card(padding: 12, expand: true) {
             if let m = vm.media {
+                // The Music tab's cover layout, smaller: big artwork beside the
+                // titles, the line with times under it, then the controls.
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: NSpace.m) {
-                        ArtworkView(path: m.artworkPath, size: 56, radius: 10)
+                    HStack(alignment: .top, spacing: NSpace.m) {
+                        ArtworkView(path: m.artworkPath, size: 100, radius: NB.radiusTile)
                         VStack(alignment: .leading, spacing: NSpace.xxs) {
                             VText(m.title.isEmpty ? "Unknown title" : m.title)
                                 .nfont(.title).foregroundStyle(NT.text1)
-                                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                                .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                             VText(MediaText.secondLine(m))
-                                .nfont(.body).foregroundStyle(NT.text2).lineLimit(1)
+                                .nfont(.body).foregroundStyle(NT.text2).lineLimit(2)
+                            if !m.app.isEmpty && !(m.artist.isEmpty && m.album.isEmpty) {
+                                VText(m.app).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    Spacer(minLength: 8)
+                    Spacer(minLength: NSpace.xs)
                     if m.controllable {
-                        MediaControls(media: m, size: 34, spacing: NSpace.l) { command in
+                        MediaProgress(media: m, seek: { model.send(.mediaSeek(secs: $0)) })
+                        MediaControls(media: m, size: 32, spacing: NSpace.l) { command in
                             // Keeps its stack on the music (a kind is on Home once).
                             if let t = vm.settings.home.tiles.first(where: { $0.kinds.count > 1 && $0.kinds.contains(.nowPlaying) }) {
                                 model.homeStackHeld[t.kind] = .nowPlaying
@@ -304,9 +317,9 @@ struct HomeTab: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        Spacer(minLength: NSpace.xs)
+                        MediaProgress(media: m)
                     }
-                    Spacer(minLength: 8)
-                    MediaProgress(media: m, showTimes: false, height: 3)
                 }
             } else {
                 VStack(spacing: NSpace.s) {
@@ -405,6 +418,52 @@ struct HomeTab: View {
         .opens("Timer", model) { model.openTimer(.focus) }
     }
 
+    /// The big timer: the countdown large, the round as dots, what comes
+    /// next and today's sessions, with skip and play.
+    private var pomodoroCard: some View {
+        let p = vm.pomodoro
+        let running = p.runState == .running
+        let onBreak = p.phase == .shortBreak || p.phase == .longBreak
+        return VStack(alignment: .leading, spacing: NSpace.xs) {
+            HStack(spacing: NSpace.xs) {
+                Image(systemName: onBreak ? "leaf.fill" : "timer").glyph(NGlyph.small)
+                    .foregroundStyle(p.phase == .focus ? NT.accentText : NT.text2)
+                Text(verbatim: Format.pomodoroCaption(p.phase, p.runState)).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+                Spacer(minLength: 0)
+                HStack(spacing: NSpace.xxs) {
+                    ForEach(1...max(1, p.roundsBeforeLong), id: \.self) { r in
+                        Circle().fill(r <= p.round && p.phase != .idle ? NT.accent : NT.text2.opacity(NT.ringTrack * 2))
+                            .frame(width: 6, height: 6)
+                    }
+                }
+                .accessibilityElement()
+                .accessibilityLabel(Text(verbatim: "Round \(p.round) of \(p.roundsBeforeLong)"))
+            }
+            Spacer(minLength: 0)
+            EverySecond { now in
+                let left = Format.secondsLeft(running: running, endsAtMs: p.endsAtMs, remaining: p.remainingSecs, nowMs: now)
+                Text(verbatim: Format.countdown(seconds: left)).font(NType.hero.font)
+                    .foregroundStyle(NT.text1).lineLimit(1).minimumScaleFactor(0.6)
+            }
+            Text(verbatim: Format.pomodoroNext(p, vm.settings.pomodoro)).nfont(.caption).foregroundStyle(NT.text2).lineLimit(2)
+            Spacer(minLength: 0)
+            HStack(spacing: NSpace.s) {
+                Text(verbatim: Format.pomodoroToday(p)).nfont(.caption).monospacedDigit().foregroundStyle(NT.text3).lineLimit(1)
+                Spacer(minLength: 0)
+                if p.phase != .idle {
+                    IconButton(symbol: "forward.end.fill", label: "Skip", size: NGlyph.small, tint: NT.text2, frame: 28) {
+                        model.send(.pomodoroSkip)
+                    }
+                }
+                playPause(running: running, label: Format.pomodoroPlayLabel(p.phase, p.runState)) { model.send(.pomodoroToggle) }
+            }
+        }
+        .padding(NSpace.m)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .tileBackground(squircle(NB.radiusTile))
+        .opens("Timer", model) { model.openTimer(.focus) }
+    }
+
     /// How far through today's office hours, with the day's line. A click
     /// opens the setting.
     private func dayRow(_ d: DayView) -> some View {
@@ -476,17 +535,30 @@ struct HomeTab: View {
         }
     }
 
-    /// `list`: a big tile names its sessions above the headline (it was a
-    /// headline under 150 pt of empty tile).
-    private func agentsRow(list: Bool = false) -> some View {
-        let waiting = vm.agents.sessions.contains { $0.status == .waitingApproval || $0.status == .waitingInput }
+    /// The big agents tile: the headline, sessions waiting first with
+    /// their state, and the limit or tokens at the foot.
+    private var agentsCard: some View {
+        let sessions = Format.tileSessions(vm.agents.sessions, max: 5)
         let detail = Format.agentsDetail(vm.usage, nowMs: clock.ms())
-        return HomeRow(symbol: "terminal", tint: waiting ? NT.accentText : NT.text2) {
-            if list {
+        let waiting = sessions.contains { $0.status == .waitingApproval || $0.status == .waitingInput }
+        return VStack(alignment: .leading, spacing: NSpace.s) {
+            HStack(spacing: NSpace.xs) {
+                Image(systemName: "terminal").glyph(NGlyph.small).foregroundStyle(waiting ? NT.accentText : NT.text2)
+                VText(Format.agentsHeadline(vm.agents.sessions)).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
+                Spacer(minLength: 0)
+                Chevron()
+            }
+            if sessions.isEmpty {
+                Spacer(minLength: 0)
+                Text(verbatim: "Sessions show here while an agent runs").nfont(.caption).foregroundStyle(NT.text3)
+                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            } else {
                 VStack(alignment: .leading, spacing: NSpace.xs) {
-                    ForEach(Format.tileSessions(vm.agents.sessions)) { s in
+                    ForEach(sessions) { s in
                         let needs = s.status == .waitingApproval || s.status == .waitingInput
                         HStack(spacing: NSpace.s) {
+                            Circle().fill(needs ? NT.accent : s.status == .working ? NT.text2 : NT.text3)
+                                .frame(width: 6, height: 6).accessibilityHidden(true)
                             VText(s.project).nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
                             Spacer(minLength: NSpace.s)
                             Text(verbatim: Format.statusLabel(s.status)).nfont(.caption)
@@ -495,8 +567,26 @@ struct HomeTab: View {
                         .accessibilityElement(children: .combine)
                     }
                 }
-                .padding(.bottom, NSpace.s)
             }
+            Spacer(minLength: 0)
+            // Each platform's limit at the foot (two, room permitting), else tokens.
+            let limits = Format.homeLimits(vm.usage, nowMs: clock.ms())
+            if !limits.isEmpty {
+                LimitRows(limits: Array(limits.prefix(sessions.count > 3 ? 1 : 2)), bars: true)
+            } else if let foot = detail.tokens {
+                Text(verbatim: foot).nfont(.caption).monospacedDigit().foregroundStyle(NT.text3).lineLimit(1)
+            }
+        }
+        .padding(NSpace.m)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .tileBackground(squircle(NB.radiusTile))
+        .opens(.agents, "Agents", model)
+    }
+
+    private func agentsRow() -> some View {
+        let waiting = vm.agents.sessions.contains { $0.status == .waitingApproval || $0.status == .waitingInput }
+        let detail = Format.agentsDetail(vm.usage, nowMs: clock.ms())
+        return HomeRow(symbol: "terminal", tint: waiting ? NT.accentText : NT.text2) {
             VText(Format.agentsHeadline(vm.agents.sessions))
                 .nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
             // The limit second, then tokens; nothing when neither is known.
@@ -540,33 +630,44 @@ struct HomeTab: View {
         .opens(.inbox, "Inbox", model)
     }
 
-    /// Water and stretch as two percents; the big size is the card itself.
-    private func bodyRow(_ b: BodyView) -> some View {
-        EverySecond(interval: 60) { now in
-            HomeRow(symbol: "drop.fill", tint: NT.text2) {
-                ForEach(Array([("Water", b.water), ("Stretch", b.stretch)].enumerated()), id: \.offset) { _, pair in
-                    if let g = pair.1 {
-                        Text(verbatim: "\(pair.0) \(BodyMath.percent(g, nowMs: now))%")
-                            .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1).lineLimit(1)
-                    }
-                }
-            } trailing: {
-                EmptyView()
-            }
+    /// Water and stretch as tanks with a button each; the big size is the card.
+    private func bodyTile(_ b: BodyView, _ own: TileKind, _ kinds: [BodyKind], _ size: TileSize, stack: TileKind?) -> some View {
+        BodyTile(gauges: b, kinds: kinds, size: size) { command in
+            // A tap keeps the stack where it is: Auto could move on.
+            if let stack, model.homeStackHeld[stack] != own { model.homeStackHeld[stack] = own }
+            model.send(command)
+        }
+    }
+
+    /// The eye break's rhythm; nothing counts down here (the core keeps the time).
+    private var eyeBreakRow: some View {
+        HomeRow(symbol: "eye", tint: NT.accentText) {
+            Text(verbatim: "Every \(vm.settings.peek.eyeBreakMins) min").nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
+            Text(verbatim: "Blink and look away").nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+        } trailing: {
+            Chevron()
         }
         .opens("Wellness settings", model) { model.openSettings(.wellness) }
     }
 
-    /// The 5-hour limit's share, then today's tokens.
-    private var usageRow: some View {
-        let detail = Format.agentsDetail(vm.usage, nowMs: clock.ms())
-        return HomeRow(symbol: "chart.bar", tint: NT.text2) {
-            Text(verbatim: detail.limit ?? "No limit read")
-                .nfont(.emphasis).monospacedDigit().foregroundStyle(NT.text1).lineLimit(1)
-            Text(verbatim: detail.tokens ?? "No tokens today")
-                .nfont(.caption).monospacedDigit().foregroundStyle(NT.text2).lineLimit(1)
-        } trailing: {
-            EmptyView()
+    /// Every platform with a known limit, a bar each (the shortest window);
+    /// today's tokens when none is known.
+    @ViewBuilder private var usageRow: some View {
+        let now = clock.ms()
+        let limits = Format.homeLimits(vm.usage, nowMs: now)
+        let detail = Format.agentsDetail(vm.usage, nowMs: now)
+        Group {
+            if limits.isEmpty {
+                HomeRow(symbol: "chart.bar", tint: NT.text2) {
+                    Text(verbatim: "No limit read").nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
+                    Text(verbatim: detail.tokens ?? "No tokens today")
+                        .nfont(.caption).monospacedDigit().foregroundStyle(NT.text2).lineLimit(1)
+                } trailing: {
+                    EmptyView()
+                }
+            } else {
+                UsageLimitsTile(limits: limits, tokens: detail.tokens)
+            }
         }
         .opens("Usage", model) {
             model.agentsPane = .usage
@@ -617,13 +718,25 @@ struct HomeTab: View {
         }
     }
 
-    private var awakeRow: some View {
+    /// On or off, and what closed-lid mode does; Medium adds the lid switch.
+    private func awakeRow(_ size: TileSize) -> some View {
         let on = vm.caffeine.mode != .off
+        let lidOn = vm.caffeine.lid == .on || vm.caffeine.lid == .pending
         return HomeRow(symbol: on ? "cup.and.heat.waves.fill" : "cup.and.heat.waves", tint: on ? NT.accentText : NT.text2) {
-            Text(verbatim: "Keep awake").nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
-            Text(verbatim: on ? "On" : "Off").nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+            Text(verbatim: on ? "Keep awake on" : "Keep awake off").nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
+            Text(verbatim: Format.awakeLid(vm.caffeine.lid, saved: vm.settings.caffeine.lidClosed))
+                .nfont(.caption).foregroundStyle(lidOn ? NT.accentText : NT.text2).lineLimit(1)
         } trailing: {
-            playPause(running: on, label: on ? "Let the Mac sleep" : "Keep the Mac awake") { model.send(.caffeineToggle) }
+            HStack(spacing: NSpace.xs) {
+                if size != .small {
+                    IconButton(
+                        symbol: "laptopcomputer",
+                        label: vm.settings.caffeine.lidClosed ? "Let it sleep with the lid closed" : "Stay awake with the lid closed",
+                        size: NGlyph.small, tint: vm.settings.caffeine.lidClosed ? NT.accentText : NT.text2, frame: 28
+                    ) { model.send(.caffeineLid(on: !vm.settings.caffeine.lidClosed)) }
+                }
+                playPause(running: on, label: on ? "Let the Mac sleep" : "Keep the Mac awake") { model.send(.caffeineToggle) }
+            }
         }
         .opens("Keep awake settings", model) { model.openSettings(.keepAwake) }
     }
@@ -639,6 +752,59 @@ private struct TakeawayLine: View {
         let roomy = size != .small && !inList
         Text(verbatim: text).nfont(.caption).foregroundStyle(NT.text2)
             .lineLimit(roomy ? 2 : 1).fixedSize(horizontal: false, vertical: roomy)
+    }
+}
+
+/// Home's usage tile: one row per platform, its name, a bar and the
+/// percent (Small: no bar); three at most.
+private struct UsageLimitsTile: View {
+    let limits: [(name: String, pct: Double)]
+    let tokens: String?
+    @Environment(\.homeTileSize) private var size
+
+    var body: some View {
+        // Three rows fill a one-unit-high tile.
+        let rows = Array(limits.prefix(3))
+        VStack(alignment: .leading, spacing: NSpace.xs) {
+            LimitRows(limits: rows, bars: size != .small)
+            if size != .small, rows.count < 3, let tokens {
+                Text(verbatim: tokens).nfont(.caption).monospacedDigit().foregroundStyle(NT.text3).lineLimit(1)
+            }
+        }
+        .padding(NSpace.m)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .tileBackground(squircle(NB.radiusTile))
+    }
+}
+
+/// A platform per row: name, a bar (`bars`) and the percent.
+private struct LimitRows: View {
+    let limits: [(name: String, pct: Double)]
+    let bars: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NSpace.xs) {
+            ForEach(Array(limits.enumerated()), id: \.offset) { _, r in
+                HStack(spacing: NSpace.s) {
+                    Text(verbatim: r.name).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
+                        .frame(minWidth: bars ? 92 : 0, maxWidth: bars ? 92 : .infinity, alignment: .leading)
+                    if bars { bar(r.pct) }
+                    Text(verbatim: Format.percent(r.pct)).nfont(.caption).monospacedDigit().foregroundStyle(NT.text1)
+                        .lineLimit(1).fixedSize()
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private func bar(_ pct: Double) -> some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(NT.text2.opacity(NT.ringTrack))
+                Capsule().fill(pct >= 90 ? NT.deny : NT.accent).frame(width: g.size.width * min(1, max(0, pct / 100)))
+            }
+        }
+        .frame(height: 4)
     }
 }
 
@@ -849,19 +1015,16 @@ private struct CardFrameReporter: View {
     let model: PanelState
     /// The stack's first kind.
     let stack: TileKind
+    @State private var owner = UUID()
 
     var body: some View {
         GeometryReader { g in
             let frame = g.frame(in: .global)
             Color.clear
-                .onAppear { report(frame) }
-                .onChange(of: frame) { _, f in report(f) }
-                .onDisappear { model.homeStackFrames[stack] = nil }
+                .onAppear { model.reportStackFrame(stack, frame, owner: owner) }
+                .onChange(of: frame) { _, f in model.reportStackFrame(stack, f, owner: owner) }
+                .onDisappear { model.dropStackFrame(stack, owner: owner) }
         }
-    }
-
-    private func report(_ f: CGRect) {
-        model.homeStackFrames[stack] = f
     }
 }
 
@@ -1167,7 +1330,8 @@ private struct AddTileCell: View {
     }
 }
 
-/// Add tile: every kind three to a row, then the presets. A kind shows once.
+/// Add tile: every kind with its sizes. A kind shows once. Presets live in
+/// edit mode's Layout menu only (a second list here was confusing).
 struct HomeCatalogue: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
@@ -1201,25 +1365,6 @@ struct HomeCatalogue: View {
                             }
                         }
                         .opacity(note == nil ? 1 : 0.5)
-                    }
-                    SectionLabel(text: "Presets")
-                    ForEach(HomeConfig.presets, id: \.name) { preset in
-                        Button {
-                            model.setHome { $0.tiles = preset.tiles }
-                            model.homeCatalogue = false
-                        } label: {
-                            HStack(spacing: NSpace.s) {
-                                Text(verbatim: preset.name.capitalized).nfont(.emphasis).foregroundStyle(NT.text1)
-                                Text(verbatim: preset.tiles.flatMap(\.kinds).map(\.title).joined(separator: ", "))
-                                    .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
-                                Spacer(minLength: 0)
-                                Text(verbatim: "Replaces Home").nfont(.caption).foregroundStyle(NT.text3)
-                            }
-                            .padding(NSpace.s)
-                            .tileBackground(squircle(NB.radiusCell))
-                            .contentShape(squircle(NB.radiusCell))
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
             }

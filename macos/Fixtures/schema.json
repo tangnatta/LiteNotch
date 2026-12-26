@@ -167,6 +167,9 @@
       "awake",
       "disk",
       "wellness",
+      "water",
+      "stretch",
+      "eye_break",
       "list"
     ],
     "tile_size": [
@@ -375,6 +378,10 @@
         "wide",
         "strip"
       ],
+      "eye_break": [
+        "small",
+        "wide"
+      ],
       "list": [
         "big"
       ],
@@ -391,8 +398,11 @@
       "now_playing": [
         "small",
         "wide",
-        "big",
-        "strip"
+        "big"
+      ],
+      "stretch": [
+        "small",
+        "wide"
       ],
       "timer": [
         "small",
@@ -403,6 +413,10 @@
         "small",
         "wide",
         "strip"
+      ],
+      "water": [
+        "small",
+        "wide"
       ],
       "wellness": [
         "small",

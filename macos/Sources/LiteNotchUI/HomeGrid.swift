@@ -3,7 +3,7 @@ import Foundation
 /// What a Home tile shows (`settings.home.tiles`, the core's `TileKind`).
 public enum TileKind: String, Codable, CaseIterable, Equatable {
     case card, nowPlaying = "now_playing", timer, agents, body, notes, day, usage, event, clipboard, notification, awake, disk, wellness,
-        list
+        water, stretch, eyeBreak = "eye_break", list
 }
 
 /// 1 x 1, 2 x 1, 2 x 2 or 4 x 1 units of Home's 4 x 2 grid.
@@ -75,10 +75,11 @@ public struct HomeConfig: Codable, Equatable {
     public static func sizes(_ k: TileKind) -> [TileSize] {
         switch k {
         case .card, .list: return [.big]
-        case .nowPlaying, .day: return [.small, .wide, .big, .strip]
+        case .nowPlaying: return [.small, .wide, .big]
+        case .day: return [.small, .wide, .big, .strip]
         case .timer, .agents, .body, .notes: return [.small, .wide, .big]
         case .usage, .event, .clipboard, .notification, .wellness: return [.small, .wide, .strip]
-        case .awake, .disk: return [.small, .wide]
+        case .awake, .disk, .water, .stretch, .eyeBreak: return [.small, .wide]
         }
     }
 }
@@ -194,7 +195,10 @@ extension TileKind {
         case .notification: return "Notification"
         case .awake: return "Keep awake"
         case .disk: return "Disk"
-        case .wellness: return "Wellness"
+        case .wellness: return "Screen time"
+        case .water: return "Water"
+        case .stretch: return "Stretch"
+        case .eyeBreak: return "Eye break"
         case .list: return "Overview"
         }
     }
@@ -218,6 +222,9 @@ extension TileKind {
         case .awake: return "cup.and.heat.waves"
         case .disk: return "internaldrive"
         case .wellness: return "figure.mind.and.body"
+        case .water: return "drop.fill"
+        case .stretch: return "figure.flexibility"
+        case .eyeBreak: return "eye"
         case .list: return "list.bullet"
         }
     }
@@ -227,6 +234,7 @@ extension TileKind {
         TileKind.built.contains(self) && needs(vm.settings) == nil
             && (self != .day || vm.day != nil) && (self != .body || vm.body != nil)
             && (self != .wellness || vm.wellness != nil)
+            && (self != .water || vm.body?.water != nil) && (self != .stretch || vm.body?.stretch != nil)
     }
 
     /// The feature to turn on before the tile can show, or nil when it can.
@@ -237,6 +245,9 @@ extension TileKind {
         case .day: return s.day.enabled ? nil : "Day progress"
         case .body: return s.body.waterMins > 0 || s.body.stretchMins > 0 ? nil : "Water and stretch"
         case .wellness: return s.wellness.enabled ? nil : "Wellness"
+        case .water: return s.body.waterMins > 0 ? nil : "Water"
+        case .stretch: return s.body.stretchMins > 0 ? nil : "Stretch"
+        case .eyeBreak: return s.peek.eyeBreakMins > 0 ? nil : "Eye break"
         case .notes, .disk: return "a newer LiteNotch"
         default: return nil
         }

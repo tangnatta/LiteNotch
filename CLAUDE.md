@@ -340,6 +340,11 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   unchanged. Left/right anywhere on the open panel moves one tab in the
   bar's order, round from Settings to Home and back; up/down counts only
   when it began over a stack (`homeStackFrames`), pages only that stack,
+  (each frame remembers which copy of the stack set it, `reportStackFrame`
+  / `dropStackFrame`: reported Dec 2026, a stack sometimes took no swipe
+  after an edit, because the old copy, swapped out with animation, left
+  after the new one had reported and cleared its frame; nothing then
+  reported again),
   stops at the ends, and slides up to a later card and down to an earlier
   one (`homeCardForward`, shared by every stack, drawn once before the
   change so the outgoing card leaves the same way). The dots sit inside
@@ -556,10 +561,26 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   feature is off (`TileKind.needs`: Now playing, Calendar, Day progress,
   Water and stretch) or whose data is missing (day off today, no gauges),
   is not drawn but stays in the list. Built: card, now playing (Big = the
-  old card; Small, Wide, Strip = artwork inside the closed notch's
-  `ProgressRing`, time left redrawn once a second only while playing and on
-  screen), timer, agents, body, day, usage, event, clipboard, notification,
-  keep awake, wellness (Small, Wide, Strip; today's screen time and the
+  Music tab's cover layout smaller: 100 pt artwork beside title, artist and
+  player, the progress line with times and seek, the controls; Small and
+  Medium = artwork inside the closed notch's `ProgressRing`, time left
+  redrawn once a second only while playing and on screen; the 4 × 1 Wide
+  music tile was removed at the user's request, Dec 2026, an old save loads
+  as Big), timer (Big while the pomodoro shows: the countdown in `hero`,
+  the round as dots, what comes next, `Format.pomodoroNext`, today's
+  sessions and focus time, `pomodoroToday`, Skip and play), agents (Big:
+  headline, up to five sessions waiting first with a dot and their state,
+  each platform's limit as bars at the foot), body (Small and Medium: the
+  Big card's tanks, `BodyTile`, a reading and a + button each), water,
+  stretch and eye break (one wellness feature each, added Dec 2026 so each
+  one the user turned on can be a widget; shown only while its feature is
+  on; eye break shows its rhythm, the view model carries no time to it),
+  day, usage (each platform's shortest window it knows, `Format.homeLimits`:
+  Claude Code, Claude Desktop, Codex, each Antigravity group; a bar each
+  from Medium up, three at most, a window past its reset reads 0 %), event,
+  clipboard, notification, keep awake (on or off and what closed-lid mode
+  does, `Format.awakeLid`; Medium adds the lid switch), wellness, titled
+  Screen time (Small, Wide, Strip; today's screen time and the
   Wellness tab's top takeaway, `WellnessPages.pick`, redrawn once a minute;
   shown only while Wellness is on; added Dec 2026 at the owner's request,
   snapshots only). Not built (need data Home lacks): notes (last opened note)
@@ -585,7 +606,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Smart Rotate (the stack's `auto`). The + gallery (`HomeCatalogue`) draws
   each built kind live at every size it offers at 0.4 scale; a click adds
   it at that size (`HomeConfig.add(_:_:)`), greyed with On Home, Turn on X
-  to add, or No room for that size. The presets list stays under it.
+  to add, or No room for that size. Its presets list was removed (Dec
+  2026): with the Layout menu it was a second, confusing place for presets.
+  A right click anywhere on Home, empty space included, offers Edit Home
+  (the dashboard has a content shape for it; an empty grid gave none).
   **Layout** (the bar's menu while editing, `HomeLayout`): Classic (the
   Home of before the tiles, `HomeConfig.default`: card stack + Overview),
   Cards (the General preset: card stack + four small tiles), Custom

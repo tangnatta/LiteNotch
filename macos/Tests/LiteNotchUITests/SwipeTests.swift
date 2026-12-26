@@ -117,6 +117,22 @@ final class CardSwipeTests: XCTestCase {
         XCTAssertEqual(p.homeStackHeld[.timer], .awake)
     }
 
+    /// Reported (Dec 2026): after editing a stack it sometimes took no swipe.
+    /// The old copy of the stack left after the new one had reported its frame.
+    func testAStackLeavingLateKeepsTheNewCopysFrame() throws {
+        let p = try panel()
+        let old = UUID()
+        let new = UUID()
+        p.reportStackFrame(.day, CGRect(x: 0, y: 0, width: 236, height: 150), owner: old)
+        p.reportStackFrame(.day, CGRect(x: 0, y: 0, width: 236, height: 150), owner: new)
+        p.dropStackFrame(.day, owner: old)
+        p.homeStackHeld[.day] = .day
+        p.swiped(down, from: onCard)
+        XCTAssertEqual(p.homeStackHeld[.day], .body)
+        p.dropStackFrame(.day, owner: new)
+        XCTAssertNil(p.homeStackFrames[.day])
+    }
+
     func testTheSlideFollowsTheDirection() throws {
         let p = try panel()
         p.showStack(.day, .body, forward: true)

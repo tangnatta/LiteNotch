@@ -649,6 +649,20 @@ public final class PanelState: ObservableObject {
     @Published public var homeStackHeld: [TileKind: TileKind] = [:]
     /// Where each stack is (global), for `swiped`. Not published: layout only.
     var homeStackFrames: [TileKind: CGRect] = [:]
+    /// Which reporter set each frame. After an edit the old copy of a stack
+    /// can leave after the new one arrived (a branch swapped with animation);
+    /// its leaving cleared the new frame and the stack stopped taking swipes.
+    private var homeStackFrameOwners: [TileKind: UUID] = [:]
+    func reportStackFrame(_ stack: TileKind, _ frame: CGRect, owner: UUID) {
+        homeStackFrames[stack] = frame
+        homeStackFrameOwners[stack] = owner
+    }
+    /// Forgets the frame only if `owner` set it last.
+    func dropStackFrame(_ stack: TileKind, owner: UUID) {
+        guard homeStackFrameOwners[stack] == owner else { return }
+        homeStackFrames[stack] = nil
+        homeStackFrameOwners[stack] = nil
+    }
     /// Whether a Home tile of `kind` can draw now: built, its feature on, its data there.
     public func homeShown(_ kind: TileKind) -> Bool {
         view.map(kind.shows) ?? false

@@ -161,4 +161,67 @@ final class HomeGridTests: XCTestCase {
         c.add(.awake, .big)
         XCTAssertEqual(c.tiles.last, HomeTile(.timer, .wide), "awake has no big")
     }
+
+    private func idle() throws -> ViewModel {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/idle.json")
+        return try ViewModel.decode(Data(contentsOf: url))
+    }
+
+    func testMusicHasNoWideStripAndEachWellnessFeatureIsATile() throws {
+        XCTAssertEqual(HomeConfig.sizes(.nowPlaying), [.small, .wide, .big])
+        var s = try idle().settings
+        s.peek.eyeBreakMins = 0
+        s.body.waterMins = 0
+        s.body.stretchMins = 0
+        XCTAssertEqual(TileKind.eyeBreak.needs(s), "Eye break")
+        s.peek.eyeBreakMins = 20
+        s.body.waterMins = 90
+        XCTAssertNil(TileKind.eyeBreak.needs(s))
+        XCTAssertNil(TileKind.water.needs(s))
+        XCTAssertEqual(TileKind.stretch.needs(s), "Stretch", "each gauge is its own feature")
+        XCTAssertTrue(TileKind.built.contains(.water))
+    }
+
+    func testTheBigTimerSaysWhatComesNextAndToday() {
+        var p = PomodoroView(
+            phase: .focus, runState: .running, remainingSecs: 60, totalSecs: 1500, endsAtMs: nil, round: 1, roundsBeforeLong: 4,
+            completedToday: 0, focusSecsToday: 0)
+        let c = PomodoroConfig(
+            focusSecs: 1500, shortBreakSecs: 300, longBreakSecs: 900, roundsBeforeLong: 4, autoStartBreaks: false, autoStartFocus: false,
+            utcOffsetSecs: 0)
+        XCTAssertEqual(Format.pomodoroNext(p, c), "Then a 5 min break")
+        p.round = 4
+        XCTAssertEqual(Format.pomodoroNext(p, c), "Then a 15 min long break")
+        p.phase = .shortBreak
+        XCTAssertEqual(Format.pomodoroNext(p, c), "Then 25 min of focus")
+        XCTAssertEqual(Format.pomodoroToday(p), "None yet today")
+        p.completedToday = 3
+        p.focusSecsToday = 4500
+        XCTAssertEqual(Format.pomodoroToday(p), "3 sessions, 1h 15m today")
+    }
+
+    func testUsageListsEveryPlatformWithAKnownLimit() throws {
+        var u = try idle().usage
+        u.fiveHour = RateWindow(usedPct: 42, resetsAtMs: 2_000)
+        u.web = [
+            WebUsage(
+                id: ClaudeAppSignIn.accountId, label: "Claude Desktop", fiveHour: RateWindow(usedPct: 70, resetsAtMs: 500), sevenDay: nil,
+                updatedMs: 0, error: nil)
+        ]
+        u.codex = AgentLimits(primary: LimitWindow(usedPct: 10, windowMins: 300, resetsAtMs: nil), secondary: nil, updatedMs: 0)
+        u.antigravity = GroupedLimits(
+            groups: [QuotaGroup(name: "Gemini", primary: LimitWindow(usedPct: 5, windowMins: 300, resetsAtMs: nil), secondary: nil)],
+            updatedMs: 0)
+        let rows = Format.homeLimits(u, nowMs: 1_000)
+        XCTAssertEqual(rows.map(\.name), ["Claude Code", "Claude Desktop", "Codex", "Gemini"])
+        XCTAssertEqual(rows.map(\.pct), [42, 0, 10, 5], "a window past its reset reads 0")
+    }
+
+    func testKeepAwakeSaysWhatTheLidDoes() {
+        XCTAssertEqual(Format.awakeLid(.on, saved: true), "Lid closed: on")
+        XCTAssertEqual(Format.awakeLid(.pending, saved: true), "Lid closed: asking")
+        XCTAssertEqual(Format.awakeLid(.off, saved: true), "Lid closed: with keep awake")
+        XCTAssertEqual(Format.awakeLid(.off, saved: false), "Lid closed: off")
+    }
 }

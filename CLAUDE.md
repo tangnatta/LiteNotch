@@ -806,12 +806,12 @@ what was Settings › Day, first in the section: two sections overlapped,
   way to know Mission Control is open (only the Dock's private
   Accessibility notifications, or polling). Seen in the running app.
   Settings › Look › Shrink in full screen (`general.shrink_full_screen`,
-  off by default, offered only without a hardware notch): while a display
-  without a notch shows a full-screen app, a video or a full-screen
-  terminal alike, its closed notch shrinks as Shrink Always does (the
-  120 x 8 pt strip; peeks, banners and approvals still show), through
-  `PanelState.fullScreen`. A display with a notch is never affected: there
-  the notch already sits in the black band a full-screen app leaves.
+  off by default): while a display shows a full-screen app, a video or a
+  full-screen terminal alike, its closed notch shrinks as Shrink Always
+  does (without a notch the 120 x 8 pt strip, beside one the bare notch;
+  peeks, banners and approvals still show), through `PanelState.fullScreen`.
+  It was offered only without a notch at first; the user wanted the bare
+  notch in full screen too (Dec 2026).
   `FullScreenSpaces` reads that from the private `CGSCopyManagedDisplaySpaces`
   (see Private and undocumented APIs) only while the setting is on: on every
   Space change (`activeSpaceDidChangeNotification`, which updates only the

@@ -953,7 +953,7 @@ public final class PanelState: ObservableObject {
         let shrunk =
             mode == .closed
             && NotchLayout.shrinks(
-                fullScreen && !hasNotch ? .always : view?.settings.appearance.shrink ?? .off,
+                fullScreen ? .always : view?.settings.appearance.shrink ?? .off,
                 content: ClosedContent(view: view),
                 peek: view?.compact.peek != nil, hasNotch: hasNotch)
         return NotchLayout(

@@ -1687,7 +1687,7 @@ final class NewCommandTests: XCTestCase {
         XCTAssertTrue(b.contains(.fullScreenAuxiliary))
     }
 
-    func testFullScreenShrinksOnlyWithoutANotch() {
+    func testFullScreenShrinksWithAndWithoutANotch() {
         let m = AppModel(bridge: MockBridge())
         m.receive(viewJSON: try! Data(contentsOf: fixtureURL("pomodoro")))
         let s = m.primary
@@ -1695,8 +1695,9 @@ final class NewCommandTests: XCTestCase {
         s.fullScreen = true
         s.hasNotch = false
         XCTAssertTrue(s.layout.minimized)
+        // Beside a notch the shrunk shape is the bare notch.
         s.hasNotch = true
-        XCTAssertFalse(s.layout.minimized)
+        XCTAssertTrue(s.layout.minimized)
     }
 
     func testFullScreenSpacesAreReadPerDisplay() {

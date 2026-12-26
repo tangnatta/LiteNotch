@@ -509,12 +509,16 @@ struct SettingsTab: View {
                             set: { draft.appearance.shrink = $0 }),
                         label: "Shrink", height: NControl.small)
                 }
-                // Already always a strip: nothing left to choose for full screen.
-                if draft.appearance.shrink != .always {
-                    toggle(
-                        "Shrink in full screen", $draft.general.shrinkFullScreen,
-                        caption: "A thin strip in full screen; notes still show.")
-                }
+            }
+            // Already always shrunk: nothing left to choose for full screen.
+            if draft.appearance.shrink != .always {
+                toggle(
+                    "Shrink in full screen", $draft.general.shrinkFullScreen,
+                    caption: model.hasNotch
+                        ? "Only the notch in full screen; notes still show."
+                        : "A thin strip in full screen; notes still show.")
+            }
+            if !model.hasNotch {
                 row("Closed notch") {
                     SegmentedPill(
                         options: [(ClosedNotchChoice.dark, "Always dark"), (ClosedNotchChoice.theme, "Match theme")],

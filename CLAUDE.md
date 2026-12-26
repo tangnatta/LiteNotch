@@ -458,9 +458,19 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   speaks an announcement from a background app is unchecked).
 - **Keys in the panel** (`NotchPanel.onEscape` / `onDigit`): Escape closes
   it and ⌘1…⌘9 pick a tab in the bar's order (by key code, so a Thai layout
-  works; a tenth tab has no key). Only while the panel holds the keyboard,
-  which is still only after a text field or the key recorder asked for it:
-  neither hover nor the panel shortcut takes it from the app in front. A
+  works; a tenth tab has no key). Only while the panel holds the keyboard:
+  after a text field or the key recorder asked for it, or when the panel
+  shortcut opened it (`PanelState.openByKeys`, user's request Dec 2026, so
+  the panel works without the mouse; the pointer passing does not drop
+  it, Esc or a click elsewhere does and the app in front gets its keys
+  back, since the panel never activates LiteNotch). Hover never takes it.
+  Keys outside a field (`NotchPanel.navKey`, pure, unit-tested): ←/→ the
+  previous/next tab round the ends (`arrowPressed`), ↑/↓ the previous/next
+  control (AppKit's key view loop), Return presses the focused control
+  (sent on as Space), Tab/Shift-Tab and Space are AppKit's. SwiftUI puts
+  buttons in that loop only with macOS's Keyboard navigation setting on,
+  and the focus ring is the system's (accent colour); per-view
+  `.focusable` was not added. No key hint is shown. A
   field's own Escape (`onExitCommand`) comes first. While an approval
   shows only ←/→ work, stepping between waiting requests when no field
   has the keys (`PanelState.stepApproval`, which the header's arrows use

@@ -77,14 +77,61 @@ final class NotchPanel: NSPanel {
         if allowsKey { onEscape() }
     }
 
+    /// ↑ and ↓ outside a field: -1 or 1 along the key view loop.
+    func focusStep(_ d: Int) {
+        if d < 0 { selectPreviousKeyView(nil) } else { selectNextKeyView(nil) }
+    }
+
+    /// What a key does in the open panel. Pure, so it is unit-tested.
+    enum NavKey: Equatable {
+        case escape
+        /// ← → : the previous or next tab, or request while an approval shows.
+        case arrow(Int)
+        /// ↑ ↓ : the previous or next control.
+        case focus(Int)
+        /// Return: presses the focused control, as Space does.
+        case press
+        /// AppKit's own handling (Tab, Space, typing).
+        case pass
+    }
+
+    static func navKey(keyCode: Int, flags: NSEvent.ModifierFlags, keyboard: Bool, inText: Bool, approval: Bool)
+        -> NavKey
+    {
+        if keyCode == kVK_Escape { return .escape }
+        let plain = flags.isDisjoint(with: [.command, .shift, .option, .control])
+        guard keyboard, plain, !inText else { return .pass }
+        switch keyCode {
+        case kVK_LeftArrow: return .arrow(-1)
+        case kVK_RightArrow: return .arrow(1)
+        // No key answers an approval.
+        case kVK_UpArrow where !approval: return .focus(-1)
+        case kVK_DownArrow where !approval: return .focus(1)
+        case kVK_Return where !approval, kVK_ANSI_KeypadEnter where !approval: return .press
+        default: return .pass
+        }
+    }
+
+    /// True while an approval is showing; set by the controller.
+    var approvalShown: () -> Bool = { false }
+
     /// With no field focused AppKit sends Escape here, never to `cancelOperation`.
     override func keyDown(with event: NSEvent) {
-        let plain = event.modifierFlags.isDisjoint(with: [.command, .shift, .option, .control])
-        switch Int(event.keyCode) {
-        case kVK_Escape: cancelOperation(nil)
-        case kVK_LeftArrow where allowsKey && plain && !(firstResponder is NSText): onArrow(-1)
-        case kVK_RightArrow where allowsKey && plain && !(firstResponder is NSText): onArrow(1)
-        default: super.keyDown(with: event)
+        let key = Self.navKey(
+            keyCode: Int(event.keyCode), flags: event.modifierFlags, keyboard: allowsKey,
+            inText: firstResponder is NSText, approval: approvalShown())
+        switch key {
+        case .escape: cancelOperation(nil)
+        case .arrow(let d): onArrow(d)
+        case .focus(let d): focusStep(d)
+        case .press:
+            // A focused control takes Space; Return becomes one.
+            let space = NSEvent.keyEvent(
+                with: .keyDown, location: event.locationInWindow, modifierFlags: [], timestamp: event.timestamp,
+                windowNumber: event.windowNumber, context: nil, characters: " ", charactersIgnoringModifiers: " ",
+                isARepeat: false, keyCode: UInt16(kVK_Space))
+            super.keyDown(with: space ?? event)
+        case .pass: super.keyDown(with: event)
         }
     }
 
@@ -397,7 +444,8 @@ public final class NotchPanelController {
         window.contentView = host
         window.onEscape = { [weak state] in state?.escapePressed() }
         window.onDigit = { [weak state] n in state?.pickTab(number: n) }
-        window.onArrow = { [weak state] d in state?.stepApproval(d) }
+        window.onArrow = { [weak state] d in state?.arrowPressed(d) }
+        window.approvalShown = { [weak state] in !(state?.view?.agents.pending.isEmpty ?? true) }
         window.onTextPress = { [weak state] in state?.requestKeyboard(true) }
         let entry = PanelEntry(window: window, state: state)
         // Active glass while open or showing a toast, never closed.

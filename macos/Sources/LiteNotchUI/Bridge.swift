@@ -1127,6 +1127,23 @@ public final class PanelState: ObservableObject {
         close()
     }
 
+    /// ← →: the previous or next request while one waits, else the
+    /// previous or next tab in the bar's order, round the ends.
+    public func arrowPressed(_ d: Int) {
+        guard expanded else { return }
+        guard view?.agents.pending.isEmpty ?? true else { return stepApproval(d) }
+        let tabs = swipeTabs
+        guard let i = tabs.firstIndex(of: tab) else { return }
+        selectTab(tabs[(i + d + tabs.count) % tabs.count], forward: d > 0)
+    }
+
+    /// The open shortcut: opens with the keyboard, so the keys work at once.
+    /// Hover never takes it, the app in front keeps its typing.
+    public func openByKeys() {
+        open()
+        requestKeyboard(true)
+    }
+
     /// ⌘`number`: that tab, counted along the tab bar from 1.
     public func pickTab(number: Int) {
         let tabs = swipeTabs

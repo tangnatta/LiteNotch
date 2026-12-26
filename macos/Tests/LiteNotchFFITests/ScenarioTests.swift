@@ -1,0 +1,329 @@
+import AppKit
+import CLiteNotch
+import SwiftUI
+import XCTest
+
+@testable import LiteNotchUI
+
+/// Sends the shell's commands to the real core, as the app's bridge does.
+private final class FFIBridge: CoreBridge {
+    private(set) var refused: [String] = []
+    func send(_ commandJSON: String) {
+        if !commandJSON.withCString({ ln_send($0) }) { refused.append(commandJSON) }
+    }
+}
+
+private let deliver: @convention(c) (UnsafePointer<CChar>?, UnsafeMutableRawPointer?) -> Void = { json, context in
+    guard let json, let context else { return }
+    Unmanaged<AppModel>.fromOpaque(context).takeUnretainedValue()
+        .receive(viewJSON: Data(bytes: json, count: strlen(json)))
+}
+
+/// The app's `AppModel` and panels (one per display) on top of the real
+/// core through `ln_start`, each panel's `NotchRootView` hosted in a
+/// window nobody can see or click (alpha 0, ignores the mouse), so views
+/// appear and disappear as in the app. User actions go through the
+/// shell's own entry points; no event is posted.
+private final class Harness {
+    let model: AppModel
+    let bridge = FFIBridge()
+    private let home: URL
+    private var windows: [ObjectIdentifier: NSWindow] = [:]
+    private let defaults: UserDefaults
+    private let savedDefaults = PanelState.lyricsDefaults
+
+    init(displays: Int) throws {
+        home = URL(fileURLWithPath: "/tmp/ln-e2e-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        let suite = "dev.litenotch.tests.e2e"
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        PanelState.lyricsDefaults = defaults
+        model = AppModel(bridge: bridge)
+        let config: [String: String] = [
+            "home": home.path,
+            "cli_path": "/usr/bin/true",
+            "data_dir": home.appendingPathComponent("data").path,
+            // Never lrclib.net: any lyrics request is answered from this file.
+            "lyrics_file": home.appendingPathComponent("no-lyrics").path,
+        ]
+        let json = try XCTUnwrap(String(data: JSONSerialization.data(withJSONObject: config), encoding: .utf8))
+        let context = Unmanaged.passUnretained(model).toOpaque()
+        guard json.withCString({ ln_start($0, deliver, context) }) else {
+            throw XCTSkip("ln_start refused (another runtime running?)")
+        }
+        try XCTUnwrap(wait { $0.view != nil }, "no view model after ln_start")
+        // No sounds from the test run.
+        if var s = model.view?.settings {
+            s.sound.enabled = false
+            model.send(.setSettings(s))
+            try XCTUnwrap(wait { $0.view?.settings.sound.enabled == false })
+        }
+        host(model.primary)
+        for _ in 1..<displays { addDisplay() }
+    }
+
+    func stop() {
+        windows.values.forEach { $0.orderOut(nil) }
+        windows = [:]
+        ln_stop()
+        PanelState.lyricsDefaults = savedDefaults
+        try? FileManager.default.removeItem(at: home)
+    }
+
+    var panels: [PanelState] { model.panels }
+
+    @discardableResult func addDisplay() -> PanelState {
+        let p = model.addPanel()
+        host(p)
+        return p
+    }
+
+    func removeDisplay(_ p: PanelState) {
+        windows.removeValue(forKey: ObjectIdentifier(p))?.orderOut(nil)
+        model.removePanel(p)
+    }
+
+    private func host(_ p: PanelState) {
+        let w = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 760, height: 320), styleMask: [.borderless], backing: .buffered,
+            defer: false)
+        w.alphaValue = 0
+        w.ignoresMouseEvents = true
+        w.isReleasedWhenClosed = false
+        w.contentView = NSHostingView(rootView: NotchRootView(model: p))
+        w.orderFront(nil)
+        windows[ObjectIdentifier(p)] = w
+    }
+
+    func spin(_ seconds: TimeInterval) {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+    }
+
+    /// Runs the main loop (core deliveries, hover timers, view updates)
+    /// until `test` holds; nil after `timeout`.
+    @discardableResult func wait(timeout: TimeInterval = 3, _ test: (AppModel) -> Bool) -> Bool? {
+        let deadline = Date(timeIntervalSinceNow: timeout)
+        while Date() < deadline {
+            if test(model) { return true }
+            spin(0.01)
+        }
+        return test(model) ? true : nil
+    }
+
+    /// The rules that must hold whatever the user did. Empty when all hold.
+    func violations() -> [String] {
+        var out: [String] = []
+        let vm = model.view
+        // The core has one lyrics switch; several panels drive it.
+        let showing = panels.contains { $0.lyricsOpen && $0.expanded && $0.tab == .music }
+        if (vm?.lyrics != nil) != showing {
+            out.append("lyrics: a panel shows them \(showing), the core shows them \(vm?.lyrics != nil)")
+        }
+        // A pinned panel ignores clicks elsewhere, so it may keep its field.
+        if panels.filter({ $0.keyboardRequested && !$0.pinned }).count > 1 {
+            out.append("more than one panel holds the keyboard")
+        }
+        for (i, p) in panels.enumerated() {
+            if p.expanded {
+                if !p.swipeTabs.contains(p.tab), p.tab != .inbox, p.tab != .settings {
+                    out.append("panel \(i) shows \(p.tab), not in its bar \(p.swipeTabs)")
+                }
+            } else {
+                if p.keyboardRequested { out.append("panel \(i) closed but holds the keyboard") }
+                if p.pinned { out.append("panel \(i) closed but pinned") }
+                if p.moreOpen { out.append("panel \(i) closed with the more menu open") }
+                if p.homeEditing { out.append("panel \(i) closed while editing Home") }
+                if !p.homeStackHeld.isEmpty { out.append("panel \(i) closed but holds a stack page") }
+            }
+        }
+        if !bridge.refused.isEmpty { out.append("the core refused \(bridge.refused)") }
+        return out
+    }
+
+    private var barrier = 0
+
+    /// Lets the views react, then waits until the core has handled every
+    /// command sent so far (it handles them in order: a marker sent last
+    /// comes back last), then checks every rule. Checking without the
+    /// marker passed on a view model from before the step.
+    func settle(_ context: @autoclosure () -> String, file: StaticString = #filePath, line: UInt = #line) {
+        spin(0.02)
+        barrier = barrier % 3600 + 1
+        let mark = barrier
+        model.send(.setUtcOffset(secs: mark))
+        if wait(timeout: 3, { $0.view?.settings.pomodoro.utcOffsetSecs == mark }) == nil {
+            return XCTFail("\(context()): the core did not answer", file: file, line: line)
+        }
+        let broken = violations()
+        if !broken.isEmpty { XCTFail("\(context()): \(broken.joined(separator: "; "))", file: file, line: line) }
+    }
+}
+
+/// Opening, closing and switching through the shell's own code on top of
+/// the real core, with one to three displays.
+final class ScenarioTests: XCTestCase {
+    private var h: Harness!
+
+    override func tearDown() {
+        h?.stop()
+        h = nil
+    }
+
+    /// Reported: closing one display's panel sent `lyrics_show` off and the
+    /// other display's panel showed "Looking up lyrics" again.
+    func testLyricsStayOnWhileAnyDisplayShowsThem() throws {
+        h = try Harness(displays: 2)
+        let (a, b) = (h.panels[0], h.panels[1])
+        for p in [a, b] {
+            p.open()
+            p.selectTab(.music)
+            p.setLyrics(true)
+        }
+        h.settle("both show lyrics")
+        XCTAssertNotNil(h.model.view?.lyrics)
+        a.close()
+        h.settle("one closed")
+        XCTAssertNotNil(h.model.view?.lyrics, "the other display still shows them")
+        b.selectTab(.home)
+        h.settle("the other left Music")
+        XCTAssertNil(h.model.view?.lyrics)
+        // A display going away while it shows them.
+        b.selectTab(.music)
+        h.settle("back on Music")
+        h.removeDisplay(b)
+        h.settle("display removed")
+        XCTAssertNil(h.model.view?.lyrics)
+    }
+
+    /// Reported: the shortcut opened the built-in display's panel, not the
+    /// one under the pointer.
+    func testTheShortcutOpensThePanelUnderThePointer() throws {
+        h = try Harness(displays: 3)
+        let under = h.panels[2]
+        PanelHotKeyController.toggle(h.panels, target: under)
+        h.settle("shortcut")
+        XCTAssertEqual(h.panels.map(\.expanded), [false, false, true])
+        XCTAssertTrue(under.keyboardRequested, "opened with the keyboard")
+        PanelHotKeyController.toggle(h.panels, target: h.panels[0])
+        h.settle("shortcut again")
+        XCTAssertEqual(h.panels.map(\.expanded), [false, false, false], "a second press closes")
+    }
+
+    /// Reported: after editing Home a stack took no swipe: the old copy of
+    /// the stack left after the new one had said where it is.
+    func testAStackStillSwipesAfterEditingHome() throws {
+        h = try Harness(displays: 1)
+        let p = h.panels[0]
+        var s = try XCTUnwrap(h.model.view?.settings)
+        s.home.tiles = [HomeTile([.timer, .awake], .wide), HomeTile(.list, .big)]
+        h.model.send(.setSettings(s))
+        XCTAssertNotNil(
+            h.wait { $0.view?.settings.home.tiles.first?.kinds == [.timer, .awake] },
+            "\(String(describing: h.model.view?.settings.home.tiles))")
+        p.open()
+        p.selectTab(.home)
+        h.settle("open on Home")
+        for round in 0..<3 {
+            p.editHome()
+            h.spin(0.2)
+            // Move the stack (it ends first again every second round).
+            p.setHome { $0.tiles.swapAt(0, 1) }
+            let first: TileKind = round % 2 == 0 ? .list : .timer
+            XCTAssertNotNil(h.wait { $0.view?.settings.home.tiles.first?.kind == first }, "round \(round): the edit saved")
+            h.spin(0.2)
+            p.endHomeEdit()
+            h.spin(0.6)
+            let frame = try XCTUnwrap(p.homeStackFrames[.timer], "round \(round): the stack's frame is gone")
+            p.homeStackHeld = [:]
+            p.swiped(.init(axis: .vertical, forward: true), from: CGPoint(x: frame.midX, y: frame.midY))
+            XCTAssertEqual(p.homeStackHeld[.timer], .awake, "round \(round): the stack took the swipe")
+            h.settle("round \(round)")
+        }
+    }
+
+    /// Random user sequences over one to three displays; the seed is in the
+    /// failure message: put it in `seeds` to replay.
+    func testRandomSequencesKeepEveryRule() throws {
+        for seed: UInt64 in [1, 2, 3] {
+            try run(seed: seed, steps: 150)
+        }
+    }
+
+    private func run(seed: UInt64, steps: Int) throws {
+        h = try Harness(displays: Int(seed % 3) + 1)
+        defer {
+            h.stop()
+            h = nil
+        }
+        var rng = SplitMix(seed: seed)
+        var log: [String] = []
+        for step in 0..<steps {
+            let panels = h.panels
+            let i = rng.below(panels.count)
+            let p = panels[i]
+            let action = rng.below(19)
+            switch action {
+            case 0:
+                p.hoverChanged(true)
+                h.spin(NotchPresentation.hoverDelay + 0.05)
+            case 1:
+                p.hoverChanged(false)
+                h.spin(NotchPresentation.collapseDelay + 0.05)
+            case 2:
+                // A click on one display is a click outside the others.
+                panels.filter { $0 !== p }.forEach { $0.clickedOutside() }
+                p.stripClicked()
+            case 3: PanelHotKeyController.toggle(panels, target: p)
+            case 4: p.escapePressed()
+            case 5: p.arrowPressed(rng.below(2) == 0 ? -1 : 1)
+            case 6: p.swiped(.init(axis: .horizontal, forward: rng.below(2) == 0), from: nil)
+            case 7:
+                let tabs = p.swipeTabs + [.inbox, .settings]
+                p.selectTab(tabs[rng.below(tabs.count)])
+            case 8: p.setLyrics(!p.lyricsOpen)
+            case 9: p.expanded ? p.editHome() : p.open()
+            case 10: p.endHomeEdit()
+            case 11:
+                if let (kind, frame) = p.homeStackFrames.first {
+                    p.swiped(.init(axis: .vertical, forward: rng.below(2) == 0), from: CGPoint(x: frame.midX, y: frame.midY))
+                    log.append("stack \(kind)")
+                }
+            case 12: p.send(rng.below(2) == 0 ? .pomodoroToggle : .pomodoroSkip)
+            case 13: p.send(.notifySystem(app: "Mail", title: "Hello \(step)", body: "body"))
+            case 14: p.send(rng.below(2) == 0 ? .timerSet(secs: 300) : .timerToggle)
+            case 15: if p.expanded { p.togglePin() }
+            case 16: p.openTimer([TimerPane.focus, .meeting, .countdown][rng.below(3)])
+            case 17:
+                if panels.count < 3 { h.addDisplay() } else { h.removeDisplay(panels[1 + rng.below(2)]) }
+            default:
+                // A text field asks for the keyboard only in an open panel,
+                // and focusing it is a click there: outside the others.
+                guard p.expanded else { break }
+                panels.filter { $0 !== p }.forEach { $0.clickedOutside() }
+                p.requestKeyboard(rng.below(2) == 0)
+            }
+            log.append("\(step): panel \(i) action \(action)")
+            h.settle("seed \(seed) step \(step) (\(log.suffix(4).joined(separator: ", ")))")
+            if !h.violations().isEmpty { return }
+        }
+        // Everything closed: nothing left on.
+        h.panels.forEach { $0.close() }
+        h.settle("seed \(seed): all closed")
+        XCTAssertNil(h.model.view?.lyrics, "seed \(seed): lyrics left on with every panel closed")
+    }
+}
+
+/// A small seeded generator, so a failing sequence can be replayed.
+private struct SplitMix {
+    var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+    mutating func below(_ n: Int) -> Int { Int(next() % UInt64(n)) }
+}

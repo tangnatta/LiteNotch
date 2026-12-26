@@ -143,7 +143,7 @@ pub fn schema() -> Value {
             "bar_page": variants!(BarPage: Home, Music, Timer, Clipboard, Agents, Calendar, Notes, Mac, Wellness, Unknown),
             "bar_toggle": variants!(BarToggle: KeepAwake, Focus, Unknown),
             "tile_kind": variants!(TileKind: Card, NowPlaying, Timer, Agents, Body, Notes, Day, Usage,
-                Event, Clipboard, Notification, Awake, Disk, Wellness, List, Unknown),
+                Event, Clipboard, Notification, Awake, Disk, Wellness, Water, Stretch, EyeBreak, List, Unknown),
             "tile_size": variants!(TileSize: Small, Wide, Big, Strip, Unknown),
             "attendee_status": variants!(AttendeeStatus: Accepted, Declined, Tentative, Pending, Unknown),
             "peek_kind": variants!(PeekKind: TrackChanged, TimeWarning, EyeBreak, Move, Quote, StillWorking, Battery, Sound, Thermal),

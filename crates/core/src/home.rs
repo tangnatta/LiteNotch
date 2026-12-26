@@ -31,6 +31,10 @@ pub enum TileKind {
     Disk,
     /// Today's screen time and the Wellness tab's top takeaway.
     Wellness,
+    /// One gauge of Water and stretch on its own, or the eye break.
+    Water,
+    Stretch,
+    EyeBreak,
     /// The pre-tile Home's right column: timer, next event, day, agents, inbox.
     List,
     /// Saved by a newer version; dropped when loaded.
@@ -61,7 +65,7 @@ impl TileSize {
     }
 }
 
-pub const TILE_KINDS: [TileKind; 15] = [
+pub const TILE_KINDS: [TileKind; 18] = [
     TileKind::Card,
     TileKind::NowPlaying,
     TileKind::Timer,
@@ -76,6 +80,9 @@ pub const TILE_KINDS: [TileKind; 15] = [
     TileKind::Awake,
     TileKind::Disk,
     TileKind::Wellness,
+    TileKind::Water,
+    TileKind::Stretch,
+    TileKind::EyeBreak,
     TileKind::List,
 ];
 
@@ -88,7 +95,8 @@ impl TileKind {
         use TileSize::*;
         match self {
             TileKind::Card | TileKind::List => &[Big],
-            TileKind::NowPlaying | TileKind::Day => &[Small, Wide, Big, Strip],
+            TileKind::NowPlaying => &[Small, Wide, Big],
+            TileKind::Day => &[Small, Wide, Big, Strip],
             TileKind::Timer | TileKind::Agents | TileKind::Body | TileKind::Notes => {
                 &[Small, Wide, Big]
             }
@@ -97,7 +105,11 @@ impl TileKind {
             | TileKind::Clipboard
             | TileKind::Notification
             | TileKind::Wellness => &[Small, Wide, Strip],
-            TileKind::Awake | TileKind::Disk => &[Small, Wide],
+            TileKind::Awake
+            | TileKind::Disk
+            | TileKind::Water
+            | TileKind::Stretch
+            | TileKind::EyeBreak => &[Small, Wide],
             TileKind::Unknown => &[],
         }
     }
@@ -327,6 +339,25 @@ mod tests {
                 t(TileKind::Usage, TileSize::Wide),
             ]),
             "strip clamps down to big, an unknown size is small"
+        );
+    }
+
+    #[test]
+    fn music_has_no_wide_strip_and_wellness_kinds_load() {
+        let saved: HomeConfig = serde_json::from_value(json!({"tiles": [
+            {"kind": "now_playing", "size": "strip"},
+            {"kinds": ["water", "stretch", "eye_break"], "size": "wide"},
+        ]}))
+        .expect("loads");
+        let fixed = saved.normalized(HomeCard::Auto);
+        assert_eq!(
+            fixed.tiles[0].size,
+            TileSize::Big,
+            "the removed strip loads as big"
+        );
+        assert_eq!(
+            fixed.tiles[1].kinds,
+            vec![TileKind::Water, TileKind::Stretch, TileKind::EyeBreak]
         );
     }
 

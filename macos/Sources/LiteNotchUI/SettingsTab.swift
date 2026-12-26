@@ -72,18 +72,18 @@ enum SettingsSearch {
         case .notifications:
             return [
                 "Show notifications", "Notifications from other apps", "Accessibility", "Banner stays for",
-                "Hold during focus", "Already allowed it?",
+                "Hold during focus", "Already allowed it?", "Quiet times", "Quiet during meetings",
             ]
         case .timer:
             return [
                 "Focus", "Pomodoro", "Short break", "Long break", "Rounds before a long break", "Auto-start breaks",
-                "Auto-start focus", "Briefly show time left", "Sound when time is up", "Sound",
+                "Auto-start focus", "Briefly show time left", "Sound when time is up", "Sound", "Breaks",
+                "Briefly show a few words after a break", "Notify me if I keep working on a break",
             ]
         case .wellness:
             return [
                 "Day progress", "Starts", "Ends", "Days", "Icon", "Animate",
-                "Briefly show a few words after a break", "Eye break", "Water", "Stretch", "Wander", "Quiet during meetings",
-                "Notify me if I keep working on a break", "Big gauges card", "Water and stretch", "Show Wellness tab",
+                "Eye break", "Water", "Stretch", "Wander", "Big gauges card", "Water and stretch", "Show Wellness tab",
                 "History",
             ]
         case .music:
@@ -103,22 +103,115 @@ enum SettingsSearch {
             ]
         case .notes: return ["Show Notes tab", "Shortcuts while typing in a note"]
         case .utilities:
-            return ["Show Utilities tab", "Speaker", "Microphone", "Headphones", "Homebrew updates", "Battery health", "Build folders"]
+            return [
+                "Show Utilities tab", "Sound devices", "Speaker", "Microphone", "Headphones", "Startup disk", "Battery health",
+                "Updates", "macOS updates", "Homebrew updates", "Clean up", "Build folders", "Projects folder",
+            ]
         case .privacy:
             return [
+                "Permissions", "Accessibility", "Calendars", "Automation", "Keychain", "Launch at login",
+                "Talks to the internet", "GitHub", "lrclib.net", "claude.ai", "api.anthropic.com", "Apple software update",
+                "formulae.brew.sh", "Antigravity on this Mac",
                 "Usage statistics (stays on this Mac)", "Stored counts", "Check for updates", "Check automatically",
-                "Sent out", "Kept on this Mac",
+                "Kept on this Mac",
             ]
         }
+    }
+
+    /// Each row's caption, by row title, so a search finds words that are
+    /// only in the help text. `SettingsSearchTests` checks every literal
+    /// caption is here, so it cannot drift from the panes.
+    static let help: [String: String] = [
+        "Quit LiteNotch": "It has no Dock icon; quit it here.",
+        "Open on hover": "Clicking the notch always opens it.",
+        "Show on every display": "Off: the built-in or main display only.",
+        "Open the panel with a shortcut": "From any app; the same keys close it.",
+        "Announce for VoiceOver": "Says when an agent needs approval (name and tool) or a notification shows (title only).",
+        "Show welcome again": "What the notch is and how to open it, on Home.",
+        "Style": "Attached hangs from the top. Island floats in the menu bar.",
+        "Shrink": "A thin strip instead of the closed notch. Nothing beside the notch; notes still show.",
+        "Shrink in full screen": "A thin strip in full screen; notes still show.",
+        "Briefly show a new song": "Its title, when the song changes.",
+        "Briefly show a new speaker": "Its name, as when AirPods connect.",
+        "Briefly show battery changes": "Charger in or out, and 20% and 10% left.",
+        "Briefly show when the Mac is hot": "When macOS reports it running warm or hot.",
+        "Show Utilities tab": "Sound devices, free space, caches, downloads and macOS updates.",
+        "Battery health": "Capacity and charge cycles, under the disk.",
+        "macOS updates": "Checked when the tab opens. Software Update installs them.",
+        "Homebrew updates": "Lists what Homebrew could upgrade, with its own brew command. LiteNotch never upgrades anything.",
+        "Build folders": "Lists build folders inside a folder you choose.",
+        "Custom": "Drag, or pick from the screen.",
+        "Check automatically": "At start and once a day. This contacts GitHub; with it off nothing is sent until you press the button.",
+        "Briefly show time left": "Before a focus session or the timer ends.",
+        "Sound when time is up": "When a timer, a focus session or a break ends.",
+        "Briefly show a few words after a break": "A short line of encouragement.",
+        "Notify me if I keep working on a break": "Checks for keyboard or mouse use during a break.",
+        "Eye break": "Blink and look away, every so many minutes.",
+        "Water": "Runs down as you work; tap a cup to refill.",
+        "Stretch": "Runs down as you work; tap once per stretch.",
+        "Wander": "Runs down at the Mac, fills while you\u{2019}re away.",
+        "Big gauges card": "What the gauges card shows. Pick each tile's cards in Edit Home.",
+        "Show Wellness tab":
+            "Screen time, breaks, app switches, water and stretch, and what your agents did. Counted and kept on this Mac only.",
+        "Day progress": "How much of your working day has passed.",
+        "Animate": "The sun turns slowly, the tree sways.",
+        "Show now playing": "See and control what\u{2019}s playing in any app.",
+        "Progress ring": "Fills around the artwork as the song plays.",
+        "Show notifications": "Off: no new banners or inbox items, LiteNotch\u{2019}s own alerts too. Approvals still show.",
+        "Hold during focus": "Approvals, calendar, timer, meeting, keep-awake, urgent script and 95% limit alerts still show.",
+        "Quiet during meetings": "No wellbeing reminders during events. Needs Calendar.",
+        "Show Notes tab": "Your Apple Notes in the notch. Asks to control Notes.",
+        "Keep after restart": "Saved on this Mac. Off: gone when LiteNotch quits.",
+        "Skip passwords": "Ignores what password managers copy.",
+        "Open history with a shortcut": "A list at the pointer; Return pastes.",
+        "Latest screenshot in Clipboard": "The last 10 minutes\u{2019} newest, to copy or drag out.",
+        "Limits in the notch": "While that agent is in front.",
+        "Gauge colour": "By usage: green, orange when running fast, red when full.",
+        "Show cost in": "Estimated at API list prices, in Agents \u{203A} Usage.",
+        "Show agent activity": "Sessions and requests from connected agents.",
+        "Wait for my answer": "Then the agent asks in its terminal instead.",
+        "Lid mode ends after": "Counts only with the lid shut or nobody there.",
+        "Usage statistics (stays on this Mac)": "Daily counts only. Nothing leaves this Mac.",
+    ]
+
+    /// One search result: a section by its name, or one row in it.
+    struct Hit: Hashable {
+        var section: SettingsSection
+        var label: String?
+    }
+
+    /// Every section and row whose name, or row whose caption, has `query`,
+    /// in sidebar order; none while it is blank.
+    static func results(_ query: String) -> [Hit] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return [] }
+        var hits: [Hit] = []
+        for s in SettingsSection.allCases {
+            if s.title.localizedCaseInsensitiveContains(q) { hits.append(Hit(section: s)) }
+            for l in labels(s) where l.localizedCaseInsensitiveContains(q) || (help[l]?.localizedCaseInsensitiveContains(q) ?? false) {
+                let hit = Hit(section: s, label: l)
+                if !hits.contains(hit) { hits.append(hit) }
+            }
+        }
+        return hits
     }
 
     /// The sections to list for `query`: all of them while it is blank.
     static func matches(_ query: String) -> [SettingsSection] {
         let q = query.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return SettingsSection.allCases }
-        return SettingsSection.allCases.filter { s in
-            ([s.title] + labels(s)).contains { $0.localizedCaseInsensitiveContains(q) }
-        }
+        let found = Set(results(q).map(\.section))
+        return SettingsSection.allCases.filter(found.contains)
+    }
+}
+
+extension View {
+    /// A Settings row a search can scroll to (`id` = its title), lit while
+    /// it is the one a result opened.
+    func found(_ title: String, _ focus: String?) -> some View {
+        id(title).background(
+            squircle(NT.radiusControl).fill(focus == title ? NT.foundWash : .clear).padding(-NSpace.xs)
+                .animation(NMotion.fast, value: focus == title))
     }
 }
 
@@ -148,10 +241,12 @@ struct SettingsTab: View {
     @State private var search = ""
     @FocusState private var searching: Bool
 
-    init(vm: ViewModel, model: PanelState) {
+    /// `search`: a query already typed (tests and renders).
+    init(vm: ViewModel, model: PanelState, search: String = "") {
         self.vm = vm
         self.model = model
         _draft = State(initialValue: vm.settings)
+        _search = State(initialValue: search)
     }
 
     private var send: (ShellCommand) -> Void { model.send }
@@ -179,9 +274,14 @@ struct SettingsTab: View {
             }
             .onChange(of: searching) { _, f in model.requestKeyboard(f) }
             .onDisappear { if searching { model.requestKeyboard(false) } }
-            NotchScroll {
-                VStack(alignment: .leading, spacing: NSpace.xs) { pane }
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            ScrollViewReader { proxy in
+                NotchScroll {
+                    VStack(alignment: .leading, spacing: NSpace.xs) { pane }
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                // A turn later, when the pane has been laid out.
+                .onAppear { if let f = model.settingsFocus { DispatchQueue.main.async { proxy.scrollTo(f, anchor: .top) } } }
+                .onChange(of: model.settingsFocus) { _, f in if let f { withAnimation(NMotion.fast) { proxy.scrollTo(f, anchor: .top) } } }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .id(model.settingsSection)
@@ -214,32 +314,10 @@ struct SettingsTab: View {
         ScrollViewReader { proxy in
             NotchScroll {
                 VStack(spacing: 0) {
-                    let found = SettingsSearch.matches(search)
-                    if found.isEmpty { EmptyRowText(title: "No matches") }
-                    ForEach(found, id: \.self) { s in
-                        let on = s == model.settingsSection
-                        Button {
-                            model.settingsSection = s
-                        } label: {
-                            HStack(spacing: NSpace.s) {
-                                Image(systemName: s.symbol).glyph(NB.sidebarGlyph)
-                                    .foregroundStyle(on ? NB.text1 : NB.text3)
-                                    .frame(width: 20)
-                                // Two lines for the long names; cut off, "Timer & brea\u{2026}" said nothing.
-                                Text(verbatim: s.title).nfont(on ? .emphasis : .body).lineLimit(2)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .foregroundStyle(on ? NB.text1 : NB.text2)
-                                Spacer(minLength: 0)
-                            }
-                            .padding(.horizontal, NSpace.s)
-                            .frame(minHeight: NB.sidebarRow)
-                            .background(on ? NB.control : Color.clear, in: squircle(NB.radiusButton))
-                            .contentShape(Rectangle())
-                            .rowHover(inset: 0)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                        .id(s)
+                    if !search.trimmingCharacters(in: .whitespaces).isEmpty {
+                        searchResults
+                    } else {
+                        sectionList
                     }
                 }
             }
@@ -250,6 +328,77 @@ struct SettingsTab: View {
             // when the list has been laid out.
             .onAppear { DispatchQueue.main.async { proxy.scrollTo(model.settingsSection, anchor: .center) } }
             .onChange(of: model.settingsSection) { _, section in proxy.scrollTo(section) }
+        }
+    }
+
+    /// Each match as "row" over "section", so it says where it is.
+    @ViewBuilder private var searchResults: some View {
+        let hits = SettingsSearch.results(search)
+        if hits.isEmpty { EmptyRowText(title: "No matches") }
+        ForEach(hits, id: \.self) { hit in
+            let on = hit.section == model.settingsSection && hit.label == model.settingsFocus
+            Button {
+                open(hit)
+            } label: {
+                HStack(spacing: NSpace.s) {
+                    Image(systemName: hit.section.symbol).glyph(NB.sidebarGlyph).foregroundStyle(NB.text3)
+                        .frame(width: 20)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(verbatim: hit.label ?? hit.section.title).nfont(on ? .emphasis : .body).lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true).foregroundStyle(NB.text1)
+                        if hit.label != nil {
+                            Text(verbatim: hit.section.title).nfont(.caption).lineLimit(1).foregroundStyle(NB.text3)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, NSpace.s).padding(.vertical, NSpace.xxs)
+                .frame(minHeight: NB.sidebarRow)
+                .background(on ? NB.control : Color.clear, in: squircle(NB.radiusButton))
+                .contentShape(Rectangle())
+                .rowHover(inset: 0)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: [hit.label, hit.section.title].compactMap { $0 }.joined(separator: ", ")))
+        }
+    }
+
+    /// Opens a result's section, scrolled to its row, which is lit briefly.
+    private func open(_ hit: SettingsSearch.Hit) {
+        model.settingsSection = hit.section
+        model.settingsFocus = hit.label
+        guard let label = hit.label else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak model] in
+            if model?.settingsFocus == label { model?.settingsFocus = nil }
+        }
+    }
+
+    @ViewBuilder private var sectionList: some View {
+        ForEach(SettingsSearch.matches(search), id: \.self) { s in
+            let on = s == model.settingsSection
+            Button {
+                model.settingsSection = s
+                model.settingsFocus = nil
+            } label: {
+                HStack(spacing: NSpace.s) {
+                    Image(systemName: s.symbol).glyph(NB.sidebarGlyph)
+                        .foregroundStyle(on ? NB.text1 : NB.text3)
+                        .frame(width: 20)
+                    // Two lines for the long names; cut off, "Timer & brea\u{2026}" said nothing.
+                    Text(verbatim: s.title).nfont(on ? .emphasis : .body).lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(on ? NB.text1 : NB.text2)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, NSpace.s)
+                .frame(minHeight: NB.sidebarRow)
+                .background(on ? NB.control : Color.clear, in: squircle(NB.radiusButton))
+                .contentShape(Rectangle())
+                .rowHover(inset: 0)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(on ? .isSelected : [])
+            .id(s)
         }
     }
 
@@ -276,7 +425,7 @@ struct SettingsTab: View {
 
     /// The one header between groups of rows, in every section.
     private func header(_ title: String) -> some View {
-        SectionLabel(text: title).padding(.top, NSpace.xs).padding(.leading, NSpace.xs)
+        SectionLabel(text: title).padding(.top, NSpace.xs).padding(.leading, NSpace.xs).found(title, model.settingsFocus)
     }
 
     /// One group of rows on a tile-coloured panel (direction B).
@@ -460,26 +609,53 @@ struct SettingsTab: View {
         }
     }
 
+    /// One group per utility, so each has room for its own choices
+    /// (Dec 2026: the user found them cramped in one list).
     @ViewBuilder private var utilities: some View {
         panel {
             toggle(
                 "Show Utilities tab", $draft.mac.enabled,
                 caption: "Sound devices, free space, caches, downloads and macOS updates.")
-            if !draft.mac.enabled, let audio = model.app?.audio {
-                AudioGroup(devices: audio)
-            }
-            if draft.mac.enabled {
-                toggle(
-                    "Homebrew updates", $draft.mac.brew,
-                    caption:
-                        "The Utilities tab lists what Homebrew could upgrade. Runs Homebrew\u{2019}s own brew command. LiteNotch never upgrades anything."
-                )
+        }
+        // Here even with the tab off: the only other place to pick them.
+        if let audio = model.app?.audio {
+            header("Sound devices")
+            panel { AudioRows(devices: audio) }
+        }
+        if draft.mac.enabled {
+            header("Startup disk")
+            panel {
                 toggle(
                     "Battery health", $draft.mac.batteryHealth,
-                    caption: "Capacity and charge cycles, in the Utilities tab.")
+                    caption: "Capacity and charge cycles, under the disk.")
+            }
+            header("Updates")
+            panel {
+                row("macOS updates", caption: "Checked when the tab opens. Software Update installs them.") {
+                    TextPill(title: "Software Update", tint: NT.text1, height: NControl.small) {
+                        NSWorkspace.shared.open(MacText.softwareUpdateURL)
+                    }
+                }
+                toggle(
+                    "Homebrew updates", $draft.mac.brew,
+                    caption: "Lists what Homebrew could upgrade, with its own brew command. LiteNotch never upgrades anything.")
+            }
+            header("Clean up")
+            panel {
                 toggle(
                     "Build folders", $draft.mac.buildFolders,
                     caption: "Lists build folders inside a folder you choose.")
+                if draft.mac.buildFolders {
+                    row(
+                        "Projects folder",
+                        caption: draft.mac.buildRoot.isEmpty
+                            ? "None chosen yet." : MacText.visible((draft.mac.buildRoot as NSString).abbreviatingWithTildeInPath)
+                    ) {
+                        TextPill(title: "Choose", tint: NT.text1, height: NControl.small) {
+                            MacTab.chooseBuildRoot { draft.mac.buildRoot = $0 }
+                        }
+                    }
+                }
             }
         }
     }
@@ -654,21 +830,30 @@ struct SettingsTab: View {
                 }
             }
         }
+        header("Breaks")
+        panel {
+            toggle(
+                "Briefly show a few words after a break", $draft.peek.breakQuote,
+                caption: "A short line of encouragement.")
+            toggle(
+                "Notify me if I keep working on a break", $draft.peek.stillWorking,
+                caption: "Checks for keyboard or mouse use during a break.")
+        }
     }
 
     @ViewBuilder private var wellness: some View {
         header("Day")
         dayProgress
-        header("Breaks and gauges")
+        header("Eye break")
         panel {
-            toggle(
-                "Briefly show a few words after a break", $draft.peek.breakQuote,
-                caption: "A short line of encouragement.")
             wideRow("Eye break", caption: "Blink and look away, every so many minutes.") {
                 SegmentedPill(
                     options: SettingsLimits.eyeBreakMins.map { ($0, $0 == 0 ? "Off" : $0 == 20 ? "20 min" : "\($0)") },
                     selection: $draft.peek.eyeBreakMins, label: "Eye break", height: NControl.small)
             }
+        }
+        header("Water and stretch")
+        panel {
             toggle(
                 "Water", gauge($draft.body.waterMins, SettingsLimits.waterMins),
                 caption: "Runs down as you work; tap a cup to refill.")
@@ -678,12 +863,17 @@ struct SettingsTab: View {
             toggle(
                 "Wander", $draft.body.wander,
                 caption: "Runs down at the Mac, fills while you\u{2019}re away.")
-            toggle(
-                "Quiet during meetings", $draft.peek.quietInMeetings,
-                caption: "No wellbeing reminders during events. Needs Calendar.")
-            toggle(
-                "Notify me if I keep working on a break", $draft.peek.stillWorking,
-                caption: "Checks for keyboard or mouse use during a break.")
+            // Which cards a tile shows moved to Home's own edit mode (Dec 2026 review).
+            row(
+                "Big gauges card",
+                caption: "What the gauges card shows. Pick each tile's cards in Edit Home."
+            ) {
+                SegmentedPill(
+                    options: [(BodyShow.water, "Water"), (.both, "Water and stretch")],
+                    selection: $draft.body.show, label: "Big gauges card", height: NControl.small,
+                    symbols: ["drop", "figure.flexibility"])
+            }
+            .opacity(bodyOn ? 1 : NT.disabledOpacity)
         }
         header("Wellness tab")
         panel {
@@ -735,20 +925,6 @@ struct SettingsTab: View {
                     caption: "The sun turns slowly, the tree sways.")
             }
         }
-        header("Home")
-        panel {
-            // Which cards a tile shows moved to Home's own edit mode (Dec 2026 review).
-            row(
-                "Big gauges card",
-                caption: "What the gauges card shows. Pick each tile's cards in Edit Home."
-            ) {
-                SegmentedPill(
-                    options: [(BodyShow.water, "Water"), (.both, "Water and stretch")],
-                    selection: $draft.body.show, label: "Big gauges card", height: NControl.small,
-                    symbols: ["drop", "figure.flexibility"])
-            }
-            .opacity(bodyOn ? 1 : NT.disabledOpacity)
-        }
     }
 
     private var bodyOn: Bool { draft.body.waterMins > 0 || draft.body.stretchMins > 0 || draft.body.wander }
@@ -784,9 +960,16 @@ struct SettingsTab: View {
                 }
             }
             stepper("Banner stays for", $draft.notify.bannerSecs, SettingsLimits.bannerSecs, unit: "s")
+        }
+        // Both keep things back while you are busy, so they sit together.
+        header("Quiet times")
+        panel {
             toggle(
                 "Hold during focus", $draft.notify.dndDuringFocus,
                 caption: "Approvals, calendar, timer, meeting, keep-awake, urgent script and 95% limit alerts still show.")
+            toggle(
+                "Quiet during meetings", $draft.peek.quietInMeetings,
+                caption: "No wellbeing reminders during events. Needs Calendar.")
         }
     }
 
@@ -1099,6 +1282,32 @@ struct SettingsTab: View {
     }
 
     @ViewBuilder private var privacy: some View {
+        header("Permissions")
+        panel {
+            let rows = PrivacyText.permissions(
+                model.app?.permissions ?? PermissionSnapshot(), calendar: model.calendarAccess,
+                login: model.app?.launchAtLogin ?? .off, settings: draft)
+            ForEach(rows, id: \.title) { PermissionRowView(row: $0) }
+        }
+        .onAppear { model.app?.refreshPermissions() }
+        header("Talks to the internet")
+        panel {
+            let online = PrivacyText.online(draft)
+            if online.isEmpty {
+                VText("Nothing that is on sends anything out. Check for updates below asks GitHub only when pressed.")
+                    .nfont(.caption).foregroundStyle(NB.text2).fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(online, id: \.host) { o in
+                row(o.host, caption: o.what, tint: o.local ? NT.text2 : NT.text1) {
+                    if let key = o.toggle {
+                        NotchToggle(isOn: $draft[dynamicMember: key], label: o.host)
+                    } else if let section = o.section {
+                        TextPill(title: section.title, tint: NT.text1, height: NControl.small) { model.settingsSection = section }
+                            .help("Turn it off in Settings \u{203A} \(section.title)")
+                    }
+                }
+            }
+        }
         header("Updates")
         panel { updateBlock }
         header("Usage statistics")
@@ -1124,19 +1333,8 @@ struct SettingsTab: View {
                 ClearCountsPill(send: send)
             }
         }
-        header("Privacy")
+        header("Kept on this Mac")
         panel {
-            wideRow(
-                "Sent out",
-                caption: """
-                    GitHub: update checks, from the button or Check automatically.
-                    lrclib.net: the song\u{2019}s title, artist, album and length, only with Lyrics on.
-                    claude.ai: usage limits, once Claude Desktop is connected.
-                    api.anthropic.com: usage limits, once Claude Code is connected.
-                    Apple software update: the Utilities tab\u{2019}s update check.
-                    formulae.brew.sh: only with the Homebrew list on, if Homebrew\u{2019}s own cache is missing.
-                    """
-            ) { EmptyView() }
             wideRow(
                 "Kept on this Mac",
                 caption: """
@@ -1174,6 +1372,7 @@ struct SettingsTab: View {
             control()
         }
         .frame(minHeight: 22)
+        .found(title, model.settingsFocus)
     }
 
     /// A row whose control is too wide to share a line with its caption:
@@ -1193,6 +1392,7 @@ struct SettingsTab: View {
             control()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .found(title, model.settingsFocus)
     }
 
     /// A row whose text is a warning (amber, with an icon).

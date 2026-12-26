@@ -81,6 +81,12 @@ final class OverflowTests: XCTestCase {
         vm.settings.agent.approvalRing = true
         vm.settings.notch.waitingCount = true
         vm.settings.body.wander = true
+        // Every row of Settings › Privacy's "Talks to the internet".
+        vm.settings.general.checkUpdates = true
+        vm.settings.media.lyrics = true
+        vm.settings.agent.oauthUsage = true
+        vm.settings.agent.antigravityUsage = true
+        vm.settings.agent.webAccounts = [WebAccount(id: ClaudeAppSignIn.accountId, label: "Claude")]
     }
 
     func testEverySettingsSectionFitsThePanel() throws {

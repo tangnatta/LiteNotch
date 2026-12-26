@@ -343,6 +343,19 @@ public final class AppModel: ObservableObject {
     public weak var calendarEditor: CalendarEditing?
     /// The Notes tab's notes; set by the app, nil in tests and snapshots.
     public var notes: NotesStore?
+    /// Settings › Privacy's permission states (`PrivacyText.readSystem`);
+    /// the reader is set by the app only, so tests read nothing real.
+    @Published public var permissions = PermissionSnapshot()
+    public var readPermissions: (() -> PermissionSnapshot)?
+
+    /// Never asks: only reads what macOS already knows.
+    public func refreshPermissions() {
+        guard let read = readPermissions else { return }
+        DispatchQueue.global(qos: .utility).async {
+            let snap = read()
+            DispatchQueue.main.async { [weak self] in if self?.permissions != snap { self?.permissions = snap } }
+        }
+    }
     /// The Mac tab's readings; set by the app, nil in tests and snapshots.
     public var mac: MacStore?
     /// The screenshot shelf's watcher, set by the app (`clipboard.screenshots`).
@@ -637,6 +650,8 @@ public final class PanelState: ObservableObject {
     /// Which Settings category is showing; other tabs deep-link through
     /// `openSettings(_:)`.
     @Published public var settingsSection: SettingsSection = .general
+    /// The row a Settings search result opened: scrolled to and lit for a moment.
+    @Published public var settingsFocus: String?
     @Published public var agentsPane: AgentsPane = .sessions
     /// The session whose page Agents › Sessions shows; nil for the list.
     @Published public var sessionPage: String?

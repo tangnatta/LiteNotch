@@ -22,6 +22,8 @@ enum NT {
     /// A 1 pt edge on accent fills, on the light panel, when the accent is
     /// too pale there (under 3:1) for the shape to be seen; clear otherwise.
     private(set) static var accentEdge = accentOutline(AppearanceConfig.defaultAccent)
+    /// Behind a Settings row that a search result opened, so the eye lands on it.
+    static var foundWash: Color { accent.opacity(0.18) }
     /// System Settings › Accessibility. Tests replace them.
     static var increaseContrast: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
     static var differentiateWithoutColor: () -> Bool = {

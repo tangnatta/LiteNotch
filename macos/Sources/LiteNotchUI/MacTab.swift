@@ -24,13 +24,20 @@ struct MacTab: View {
                 battery: model.view?.settings.mac.batteryHealth == true,
                 buildRoot: model.view?.settings.mac.buildFolders == true ? model.view?.settings.mac.buildRoot : nil,
                 sessions: (model.view?.agents.sessions ?? []).filter { $0.status != .ended }.map(\.cwd),
-                chooseRoot: { chooseBuildRoot() }, page: $model.macPage)
+                chooseRoot: {
+                    Self.chooseBuildRoot { path in
+                        guard var s = model.view?.settings else { return }
+                        s.mac.buildRoot = path
+                        model.send(.setSettings(s))
+                    }
+                }, page: $model.macPage)
         } else {
             EmptyState(symbol: "internaldrive", title: "Not available", hint: "")
         }
     }
 
-    private func chooseBuildRoot() {
+    /// Also used by Settings › Utilities.
+    static func chooseBuildRoot(_ picked: @escaping (String) -> Void) {
         let open = NSOpenPanel()
         open.canChooseDirectories = true
         open.canChooseFiles = false
@@ -39,9 +46,8 @@ struct MacTab: View {
         // There is no Dock icon, so the app must come forward for its own dialog.
         NSApp.activate(ignoringOtherApps: true)
         open.begin { answer in
-            guard answer == .OK, let url = open.url, var s = model.view?.settings else { return }
-            s.mac.buildRoot = url.path
-            model.send(.setSettings(s))
+            guard answer == .OK, let url = open.url else { return }
+            picked(url.path)
         }
     }
 }

@@ -225,19 +225,6 @@ public final class CoreAudioSystem: AudioSystem {
     }
 }
 
-/// Speaker and microphone, the Utilities tab's first group (and Settings ›
-/// Utilities while the tab is off, so they are never out of reach).
-struct AudioGroup: View {
-    let devices: AudioDevices
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: NSpace.s) {
-            SectionLabel(text: "Audio")
-            AudioRows(devices: devices)
-        }
-    }
-}
-
 /// Speaker and microphone, each with its picker, a line between.
 struct AudioRows: View {
     let devices: AudioDevices

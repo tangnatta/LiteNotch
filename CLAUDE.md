@@ -236,7 +236,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   and nobody at the Mac gets nothing. Checked with `scripts/sample-sheet.py
   --only peek-thermal`; not tried in the running app.
   Speaker and microphone (Utilities tab, its first group; Settings ›
-  Utilities while the tab is off, so they stay reachable; persona review Dec 2026, 4 of
+  Utilities › Sound devices always, so they stay reachable; persona review Dec 2026, 4 of
   5): Speaker and Microphone pickers set the system's default devices
   (`AudioDevices`, CoreAudio, no permission; aggregate and virtual devices
   such as Zoom's are left out unless in use), and `peek.sound_output` (off
@@ -272,7 +272,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Checked with a fake and `scripts/sample-sheet.py --only 'mic*' 'camera*'`; not
   tried in the running app with a real camera.
   Quiet during meetings (`peek.quiet_in_meetings`, off by default, Settings ›
-  Timer; needs Calendar): while a timed event the core holds spans now
+  Notifications › Quiet times beside Hold during focus, both being "keep
+  things back while busy"; needs Calendar): while a timed event the core holds spans now
   (`Calendar::in_event`; all-day ones are never in that list, a timed event
   of several days is), no eye break, gauge peek, line after a break or
   still-working check. The eye break's count goes on, so one that falls in
@@ -294,6 +295,34 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   nothing; a new break starts gently again. No polling: a 5-minute break
   costs three readings. Reading the screen without touching the keyboard
   or mouse counts as being on the break.
+- **Settings search** (`SettingsSearch`, SettingsTab.swift): typing lists
+  every matching row as "row over section" (`results`: a section's name,
+  a row's title, or a word only in its caption, `help`); a click opens
+  the section, scrolls the row to the top (`PanelState.settingsFocus`,
+  rows and headers carry `.found(title)`: their title as scroll id) and
+  lights it with `NT.foundWash` for 2 s. Both tables are checked against
+  the source by `SettingsSearchTests` (every literal row title, every
+  literal caption), so they cannot drift. Rows drawn by other files
+  (Notch order, the agent list, audio pickers) open their section but do
+  not scroll. Rendered off-screen; not yet tried in the running app.
+- **Settings › Privacy** (Dec 2026): Permissions first, one row each for
+  Accessibility, Calendars, Automation (Terminal, iTerm2, Notes), Keychain
+  and Launch at login, with state, what it allows, which features use it
+  and Open for its Privacy & Security page (`PrivacyText.permissions`).
+  States are read without ever asking (`PrivacyText.readSystem`:
+  `AXIsProcessTrusted`, `AEDeterminePermissionToAutomateTarget` with asking
+  off, off the main thread, when the pane opens; set by the app only, so
+  tests read nothing real). Automation for an app that is not running
+  cannot be told ("asks when first used"); the Keychain has no readable
+  state, so it says which connections read it. Then Talks to the internet
+  (see Outgoing requests), Updates, Usage statistics, Kept on this Mac.
+  Unit-tested and rendered off-screen; not yet seen in the running app.
+- **Wellness settings layout** (Dec 2026, the user found one "Breaks and
+  gauges" group cramped): Settings › Wellness has Day, Eye break, Water and
+  stretch (with the big gauges card choice), Wellness tab, each its own
+  group. The line after a break and the still-working check are in
+  Settings › Timer & breaks › Breaks, since both are about the focus
+  timer's breaks.
 - **Day progress** (`settings.day`, off by default, `core::day`): fixed
   office hours (default 10:00–18:00, Mon–Fri). On a working day the view
   model carries today's `day: {start_ms, end_ms, line}` and the closed
@@ -1301,6 +1330,10 @@ what was Settings › Day, first in the section: two sections overlapped,
 - **Utilities tab** (`settings.mac.enabled`, off by default, Settings ›
   Utilities › Show Utilities tab; called the Mac tab until Dec 2026, and the
   code and saved settings keep `mac`; renamed so sound devices could live there; the icon sits right, after Notes).
+  Settings › Utilities is one group per utility (Sound devices, Startup
+  disk, Updates, Clean up; Dec 2026, the one list was cramped), each with
+  its own controls, the projects folder for build folders included
+  (`MacTab.chooseBuildRoot`, shared with the tab's strip).
   Layout (Dec 2026, from the B2 Utilities mockups): summary tiles that
   fill the 220 pt (audio and disk 90 pt, then macOS updates, Homebrew and
   "can be cleaned" 78 pt, then Downloads and build folders as 36 pt
@@ -1987,7 +2020,7 @@ command after changing the core.
 - Tests must not write to the user's real pasteboard, `~/.claude`, or
   `~/Library/Application Support/LiteNotch`; use `store::temp_dir` and the
   `FakePorts` harness in `crates/app/src/runtime.rs`.
-- **Outgoing requests: lrclib.net once Lyrics is on (Settings › Music, off by default; owner-approved Dec 2026): `GET https://lrclib.net/api/get` with `track_name`, `artist_name`, `album_name` and `duration` (whole seconds, when known), through `/usr/bin/curl` (`platform::lyrics`; `-q` first, here and in the update check, so no `~/.curlrc` can add a proxy or redirects): HTTPS only, no redirects followed, TLS 1.2+, 10 s, 256 KB (`--max-filesize` and checked again on what came back), values passed as separate `--data-urlencode name=value` arguments (curl encodes them; never through a shell; `name=` keeps a value starting with `@` from being read as a file), user agent `LiteNotch (https://github.com/tangnatta/LiteNotch)` and nothing about the user or the build. 200 = lyrics, 404 = none found, 429 = wait `Retry-After` (at least 60 s), anything else = failed; never retried in a loop (see Lyrics above). Settings › Privacy lists it under Sent out. The update check, claude.ai once Claude Desktop is connected, and api.anthropic.com once Claude Code is connected from Settings › Agents; Apple's software update and Homebrew (formulae.brew.sh, only when its cache is missing) from the Utilities tab, each only when its switch is on** (Connect is the consent; see the usage notes). The update check (`core::update`,
+- **Outgoing requests: lrclib.net once Lyrics is on (Settings › Music, off by default; owner-approved Dec 2026): `GET https://lrclib.net/api/get` with `track_name`, `artist_name`, `album_name` and `duration` (whole seconds, when known), through `/usr/bin/curl` (`platform::lyrics`; `-q` first, here and in the update check, so no `~/.curlrc` can add a proxy or redirects): HTTPS only, no redirects followed, TLS 1.2+, 10 s, 256 KB (`--max-filesize` and checked again on what came back), values passed as separate `--data-urlencode name=value` arguments (curl encodes them; never through a shell; `name=` keeps a value starting with `@` from being read as a file), user agent `LiteNotch (https://github.com/tangnatta/LiteNotch)` and nothing about the user or the build. 200 = lyrics, 404 = none found, 429 = wait `Retry-After` (at least 60 s), anything else = failed; never retried in a loop (see Lyrics above). Settings › Privacy lists it under Talks to the internet (`PrivacyText.online`: every option here that is on, with its switch or a link to its section; a new outgoing request goes there too). The update check, claude.ai once Claude Desktop is connected, and api.anthropic.com once Claude Code is connected from Settings › Agents; Apple's software update and Homebrew (formulae.brew.sh, only when its cache is missing) from the Utilities tab, each only when its switch is on** (Connect is the consent; see the usage notes). The update check (`core::update`,
   `platform::update`): `Effect::CheckUpdate` runs `/usr/bin/curl` (HTTPS only,
   10 s, size-limited, a generic user agent, no identifier or version sent) against
   GitHub's releases API for this repository only, from the "Check for updates"

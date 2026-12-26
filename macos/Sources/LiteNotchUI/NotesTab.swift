@@ -29,6 +29,8 @@ struct NotesPane: View {
     @StateObject private var rich = RichNoteController()
     @State private var search = ""
     @FocusState private var searching: Bool
+    /// Notes found by their text for `search`; nil while that search runs.
+    @State private var content: Set<String>? = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: NSpace.m) {
@@ -57,8 +59,16 @@ struct NotesPane: View {
             }
             .onChange(of: searching) { _, f in model.requestKeyboard(f) }
             .onDisappear { if searching { model.requestKeyboard(false) } }
-            Text(verbatim: store.loading && store.notes.isEmpty ? "Reading Notes\u{2026}" : NotesText.count(store.notes.count))
-                .nfont(.body).foregroundStyle(NT.text3).fixedSize()
+            // Cancelled by the next keystroke, so Notes is asked once typing pauses.
+            .task(id: search) {
+                content = search.trimmingCharacters(in: .whitespaces).count >= 2 ? nil : []
+                if let ids = await NotesText.searchContent(store.source, search) { content = ids }
+            }
+            Text(
+                verbatim: store.loading && store.notes.isEmpty
+                    ? "Reading Notes\u{2026}" : content == nil ? "Searching\u{2026}" : NotesText.count(store.notes.count)
+            )
+            .nfont(.body).foregroundStyle(NT.text3).fixedSize()
             TextPill(title: "New note", height: NControl.regular) { Task { await store.newNote() } }
         }
         .frame(height: NControl.regular)
@@ -70,10 +80,10 @@ struct NotesPane: View {
                     .disabled(store.loading)
             }
         }
-        let found = NotesText.matching(store.notes, search)
+        let found = NotesText.matching(store.notes, search, content: content ?? [])
         if store.isEmpty {
             EmptyState(symbol: "note.text", title: "No notes", hint: "Notes you write in the Notes app appear here.")
-        } else if found.isEmpty && !store.notes.isEmpty {
+        } else if found.isEmpty && !store.notes.isEmpty && content != nil {
             EmptyState(symbol: "magnifyingglass", title: "No notes match")
         } else {
             NotchScroll {

@@ -83,6 +83,24 @@ public final class OsaNotesSource: NotesSource {
         }
         """
 
+    /// One pass over every note's text; the query is an argument. Capped at 200 ids.
+    static let searchScript = """
+        function run(argv) {
+            const fold = s => s.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
+            const q = fold(argv[0]), out = [];
+            Application('Notes').folders().forEach(f => {
+                if (out.length >= 200 || \(deletedNames).includes(f.name().normalize("NFC"))) return;
+                const ns = f.notes, ids = ns.id();
+                if (!ids.length) return;
+                const locked = ns.passwordProtected(), texts = ns.plaintext();
+                ids.forEach((id, i) => {
+                    if (out.length < 200 && !locked[i] && fold(texts[i] || '').includes(q)) out.push(id);
+                });
+            });
+            return JSON.stringify(out);
+        }
+        """
+
     /// Runs a script off the main thread; its printed result, trimmed.
     static func run(_ script: String, _ args: [String] = [], timeout: TimeInterval = 60) async throws -> String {
         try await withCheckedThrowingContinuation { done in
@@ -130,6 +148,10 @@ public final class OsaNotesSource: NotesSource {
     public func create(html: String) async throws -> String { try await Self.run(Self.createScript, [html]) }
 
     public func delete(id: String) async throws { _ = try await Self.run(Self.deleteScript, [id]) }
+
+    public func search(_ query: String) async throws -> [String] {
+        try Self.decode(try await Self.run(Self.searchScript, [query], timeout: 20))
+    }
 
     public func show(id: String) { Task { _ = try? await Self.run(Self.showScript, [id]) } }
 }

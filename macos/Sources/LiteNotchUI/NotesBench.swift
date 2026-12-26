@@ -36,6 +36,9 @@ import AppKit
         public func create(html: String) async throws -> String { "bench" }
         public func delete(id: String) async throws {}
         public func show(id: String) {}
+        public func search(_ query: String) async throws -> [String] {
+            html.localizedStandardContains(query) ? ["bench"] : []
+        }
     }
 
     @MainActor

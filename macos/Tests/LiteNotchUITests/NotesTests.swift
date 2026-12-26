@@ -48,10 +48,47 @@ final class FakeNotes: NotesSource {
         guard bodies.removeValue(forKey: id) != nil else { throw NotesError(OsaNotesMissing.message) }
     }
     func show(id: String) {}
+    var searches: [String] = []
+    func search(_ query: String) async throws -> [String] {
+        searches.append(query)
+        return bodies.keys.sorted().filter { Self.plain(bodies[$0]!).localizedStandardContains(query) }
+    }
 }
 
 @MainActor
 final class NotesTests: XCTestCase {
+    func testSearchListsNameMatchesThenContentMatchesInListOrder() {
+        let notes = ["a", "b", "c", "d"].map { NoteSummary(id: $0, name: $0 == "c" ? "Milk" : $0, modified: 0, locked: false) }
+        XCTAssertEqual(NotesText.matching(notes, "milk", content: ["d", "c", "a"]).map(\.id), ["c", "a", "d"])
+        XCTAssertEqual(NotesText.matching(notes, "", content: []).count, 4)
+    }
+
+    func testContentSearchWaitsForAPauseAndNewTypingCancelsIt() async {
+        let fake = FakeNotes()
+        fake.set("x", "Groceries\ncafé au lait")
+        let short = await NotesText.searchContent(fake, "c", pause: .zero)
+        XCTAssertNil(short)
+        let first = Task { await NotesText.searchContent(fake, "ca", pause: .seconds(5)) }
+        first.cancel()
+        let cancelled = await first.value
+        XCTAssertNil(cancelled)
+        let found = await NotesText.searchContent(fake, "café", pause: .zero)
+        XCTAssertEqual(found, ["x"])
+        XCTAssertEqual(fake.searches, ["café"])
+    }
+
+    func testSearchScriptFoldsCaseAndAccentsAndSkipsLockedNotes() {
+        let ctx = JSContext()!
+        ctx.evaluateScript(
+            """
+            const notesOf = (n, t, l) => ({ id: () => n, plaintext: () => t, passwordProtected: () => l });
+            function Application() { return { folders: () => [
+                { name: () => 'Notes', notes: notesOf(['a', 'b', 'c'], ['Café OK', 'cafe locked', 'tea'], [false, true, false]) },
+                { name: () => 'Recently Deleted', notes: notesOf(['d'], ['cafe'], [false]) }] }; }
+            """)
+        ctx.evaluateScript(OsaNotesSource.searchScript)
+        XCTAssertEqual(ctx.evaluateScript("run(['CAFE'])")?.toString(), #"["a"]"#)
+    }
     func testEveryScriptSkipsRecentlyDeletedInEachLanguage() {
         let names = OsaNotesSource.deletedNames
         XCTAssertTrue(names.allSatisfy(\.isASCII), names)
@@ -315,6 +352,7 @@ final class NotesTests: XCTestCase {
             func create(html: String) async throws -> String { "" }
             func delete(id: String) async throws {}
             func show(id: String) {}
+            func search(_ query: String) async throws -> [String] { [] }
         }
         let source = Pictured()
         let store = NotesStore(source: source)

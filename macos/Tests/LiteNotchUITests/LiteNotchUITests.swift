@@ -269,7 +269,7 @@ final class CommandTests: XCTestCase {
             Set(inner.allKeys as! [String]),
             [
                 "general", "appearance", "pomodoro", "clipboard", "media", "notify", "caffeine", "agent", "analytics",
-                "calendar", "notch", "peek", "sound", "day", "body", "notes", "mac", "tab_bar", "home", "wellness",
+                "calendar", "notch", "peek", "sound", "day", "body", "notes", "mac", "keyboard", "tab_bar", "home", "wellness",
             ])
         XCTAssertEqual((inner["general"] as! NSDictionary)["all_screens"] as? Bool, false)
         XCTAssertEqual(
@@ -1149,7 +1149,7 @@ final class HoverAndClickTests: XCTestCase {
         XCTAssertEqual(model.tab, .settings)
         XCTAssertEqual(model.settingsSection, .timer)
         XCTAssertEqual(bridge.sent.last, #"{"cmd":"tab_opened","tab":"settings"}"#)
-        XCTAssertEqual(SettingsSection.allCases.count, 14)
+        XCTAssertEqual(SettingsSection.allCases.count, 15)
         XCTAssertEqual(SettingsSection.day, .wellness, "old links to Day land in Wellness")
     }
 }

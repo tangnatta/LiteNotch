@@ -278,6 +278,7 @@ pub struct Settings {
     pub body: BodyConfig,
     pub notes: NotesConfig,
     pub mac: MacConfig,
+    pub keyboard: KeyboardConfig,
     pub tab_bar: TabBarConfig,
     pub home: crate::home::HomeConfig,
     pub wellness: WellnessConfig,
@@ -312,6 +313,82 @@ impl MacConfig {
         {
             self.build_root = String::new();
         }
+        self
+    }
+}
+
+/// Keys in the open panel (Settings › Keyboard). The shell reads them;
+/// the core only keeps them valid.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KeyboardConfig {
+    /// Off (default): the keys work only after the panel shortcut opened
+    /// it. On: also after a click opened it. Hover never takes the keys.
+    pub keys_on_click: bool,
+    pub prev_tab: String,
+    pub next_tab: String,
+    pub prev_page: String,
+    pub next_page: String,
+}
+
+/// The defaults, in order: previous tab, next tab, previous page, next page.
+pub const DEFAULT_NAV_KEYS: [&str; 4] = ["left", "right", "opt+up", "opt+down"];
+
+/// A key in the panel in its one written form: modifiers (any, in the
+/// clipboard shortcut's order) then an arrow, a letter or a digit.
+pub fn normalize_nav_key(key: &str) -> Option<String> {
+    let parts: Vec<&str> = key.split('+').collect();
+    let (last, mods) = parts.split_last()?;
+    let k = last.to_ascii_lowercase();
+    let ok = ["left", "right", "up", "down"].contains(&k.as_str())
+        || (k.len() == 1 && k.chars().all(|c| c.is_ascii_alphanumeric()));
+    const ORDER: [&str; 4] = ["ctrl", "opt", "shift", "cmd"];
+    let kept: Vec<&str> = ORDER.into_iter().filter(|o| mods.contains(o)).collect();
+    if !ok || kept.len() != mods.len() {
+        return None;
+    }
+    Some(
+        kept.into_iter()
+            .chain([k.as_str()])
+            .collect::<Vec<_>>()
+            .join("+"),
+    )
+}
+
+impl Default for KeyboardConfig {
+    fn default() -> Self {
+        let [a, b, c, d] = DEFAULT_NAV_KEYS.map(str::to_owned);
+        Self {
+            keys_on_click: false,
+            prev_tab: a,
+            next_tab: b,
+            prev_page: c,
+            next_page: d,
+        }
+    }
+}
+
+impl KeyboardConfig {
+    /// A key that cannot be read, or one used twice, puts all four back.
+    fn normalized(mut self) -> Self {
+        let keys: Vec<Option<String>> = [
+            &self.prev_tab,
+            &self.next_tab,
+            &self.prev_page,
+            &self.next_page,
+        ]
+        .map(|k| normalize_nav_key(k))
+        .into();
+        let unique = keys
+            .iter()
+            .enumerate()
+            .all(|(i, k)| k.is_some() && !keys[..i].contains(k));
+        let [a, b, c, d] = if unique {
+            [0, 1, 2, 3].map(|i| keys[i].clone().unwrap_or_default())
+        } else {
+            DEFAULT_NAV_KEYS.map(str::to_owned)
+        };
+        (self.prev_tab, self.next_tab, self.prev_page, self.next_page) = (a, b, c, d);
         self
     }
 }
@@ -1348,6 +1425,7 @@ impl Core {
             day: settings.day.clone().normalized(),
             peek: settings.peek.clone().sanitized(),
             mac: settings.mac.clone().normalized(),
+            keyboard: settings.keyboard.clone().normalized(),
             tab_bar: settings.tab_bar.clone().normalized(),
             home: settings.home.clone().normalized(settings.day.home_card),
             body,
@@ -2185,6 +2263,7 @@ impl Core {
         settings.day = settings.day.normalized();
         settings.body = settings.body.normalized();
         settings.mac = settings.mac.normalized();
+        settings.keyboard = settings.keyboard.normalized();
         settings.tab_bar = settings.tab_bar.normalized();
         settings.home = settings.home.normalized(settings.day.home_card);
         self.body.set_config(&settings.body, !self.is_away(), now);
@@ -3928,6 +4007,45 @@ mod tests {
         // Saturday: nothing.
         let saturday = monday_1pm + 5 * 86_400_000;
         assert_eq!(Core::default().view(saturday).day, None);
+    }
+
+    #[test]
+    fn panel_keys_are_cleaned_and_never_shared() {
+        let mut c = Core::default();
+        let set = |c: &mut Core, prev: &str, next: &str| {
+            let mut s = c.settings().clone();
+            s.keyboard.prev_tab = prev.into();
+            s.keyboard.next_tab = next.into();
+            c.apply(
+                Input::Command(Command::SetSettings {
+                    settings: Box::new(s),
+                }),
+                T0,
+            );
+            let k = &c.settings().keyboard;
+            (k.prev_tab.clone(), k.next_tab.clone(), k.next_page.clone())
+        };
+        assert!(
+            !c.settings().keyboard.keys_on_click,
+            "shortcut only by default"
+        );
+        assert_eq!(
+            set(&mut c, "cmd+opt+H", "L"),
+            ("opt+cmd+h".into(), "l".into(), "opt+down".into())
+        );
+        assert_eq!(
+            set(&mut c, "j", "j"),
+            ("left".into(), "right".into(), "opt+down".into()),
+            "twice"
+        );
+        assert_eq!(
+            set(&mut c, "f5", "k"),
+            ("left".into(), "right".into(), "opt+down".into()),
+            "unknown"
+        );
+        assert_eq!(set(&mut c, "hyper+j", "k").0, "left", "unknown modifier");
+        let old: Settings = serde_json::from_str(r#"{"general":{}}"#).unwrap();
+        assert_eq!(old.keyboard, KeyboardConfig::default(), "old files load");
     }
 
     #[test]

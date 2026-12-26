@@ -784,6 +784,7 @@ public struct Settings: Codable, Equatable {
     public var body: BodyConfig = .default
     public var notes: NotesConfig = .default
     public var mac: MacConfig = .default
+    public var keyboard: KeyboardConfig = .default
     public var tabBar: TabBarConfig = .default
     public var home: HomeConfig = .default
     public var wellness: WellnessConfig = .default
@@ -798,6 +799,18 @@ public struct MacConfig: Codable, Equatable {
     public var buildRoot: String
     public static let `default` = MacConfig(
         enabled: false, brew: false, batteryHealth: false, buildFolders: false, buildRoot: "")
+}
+
+/// Keys in the open panel (`settings.keyboard`; the core repairs what is sent).
+public struct KeyboardConfig: Codable, Equatable {
+    /// False: only after the panel shortcut opened it. True: after a click too.
+    public var keysOnClick: Bool
+    public var prevTab: String
+    public var nextTab: String
+    public var prevPage: String
+    public var nextPage: String
+    public static let `default` = KeyboardConfig(
+        keysOnClick: false, prevTab: "left", nextTab: "right", prevPage: "opt+up", nextPage: "opt+down")
 }
 
 /// A one-click switch on the right of the tab bar (`settings.tab_bar.toggles`).
@@ -879,6 +892,7 @@ extension Settings {
         body = (try? c.decodeIfPresent(BodyConfig.self, forKey: .body)) ?? .default
         notes = (try? c.decodeIfPresent(NotesConfig.self, forKey: .notes)) ?? .default
         mac = (try? c.decodeIfPresent(MacConfig.self, forKey: .mac)) ?? .default
+        keyboard = (try? c.decodeIfPresent(KeyboardConfig.self, forKey: .keyboard)) ?? .default
         tabBar = (try? c.decodeIfPresent(TabBarConfig.self, forKey: .tabBar)) ?? .default
         home = (try? c.decodeIfPresent(HomeConfig.self, forKey: .home)) ?? .default
         wellness = (try? c.decodeIfPresent(WellnessConfig.self, forKey: .wellness)) ?? .default

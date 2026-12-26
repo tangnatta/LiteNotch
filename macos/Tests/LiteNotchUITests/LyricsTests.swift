@@ -148,4 +148,56 @@ final class LyricsTests: XCTestCase {
         p.setLyrics(false)
         XCTAssertFalse(AppModel(bridge: MockBridge()).primary.lyricsOpen)
     }
+
+    /// The glide is Core Animation: one layer per line near the view, the
+    /// current one full size and the rest scaled down, the list moved by its
+    /// container so the current line sits 30 % down; a user scroll stays
+    /// until the next line and is the swipe's room.
+    func testTheLinesAreLayersMovedByOneContainer() throws {
+        let m = try XCTUnwrap(fixture("media").media)
+        let many = (0..<120).map { LyricsView.Line(atMs: $0 * 4000, text: "Line \($0) of the song") }
+        let v = LyricsStackNSView(frame: CGRect(x: 0, y: 0, width: 300, height: 180))
+        let white = CGColor(gray: 1, alpha: 1), grey = CGColor(gray: 0.5, alpha: 1)
+        var spec = LyricsStackNSView.Spec(
+            lines: many, current: 0, media: m, nowMs: 0, reduced: false, on: white, off: grey, fill: white)
+        v.configure(spec)
+        let content = try XCTUnwrap(v.layer?.sublayers?.first)
+        let shown = try XCTUnwrap(content.sublayers as? [CATextLayer])
+        XCTAssertLessThan(shown.count, 40, "only the lines near the view: \(shown.count)")
+        XCTAssertEqual(v.offset, 0)
+        XCTAssertEqual(v.room, SwipeTracker.Room(back: false, forward: true))
+
+        spec.current = 50
+        v.configure(spec)
+        XCTAssertEqual(v.offset, v.target(50))
+        XCTAssertEqual(v.tops[50] + v.heights[50] * 0.3 - v.offset, 180 * 0.3, accuracy: 0.5)
+        let layers = try XCTUnwrap(content.sublayers as? [CATextLayer])
+        let current = try XCTUnwrap(layers.first { ($0.string as? String) == "Line 50 of the song" })
+        XCTAssertTrue(CATransform3DIsIdentity(current.transform))
+        XCTAssertEqual(current.foregroundColor, white)
+        let other = try XCTUnwrap(layers.first { ($0.string as? String) == "Line 51 of the song" })
+        XCTAssertEqual(other.transform.m11, SyncedLyrics.dimScale, accuracy: 0.001)
+        XCTAssertEqual(other.foregroundColor, grey)
+        XCTAssertNotNil(content.animation(forKey: "position"), "one glide of the container")
+
+        v.offset(by: -200)
+        XCTAssertEqual(v.offset, v.target(50) - 200)
+        XCTAssertEqual(v.room, SwipeTracker.Room(back: true, forward: true))
+        spec.current = 51
+        v.configure(spec)
+        XCTAssertEqual(v.offset, v.target(51), "the next line brings it back")
+    }
+
+    func testWordStampsFillTheCurrentLayer() throws {
+        let m = try XCTUnwrap(fixture("media").media)
+        let words = [LyricsView.Word(atMs: 0, text: "Never "), LyricsView.Word(atMs: 400, text: "gonna")]
+        var line = LyricsView.Line(atMs: 0, text: "Never gonna")
+        line.words = words
+        let v = LyricsStackNSView(frame: CGRect(x: 0, y: 0, width: 300, height: 180))
+        let c = CGColor(gray: 1, alpha: 1)
+        v.configure(.init(lines: [line], current: 0, media: m, nowMs: 0, reduced: true, on: c, off: c, fill: c))
+        let l = try XCTUnwrap(v.layer?.sublayers?.first?.sublayers?.first as? CATextLayer)
+        XCTAssertTrue(l.sublayers?.first is WordFillLayer)
+        XCTAssertEqual(l.foregroundColor?.alpha, 0, "the fill draws the text")
+    }
 }

@@ -1007,19 +1007,28 @@ what was Settings › Day, first in the section: two sections overlapped,
   `instrumental` flag; each line sanitized (`agent::sanitize`), 400 lines of
   200 chars at most. **The shell** works out the current line from the
   position and redraws only at the next line's start (`ChangeSchedule` with
-  future times only, none while paused); the scroll to it is one SwiftUI
-  `scrollTo` animation per line (`NMotion.lyric`, 0.4 s `.smooth`, no
-  bounce), none with Reduce Motion. Every line is laid out in the `.lyric`
-  font and the others drawn scaled to `.lyricDim`'s size
-  (`SyncedLyrics.dimScale`), so a line change only scales and recolours in
-  the same motion (Reduce Motion: a 0.2 s colour fade, `NMotion.fade`); the
-  font switch it replaced reflowed the list mid-glide, which the user
-  found jerky (Dec 2026). The other lines are semibold now, as Apple Music. **Word by word**
+  future times only, none while paused). The lines are Core Animation
+  (`LyricsStackNSView`, Dec 2026): a `CATextLayer` per line near the view
+  (a song has 100+, the rest are not made), all inside one layer that a
+  line change moves with one 0.4 s eased animation (`NMotion.lyricSecs`,
+  `lyricCurve`), the line leaving and the line arriving scaling and
+  recolouring in the same step; everything else is set still. Every line
+  is laid out in the `.lyric` font and the others scaled to `.lyricDim`'s
+  size (`SyncedLyrics.dimScale`), so nothing reflows. The current line sits
+  30 % down (`target`). A two-finger scroll over the lines moves them by
+  hand (`offset(by:)`) until the next line takes them back; `room` tells
+  the sub-page swipe whether they can still scroll. Reduce Motion: they
+  jump and only the colours cross-fade (0.2 s, `NMotion.fadeSecs`). Before,
+  a SwiftUI `scrollTo` with a `.smooth` animation and a `scaleEffect` per
+  line re-rendered the view every frame: the `lyrics` bench went from
+  1.50 % to 8.2 %; cheaper SwiftUI animations measured 1.75–4.85 %, the
+  layers 0.3–1.25 %. A font switch per line, before that, reflowed the list
+  mid-glide, which the user found jerky (Dec 2026). The other lines are semibold now, as Apple Music. **Word by word**
   (Dec 2026): enhanced LRC `<mm:ss.xx>` tags inside a line give
   `SyncedLine.words` (text before the first tag starts with the line, a
   `<…>` that is not a time stays text, empty words such as A2's closing tag
   dropped, a repeated line's words shifted from its earliest stamp; no tags,
-  no `words`). The current line is then `WordFill` (MusicTab.swift): the
+  no `words`). The current line is then `WordFillLayer` (MusicTab.swift), over its layer: the
   text drawn by TextKit, an accent copy under a mask of one bar per word,
   each bar one Core Animation `transform.scale.x` animation over its span
   (`LyricsText.wordSpans`: to the next word, the last to the next line, at

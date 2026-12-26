@@ -242,8 +242,10 @@ struct LyricsPage: View {
     }
 }
 
-/// The lines, the current one large and white, scrolled so it stays in view.
-private struct SyncedLyrics: View {
+/// The lines, the current one large and white, kept in view. Drawn by Core
+/// Animation (`LyricsStackNSView`): a SwiftUI scroll and scale per line
+/// rendered every frame of the glide (8 % CPU in the `lyrics` bench).
+struct SyncedLyrics: View {
     let lines: [LyricsView.Line]
     let media: MediaView
     let current: Int?
@@ -252,70 +254,248 @@ private struct SyncedLyrics: View {
     @Environment(\.colorScheme) private var scheme
     @ObservedObject private var motion = ReduceMotion.shared
 
+    /// `.lyricDim` over `.lyric`, the size the other lines are drawn at.
+    static let dimScale = NType.lyricDim.size / NType.lyric.size
+
     var body: some View {
         if snapshot {
-            // `ImageRenderer` draws no scroll view: the lines around the current one.
+            // `ImageRenderer` draws no NSView: the lines around the current one.
             let from = max(0, (current ?? 0) - 2)
             VStack(alignment: .leading, spacing: NSpace.s) {
-                ForEach(from..<min(lines.count, from + 8), id: \.self) { line($0) }
+                ForEach(from..<min(lines.count, from + 8), id: \.self) { i in
+                    VText(lines[i].text.isEmpty ? "\u{266A}" : lines[i].text)
+                        .nfont(.lyric)
+                        .foregroundStyle(i == current ? NT.text1 : NT.text3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .scaleEffect(i == current ? 1 : Self.dimScale, anchor: .leading)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .clipped()
         } else {
-            scrolling
+            let dark = scheme == .dark
+            LyricsStack(
+                spec: LyricsStackNSView.Spec(
+                    lines: lines, current: current, media: media, nowMs: clock.ms(), reduced: motion.on,
+                    on: NSColor(NT.text1).resolved(dark: dark), off: NSColor(NT.text3).resolved(dark: dark),
+                    fill: NSColor(NT.accentText).resolved(dark: dark)))
+        }
+    }
+}
+
+private struct LyricsStack: NSViewRepresentable {
+    let spec: LyricsStackNSView.Spec
+
+    func makeNSView(context: Context) -> LyricsStackNSView { LyricsStackNSView(frame: .zero) }
+    func updateNSView(_ view: LyricsStackNSView, context: Context) { view.configure(spec) }
+}
+
+/// One `CATextLayer` per line near the view (a song has 100+), inside one
+/// layer that a line change moves with a single implicit animation, the
+/// lines scaling and recolouring in the same transaction. SwiftUI only
+/// hands over a new current line. The user's own scroll moves it too, until
+/// the next line comes. Reduce Motion: it jumps and the colours cross-fade.
+final class LyricsStackNSView: NSView {
+    struct Spec {
+        var lines: [LyricsView.Line]
+        var current: Int?
+        var media: MediaView
+        var nowMs: Int
+        var reduced: Bool
+        var on: CGColor
+        var off: CGColor
+        var fill: CGColor
+    }
+
+    private let content = CALayer()
+    private let words = WordFillLayer()
+    private var shown: [Int: CATextLayer] = [:]
+    /// Each line's top and height at the current width, before scaling.
+    private(set) var tops: [CGFloat] = []
+    private(set) var heights: [CGFloat] = []
+    private var width: CGFloat = -1
+    private var spec: Spec?
+    /// How far the lines are scrolled; follows the current line until the user scrolls.
+    private(set) var offset: CGFloat = 0
+    private var follow = true
+    private var previous: Int?
+
+    static let font = WordFillLayer.font
+    static let pad = NSpace.xxl
+    static let gap = NSpace.s
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = true
+        content.anchorPoint = .zero
+        content.bounds = .zero
+        layer?.addSublayer(content)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.staticText)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func configure(_ s: Spec) {
+        let old = spec
+        spec = s
+        if old?.lines != s.lines || old?.on != s.on || old?.off != s.off {
+            shown.values.forEach { $0.removeFromSuperlayer() }
+            shown = [:]
+            width = -1
+        }
+        let moved = old != nil && old?.current != s.current
+        if moved || old == nil { follow = true }
+        setAccessibilityValue(s.current.map { s.lines[$0].text } ?? "")
+        place(animated: moved)
+    }
+
+    override func layout() {
+        super.layout()
+        place(animated: false)
+    }
+
+    var maxOffset: CGFloat {
+        guard let last = tops.last, let h = heights.last else { return 0 }
+        return max(0, last + h + Self.pad - bounds.height)
+    }
+
+    /// Room to scroll each way, for the swipe that would change sub-page.
+    var room: SwipeTracker.Room { .init(back: offset > 1, forward: offset < maxOffset - 1) }
+
+    /// The offset that puts the current line 30 % down, as `scrollTo` with anchor y 0.3 did.
+    func target(_ current: Int?) -> CGFloat {
+        let i = min(current ?? 0, tops.count - 1)
+        guard i >= 0 else { return 0 }
+        let want = tops[i] + heights[i] * 0.3 - bounds.height * 0.3
+        return min(max(want, 0), maxOffset)
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        offset(by: -(event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * 10))
+    }
+
+    /// The user's scroll: held until the next line.
+    func offset(by d: CGFloat) {
+        guard maxOffset > 0 else { return }
+        follow = false
+        offset = min(max(offset + d, 0), maxOffset)
+        place(animated: false)
+    }
+
+    private func measure(_ s: Spec) {
+        width = bounds.width
+        var y = Self.pad
+        tops = []
+        heights = []
+        for line in s.lines {
+            let h = Self.height(line.text, width: width)
+            tops.append(y)
+            heights.append(h)
+            y += h + Self.gap
         }
     }
 
-    private func line(_ i: Int) -> some View {
-        // Every line is laid out in the current line's font and the others
-        // scaled down, so a line change only scales and recolours: changing
-        // the font reflowed the list mid-glide and made it jump.
-        let on = i == current
-        return content(i)
-            .scaleEffect(on ? 1 : Self.dimScale, anchor: .leading)
-            .animation(motion.on ? NMotion.fade : NMotion.lyric, value: on)
+    static func height(_ text: String, width: CGFloat) -> CGFloat {
+        let r = NSAttributedString(string: text.isEmpty ? "\u{266A}" : text, attributes: [.font: font])
+            .boundingRect(
+                with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading])
+        return ceil(r.height) + 2
     }
 
-    /// `.lyricDim` over `.lyric`, the size the other lines are drawn at.
-    static let dimScale = NType.lyricDim.size / NType.lyric.size
-
-    @ViewBuilder private func content(_ i: Int) -> some View {
-        if i == current, !snapshot, !lines[i].words.isEmpty {
-            WordFill(
-                text: lines[i].text,
-                spans: LyricsText.wordSpans(lines[i].words, nextAtMs: i + 1 < lines.count ? lines[i + 1].atMs : nil),
-                words: lines[i].words.map(\.text), media: media, nowMs: clock.ms(), stepped: motion.on,
-                base: NSColor(NT.text1).resolved(dark: scheme == .dark),
-                fill: NSColor(NT.accentText).resolved(dark: scheme == .dark))
-        } else {
-            plainLine(i)
+    private func place(animated: Bool) {
+        guard let s = spec, bounds.width > 0, bounds.height > 0 else { return }
+        if bounds.width != width {
+            shown.values.forEach { $0.removeFromSuperlayer() }
+            shown = [:]
+            measure(s)
         }
-    }
+        let before = offset
+        if follow { offset = target(s.current) }
+        // The lines near what is seen before and after the move, and no more.
+        let lo = min(before, offset) - bounds.height, hi = max(before, offset) + 2 * bounds.height
+        let near = Set(tops.indices.filter { tops[$0] + heights[$0] > lo && tops[$0] < hi })
+        let scale = window?.backingScaleFactor ?? 2
 
-    private func plainLine(_ i: Int) -> some View {
-        VText(lines[i].text.isEmpty ? "\u{266A}" : lines[i].text)
-            .nfont(.lyric)
-            .foregroundStyle(i == current ? NT.text1 : NT.text3)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var scrolling: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.vertical, showsIndicators: false) {
-                // Lazy: a song has 100+ lines and each line change scrolls with animation.
-                LazyVStack(alignment: .leading, spacing: NSpace.s) {
-                    ForEach(lines.indices, id: \.self) { line($0).id($0) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, NSpace.xxl)
-            }
-            .onAppear { proxy.scrollTo(current ?? 0, anchor: UnitPoint(x: 0, y: 0.3)) }
-            .onChange(of: current) { _, c in
-                withAnimation(NMotion.lyric) {
-                    proxy.scrollTo(c ?? 0, anchor: UnitPoint(x: 0, y: 0.3))
-                }
-            }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (i, l) in shown where !near.contains(i) {
+            l.removeFromSuperlayer()
+            shown[i] = nil
         }
+        for i in near where shown[i] == nil {
+            let l = CATextLayer()
+            l.string = s.lines[i].text.isEmpty ? "\u{266A}" : s.lines[i].text
+            l.font = Self.font
+            l.fontSize = Self.font.pointSize
+            l.isWrapped = true
+            l.contentsScale = scale
+            l.anchorPoint = CGPoint(x: 0, y: 0.5)
+            l.bounds = CGRect(x: 0, y: 0, width: width, height: heights[i])
+            // Upward y: the content layer's origin is the top of the first line's padding.
+            l.position = CGPoint(x: 0, y: -(tops[i] + heights[i] / 2))
+            style(l, on: i == s.current, s)
+            content.addSublayer(l)
+            shown[i] = l
+        }
+        CATransaction.commit()
+
+        // Explicit animations: only the container and the two lines that
+        // change state move, everything else is set still.
+        let glide: CFTimeInterval? = animated && !s.reduced ? NMotion.lyricSecs : nil
+        let fade: CFTimeInterval? = animated ? (s.reduced ? NMotion.fadeSecs : NMotion.lyricSecs) : nil
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        Self.set(content, "position", CGPoint(x: 0, y: bounds.height + offset), over: glide)
+        for (i, l) in shown {
+            let on = i == s.current, changed = i == previous || i == s.current
+            Self.set(l, "transform", on ? CATransform3DIdentity : Self.dim, over: changed ? glide : nil)
+            Self.set(l, "foregroundColor", on ? s.on : s.off, over: changed ? fade : nil)
+        }
+        CATransaction.commit()
+        previous = s.current
+        fillWords(s)
+    }
+
+    /// Sets `key`, gliding from where it is on screen over `secs` when given.
+    private static func set(_ l: CALayer, _ key: String, _ value: Any, over secs: CFTimeInterval?) {
+        let from = l.presentation()?.value(forKeyPath: key) ?? l.value(forKeyPath: key)
+        l.setValue(value, forKeyPath: key)
+        guard let secs else { return }
+        let a = CABasicAnimation(keyPath: key)
+        a.fromValue = from
+        a.toValue = value
+        a.duration = secs
+        a.timingFunction = NMotion.lyricCurve
+        l.add(a, forKey: key)
+    }
+
+    private static let dim = CATransform3DMakeScale(SyncedLyrics.dimScale, SyncedLyrics.dimScale, 1)
+
+    private func style(_ l: CATextLayer, on: Bool, _ s: Spec) {
+        l.transform = on ? CATransform3DIdentity : Self.dim
+        l.foregroundColor = on ? s.on : s.off
+    }
+
+    /// The current line's word-by-word fill, over its text, when it has word stamps.
+    private func fillWords(_ s: Spec) {
+        guard let i = s.current, !s.lines[i].words.isEmpty, let l = shown[i] else {
+            words.removeFromSuperlayer()
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        l.foregroundColor = CGColor(gray: 0, alpha: 0)
+        if words.superlayer !== l { l.addSublayer(words) }
+        words.frame = l.bounds
+        words.contentsScale = l.contentsScale
+        CATransaction.commit()
+        words.configure(
+            text: s.lines[i].text, words: s.lines[i].words.map(\.text),
+            spans: LyricsText.wordSpans(s.lines[i].words, nextAtMs: i + 1 < s.lines.count ? s.lines[i + 1].atMs : nil),
+            media: s.media, nowMs: s.nowMs, stepped: s.reduced, base: s.on, fill: s.fill)
     }
 }
 
@@ -323,51 +503,24 @@ private struct SyncedLyrics: View {
 /// one Core Animation animation per word (a bar under a mask), started again
 /// only when the position or play state changes; paused it stands still.
 /// Reduce Motion: each word fills at once when it starts.
-private struct WordFill: NSViewRepresentable {
-    let text: String
-    let spans: [(start: Int, end: Int)]
-    let words: [String]
-    let media: MediaView
-    let nowMs: Int
-    let stepped: Bool
-    let base: CGColor
-    let fill: CGColor
-
-    func makeNSView(context: Context) -> WordFillNSView { WordFillNSView(frame: .zero) }
-
-    func updateNSView(_ view: WordFillNSView, context: Context) {
-        view.configure(self)
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: WordFillNSView, context: Context) -> CGSize? {
-        let w = proposal.width ?? 300
-        return CGSize(width: w, height: WordFillNSView.layout(text, width: w).height)
-    }
-}
-
-final class WordFillNSView: NSView {
+final class WordFillLayer: CALayer {
     private let baseLayer = CALayer()
     private let fillLayer = CALayer()
-    private let mask = CALayer()
+    private let maskLayer = CALayer()
     private var anchor: [AnyHashable]?
-    private var spec: (text: String, words: [String], spans: [(start: Int, end: Int)], base: CGColor, fill: CGColor)?
-    private var media: MediaView?
-    private var nowMs = 0
-    private var stepped = false
-
-    override var isFlipped: Bool { true }
-
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        wantsLayer = true
-        fillLayer.mask = mask
-        layer?.addSublayer(baseLayer)
-        layer?.addSublayer(fillLayer)
-    }
-
-    required init?(coder: NSCoder) { nil }
 
     static let font = NSFont.systemFont(ofSize: NType.lyric.size, weight: .semibold)
+
+    override init() {
+        super.init()
+        fillLayer.mask = maskLayer
+        addSublayer(baseLayer)
+        addSublayer(fillLayer)
+    }
+
+    override init(layer: Any) { super.init(layer: layer) }
+
+    required init?(coder: NSCoder) { nil }
 
     /// The text laid out at `width`, as AppKit wraps it.
     static func layout(_ text: String, width: CGFloat) -> (manager: NSLayoutManager, height: CGFloat) {
@@ -381,28 +534,16 @@ final class WordFillNSView: NSView {
         return (manager, ceil(manager.usedRect(for: container).height))
     }
 
-    fileprivate func configure(_ v: WordFill) {
-        spec = (v.text, v.words, v.spans, v.base, v.fill)
-        media = v.media
-        nowMs = v.nowMs
-        stepped = v.stepped
-        rebuild()
-    }
-
-    override func layout() {
-        super.layout()
-        rebuild()
-    }
-
-    private func rebuild() {
-        guard let spec, let media, bounds.width > 0 else { return }
+    func configure(
+        text: String, words: [String], spans: [(start: Int, end: Int)], media: MediaView, nowMs: Int,
+        stepped: Bool, base: CGColor, fill: CGColor
+    ) {
         let key: [AnyHashable] = [
-            spec.text, bounds.width, bounds.height, media.positionMs, media.positionAtMs, media.playing, stepped,
-            spec.fill, spec.base,
+            text, bounds.width, bounds.height, media.positionMs, media.positionAtMs, media.playing, stepped, fill, base,
         ]
-        if key == anchor { return }
+        if key == anchor || bounds.width <= 0 { return }
         anchor = key
-        let (manager, _) = Self.layout(spec.text, width: bounds.width)
+        let (manager, _) = Self.layout(text, width: bounds.width)
         let size = bounds.size
         let image = { (color: CGColor) in
             NSImage(size: size, flipped: true) { _ in
@@ -417,17 +558,15 @@ final class WordFillNSView: NSView {
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        baseLayer.frame = bounds
-        baseLayer.contents = image(spec.base)
-        fillLayer.frame = bounds
-        fillLayer.contents = image(spec.fill)
-        mask.frame = bounds
-        mask.sublayers = nil
+        for l in [baseLayer, fillLayer, maskLayer] { l.frame = bounds }
+        baseLayer.contents = image(base)
+        fillLayer.contents = image(fill)
+        maskLayer.sublayers = nil
         let pos = LyricsText.position(media, nowMs: nowMs)
-        let fills = LyricsText.wordFill(spec.spans, posMs: pos)
-        let now = mask.convertTime(CACurrentMediaTime(), from: nil)
+        let fills = LyricsText.wordFill(spans, posMs: pos)
+        let now = maskLayer.convertTime(CACurrentMediaTime(), from: nil)
         var at = 0
-        for (i, word) in spec.words.enumerated() {
+        for (i, word) in words.enumerated() {
             let chars = NSRange(location: at, length: (word as NSString).length)
             at += chars.length
             let glyphs = manager.glyphRange(forCharacterRange: chars, actualCharacterRange: nil)
@@ -439,21 +578,22 @@ final class WordFillNSView: NSView {
                 bar.backgroundColor = CGColor(gray: 0, alpha: 1)
                 bar.anchorPoint = CGPoint(x: 0, y: 0.5)
                 bar.bounds = CGRect(origin: .zero, size: rect.size)
-                bar.position = CGPoint(x: rect.minX, y: rect.midY)
-                let f = self.stepped ? (fills[i] > 0 ? 1 : 0) : fills[i]
+                // TextKit's rects run downward; this layer's y runs up.
+                bar.position = CGPoint(x: rect.minX, y: size.height - rect.midY)
+                let f = stepped ? (fills[i] > 0 ? 1 : 0) : fills[i]
                 bar.transform = CATransform3DMakeScale(CGFloat(max(f, 0.0001)), 1, 1)
-                if media.playing, fills[i] < 1, !(self.stepped && fills[i] > 0) {
-                    let span = spec.spans[i]
+                if media.playing, fills[i] < 1, !(stepped && fills[i] > 0) {
+                    let span = spans[i]
                     let anim = CABasicAnimation(keyPath: "transform.scale.x")
                     anim.fromValue = 0.0001
                     anim.toValue = 1
-                    anim.beginTime = now + Double((self.stepped ? max(span.start, pos) : span.start) - pos) / 1000
-                    anim.duration = self.stepped ? 0.001 : Double(max(1, span.end - span.start)) / 1000
+                    anim.beginTime = now + Double((stepped ? max(span.start, pos) : span.start) - pos) / 1000
+                    anim.duration = stepped ? 0.001 : Double(max(1, span.end - span.start)) / 1000
                     anim.fillMode = .both
                     anim.isRemovedOnCompletion = false
                     bar.add(anim, forKey: "fill")
                 }
-                self.mask.addSublayer(bar)
+                self.maskLayer.addSublayer(bar)
             }
         }
         CATransaction.commit()

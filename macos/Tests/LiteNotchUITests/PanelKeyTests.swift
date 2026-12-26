@@ -251,4 +251,50 @@ final class PanelKeyTests: XCTestCase {
         XCTAssertFalse(NotchPanel.takesTyping(NSButton()))
         XCTAssertFalse(NotchPanel.takesTyping(nil))
     }
+
+    func testNavKeysMapToActions() {
+        func k(_ code: Int, _ f: NSEvent.ModifierFlags = [], text: Bool = false, approval: Bool = false, on: Bool = true)
+            -> NotchPanel.NavKey
+        {
+            NotchPanel.navKey(keyCode: code, flags: f, keyboard: on, inText: text, approval: approval)
+        }
+        XCTAssertEqual(k(kVK_LeftArrow), .arrow(-1))
+        XCTAssertEqual(k(kVK_RightArrow, .function), .arrow(1), "arrows carry the function flag")
+        XCTAssertEqual(k(kVK_UpArrow), .focus(-1))
+        XCTAssertEqual(k(kVK_DownArrow), .focus(1))
+        XCTAssertEqual(k(kVK_Return), .press)
+        XCTAssertEqual(k(kVK_Escape, text: true), .escape)
+        XCTAssertEqual(k(kVK_LeftArrow, text: true), .pass, "a field keeps its arrows")
+        XCTAssertEqual(k(kVK_Return, text: true), .pass)
+        XCTAssertEqual(k(kVK_LeftArrow, .shift), .pass)
+        XCTAssertEqual(k(kVK_LeftArrow, on: false), .pass, "hover-opened: no keys")
+        XCTAssertEqual(k(kVK_Tab), .pass, "AppKit moves focus")
+        XCTAssertEqual(k(kVK_Return, approval: true), .pass, "no key answers an approval")
+        XCTAssertEqual(k(kVK_DownArrow, approval: true), .pass)
+        XCTAssertEqual(k(kVK_RightArrow, approval: true), .arrow(1))
+    }
+
+    func testTheShortcutOpensWithKeysAndArrowsWalkTheTabs() throws {
+        let (model, p) = try openPanel("idle")
+        p.close()
+        PanelHotKeyController.toggle([p])
+        XCTAssertTrue(p.expanded)
+        XCTAssertTrue(p.keyboardRequested)
+        let tabs = p.swipeTabs
+        p.selectTab(tabs[0])
+        p.arrowPressed(-1)
+        XCTAssertEqual(p.tab, tabs.last, "round the ends")
+        p.arrowPressed(1)
+        p.arrowPressed(1)
+        XCTAssertEqual(p.tab, tabs[1])
+        p.hoverChanged(true)
+        p.hoverChanged(false)
+        XCTAssertTrue(p.keyboardRequested, "the pointer passing does not drop the keys")
+        PanelHotKeyController.toggle([p])
+        XCTAssertFalse(p.expanded)
+        XCTAssertFalse(p.keyboardRequested)
+        p.open()
+        XCTAssertFalse(p.keyboardRequested, "a plain open takes no keys")
+        _ = model
+    }
 }

@@ -100,7 +100,7 @@ public final class PanelHotKeyController {
     /// shows by default; with `all_screens` the others stay as they are.
     static func toggle(_ panels: [PanelState]) {
         guard let p = panels.first else { return }
-        if p.expanded { p.close() } else { p.open() }
+        if p.expanded { p.close() } else { p.openByKeys() }
     }
 
     func toggle() { if let model { Self.toggle(model.panels) } }

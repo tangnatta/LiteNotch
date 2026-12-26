@@ -985,11 +985,15 @@ public final class PanelState: ObservableObject {
 
     /// `forward`: the slide's direction; by default the bar's order (a
     /// swipe passes its own, so Settings → Home still slides on).
+    /// Ends typing in the page being left (set by `NotchPanel.attach`).
+    var endTyping: () -> Void = {}
+
     public func selectTab(_ t: Tab, forward: Bool? = nil) {
         guard t != tab else { return }
         let tabs = swipeTabs
         let fwd = forward ?? ((tabs.firstIndex(of: t) ?? 0) > (tabs.firstIndex(of: tab) ?? 0))
         tabForward = fwd
+        endTyping()
         tab = t
         moreOpen = false
         clipPreview = nil

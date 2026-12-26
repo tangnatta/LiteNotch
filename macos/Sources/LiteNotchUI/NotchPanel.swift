@@ -174,6 +174,11 @@ final class NotchPanel: NSPanel {
         keys = { [weak state] in state?.view?.settings.keyboard ?? .default }
         approvalShown = { [weak state] in !(state?.view?.agents.pending.isEmpty ?? true) }
         onTextPress = { [weak state] in state?.requestKeyboard(true) }
+        // The leaving page's search field is still in the window while it
+        // slides out; without this its editor took the next page's keys.
+        state.endTyping = { [weak self] in
+            if self?.firstResponder is NSText { self?.makeFirstResponder(nil) }
+        }
     }
 
     /// Only a field that edits text keeps the keys; a selectable label does not.

@@ -283,6 +283,8 @@ public enum CalendarPage: Equatable {
 /// The two halves of the Agents tab.
 public enum AgentsPane: String, CaseIterable, Equatable {
     case sessions, usage
+
+    static func title(_ p: AgentsPane) -> String { p == .sessions ? "Sessions" : "Usage" }
 }
 
 /// Agents › Usage shows one at a time: the limits and today, or a history.
@@ -293,6 +295,9 @@ public enum UsagePeriod: Int, CaseIterable, Equatable {
 /// The two halves of the Timer tab.
 public enum TimerPane: String, CaseIterable, Equatable {
     case focus, meeting, countdown
+
+    static func title(_ p: TimerPane) -> String { ["Focus", "Meeting", "Timer"][p.index] }
+    var index: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
 
 // MARK: - Screen colour sampler
@@ -747,6 +752,10 @@ public final class PanelState: ObservableObject {
     @Published public var wellnessTopic: WellnessTopic = .screen
     /// Its list of topics on screen: a swipe there only scrolls.
     var wellnessSidebarFrame: CGRect = .null
+    /// Where Timer's or Agents' pane is (`PaneRail`); not published.
+    var paneFrame: CGRect = .null
+    /// Which way the last pane change went, for its slide.
+    @Published public var paneForward = true
     /// Which way the last card change went, for its slide.
     @Published public var homeCardForward = true
     /// Where the Calendar tab's date strip is while it scrolls sideways

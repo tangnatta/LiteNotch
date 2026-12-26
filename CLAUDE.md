@@ -383,7 +383,27 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   VoiceOver as "Page 2 of 3" with an adjustable action (Dec 2026 review).
   No card a stack holds scrolls inside, so a vertical swipe never fights a
   scroll view; a scrolling card would have to page only at its edge. None while an approval, the welcome or a
-  text field is up. Direction follows the system's natural scrolling. The line under the
+  text field is up. Direction follows the system's natural scrolling.
+  **Sub-pages** (Dec 2026, user's wish): a tab with panes (Timer: Focus |
+  Meeting | Timer; Agents: Sessions | Usage; Wellness: Overview | All
+  numbers) changes pane by `PanelState.stepSubPage`, the one owner,
+  stopping at the ends; reached by an up/down swipe and by ⌥↑ / ⌥↓
+  (`NotchPanel.NavKey.page`, not in a text field or under an approval).
+  Plain ← → stay tabs and plain ↑ ↓ controls, so swipe and keys never
+  share an input. Timer and Agents show `PaneRail` (dots in the side
+  margin right of the pane, faint until hovered or changed; the pill
+  above still names them) and slide the pane the swipe's way
+  (`paneSlide`, cross-fade with Reduce Motion). Over a list a swipe
+  scrolls: the pane changes only when it began over the dots or the
+  scroll view under the fingers had no room that way when they came down
+  (`SwipeTracker.Room`, read once at `began` from its `NSScrollView`), so
+  a list at its end changes pane on the next gesture. To add sub-pages to
+  a tab: a `CaseIterable` pane enum, a case in `stepSubPage`,
+  `.modifier(PaneRail(...))` and `.paneSlide` on the pane. Not adopted:
+  Clipboard's kind filter (a filter, not pages), Settings' sidebar (a
+  scrolling list), Home's stacks (per tile, own rule). Unit-tested and
+  rendered off-screen only; not tried in the running app (the room
+  reading assumes SwiftUI's ScrollView is an `NSScrollView`). The line under the
   number is one of `DAY_LINES`, one per day.
   With the sun icons Home's day card sits on a grainy sky gradient at 50 % (`DaySky.swift`): morning, day, evening, night follow `Format.daySymbol`; still, no animation.
   Settings › Wellness › Animate (`day.motion`, off by default): the sun turns

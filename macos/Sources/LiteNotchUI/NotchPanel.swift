@@ -89,6 +89,8 @@ final class NotchPanel: NSPanel {
         case arrow(Int)
         /// ↑ ↓ : the previous or next control.
         case focus(Int)
+        /// ⌥↑ ⌥↓ : the previous or next sub-page (`PanelState.stepSubPage`).
+        case page(Int)
         /// Return: presses the focused control, as Space does.
         case press
         /// AppKit's own handling (Tab, Space, typing).
@@ -99,8 +101,13 @@ final class NotchPanel: NSPanel {
         -> NavKey
     {
         if keyCode == kVK_Escape { return .escape }
-        let plain = flags.isDisjoint(with: [.command, .shift, .option, .control])
-        guard keyboard, plain, !inText else { return .pass }
+        let mods = flags.intersection([.command, .shift, .option, .control])
+        guard keyboard, !inText else { return .pass }
+        if mods == .option && !approval {
+            if keyCode == kVK_UpArrow { return .page(-1) }
+            if keyCode == kVK_DownArrow { return .page(1) }
+        }
+        guard mods.isEmpty else { return .pass }
         switch keyCode {
         case kVK_LeftArrow: return .arrow(-1)
         case kVK_RightArrow: return .arrow(1)
@@ -111,6 +118,9 @@ final class NotchPanel: NSPanel {
         default: return .pass
         }
     }
+
+    /// ⌥↑ ⌥↓; set by the controller.
+    var onPage: (Int) -> Void = { _ in }
 
     /// True while an approval is showing; set by the controller.
     var approvalShown: () -> Bool = { false }
@@ -124,6 +134,7 @@ final class NotchPanel: NSPanel {
         case .escape: cancelOperation(nil)
         case .arrow(let d): onArrow(d)
         case .focus(let d): focusStep(d)
+        case .page(let d): onPage(d)
         case .press:
             // A focused control takes Space; Return becomes one.
             let space = NSEvent.keyEvent(
@@ -229,6 +240,8 @@ private final class PanelEntry {
     var swipe = SwipeTracker()
     /// Whether the current swipe began on the panel's shape.
     var swipeInside = false
+    /// Room the list under the fingers had to scroll when they came down.
+    var swipeRoom = SwipeTracker.Room()
 
     init(window: NotchPanel, state: PanelState) {
         self.window = window
@@ -303,11 +316,22 @@ public final class NotchPanelController {
         let point = CGPoint(x: local.x, y: host.isFlipped ? local.y : host.bounds.height - local.y)
         if phase == .began {
             let inSuper = host.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
-            e.swipeInside = host.hitTest(inSuper) != nil
+            let hit = host.hitTest(inSuper)
+            e.swipeInside = hit != nil
+            e.swipeRoom = Self.room(hit?.enclosingScrollView)
         }
         let step = e.swipe.feed(
             dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, phase: phase, at: point)
-        if let step, e.swipeInside { e.state.swiped(step, from: e.swipe.start) }
+        if let step, e.swipeInside { e.state.swiped(step, from: e.swipe.start, room: e.swipeRoom) }
+    }
+
+    /// How far a scroll view could still go up and down (1 pt slack).
+    private static func room(_ sv: NSScrollView?) -> SwipeTracker.Room {
+        guard let sv, let doc = sv.documentView else { return .init() }
+        let seen = sv.contentView.documentVisibleRect, all = doc.bounds
+        let top = sv.contentView.isFlipped ? seen.minY - all.minY : all.maxY - seen.maxY
+        let bottom = sv.contentView.isFlipped ? all.maxY - seen.maxY : seen.minY - all.minY
+        return .init(back: top > 1, forward: bottom > 1)
     }
 
     public func hide() {
@@ -452,6 +476,7 @@ public final class NotchPanelController {
         window.onEscape = { [weak state] in state?.escapePressed() }
         window.onDigit = { [weak state] n in state?.pickTab(number: n) }
         window.onArrow = { [weak state] d in state?.arrowPressed(d) }
+        window.onPage = { [weak state] d in state?.pagePressed(d) }
         window.approvalShown = { [weak state] in !(state?.view?.agents.pending.isEmpty ?? true) }
         window.onTextPress = { [weak state] in state?.requestKeyboard(true) }
         let entry = PanelEntry(window: window, state: state)

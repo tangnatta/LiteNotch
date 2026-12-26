@@ -272,6 +272,11 @@ final class PanelKeyTests: XCTestCase {
         XCTAssertEqual(k(kVK_Return, approval: true), .pass, "no key answers an approval")
         XCTAssertEqual(k(kVK_DownArrow, approval: true), .pass)
         XCTAssertEqual(k(kVK_RightArrow, approval: true), .arrow(1))
+        XCTAssertEqual(k(kVK_UpArrow, [.option, .function]), .page(-1), "⌥↑ ⌥↓ change sub-page")
+        XCTAssertEqual(k(kVK_DownArrow, .option), .page(1))
+        XCTAssertEqual(k(kVK_DownArrow, .option, text: true), .pass, "a field keeps ⌥↓")
+        XCTAssertEqual(k(kVK_DownArrow, .option, approval: true), .pass)
+        XCTAssertEqual(k(kVK_LeftArrow, .option), .pass, "⌥← is not a tab")
     }
 
     /// With several displays the shortcut opens the one under the pointer,

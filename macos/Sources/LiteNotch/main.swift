@@ -234,11 +234,18 @@ enum Bench {
                     }
                 }
             }
+            // Close the panel after this many seconds (memory left after use).
+            if let secs = env["LITENOTCH_BENCH_CLOSE"].flatMap(Double.init), secs > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + secs) {
+                    MainActor.assumeIsolated { model.primary.close() }
+                }
+            }
             // Change to the next tab every this many seconds, round the bar:
             // the tab change animation, running the whole time.
             if let secs = env["LITENOTCH_BENCH_TABS"].flatMap(Double.init), secs > 0 {
-                Timer.scheduledTimer(withTimeInterval: secs, repeats: true) { _ in
+                Timer.scheduledTimer(withTimeInterval: secs, repeats: true) { timer in
                     MainActor.assumeIsolated {
+                        guard model.primary.expanded else { return timer.invalidate() }
                         let p = model.primary
                         let tabs = p.swipeTabs
                         let i = tabs.firstIndex(of: p.tab) ?? 0

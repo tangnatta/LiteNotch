@@ -1,0 +1,305 @@
+import AppKit
+import Carbon.HIToolbox
+import Foundation
+import SwiftUI
+
+// Keys inside a page, after no control took them (`NotchPanel.keyDown`).
+// Only while the panel holds the keyboard and no field is typing; never
+// under an approval. The mapping is pure and unit-tested (`PageKeyTests`).
+
+/// A key a page may use.
+public enum PageKey: Equatable {
+    case up, down, enter, space, delete, help
+    /// "/" (empty) or a letter or digit typed outside a field: search for it.
+    case type(String)
+}
+
+/// What a page does with it.
+public enum PageAction: Equatable {
+    /// Moves the list's selection by this many rows.
+    case select(Int)
+    /// The selected row's main action: copy, open the terminal, the event, the note.
+    case open
+    /// ⌫ on the selected row: arms, then deletes on the second press.
+    case delete
+    case playPause, focusToggle, timerToggle, drink
+    case search(String)
+    case help
+}
+
+enum PageKeys {
+    /// The key, or nil when a page has no use for it.
+    static func key(keyCode: Int, characters: String?, flags: NSEvent.ModifierFlags) -> PageKey? {
+        let mods = flags.intersection([.command, .option, .control])
+        guard mods.isEmpty else { return nil }
+        let shift = flags.contains(.shift)
+        switch keyCode {
+        case kVK_UpArrow where !shift: return .up
+        case kVK_DownArrow where !shift: return .down
+        case kVK_Return where !shift, kVK_ANSI_KeypadEnter where !shift: return .enter
+        case kVK_Space where !shift: return .space
+        case kVK_Delete where !shift, kVK_ForwardDelete where !shift: return .delete
+        default: break
+        }
+        guard let c = characters, c.count == 1, let ch = c.first else { return nil }
+        if ch == "?" { return .help }
+        if ch == "/" { return .type("") }
+        return ch.isLetter || ch.isNumber ? .type(c) : nil
+    }
+
+    /// What decides a page's keys.
+    struct Context: Equatable {
+        var tab: Tab
+        var timerPane: TimerPane = .focus
+        var agentsPane: AgentsPane = .sessions
+        /// A sub-level is showing (a session, an event, a note, a preview):
+        /// its list keys are off, Esc goes back first.
+        var deeper = false
+        var calendarList = true
+
+        /// A page whose rows ↑ ↓ walk.
+        var list: Bool {
+            guard !deeper else { return false }
+            switch tab {
+            case .clipboard, .inbox, .notes: return true
+            case .agents: return agentsPane == .sessions
+            case .calendar: return calendarList
+            default: return false
+            }
+        }
+        /// Only Clipboard deletes a row; the inbox's ✕ only marks one read.
+        var deletes: Bool { list && tab == .clipboard }
+        var searches: Bool { !deeper && (tab == .clipboard || tab == .notes || tab == .settings) }
+    }
+
+    static func action(_ key: PageKey, _ c: Context) -> PageAction? {
+        switch key {
+        case .help: return .help
+        case .up: return c.list ? .select(-1) : nil
+        case .down: return c.list ? .select(1) : nil
+        case .enter: return c.list ? .open : nil
+        case .delete: return c.deletes ? .delete : nil
+        case .type(let s): return c.searches ? .search(s) : nil
+        case .space:
+            switch c.tab {
+            case .music: return .playPause
+            case .timer where c.timerPane == .focus: return .focusToggle
+            case .timer where c.timerPane == .countdown: return .timerToggle
+            case .wellness: return .drink
+            default: return nil
+            }
+        }
+    }
+
+    /// The "?" sheet: the page's own keys, then the ones every page has.
+    /// At most eight lines, so it fits the 220 pt a tab has (`OverflowTests`).
+    static func help(_ c: Context) -> [(keys: String, what: String)] {
+        var page: [(String, String)] = []
+        if c.list {
+            page.append(("\u{2191} \u{2193}", "Move through the list"))
+            let open: [Tab: String] = [
+                .clipboard: "Copy", .agents: "Open the terminal", .inbox: "Open", .calendar: "Open the event",
+                .notes: "Open the note",
+            ]
+            page.append(("Return", open[c.tab] ?? "Open"))
+        }
+        if c.deletes { page.append(("\u{232B} \u{232B}", "Delete")) }
+        if c.searches { page.append(("/ or a letter", "Search")) }
+        if let a = action(.space, c) {
+            let what: [PageAction: String] = [
+                .playPause: "Play or pause", .focusToggle: "Start or pause focus", .timerToggle: "Start or pause",
+                .drink: "Drink a cup",
+            ]
+            page.append(("Space", what[a] ?? ""))
+        }
+        return page + [
+            ("Tab \u{21E7}Tab", "Move between controls"),
+            ("Space Return", "Press the control"),
+            ("\u{2190} \u{2192}", "Other tabs"),
+            ("Esc", c.deeper ? "Back" : "Close"),
+        ]
+    }
+}
+
+extension PageAction: Hashable {}
+
+/// A request from a key to focus a page's search field, with what was typed.
+public struct SearchRequest: Equatable {
+    public var serial: Int
+    public var text: String
+}
+
+extension PanelState {
+    var pageContext: PageKeys.Context {
+        let deeper: Bool
+        switch tab {
+        case .clipboard: deeper = clipPreview != nil
+        case .agents: deeper = sessionPage != nil
+        case .calendar: deeper = calendarPage != .list
+        case .notes: deeper = noteOpen
+        case .mac: deeper = macPage != .main
+        case .wellness: deeper = wellnessNumbers
+        default: deeper = false
+        }
+        return PageKeys.Context(
+            tab: tab, timerPane: timerPane, agentsPane: agentsPane, deeper: deeper, calendarList: calendarPage == .list)
+    }
+
+    /// The rows ↑ ↓ walk on this page, as ids, in the order shown.
+    func listIDs(nowMs: Int = Int(Date().timeIntervalSince1970 * 1000)) -> [String] {
+        guard let vm = view else { return [] }
+        switch tab {
+        case .clipboard: return clipFilter.apply(vm.clipboard.items).map { String($0.id) }
+        case .agents: return vm.agents.sessions.map(\.id)
+        case .inbox: return inboxRows.map { String($0.id) }
+        case .calendar:
+            let events = vm.calendar.range?.events ?? vm.calendar.events
+            return events.filter { $0.endMs > nowMs && !$0.allDay }.sorted { $0.startMs < $1.startMs }.map(\.key)
+        // shortcut: the whole list even while a search is typed; filter here if that matters.
+        case .notes: return MainActor.assumeIsolated { app?.notes?.notes.map(\.id) ?? [] }
+        default: return []
+        }
+    }
+
+    /// Keys arrive on the main thread, where the Notes store lives.
+    private var noteOpen: Bool { MainActor.assumeIsolated { app?.notes?.open != nil } }
+
+    /// The inbox as shown: the banner first, then the history.
+    var inboxRows: [NotificationItem] {
+        guard let vm = view else { return [] }
+        var r = vm.inbox.history
+        if let b = vm.inbox.banner {
+            r.removeAll { $0.id == b.id }
+            r.insert(b, at: 0)
+        }
+        return r
+    }
+
+    /// The selected row of this page; Agents keeps its own.
+    var selection: String? {
+        get { tab == .agents ? sessionSelection : listSelection }
+        set {
+            if tab == .agents { sessionSelection = newValue } else { listSelection = newValue }
+        }
+    }
+
+    /// A key no control took. True when the page used it.
+    public func pageKey(_ key: PageKey) -> Bool {
+        guard expanded, view?.agents.pending.isEmpty ?? true,
+            let action = PageKeys.action(key, pageContext)
+        else { return false }
+        if action != .delete { deleteArmed = nil }
+        switch action {
+        case .help: keysHelp.toggle()
+        case .select(let d):
+            let ids = listIDs()
+            guard !ids.isEmpty else { return false }
+            selection = Self.step(ids, from: selection, by: d)
+        case .open:
+            guard let id = selection, listIDs().contains(id) else { return false }
+            openRow(id)
+        case .delete:
+            guard let id = selection else { return false }
+            let ids = listIDs()
+            guard let i = ids.firstIndex(of: id) else { return false }
+            guard deleteArmed == id else {
+                deleteArmed = id
+                DispatchQueue.main.asyncAfter(deadline: .now() + ConfirmGate.window) { [weak self] in
+                    if self?.deleteArmed == id { self?.deleteArmed = nil }
+                }
+                return true
+            }
+            deleteArmed = nil
+            // The next row takes its place, else the one before.
+            let rest = ids.filter { $0 != id }
+            selection = rest.isEmpty ? nil : rest[min(i, rest.count - 1)]
+            deleteRow(id)
+        case .playPause: send(.media(.playPause))
+        case .focusToggle: send(.pomodoroToggle)
+        case .timerToggle: send(.timerToggle)
+        case .drink: send(.bodyDrink)
+        case .search(let s):
+            searchRequest = SearchRequest(serial: (searchRequest?.serial ?? 0) + 1, text: s)
+            requestKeyboard(true)
+        }
+        return true
+    }
+
+    /// The next id `by` rows on, clamped to the list; the first or last when none is selected.
+    static func step(_ ids: [String], from: String?, by d: Int) -> String? {
+        guard !ids.isEmpty else { return nil }
+        let i = from.flatMap { ids.firstIndex(of: $0) }.map { $0 + d } ?? (d > 0 ? 0 : ids.count - 1)
+        return ids[min(max(i, 0), ids.count - 1)]
+    }
+
+    private func openRow(_ id: String) {
+        switch tab {
+        case .clipboard: if let n = Int(id) { send(.clipCopy(id: n)) }
+        case .agents:
+            if let s = view?.agents.sessions.first(where: { $0.id == id }), s.app != nil { openSession(s) }
+        case .inbox:
+            if let n = inboxRows.first(where: { String($0.id) == id }) {
+                openNotification(n, isBanner: n.id == view?.inbox.banner?.id)
+            }
+        case .calendar: calendarPage = .event(id)
+        case .notes: if let store = app?.notes { Task { await store.openNote(id) } }
+        default: break
+        }
+    }
+
+    private func deleteRow(_ id: String) {
+        if tab == .clipboard, let n = Int(id) { send(.clipRemove(id: n)) }
+    }
+
+    /// What Esc does next, most inward first; `.close` last.
+    enum BackStep: Equatable {
+        case help, homeEdit, lyrics, disarm, preview, session, calendar(CalendarPage), note, macPage, numbers, popover
+        case close
+    }
+
+    var backStep: BackStep {
+        if keysHelp { return .help }
+        if homeEditing { return .homeEdit }
+        if lyricsOpen { return .lyrics }
+        if deleteArmed != nil { return .disarm }
+        switch tab {
+        case .clipboard where clipPreview != nil: return .preview
+        case .agents where sessionPage != nil: return .session
+        case .calendar where calendarPage != .list:
+            switch calendarPage {
+            case .edit(let key): return .calendar(.event(key))
+            default: return .calendar(.list)
+            }
+        case .notes where noteOpen: return .note
+        case .mac where macPage != .main: return .macPage
+        case .wellness where wellnessNumbers: return .numbers
+        default: break
+        }
+        if moreOpen || pinned { return .popover }
+        return .close
+    }
+}
+
+/// The "?" sheet over the page: its keys, then every page's. "?" or Esc
+/// hides it again.
+struct KeysSheet: View {
+    let lines: [(keys: String, what: String)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NSpace.xs) {
+            Text(verbatim: "Keys on this page").nfont(.emphasis).foregroundStyle(NT.text1)
+                .padding(.bottom, NSpace.xxs)
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                HStack(spacing: NSpace.m) {
+                    Text(verbatim: line.keys).nfont(.captionStrong).foregroundStyle(NT.text1)
+                        .frame(width: 96, alignment: .leading)
+                    Text(verbatim: line.what).nfont(.body).foregroundStyle(NT.text2).lineLimit(1)
+                }
+            }
+        }
+        .padding(NSpace.l)
+        .background(squircle(NB.radiusPopover).fill(NB.tile))
+        .shadow(color: NB.popoverShadow, radius: NB.popoverShadowRadius)
+        .accessibilityElement(children: .combine)
+    }
+}

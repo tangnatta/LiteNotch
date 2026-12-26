@@ -173,7 +173,7 @@ private struct CalendarList: View {
                 LazyVStack(alignment: .leading, spacing: NSpace.xxs) {
                     if loading(back: true) { LoadingRow() }
                     ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
-                        DaySection(day: day, first: i == 0, now: now, loaded: loaded, model: model)
+                        DaySection(day: day, first: i == 0, now: now, loaded: loaded, selected: model.listSelection, model: model)
                             .equatable()
                             .id(day.id)
                             .background(FrameReporter(id: day.id, report: moved))
@@ -275,10 +275,13 @@ private struct DaySection: View, Equatable {
     let first: Bool
     let now: Int
     let loaded: Bool
+    /// The event ↑ ↓ are on.
+    let selected: String?
     let model: PanelState
 
     static func == (a: Self, b: Self) -> Bool {
-        a.day == b.day && a.first == b.first && a.now == b.now && a.loaded == b.loaded && a.model === b.model
+        a.day == b.day && a.first == b.first && a.now == b.now && a.loaded == b.loaded && a.selected == b.selected
+            && a.model === b.model
     }
 
     var body: some View {
@@ -294,6 +297,7 @@ private struct DaySection: View, Equatable {
             }
             ForEach(day.events, id: \.key) { e in
                 EventRow(event: e, nowMs: now) { model.calendarPage = .event(e.key) }
+                    .keySelected(selected == e.key, inset: 0)
             }
         }
     }

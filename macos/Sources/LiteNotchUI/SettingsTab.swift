@@ -112,7 +112,7 @@ enum SettingsSearch {
         case .keyboard:
             return [
                 "Open the panel with a shortcut", "Keys", "Open history with a shortcut", "In the open panel",
-                "Keys work", "Previous tab", "Next tab", "Previous page", "Next page", "Reset keys",
+                "Keys work", "Previous tab", "Next tab", "Previous page", "Next page", "Reset keys", "Keys inside a page",
             ]
         case .privacy:
             return [
@@ -138,6 +138,8 @@ enum SettingsSearch {
         "Previous page": "Sub-pages, such as Home's cards.",
         "Shortcut": "Opening history from any app is set in Keyboard.",
         "Reset keys": "\u{2190} \u{2192} for tabs, \u{2325}\u{2191} \u{2325}\u{2193} for pages.",
+        "Keys inside a page":
+            "Tab moves between buttons, \u{2191} \u{2193} through a list, Return opens a row, Space plays or starts, a letter searches, Esc goes back. Press ? on any page for its keys.",
         "Announce for VoiceOver": "Says when an agent needs approval (name and tool) or a notification shows (title only).",
         "Show welcome again": "What the notch is and how to open it, on Home.",
         "Style": "Attached hangs from the top. Island floats in the menu bar.",
@@ -285,6 +287,11 @@ struct SettingsTab: View {
                 }
             }
             .onChange(of: searching) { _, f in model.requestKeyboard(f) }
+            .onChange(of: model.searchRequest) { _, r in
+                guard let r else { return }
+                search += r.text
+                searching = true
+            }
             .onDisappear { if searching { model.requestKeyboard(false) } }
             ScrollViewReader { proxy in
                 NotchScroll {
@@ -1110,6 +1117,7 @@ struct SettingsTab: View {
                     draft.keyboard.keysOnClick = on
                 }
             }
+            row("Keys inside a page", caption: SettingsSearch.help["Keys inside a page"] ?? "") { EmptyView() }
         }
     }
 

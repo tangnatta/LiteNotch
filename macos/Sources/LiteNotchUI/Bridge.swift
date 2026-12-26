@@ -658,7 +658,10 @@ public final class AppModel: ObservableObject {
 /// need to observe this.
 public final class PanelState: ObservableObject {
     @Published public var expanded = false
-    @Published public var tab: Tab = .home
+    @Published public var tab: Tab = .home {
+        // A page's row and its "?" sheet are its own.
+        didSet { if tab != oldValue { listSelection = nil; deleteArmed = nil; keysHelp = false } }
+    }
     /// Home shows the first-run welcome instead of the dashboard.
     @Published public var welcome = false
     /// Which Settings category is showing; other tabs deep-link through
@@ -671,6 +674,16 @@ public final class PanelState: ObservableObject {
     @Published public var sessionPage: String?
     /// The row the arrow keys are on in the sessions list.
     @Published var sessionSelection: String?
+    /// The row ↑ ↓ are on in Clipboard, Inbox, Calendar or Notes (`PageKeys`).
+    @Published var listSelection: String?
+    /// The row a first ⌫ armed; a second within `ConfirmGate.window` deletes it.
+    @Published var deleteArmed: String?
+    /// The "?" sheet of the page's keys.
+    @Published public var keysHelp = false
+    /// "/" or a letter outside a field: the page's search takes the keyboard.
+    @Published var searchRequest: SearchRequest?
+    /// Clipboard's kind filter, here so the arrow keys walk the rows shown.
+    @Published var clipFilter = ClipFilter.all
     @Published public var usagePeriod: UsagePeriod = .now
     @Published var usageGroup: UsageGroup = .projects
     @Published public var timerPane: TimerPane = .focus
@@ -1165,23 +1178,26 @@ public final class PanelState: ObservableObject {
 
     public func escapePressed() {
         guard expanded, view?.agents.pending.isEmpty ?? true else { return }
-        // Esc ends Home's edit mode, unpins and closes the popover first; the next one closes.
-        if homeEditing {
-            endHomeEdit()
-            return
-        }
-        if lyricsOpen {
-            setLyrics(false)
-            return
-        }
-        if moreOpen || pinned {
+        // Esc goes back one level (`backStep`); the last one closes.
+        switch backStep {
+        case .help: keysHelp = false
+        case .homeEdit: endHomeEdit()
+        case .lyrics: setLyrics(false)
+        case .disarm: deleteArmed = nil
+        case .preview: clipPreview = nil
+        case .session: closeSessionPage()
+        case .calendar(let page): calendarPage = page
+        case .note: if let store = app?.notes { Task { await store.close() } }
+        case .macPage: macPage = .main
+        case .numbers: wellnessNumbers = false
+        case .popover:
             moreOpen = false
             pinned = false
-            return
+        case .close:
+            // As in `stripClicked`: the pointer may still be over the notch.
+            hoverSuppressed = pointerInside
+            close()
         }
-        // As in `stripClicked`: the pointer may still be over the notch.
-        hoverSuppressed = pointerInside
-        close()
     }
 
     /// ← →: the previous or next request while one waits, else the
@@ -1329,6 +1345,8 @@ public final class PanelState: ObservableObject {
             hoverOpenedAt = nil
             homeStackHeld = [:]
             macPage = .main
+            keysHelp = false
+            deleteArmed = nil
             endHomeEdit()
             wellnessNumbers = false
             // An unsaved Calendar form is dropped: a later hover must not

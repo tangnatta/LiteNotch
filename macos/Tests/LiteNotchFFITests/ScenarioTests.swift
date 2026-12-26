@@ -9,7 +9,9 @@ import XCTest
 /// Sends the shell's commands to the real core, as the app's bridge does.
 private final class FFIBridge: CoreBridge {
     private(set) var refused: [String] = []
+    private(set) var sent: [String] = []
     func send(_ commandJSON: String) {
+        sent.append(commandJSON)
         if !commandJSON.withCString({ ln_send($0) }) { refused.append(commandJSON) }
     }
 }
@@ -149,6 +151,16 @@ private final class Harness {
             }
         }
         if !bridge.refused.isEmpty { out.append("the core refused \(bridge.refused)") }
+        // No key ever answers an approval; this harness clicks no button.
+        if bridge.sent.contains(where: { $0.contains("agent_decide") || $0.contains("agent_answer") }) {
+            out.append("a request was answered")
+        }
+        for (i, p) in panels.enumerated() {
+            if let sel = p.selection, !p.listIDs().contains(sel) {
+                out.append("panel \(i) selects \(sel), not in its list")
+            }
+            if !p.expanded && p.keysHelp { out.append("panel \(i) closed with the keys sheet up") }
+        }
         return out
     }
 
@@ -328,6 +340,125 @@ final class ScenarioTests: XCTestCase {
         panel.contentView = nil
     }
 
+    /// Keys inside the pages, as real key events into a real `NotchPanel`
+    /// (never shown) wired like the app's: lists, Space, search, "?", Esc's
+    /// order, and no key answering an approval.
+    func testKeysWorkInsideEveryPage() throws {
+        h = try Harness(displays: 1)
+        let p = h.panels[0]
+        var s = try XCTUnwrap(h.model.view?.settings)
+        s.calendar.enabled = true
+        s.notify.system = true
+        h.model.send(.setSettings(s))
+        XCTAssertNotNil(h.wait { $0.view?.settings.notify.system == true })
+        let now = Int(Date().timeIntervalSince1970 * 1000)
+        h.model.send(
+            .calendarEvents(
+                (1...3).map {
+                    CalendarEventInput(
+                        id: "e\($0)", title: "Event \($0)", startMs: now + $0 * 3_600_000, endMs: now + $0 * 3_600_000 + 1_800_000)
+                }))
+        for i in 1...3 { h.model.send(.notifySystem(app: "Mail", title: "Hello \(i)", body: "body")) }
+        XCTAssertNotNil(h.wait { $0.view?.calendar.events.count == 3 }, "events")
+        XCTAssertNotNil(h.wait { ($0.view?.inbox.history.count ?? 0) + ($0.view?.inbox.banner == nil ? 0 : 1) >= 3 }, "notices")
+        PanelHotKeyController.toggle(h.panels, target: p)
+        h.settle("opened by the shortcut")
+
+        let panel = NotchPanel(contentRect: NSRect(x: 0, y: 0, width: 760, height: 320))
+        panel.allowsKey = true
+        panel.attach(p)
+        panel.contentView = NSHostingView(rootView: NotchRootView(model: p))
+        func press(_ code: Int, _ chars: String, _ flags: NSEvent.ModifierFlags = []) throws {
+            panel.sendEvent(
+                try XCTUnwrap(
+                    NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                        windowNumber: panel.windowNumber, context: nil, characters: chars,
+                        charactersIgnoringModifiers: chars, isARepeat: false, keyCode: UInt16(code))))
+            h.spin(0.05)
+        }
+        let up = String(UnicodeScalar(UInt16(NSUpArrowFunctionKey))!)
+        let down = String(UnicodeScalar(UInt16(NSDownArrowFunctionKey))!)
+
+        // Inbox: ↑ ↓ walk the rows and stop at the ends.
+        p.selectTab(.inbox)
+        h.settle("inbox")
+        XCTAssertNotNil(h.wait { _ in p.listIDs().count == 3 })
+        let rows = p.listIDs()
+        try press(kVK_UpArrow, up)
+        XCTAssertEqual(p.selection, rows.last, "↑ with none selected starts at the end")
+        for _ in 0..<5 { try press(kVK_UpArrow, up) }
+        XCTAssertEqual(p.selection, rows.first, "↑ stops at the top")
+        for _ in 0..<5 { try press(kVK_DownArrow, down) }
+        XCTAssertEqual(p.selection, rows.last, "↓ stops at the end")
+        try press(kVK_UpArrow, up)
+        XCTAssertEqual(p.selection, rows[rows.count - 2])
+        // ⌫ deletes nothing in the inbox (its ✕ only marks a notice read).
+        let before = h.bridge.sent.count
+        try press(kVK_Delete, "\u{7f}")
+        XCTAssertNil(p.deleteArmed)
+        XCTAssertEqual(h.bridge.sent.count, before)
+        h.settle("inbox keys")
+
+        // Calendar: Return opens the selected event, Esc comes back, then closes.
+        p.selectTab(.calendar)
+        h.spin(0.1)
+        try press(kVK_DownArrow, down)
+        try press(kVK_DownArrow, down)
+        try press(kVK_Return, "\r")
+        XCTAssertEqual(p.calendarPage, .event(p.listIDs()[1]))
+        try press(kVK_Escape, "\u{1b}")
+        XCTAssertEqual(p.calendarPage, .list)
+        XCTAssertTrue(p.expanded, "Esc went back, not closed")
+
+        // Timer: Space starts focus.
+        p.selectTab(.timer)
+        p.timerPane = .focus
+        h.spin(0.1)
+        try press(kVK_Space, " ")
+        h.settle("space on timer")
+        XCTAssertEqual(h.model.view?.pomodoro.runState, .running)
+
+        // Settings: a letter goes to the search.
+        p.selectTab(.settings)
+        h.spin(0.1)
+        try press(kVK_ANSI_K, "k")
+        XCTAssertEqual(p.searchRequest?.text, "k")
+
+        // "?" shows the sheet; Esc hides it, the next Esc closes.
+        p.selectTab(.music)
+        h.spin(0.1)
+        try press(kVK_ANSI_Slash, "?", .shift)
+        XCTAssertTrue(p.keysHelp)
+        try press(kVK_Escape, "\u{1b}")
+        XCTAssertFalse(p.keysHelp)
+        XCTAssertTrue(p.expanded)
+        h.settle("keys sheet")
+        try press(kVK_Escape, "\u{1b}")
+        XCTAssertFalse(p.expanded)
+        h.settle("closed by Esc")
+
+        // An approval: no key answers it, whatever is pressed.
+        PanelHotKeyController.toggle(h.panels, target: p)
+        let approval = try Data(
+            contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+                .appendingPathComponent("../../Fixtures/approval.json").standardized)
+        let keys: [(Int, String)] = [
+            (kVK_Tab, "\t"), (kVK_Space, " "), (kVK_Return, "\r"), (kVK_Delete, "\u{7f}"), (kVK_DownArrow, down),
+            (kVK_ANSI_A, "a"),
+        ]
+        for _ in 0..<3 {
+            for (code, chars) in keys {
+                h.model.receive(viewJSON: approval)
+                XCTAssertFalse(h.model.view?.agents.pending.isEmpty ?? true)
+                try press(code, chars)
+            }
+        }
+        XCTAssertFalse(h.bridge.sent.contains { $0.contains("agent_decide") || $0.contains("agent_answer") })
+        h.settle("keys under an approval")
+        panel.contentView = nil
+    }
+
     /// Settings › Keyboard › Keys work: "Also on click" lets a click-open take
     /// the keys; hover never does, either way.
     func testAClickOpenTakesTheKeysOnlyWhenChosen() throws {
@@ -404,7 +535,7 @@ final class ScenarioTests: XCTestCase {
             let panels = h.panels
             let i = rng.below(panels.count)
             let p = panels[i]
-            let action = rng.below(19)
+            let action = rng.below(20)
             switch action {
             case 0:
                 p.hoverChanged(true)
@@ -436,6 +567,12 @@ final class ScenarioTests: XCTestCase {
             case 14: p.send(rng.below(2) == 0 ? .timerSet(secs: 300) : .timerToggle)
             case 15: if p.expanded { p.togglePin() }
             case 16: p.openTimer([TimerPane.focus, .meeting, .countdown][rng.below(3)])
+            case 18:
+                // Not Return on the inbox: it would bring the notice's app forward.
+                let keys: [PageKey] = [.up, .down, .space, .delete, .help, .type("a")]
+                let k = keys[rng.below(keys.count)]
+                _ = p.pageKey(k)
+                log.append("key \(k) on \(p.tab)")
             case 17:
                 if panels.count < 3 { h.addDisplay() } else { h.removeDisplay(panels[1 + rng.below(2)]) }
             default:

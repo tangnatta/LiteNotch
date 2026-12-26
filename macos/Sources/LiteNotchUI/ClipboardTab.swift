@@ -45,10 +45,9 @@ struct ClipboardTab: View {
     /// The row ↑ ↓ point at; only with `afterCopy`.
     @State private var selection = 0
     @FocusState private var focused: Bool
-    @State private var filter = ClipFilter.all
 
     private var items: [ClipView] { vm.clipboard.items }
-    private var shown: [ClipView] { filter.apply(items) }
+    private var shown: [ClipView] { model.clipFilter.apply(items) }
     private var hasUnpinned: Bool { items.contains { !$0.pinned } || !vm.colors.isEmpty }
 
     var body: some View {
@@ -73,7 +72,7 @@ struct ClipboardTab: View {
                 ) { model.pickColor() }
                 ConfirmPill(
                     title: "Clear history", question: ConfirmGate.question(count: clearCount),
-                    help: "Remove everything except pinned items, and the picked colours", enabled: hasUnpinned && filter == .all,
+                    help: "Remove everything except pinned items, and the picked colours", enabled: hasUnpinned && model.clipFilter == .all,
                     height: 30
                 ) {
                     model.send(.clipClear)
@@ -110,7 +109,12 @@ struct ClipboardTab: View {
             pendingPick = nil
             if let item = shown.first { copy(item) }
         }
-        .onChange(of: filter) { _, _ in selection = 0 }
+        .onChange(of: model.clipFilter) { _, _ in selection = 0 }
+        .onChange(of: model.searchRequest) { _, r in
+            guard let r else { return }
+            query += r.text
+            focused = true
+        }
         .onKeyPress(.downArrow) { step(1, proxy) }
         .onKeyPress(.upArrow) { step(-1, proxy) }
         .onChange(of: focused) { _, f in model.requestKeyboard(f) }
@@ -143,7 +147,7 @@ struct ClipboardTab: View {
     private var filterPill: some View {
         SegmentedPill(
             options: ClipFilter.allCases.map { (value: $0, title: $0.title) },
-            selection: $filter, label: "Kind", height: 30)
+            selection: $model.clipFilter, label: "Kind", height: 30)
     }
 
     /// Colours picked from the screen; a click copies one again.
@@ -234,7 +238,7 @@ struct ClipboardTab: View {
 
     /// Items Clear would remove, when the list shows all of them.
     private var clearCount: Int? {
-        guard vm.clipboard.query.isEmpty, filter == .all, items.count == vm.clipboard.total else { return nil }
+        guard vm.clipboard.query.isEmpty, model.clipFilter == .all, items.count == vm.clipboard.total else { return nil }
         return items.filter { !$0.pinned }.count
     }
 
@@ -345,6 +349,7 @@ struct ClipboardTab: View {
             in: squircle(NB.radiusButton)
         )
         .rowHover()
+        .keySelected(model.listSelection == String(item.id), armed: model.deleteArmed == String(item.id))
         .id(item.id)
     }
 }

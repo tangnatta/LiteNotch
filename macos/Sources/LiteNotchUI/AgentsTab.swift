@@ -207,6 +207,7 @@ struct SessionListRow: View {
             }
         }
         .rowHover()
+        .keySelected(selected)
         .onHover { hover = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: Text(verbatim: "Open terminal")) { if session.app != nil { terminal() } }

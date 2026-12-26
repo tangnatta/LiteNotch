@@ -165,10 +165,35 @@ struct BodyCard: View {
     }
 }
 
+/// Home's small and medium water and stretch tiles (`body`, `water`,
+/// `stretch`): the same tanks as `BodyCard`, a reading and a button each.
+struct BodyTile: View {
+    let gauges: BodyView
+    /// The tanks to draw: water and stretch for `body`, one for the others.
+    let kinds: [BodyKind]
+    let size: TileSize
+    let send: (ShellCommand) -> Void
+
+    var body: some View {
+        let all: [(BodyKind, GaugeView?)] = [(.water, gauges.water), (.stretch, gauges.stretch), (.wander, gauges.wander)]
+        let shown = all.compactMap { k, g in g.map { (k, $0) } }.filter { kinds.contains($0.0) }.prefix(2)
+        HStack(spacing: NSpace.xs) {
+            ForEach(Array(shown), id: \.0.title) { kind, gauge in
+                GaugeColumn(kind: kind, gauge: gauge, wide: false, compact: true, roomy: size != .small || shown.count == 1, send: send)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 private struct GaugeColumn: View {
     let kind: BodyKind
     let gauge: GaugeView
     let wide: Bool
+    /// A small or medium tile's tank: the reading and a round button.
+    var compact = false
+    /// Room for the title and the "Drank 20m ago" line.
+    var roomy = true
     let send: (ShellCommand) -> Void
     @Environment(\.colorScheme) private var scheme
     @ObservedObject private var motion = ReduceMotion.shared
@@ -181,47 +206,7 @@ private struct GaugeColumn: View {
         ZStack {
             Liquid(gauge: gauge, color: kind.color, scheme: scheme, animated: !motion.on)
             EverySecond(interval: BodyMath.redrawSecs(gauge)) { now in
-                VStack(spacing: wide ? 6 : 4) {
-                    Spacer(minLength: 0)
-                    HStack(spacing: NSpace.xs) {
-                        if kind == .wander {
-                            WanderBulb(level: BodyMath.level(gauge, nowMs: now), size: NGlyph.small, weight: .medium)
-                        } else {
-                            Image(systemName: kind.symbol).glyph(NGlyph.small, .medium)
-                        }
-                        Text(verbatim: kind.title).nfont(.caption)
-                    }
-                    .foregroundStyle(NT.text2)
-                    let p = BodyMath.percent(gauge, nowMs: now)
-                    (Text(verbatim: "\(p)").font((wide ? NType.hero : .heroSmall).font)
-                        + Text(verbatim: "%").font((wide ? NType.heroUnit : .heroSmallUnit).font))
-                        .foregroundStyle(NT.text1).lineLimit(1).minimumScaleFactor(0.6)
-                        .accessibilityLabel(Text(verbatim: "\(kind.title) \(p)%"))
-                    Text(
-                        verbatim: kind == .wander
-                            ? "Fills while you\u{2019}re away" : BodyMath.since(gauge.lastMs, nowMs: now, verb: kind.verb, none: kind.none)
-                    )
-                    .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.8)
-                    Spacer(minLength: 0)
-                    // The button sits at the bottom, the reading centred above it.
-                    if let command = kind.command {
-                        TextPill(title: kind.button, tint: NT.text1, background: NT.fillHi, height: NControl.small) { send(command) }
-                            // "+1 cup" rises from the button, past the number.
-                            .overlay {
-                                ForEach(floats) { f in
-                                    FloatingText(label: f, color: kind.floatColor(dark: scheme == .dark)) {
-                                        floats.removeAll { $0.id == f.id }
-                                    }
-                                }
-                            }
-                    } else {
-                        // Wander's tank keeps its reading where the others' is.
-                        Color.clear.frame(height: NControl.small)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, NSpace.s)
-                .padding(.bottom, NSpace.m)
+                if compact { compactReading(now) } else { reading(now) }
             }
         }
         .clipShape(squircle(NB.radiusTile))
@@ -240,6 +225,88 @@ private struct GaugeColumn: View {
             }
             floats.append(FloatingLabel(text: text))
         }
+    }
+
+    /// Icon and button on top, the percent and the last time below.
+    private func compactReading(_ now: Int) -> some View {
+        let p = BodyMath.percent(gauge, nowMs: now)
+        return VStack(alignment: .leading, spacing: NSpace.xxs) {
+            HStack(spacing: NSpace.xs) {
+                Image(systemName: kind.symbol).glyph(NGlyph.small, .medium).foregroundStyle(NT.text2)
+                if roomy { Text(verbatim: kind.title).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1) }
+                Spacer(minLength: 0)
+                if let command = kind.command {
+                    IconButton(symbol: "plus", label: kind.button, size: NGlyph.small, tint: NT.text1, frame: NControl.small) {
+                        send(command)
+                    }
+                    .background(NT.fillHi, in: Circle())
+                    .overlay {
+                        ForEach(floats) { f in
+                            FloatingText(label: f, color: kind.floatColor(dark: scheme == .dark)) {
+                                floats.removeAll { $0.id == f.id }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            (Text(verbatim: "\(p)").font(NType.heroSmall.font) + Text(verbatim: "%").font(NType.heroSmallUnit.font))
+                .foregroundStyle(NT.text1).lineLimit(1).minimumScaleFactor(0.6)
+                .accessibilityLabel(Text(verbatim: "\(kind.title) \(p)%"))
+            if roomy {
+                Text(
+                    verbatim: kind == .wander
+                        ? "Fills while you\u{2019}re away" : BodyMath.since(gauge.lastMs, nowMs: now, verb: kind.verb, none: kind.none)
+                )
+                .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(NSpace.s)
+    }
+
+    private func reading(_ now: Int) -> some View {
+        VStack(spacing: wide ? 6 : 4) {
+            Spacer(minLength: 0)
+            HStack(spacing: NSpace.xs) {
+                if kind == .wander {
+                    WanderBulb(level: BodyMath.level(gauge, nowMs: now), size: NGlyph.small, weight: .medium)
+                } else {
+                    Image(systemName: kind.symbol).glyph(NGlyph.small, .medium)
+                }
+                Text(verbatim: kind.title).nfont(.caption)
+            }
+            .foregroundStyle(NT.text2)
+            let p = BodyMath.percent(gauge, nowMs: now)
+            (Text(verbatim: "\(p)").font((wide ? NType.hero : .heroSmall).font)
+                + Text(verbatim: "%").font((wide ? NType.heroUnit : .heroSmallUnit).font))
+                .foregroundStyle(NT.text1).lineLimit(1).minimumScaleFactor(0.6)
+                .accessibilityLabel(Text(verbatim: "\(kind.title) \(p)%"))
+            Text(
+                verbatim: kind == .wander
+                    ? "Fills while you\u{2019}re away" : BodyMath.since(gauge.lastMs, nowMs: now, verb: kind.verb, none: kind.none)
+            )
+            .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+            // The button sits at the bottom, the reading centred above it.
+            if let command = kind.command {
+                TextPill(title: kind.button, tint: NT.text1, background: NT.fillHi, height: NControl.small) { send(command) }
+                    // "+1 cup" rises from the button, past the number.
+                    .overlay {
+                        ForEach(floats) { f in
+                            FloatingText(label: f, color: kind.floatColor(dark: scheme == .dark)) {
+                                floats.removeAll { $0.id == f.id }
+                            }
+                        }
+                    }
+            } else {
+                // Wander's tank keeps its reading where the others' is.
+                Color.clear.frame(height: NControl.small)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, NSpace.s)
+        .padding(.bottom, NSpace.m)
     }
 }
 

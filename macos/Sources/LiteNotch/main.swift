@@ -54,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A benchmark run supplies its own events and must not put up the
         // calendar permission question.
         if !Bench.scripted { calendar.start() }
+        model.readPermissions = PrivacyText.readSystem
         // Never in a benchmark run: it would ask to control Notes.
         if !Bench.scripted { model.notes = MainActor.assumeIsolated { NotesStore(source: OsaNotesSource()) } }
         if !Bench.scripted {

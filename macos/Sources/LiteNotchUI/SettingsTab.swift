@@ -109,8 +109,11 @@ enum SettingsSearch {
             ]
         case .privacy:
             return [
+                "Permissions", "Accessibility", "Calendars", "Automation", "Keychain", "Launch at login",
+                "Talks to the internet", "GitHub", "lrclib.net", "claude.ai", "api.anthropic.com", "Apple software update",
+                "formulae.brew.sh", "Antigravity on this Mac",
                 "Usage statistics (stays on this Mac)", "Stored counts", "Check for updates", "Check automatically",
-                "Sent out", "Kept on this Mac",
+                "Kept on this Mac",
             ]
         }
     }
@@ -1133,6 +1136,32 @@ struct SettingsTab: View {
     }
 
     @ViewBuilder private var privacy: some View {
+        header("Permissions")
+        panel {
+            let rows = PrivacyText.permissions(
+                model.app?.permissions ?? PermissionSnapshot(), calendar: model.calendarAccess,
+                login: model.app?.launchAtLogin ?? .off, settings: draft)
+            ForEach(rows, id: \.title) { PermissionRowView(row: $0) }
+        }
+        .onAppear { model.app?.refreshPermissions() }
+        header("Talks to the internet")
+        panel {
+            let online = PrivacyText.online(draft)
+            if online.isEmpty {
+                VText("Nothing that is on sends anything out. Check for updates below asks GitHub only when pressed.")
+                    .nfont(.caption).foregroundStyle(NB.text2).fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(online, id: \.host) { o in
+                row(o.host, caption: o.what, tint: o.local ? NT.text2 : NT.text1) {
+                    if let key = o.toggle {
+                        NotchToggle(isOn: $draft[dynamicMember: key], label: o.host)
+                    } else if let section = o.section {
+                        TextPill(title: section.title, tint: NT.text1, height: NControl.small) { model.settingsSection = section }
+                            .help("Turn it off in Settings \u{203A} \(section.title)")
+                    }
+                }
+            }
+        }
         header("Updates")
         panel { updateBlock }
         header("Usage statistics")
@@ -1158,19 +1187,8 @@ struct SettingsTab: View {
                 ClearCountsPill(send: send)
             }
         }
-        header("Privacy")
+        header("Kept on this Mac")
         panel {
-            wideRow(
-                "Sent out",
-                caption: """
-                    GitHub: update checks, from the button or Check automatically.
-                    lrclib.net: the song\u{2019}s title, artist, album and length, only with Lyrics on.
-                    claude.ai: usage limits, once Claude Desktop is connected.
-                    api.anthropic.com: usage limits, once Claude Code is connected.
-                    Apple software update: the Utilities tab\u{2019}s update check.
-                    formulae.brew.sh: only with the Homebrew list on, if Homebrew\u{2019}s own cache is missing.
-                    """
-            ) { EmptyView() }
             wideRow(
                 "Kept on this Mac",
                 caption: """

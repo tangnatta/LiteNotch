@@ -373,6 +373,13 @@
       "build_folders": true,
       "build_root": "/Users/me/code"
     },
+    "keyboard": {
+      "keys_on_click": false,
+      "prev_tab": "left",
+      "next_tab": "right",
+      "prev_page": "opt+up",
+      "next_page": "opt+down"
+    },
     "tab_bar": {
       "pages": [
         "home",

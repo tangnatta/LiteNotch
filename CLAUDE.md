@@ -537,6 +537,25 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   until the pointer leaves it, then it closes as usual (releasing it at once
   left an open panel that heard no Esc). ⌘N does nothing while input is
   being composed.
+  **Settings › Keyboard** (`settings.keyboard`, `KeyboardConfig`): the
+  previous/next tab and sub-page keys are the user's (defaults ←, →, ⌥↑,
+  ⌥↓; any modifiers with an arrow, letter or digit, recorded like the
+  shortcuts; the core's `normalize_nav_key` cleans them and puts all four
+  back when one is unreadable or used twice), checked before the fixed
+  ↑/↓/Return. "Keys work: Shortcut only | Also on click"
+  (`keys_on_click`, off by default): on, a click that opens the panel
+  takes the keys as the shortcut does (`PanelState.clickOpen`); hover never
+  does, so the app in front keeps its typing.
+  **Lost on Calendar** (reported Dec 2026): two causes, both fixed. Pages
+  let go of the keyboard in `onDisappear` (Clipboard, Timer's meeting,
+  Notes, the Calendar form), so ← → walking from them reached Calendar
+  with no keys; a panel opened with the keys now keeps them until it
+  closes or a click lands elsewhere (`heldByKeys`). And the tab and page
+  keys are now taken in `sendEvent` before any view (a scroll view or a
+  selectable text view held the keyboard and ate them), and only an
+  editable text view or field counts as typing (`takesTyping`; it was
+  any `NSText`). `ScenarioTests.testArrowsChangeTabsOnEveryTabEvenWhenAViewHoldsTheKeyboard`
+  walks every tab with the real core and real key events.
   Tested with a real `NotchPanel` that is never shown; not tried in the
   running app or with VoiceOver.
 - **Shell layout.** Home (dashboard: now playing, timer, agents once one
@@ -686,7 +705,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Settings is a sidebar of sections (`AppModel.settingsSection`,
   so other tabs can deep-link), grouped by task and ordered most used first
   since the last ones sit below the fold: General (launch at login, hover,
-  displays, panel shortcut, VoiceOver, welcome, Quit), Look (style, shrink,
+  displays, VoiceOver, welcome, Quit, updates), Look (style, shrink,
   closed notch, theme, accent, panel), Notch (two at once, dot, countdown
   ring, order and preview, every "Briefly show" note), Agents (accounts,
   then "Limits & cost" and "Approvals"), Notifications, Timer & breaks
@@ -695,7 +714,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   from Timer at the owner's request, Dec 2026; then the Wellness tab's switch
   and history, when main's Wellness section was merged in; and since Dec 2026
 what was Settings › Day, first in the section: two sections overlapped,
-`SettingsSection.day` stays as a name for links), Music, Calendar, Clipboard, Keep awake, Notes, Utilities, Privacy &
+`SettingsSection.day` stays as a name for links), Music, Calendar, Clipboard, Keep awake, Notes, Utilities, Keyboard (every key LiteNotch
+  listens for: the panel and clipboard shortcuts, moved there from General
+  and Clipboard, which keeps a row linking to it; Dec 2026), Privacy &
   updates. Direction B (Dec 2026): the sidebar is 150 pt, a search field
   then 28 pt rows with a plain 15 pt icon (text3; white on `NB.control`
   when selected, radius 8); each group of rows on the right is a
@@ -1459,7 +1480,7 @@ what was Settings › Day, first in the section: two sections overlapped,
   writes the text plus its formatting; `clip_copy_plain` writes text only.
 - **Clipboard shortcut** (`clipboard.shortcut`, off by default since it
   takes the keys from every app; `clipboard.shortcut_key`, default
-  `shift+cmd+v`, Settings › Clipboard › Shortcut with a key recorder): like
+  `shift+cmd+v`, Settings › Keyboard with a key recorder): like
   Windows' Win+V. `ClipboardPopupController` (`ClipboardHotKey.swift`)
   registers a Carbon hot key (no permission) and shows `ClipboardPopupView`
   in a non-activating borderless panel at the pointer, so the app in front
@@ -1476,8 +1497,11 @@ what was Settings › Day, first in the section: two sections overlapped,
   (`clipboard::normalize_shortcut`), else the default. Unit tests and an
   off-screen render only; the hot key, the panel and the paste have not been
   tried in the running app.
+  The window is drawn like the open panel (Dec 2026, it was always dark
+  and solid): the theme, the accent and Solid or Liquid Glass, through the
+  panel's own `PanelFill` and `Theme.scheme`. Off-screen render only.
 - **Panel shortcut** (`general.panel_shortcut`, off by default, Settings ›
-  General; `panel_shortcut_key`, default `ctrl+opt+n`; 5 of 5 personas, Dec
+  Keyboard; `panel_shortcut_key`, default `ctrl+opt+n`; 5 of 5 personas, Dec
   2026, the PM on a no-notch Air had no hover target): a Carbon hot key
   (`PanelHotKeyController`, no permission) opens or closes the first panel
   (built-in or main display). Both LiteNotch hot keys share one signature

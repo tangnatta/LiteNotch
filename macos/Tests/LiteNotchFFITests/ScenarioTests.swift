@@ -1,5 +1,6 @@
 import AppKit
 import CLiteNotch
+import Carbon.HIToolbox
 import SwiftUI
 import XCTest
 
@@ -208,6 +209,104 @@ final class ScenarioTests: XCTestCase {
         PanelHotKeyController.toggle(h.panels, target: h.panels[0])
         h.settle("shortcut again")
         XCTAssertEqual(h.panels.map(\.expanded), [false, false, false], "a second press closes")
+    }
+
+    /// Reported: ← → stopped changing tabs on the Calendar tab. A view there
+    /// held the keyboard (the event page's selectable text, the date strip's
+    /// scroll view) and ate the arrows, or counted as a text field. Real core,
+    /// real `NotchPanel` (never shown), real key events; also the user's own
+    /// keys from Settings › Keyboard, saved through the core.
+    func testArrowsChangeTabsOnEveryTabEvenWhenAViewHoldsTheKeyboard() throws {
+        h = try Harness(displays: 1)
+        let p = h.panels[0]
+        var s = try XCTUnwrap(h.model.view?.settings)
+        s.calendar.enabled = true
+        s.notes.enabled = true
+        h.model.send(.setSettings(s))
+        XCTAssertNotNil(h.wait { $0.view?.settings.calendar.enabled == true })
+        PanelHotKeyController.toggle(h.panels, target: p)
+        h.settle("opened by the shortcut")
+        XCTAssertTrue(p.keyboardRequested)
+
+        let panel = NotchPanel(contentRect: NSRect(x: 0, y: 0, width: 760, height: 320))
+        panel.allowsKey = true
+        panel.onArrow = { p.arrowPressed($0) }
+        panel.keys = { [weak p] in p?.view?.settings.keyboard ?? .default }
+        panel.contentView = NSHostingView(rootView: NotchRootView(model: p))
+        // A read-only text view with the keyboard: it moves its own caret on ← →.
+        let label = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        label.isEditable = false
+        label.string = "Selectable event notes"
+        panel.contentView?.addSubview(label)
+        func press(_ code: Int, _ flags: NSEvent.ModifierFlags = []) throws {
+            let ch = String(
+                UnicodeScalar(UInt16(code == kVK_LeftArrow ? NSLeftArrowFunctionKey : NSRightArrowFunctionKey))!)
+            panel.sendEvent(
+                try XCTUnwrap(
+                    NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: flags.union([.function, .numericPad]),
+                        timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: ch,
+                        charactersIgnoringModifiers: ch, isARepeat: false, keyCode: UInt16(code))))
+            h.spin(0.05)
+        }
+        let tabs = p.swipeTabs
+        XCTAssertTrue(tabs.contains(.calendar))
+        for (i, tab) in tabs.enumerated() {
+            p.selectTab(tab)
+            h.spin(0.1)
+            XCTAssertTrue(panel.makeFirstResponder(label))
+            try press(kVK_RightArrow)
+            XCTAssertEqual(p.tab, tabs[(i + 1) % tabs.count], "→ on \(tab)")
+            try press(kVK_LeftArrow)
+            XCTAssertEqual(p.tab, tab, "← back to \(tab)")
+        }
+        h.settle("walked every tab")
+
+        // An editable field keeps its arrows.
+        p.selectTab(.calendar)
+        let field = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        panel.contentView?.addSubview(field)
+        XCTAssertTrue(panel.makeFirstResponder(field))
+        try press(kVK_RightArrow)
+        XCTAssertEqual(p.tab, .calendar, "typing keeps ← →")
+
+        // The user's keys: ⌥← ⌥→ for tabs; plain arrows then do nothing.
+        s = try XCTUnwrap(h.model.view?.settings)
+        s.keyboard.prevTab = "opt+left"
+        s.keyboard.nextTab = "opt+right"
+        h.model.send(.setSettings(s))
+        XCTAssertNotNil(h.wait { $0.view?.settings.keyboard.nextTab == "opt+right" })
+        XCTAssertTrue(panel.makeFirstResponder(label))
+        try press(kVK_RightArrow)
+        XCTAssertEqual(p.tab, .calendar)
+        try press(kVK_RightArrow, .option)
+        XCTAssertNotEqual(p.tab, .calendar, "⌥→ is the next tab now")
+        h.settle("own keys")
+        panel.contentView = nil
+    }
+
+    /// Settings › Keyboard › Keys work: "Also on click" lets a click-open take
+    /// the keys; hover never does, either way.
+    func testAClickOpenTakesTheKeysOnlyWhenChosen() throws {
+        h = try Harness(displays: 1)
+        let p = h.panels[0]
+        p.clickOpen()
+        h.settle("click, shortcut only")
+        XCTAssertFalse(p.keyboardRequested)
+        p.close()
+        var s = try XCTUnwrap(h.model.view?.settings)
+        s.keyboard.keysOnClick = true
+        h.model.send(.setSettings(s))
+        XCTAssertNotNil(h.wait { $0.view?.settings.keyboard.keysOnClick == true })
+        p.clickOpen()
+        h.settle("click, also on click")
+        XCTAssertTrue(p.keyboardRequested)
+        p.close()
+        p.hoverChanged(true)
+        XCTAssertNotNil(h.wait(timeout: NotchPresentation.hoverDelay + 2) { _ in p.expanded })
+        h.settle("hover")
+        XCTAssertFalse(p.keyboardRequested, "hover never takes the keys")
+        p.hoverChanged(false)
     }
 
     /// Reported: after editing Home a stack took no swipe: the old copy of

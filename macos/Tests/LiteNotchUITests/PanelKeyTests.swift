@@ -279,6 +279,56 @@ final class PanelKeyTests: XCTestCase {
         XCTAssertEqual(k(kVK_LeftArrow, .option), .pass, "⌥← is not a tab")
     }
 
+    /// Settings › Keyboard: the user's keys come first; a read-only text view
+    /// (selectable notes on a Calendar event) no longer counts as typing.
+    func testTheUsersKeysAndWhatCountsAsTyping() {
+        var keys = KeyboardConfig.default
+        keys.prevTab = "opt+cmd+h"
+        keys.nextTab = "l"
+        keys.nextPage = "down"
+        func k(_ code: Int, _ f: NSEvent.ModifierFlags = [], approval: Bool = false) -> NotchPanel.NavKey {
+            NotchPanel.navKey(keyCode: code, flags: f, keyboard: true, inText: false, approval: approval, keys: keys)
+        }
+        XCTAssertEqual(k(kVK_ANSI_H, [.command, .option]), .arrow(-1))
+        XCTAssertEqual(k(kVK_ANSI_L), .arrow(1))
+        XCTAssertEqual(k(kVK_LeftArrow), .pass, "← is no longer bound")
+        XCTAssertEqual(k(kVK_DownArrow), .page(1), "a bound key wins over focus")
+        XCTAssertEqual(k(kVK_DownArrow, approval: true), .pass, "no page under an approval")
+        XCTAssertEqual(k(kVK_UpArrow, .option), .page(-1))
+        XCTAssertTrue(NotchPanel.takenFirst(.arrow(1)))
+        XCTAssertTrue(NotchPanel.takenFirst(.page(-1)))
+        XCTAssertFalse(NotchPanel.takenFirst(.focus(1)))
+        XCTAssertFalse(NotchPanel.takenFirst(.escape))
+        let label = NSTextView()
+        label.isEditable = false
+        XCTAssertFalse(NotchPanel.takesTyping(label))
+
+        XCTAssertEqual(NavBinding("opt+up")?.display, "\u{2325}\u{2191}")
+        XCTAssertEqual(NavBinding("left")?.keyCode, kVK_LeftArrow)
+        XCTAssertNil(NavBinding("f5"))
+        XCTAssertNil(NavBinding("hyper+k"))
+        XCTAssertEqual(NavBinding.text(keyCode: kVK_RightArrow, modifiers: [.function], characters: nil), "right")
+        XCTAssertEqual(NavBinding.text(keyCode: kVK_ANSI_K, modifiers: [.command, .shift], characters: "K"), "shift+cmd+k")
+        XCTAssertNil(NavBinding.text(keyCode: kVK_F5, modifiers: [], characters: nil))
+    }
+
+    /// Reported: ← → stopped on the Calendar tab. Pages let go of the
+    /// keyboard as they disappear; a panel opened by the shortcut keeps it.
+    func testPagesLettingGoDoNotDropTheShortcutsKeys() throws {
+        let (model, p) = try openPanel("idle")
+        p.close()
+        p.openByKeys()
+        p.requestKeyboard(false)
+        XCTAssertTrue(p.keyboardRequested, "a page's onDisappear")
+        p.clickedOutside()
+        XCTAssertFalse(p.keyboardRequested)
+        p.open()
+        p.requestKeyboard(true)
+        p.requestKeyboard(false)
+        XCTAssertFalse(p.keyboardRequested, "opened by mouse: a field lets go as before")
+        _ = model
+    }
+
     /// With several displays the shortcut opens the one under the pointer,
     /// not always the built-in one; pressed again it closes it.
     func testTheShortcutOpensThePanelUnderThePointer() throws {

@@ -49,6 +49,10 @@ final class NotchPanel: NSPanel {
             allowsKey = true
             onTextPress()
         }
+        if event.type == .keyDown {
+            let key = navKey(event)
+            if Self.takenFirst(key) { return handle(key, event) }
+        }
         super.sendEvent(event)
     }
 
@@ -97,20 +101,24 @@ final class NotchPanel: NSPanel {
         case pass
     }
 
-    static func navKey(keyCode: Int, flags: NSEvent.ModifierFlags, keyboard: Bool, inText: Bool, approval: Bool)
-        -> NavKey
-    {
+    static func navKey(
+        keyCode: Int, flags: NSEvent.ModifierFlags, keyboard: Bool, inText: Bool, approval: Bool,
+        keys: KeyboardConfig = .default
+    ) -> NavKey {
         if keyCode == kVK_Escape { return .escape }
         let mods = flags.intersection([.command, .shift, .option, .control])
         guard keyboard, !inText else { return .pass }
-        if mods == .option && !approval {
-            if keyCode == kVK_UpArrow { return .page(-1) }
-            if keyCode == kVK_DownArrow { return .page(1) }
+        // The user's keys (Settings › Keyboard) come before the fixed ones.
+        let bound: [(String, NavKey)] = [
+            (keys.prevTab, .arrow(-1)), (keys.nextTab, .arrow(1)),
+            (keys.prevPage, .page(-1)), (keys.nextPage, .page(1)),
+        ]
+        for (text, key) in bound where NavBinding(text)?.matches(keyCode: keyCode, flags: mods) == true {
+            if case .page = key, approval { return .pass }
+            return key
         }
         guard mods.isEmpty else { return .pass }
         switch keyCode {
-        case kVK_LeftArrow: return .arrow(-1)
-        case kVK_RightArrow: return .arrow(1)
         // No key answers an approval.
         case kVK_UpArrow where !approval: return .focus(-1)
         case kVK_DownArrow where !approval: return .focus(1)
@@ -119,6 +127,18 @@ final class NotchPanel: NSPanel {
         }
     }
 
+    /// Tab and page keys are taken before any view sees them: a scroll view
+    /// or list holding the keyboard (the Calendar tab's) ate ← → for itself.
+    static func takenFirst(_ key: NavKey) -> Bool {
+        switch key {
+        case .arrow, .page: return true
+        default: return false
+        }
+    }
+
+    /// The user's keys; set by the controller.
+    var keys: () -> KeyboardConfig = { .default }
+
     /// ⌥↑ ⌥↓; set by the controller.
     var onPage: (Int) -> Void = { _ in }
 
@@ -126,10 +146,16 @@ final class NotchPanel: NSPanel {
     var approvalShown: () -> Bool = { false }
 
     /// With no field focused AppKit sends Escape here, never to `cancelOperation`.
-    override func keyDown(with event: NSEvent) {
-        let key = Self.navKey(
+    override func keyDown(with event: NSEvent) { handle(navKey(event), event) }
+
+    /// Only a field that edits text keeps the keys; a selectable label does not.
+    private func navKey(_ event: NSEvent) -> NavKey {
+        Self.navKey(
             keyCode: Int(event.keyCode), flags: event.modifierFlags, keyboard: allowsKey,
-            inText: firstResponder is NSText, approval: approvalShown())
+            inText: Self.takesTyping(firstResponder as? NSView), approval: approvalShown(), keys: keys())
+    }
+
+    private func handle(_ key: NavKey, _ event: NSEvent) {
         switch key {
         case .escape: cancelOperation(nil)
         case .arrow(let d): onArrow(d)
@@ -477,6 +503,7 @@ public final class NotchPanelController {
         window.onDigit = { [weak state] n in state?.pickTab(number: n) }
         window.onArrow = { [weak state] d in state?.arrowPressed(d) }
         window.onPage = { [weak state] d in state?.pagePressed(d) }
+        window.keys = { [weak state] in state?.view?.settings.keyboard ?? .default }
         window.approvalShown = { [weak state] in !(state?.view?.agents.pending.isEmpty ?? true) }
         window.onTextPress = { [weak state] in state?.requestKeyboard(true) }
         let entry = PanelEntry(window: window, state: state)

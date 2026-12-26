@@ -114,7 +114,7 @@ public struct NotchRootView: View {
                         }
                     }
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { model.open() }
+                    .accessibilityAction { model.clickOpen() }
                     .environment(\.colorScheme, closedScheme)
                     .environment(\.approvalRing, model.view?.settings.agent.approvalRing ?? false)
                     .environment(\.dayIcons, model.view?.settings.day.icons ?? .sun)
@@ -164,7 +164,7 @@ public struct NotchRootView: View {
         // Clicking the closed notch (or a toast) opens it at once, with or
         // without "hover to expand". Buttons inside take their own clicks,
         // and the open panel's top strip has its own gesture that closes it.
-        .onTapGesture { if !model.expanded { model.open() } }
+        .onTapGesture { if !model.expanded { model.clickOpen() } }
         .offset(x: shift)
         .animation(NotchPresentation.animation(reduceMotion: reduceMotion), value: size)
         .animation(NotchPresentation.animation(reduceMotion: reduceMotion), value: shift)

@@ -17,6 +17,7 @@ extension SettingsSection {
         case .agents: return "Agents"
         case .keepAwake: return "Keep awake"
         case .utilities: return "Utilities"
+        case .keyboard: return "Keyboard"
         case .privacy: return "Privacy"
         }
     }
@@ -36,6 +37,7 @@ extension SettingsSection {
         case .agents: return "terminal"
         case .keepAwake: return "cup.and.heat.waves"
         case .utilities: return "wrench.and.screwdriver"
+        case .keyboard: return "keyboard"
         case .privacy: return "hand.raised"
         }
     }
@@ -48,8 +50,8 @@ enum SettingsSearch {
         switch s {
         case .general:
             return [
-                "Launch at login", "Open on hover", "Show on every display", "Open the panel with a shortcut", "Keys",
-                "Show welcome again", "Quit LiteNotch", "Updates", "Check for updates", "Check automatically",
+                "Launch at login", "Open on hover", "Show on every display", "Show welcome again", "Quit LiteNotch", "Updates",
+                "Check for updates", "Check automatically",
             ]
         case .look:
             return [
@@ -93,8 +95,8 @@ enum SettingsSearch {
         case .calendar: return ["Show calendar events", "Notify me before it starts", "Notify me when it starts"]
         case .clipboard:
             return [
-                "Clipboard history", "Keep after restart", "History size", "Skip passwords", "Open history with a shortcut",
-                "Keys", "Latest screenshot in Clipboard",
+                "Clipboard history", "Keep after restart", "History size", "Skip passwords", "Shortcut",
+                "Latest screenshot in Clipboard",
             ]
         case .keepAwake:
             return [
@@ -106,6 +108,11 @@ enum SettingsSearch {
             return [
                 "Show Utilities tab", "Sound devices", "Speaker", "Microphone", "Headphones", "Startup disk", "Battery health",
                 "Updates", "macOS updates", "Homebrew updates", "Clean up", "Build folders", "Projects folder",
+            ]
+        case .keyboard:
+            return [
+                "Open the panel with a shortcut", "Keys", "Open history with a shortcut", "In the open panel",
+                "Keys work", "Previous tab", "Next tab", "Previous page", "Next page", "Reset keys",
             ]
         case .privacy:
             return [
@@ -126,6 +133,11 @@ enum SettingsSearch {
         "Open on hover": "Clicking the notch always opens it.",
         "Show on every display": "Off: the built-in or main display only.",
         "Open the panel with a shortcut": "From any app; the same keys close it.",
+        "Keys work":
+            "Shortcut only: after the panel shortcut opened it. Also on click: after a click too. Opening on hover never takes the keys from your app.",
+        "Previous page": "Sub-pages, such as Home's cards.",
+        "Shortcut": "Opening history from any app is set in Keyboard.",
+        "Reset keys": "\u{2190} \u{2192} for tabs, \u{2325}\u{2191} \u{2325}\u{2193} for pages.",
         "Announce for VoiceOver": "Says when an agent needs approval (name and tool) or a notification shows (title only).",
         "Show welcome again": "What the notch is and how to open it, on Home.",
         "Style": "Attached hangs from the top. Island floats in the menu bar.",
@@ -419,6 +431,7 @@ struct SettingsTab: View {
         case .clipboard: clipboard
         case .agents: agents
         case .keepAwake: keepAwake
+        case .keyboard: keyboard
         case .privacy: privacy
         }
     }
@@ -453,12 +466,6 @@ struct SettingsTab: View {
             toggle(
                 "Show on every display", $draft.general.allScreens,
                 caption: "Off: the built-in or main display only.")
-            toggle(
-                "Open the panel with a shortcut", $draft.general.panelShortcut,
-                caption: "From any app; the same keys close it.")
-            if draft.general.panelShortcut {
-                keysRow(\.general.panelShortcutKey)
-            }
         }
         panel {
             row("Show welcome again", caption: "What the notch is and how to open it, on Home.") {
@@ -1037,9 +1044,6 @@ struct SettingsTab: View {
     }
 
     @ViewBuilder private var clipboard: some View {
-        // A shortcut left on still takes its keys from every app, so it stays
-        // switchable with history off.
-        let shortcutUsable = draft.clipboard.enabled || draft.clipboard.shortcut
         panel {
             toggle("Clipboard history", $draft.clipboard.enabled)
             Group {
@@ -1053,7 +1057,31 @@ struct SettingsTab: View {
             }
             .dimmedWhenDisabled(!draft.clipboard.enabled)
         }
-        header("Shortcut")
+        panel {
+            row("Shortcut", caption: "Opening history from any app is set in Keyboard.") {
+                TextPill(title: SettingsSection.keyboard.title, tint: NT.text1, height: NControl.small) {
+                    model.settingsSection = .keyboard
+                }
+            }
+        }
+        header("Screenshots")
+        panel {
+            toggle(
+                "Latest screenshot in Clipboard", $draft.clipboard.screenshots,
+                caption: "The last 10 minutes\u{2019} newest, to copy or drag out.")
+        }
+    }
+
+    /// Every key LiteNotch listens for, in one place.
+    @ViewBuilder private var keyboard: some View {
+        panel {
+            toggle(
+                "Open the panel with a shortcut", $draft.general.panelShortcut,
+                caption: "From any app; the same keys close it.")
+            if draft.general.panelShortcut {
+                keysRow(\.general.panelShortcutKey)
+            }
+        }
         panel {
             toggle(
                 "Open history with a shortcut", $draft.clipboard.shortcut,
@@ -1062,12 +1090,38 @@ struct SettingsTab: View {
                 keysRow(\.clipboard.shortcutKey).dimmedWhenDisabled(!draft.clipboard.enabled)
             }
         }
-        .dimmedWhenDisabled(!shortcutUsable)
-        header("Screenshots")
+        // A shortcut left on still takes its keys from every app, so it stays switchable with history off.
+        .dimmedWhenDisabled(!draft.clipboard.enabled && !draft.clipboard.shortcut)
+        header("In the open panel")
         panel {
-            toggle(
-                "Latest screenshot in Clipboard", $draft.clipboard.screenshots,
-                caption: "The last 10 minutes\u{2019} newest, to copy or drag out.")
+            row("Keys work", caption: SettingsSearch.help["Keys work"] ?? "") {
+                SegmentedPill(
+                    options: [(false, "Shortcut only"), (true, "Also on click")],
+                    selection: $draft.keyboard.keysOnClick, label: "Keys work", height: NControl.small)
+            }
+            navKeyRow("Previous tab", \.keyboard.prevTab)
+            navKeyRow("Next tab", \.keyboard.nextTab)
+            navKeyRow("Previous page", \.keyboard.prevPage)
+            navKeyRow("Next page", \.keyboard.nextPage)
+            row("Reset keys", caption: SettingsSearch.help["Reset keys"] ?? "") {
+                TextPill(title: "Reset", tint: NT.text1, height: NControl.small) {
+                    let on = draft.keyboard.keysOnClick
+                    draft.keyboard = .default
+                    draft.keyboard.keysOnClick = on
+                }
+            }
+        }
+    }
+
+    /// A key in the open panel: any modifiers with an arrow, letter or digit.
+    private func navKeyRow(_ title: String, _ key: WritableKeyPath<Settings, String>) -> some View {
+        row(title, caption: SettingsSearch.help[title] ?? "") {
+            TextPill(
+                title: recording && recordingKey == key
+                    ? "Press keys\u{2026}" : NavBinding(draft[keyPath: key])?.display ?? "\u{2014}",
+                height: NControl.small
+            ) { recording ? stopRecording() : startRecording(key, nav: true) }
+            .help("Click, then press the key to use")
         }
     }
 
@@ -1083,14 +1137,18 @@ struct SettingsTab: View {
         }
     }
 
-    private func startRecording(_ key: WritableKeyPath<Settings, String>) {
+    private func startRecording(_ key: WritableKeyPath<Settings, String>, nav: Bool = false) {
         recording = true
         recordingKey = key
         model.requestKeyboard(true)
         recorder = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
             if e.keyCode == UInt16(kVK_Escape) {
                 stopRecording()
-            } else if let text = ShortcutKey.text(modifiers: e.modifierFlags, characters: e.charactersIgnoringModifiers) {
+            } else if let text = nav
+                ? NavBinding.text(
+                    keyCode: Int(e.keyCode), modifiers: e.modifierFlags, characters: e.charactersIgnoringModifiers)
+                : ShortcutKey.text(modifiers: e.modifierFlags, characters: e.charactersIgnoringModifiers)
+            {
                 draft[keyPath: recordingKey] = text
                 stopRecording()
             }

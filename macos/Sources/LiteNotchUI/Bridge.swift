@@ -263,7 +263,7 @@ public enum SettingsSection: String, CaseIterable, Equatable {
     // height, the last ones sit below the fold. Raw values are deep-link
     // names (`OpenTarget`), so renaming a title does not rename a case.
     case general, look, notch, agents, notifications, timer, wellness, music, calendar, clipboard, keepAwake
-    case notes, utilities, privacy
+    case notes, utilities, keyboard, privacy
 
     /// Day was a section of its own; its links land in Wellness.
     static var day: SettingsSection { .wellness }
@@ -840,6 +840,11 @@ public final class PanelState: ObservableObject {
     /// ⌘1…⌘9 changed the tab: the keyboard stays for the next key although the
     /// old page gives it back, until the pointer leaves or a field asks for it.
     private var keptByKeys = false
+    /// Opened by the shortcut (or a click with Settings › Keyboard › Also on
+    /// click): the keys stay until the panel closes or a click lands
+    /// elsewhere. Pages let go of the keyboard as they disappear; without
+    /// this, ← → from Clipboard or Timer reached Calendar with no keys left.
+    private var heldByKeys = false
     /// The tab bar's pin: the panel stays open when the pointer leaves or
     /// a click lands elsewhere. Not saved; closing the panel drops it.
     @Published public private(set) var pinned = false
@@ -1113,7 +1118,7 @@ public final class PanelState: ObservableObject {
 
     public func requestKeyboard(_ on: Bool) {
         if on { keptByKeys = false }
-        guard keyboardRequested != on, on || !keptByKeys else { return }
+        guard keyboardRequested != on, on || (!keptByKeys && !heldByKeys) else { return }
         keyboardRequested = on
         // Typing kept the panel open; if the pointer has left meanwhile,
         // no hover event will come to close it.
@@ -1185,6 +1190,7 @@ public final class PanelState: ObservableObject {
     public func openByKeys() {
         open()
         requestKeyboard(true)
+        heldByKeys = true
     }
 
     /// ⌘`number`: that tab, counted along the tab bar from 1.
@@ -1200,6 +1206,7 @@ public final class PanelState: ObservableObject {
     /// A click somewhere else on screen (another app or another panel).
     public func clickedOutside() {
         guard expanded, !pinned, !(view?.agents.pending.isEmpty == false) else { return }
+        heldByKeys = false
         requestKeyboard(false)
         close()
     }
@@ -1244,6 +1251,13 @@ public final class PanelState: ObservableObject {
     /// not a hover is pending.
     public func open() { open(landing: true) }
 
+    /// A click on the closed shape. With Settings › Keyboard › Always the
+    /// panel takes the keys as after the shortcut; hover never does.
+    public func clickOpen() {
+        open()
+        if view?.settings.keyboard.keysOnClick == true { openByKeys() }
+    }
+
     private func open(landing: Bool) {
         hoverWork?.cancel()
         hoverWork = nil
@@ -1260,7 +1274,7 @@ public final class PanelState: ObservableObject {
     /// Click on the open panel's top strip (not on one of its buttons).
     public func stripClicked() {
         guard expanded else {
-            open()
+            clickOpen()
             return
         }
         // An approval keeps the panel open until it is answered.
@@ -1300,6 +1314,7 @@ public final class PanelState: ObservableObject {
         if !value {
             keyboardRequested = false
             keptByKeys = false
+            heldByKeys = false
             pinned = false
             moreOpen = false
             hoverOpenedAt = nil

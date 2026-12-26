@@ -33,8 +33,8 @@ final class HomeGridTests: XCTestCase {
         let tiles = general.tiles
         XCTAssertFalse(HomeGrid.fits(tiles, shown: { _ in true }, index: 1, size: .wide))
         XCTAssertTrue(HomeGrid.fits(tiles, shown: { $0 != .agents }, index: 1, size: .wide))
-        XCTAssertNil(HomeGrid.nextSize(tiles, shown: { _ in true }, index: 1), "the grid is full")
-        XCTAssertEqual(HomeGrid.nextSize(tiles, shown: { $0 != .agents }, index: 1), .wide)
+        XCTAssertEqual(HomeGrid.sizes(tiles, shown: { _ in true }, index: 1), [.small], "the grid is full")
+        XCTAssertEqual(HomeGrid.sizes(tiles, shown: { $0 != .agents }, index: 1), [.small, .wide])
         XCTAssertFalse(HomeGrid.room(tiles, shown: { _ in true }, for: .usage))
         var c = general
         c.add(.timer)
@@ -80,7 +80,7 @@ final class HomeGridTests: XCTestCase {
 
     func testAStackSizesToWhatAllItsKindsOffer() {
         let tiles = [HomeTile([.timer, .awake], .small)]
-        XCTAssertEqual(HomeGrid.nextSize(tiles, shown: { _ in true }, index: 0), .wide, "awake has no big")
+        XCTAssertEqual(HomeGrid.sizes(tiles, shown: { _ in true }, index: 0), [.small, .wide], "awake has no big")
     }
 
     func testAutoUsesTheBigCardsOrderAmongTheStacksKinds() throws {
@@ -131,5 +131,34 @@ final class HomeGridTests: XCTestCase {
         XCTAssertEqual(MoreMenu.columns(3), 3)
         XCTAssertEqual(MoreMenu.columns(4), 2)
         XCTAssertEqual(MoreMenu.columns(9), 3)
+    }
+
+    func testTheLayoutMenuKnowsClassicCardsAndCustom() {
+        XCTAssertEqual(HomeLayout.of(HomeConfig.default.tiles), .classic)
+        XCTAssertEqual(HomeLayout.of(general.tiles), .cards)
+        XCTAssertEqual(HomeLayout.of([HomeTile(.timer, .big)]), .custom)
+        XCTAssertNil(HomeLayout.custom.tiles)
+    }
+
+    func testDroppingOntoATileOfTheSameSizeStacksElseMoves() {
+        var c = HomeConfig(tiles: [HomeTile(.timer, .small), HomeTile(.agents, .small), HomeTile(.usage, .wide)])
+        XCTAssertTrue(c.stacks(0, onto: 1))
+        XCTAssertFalse(c.stacks(0, onto: 2), "sizes differ")
+        c.drop(2, onto: 0)
+        XCTAssertEqual(c.tiles.map(\.kind), [.usage, .timer, .agents], "a different size takes the place")
+        c.drop(1, onto: 2)
+        XCTAssertEqual(c.tiles, [HomeTile(.usage, .wide), HomeTile([.agents, .timer], .small)])
+        XCTAssertFalse(HomeConfig.default.stacks(0, onto: 1), "the Overview list never stacks")
+    }
+
+    func testEditStackReordersAndAddsAtASize() {
+        var c = HomeConfig(tiles: [HomeTile([.day, .body, .nowPlaying], .big)])
+        c.reorder(0, .nowPlaying, to: 0)
+        XCTAssertEqual(c.tiles[0].kinds, [.nowPlaying, .day, .body])
+        c.reorder(0, .nowPlaying, to: 9)
+        XCTAssertEqual(c.tiles[0].kinds, [.day, .body, .nowPlaying])
+        c.add(.timer, .wide)
+        c.add(.awake, .big)
+        XCTAssertEqual(c.tiles.last, HomeTile(.timer, .wide), "awake has no big")
     }
 }

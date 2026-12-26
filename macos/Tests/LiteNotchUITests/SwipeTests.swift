@@ -146,6 +146,20 @@ final class CardSwipeTests: XCTestCase {
         XCTAssertTrue(p.homeStackHeld.isEmpty)
     }
 
+    func testALayoutPickCanBeUndoneUntilDone() throws {
+        let p = try panel()
+        let before = try XCTUnwrap(p.view).settings.home.tiles
+        p.editHome()
+        p.applyHomeLayout(before == HomeConfig.default.tiles ? .cards : .classic)
+        XCTAssertEqual(p.homeUndo, before)
+        p.homeStackEdit = .day
+        p.endHomeEdit()
+        XCTAssertNil(p.homeUndo)
+        XCTAssertNil(p.homeStackEdit)
+        p.applyHomeLayout(.custom)
+        XCTAssertNil(p.homeUndo, "Custom replaces nothing")
+    }
+
     func testAHeldCardWithNothingToShowGivesWay() throws {
         let vm = try XCTUnwrap(try panel(body: false).view)
         XCTAssertEqual(bigCard(vm, nowMs: 0, held: .body), .day)

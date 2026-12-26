@@ -666,6 +666,10 @@ public final class PanelState: ObservableObject {
     /// Home's edit mode, and its Add tile catalogue. Closing the panel ends both.
     @Published public var homeEditing = false
     @Published public var homeCatalogue = false
+    /// Edit Stack's page, by the stack's first kind (indices move as tiles do).
+    @Published public var homeStackEdit: TileKind?
+    /// Home before the last Layout pick, for its Undo; gone at Done.
+    @Published public var homeUndo: [HomeTile]?
 
     /// The tab bar's "Edit Home" and Home's right click.
     public func editHome() {
@@ -673,11 +677,27 @@ public final class PanelState: ObservableObject {
         selectTab(.home)
         homeEditing = true
         homeCatalogue = false
+        homeStackEdit = nil
     }
 
     public func endHomeEdit() {
         homeEditing = false
         homeCatalogue = false
+        homeStackEdit = nil
+        homeUndo = nil
+    }
+
+    /// The Layout menu: replaces Home with a preset, keeping what was there for Undo.
+    public func applyHomeLayout(_ layout: HomeLayout) {
+        guard let new = layout.tiles, let old = view?.settings.home.tiles, new != old else { return }
+        if homeUndo == nil { homeUndo = old }
+        setHome { $0.tiles = new }
+    }
+
+    public func undoHomeLayout() {
+        guard let old = homeUndo else { return }
+        homeUndo = nil
+        setHome { $0.tiles = old }
     }
 
     /// Saves a changed tile list (the core repairs it).

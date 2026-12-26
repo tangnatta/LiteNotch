@@ -23,7 +23,11 @@ struct HomeTab: View {
     private var dashboard: some View {
         Group {
             if model.homeCatalogue {
-                HomeCatalogue(vm: vm, model: model, shown: shown)
+                HomeCatalogue(vm: vm, model: model, shown: shown) { k, size in
+                    AnyView(tile(k, size).environment(\.homeTileSize, size).allowsHitTesting(false))
+                }
+            } else if let k = model.homeStackEdit, let i = vm.settings.home.tiles.firstIndex(where: { $0.kind == k }) {
+                StackEditor(tiles: vm.settings.home.tiles, index: i, model: model)
             } else {
                 grid
             }
@@ -52,10 +56,10 @@ struct HomeTab: View {
             ZStack(alignment: .topLeading) {
                 ForEach(placed, id: \.tile.kind) { p in
                     let f = HomeGrid.rect(p.col, p.row, p.tile.size, unit: CGSize(width: w, height: h), gap: gap)
+                    let i = tiles.firstIndex(of: p.tile)
                     Group {
-                        if model.homeEditing {
-                            // A clean stand-in while editing: no real content under the controls.
-                            // A stack names every kind in it.
+                        if model.homeEditing, let why = HomeTile.hiddenReason(p.tile, vm, shown: shown) {
+                            // Nothing live to draw: name the tile and say why it is hidden.
                             VStack(spacing: NSpace.xs) {
                                 HStack(spacing: NSpace.xs) {
                                     ForEach(p.tile.kinds, id: \.self) {
@@ -64,17 +68,15 @@ struct HomeTab: View {
                                 }
                                 Text(verbatim: p.tile.kinds.map(\.title).joined(separator: " \u{00B7} "))
                                     .nfont(.emphasis).foregroundStyle(NB.text1).lineLimit(2).multilineTextAlignment(.center)
-                                if let why = HomeTile.hiddenReason(p.tile, vm, shown: shown) {
-                                    Text(verbatim: why).nfont(.caption).foregroundStyle(NB.text3).lineLimit(2)
-                                        .multilineTextAlignment(.center)
-                                } else if p.tile.auto {
-                                    Text(verbatim: "Auto").nfont(.caption).foregroundStyle(NB.text3)
-                                }
+                                Text(verbatim: why).nfont(.caption).foregroundStyle(NB.text3).lineLimit(2)
+                                    .multilineTextAlignment(.center)
                             }
                             .padding(.horizontal, NSpace.s)
-                            .padding(.bottom, 24 + NSpace.s)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .tileBackground(squircle(NB.radiusTile))
+                        } else if model.homeEditing {
+                            // Live content, dimmed, as macOS widgets are while edited; it takes no clicks.
+                            tile(p.tile).opacity(NT.editDimmed).allowsHitTesting(false)
                         } else {
                             tile(p.tile)
                         }
@@ -82,10 +84,15 @@ struct HomeTab: View {
                     .environment(\.homeTileSize, p.tile.size)
                     .frame(width: f.width, height: f.height)
                     .overlay {
-                        if model.homeEditing, let i = tiles.firstIndex(of: p.tile) {
-                            TileEditChrome(tiles: tiles, index: i, shown: visible, model: model)
+                        if model.homeEditing, let i {
+                            TileEditChrome(tiles: tiles, index: i, model: model)
                         }
                     }
+                    .contextMenu {
+                        if let i { TileMenu(tiles: tiles, index: i, shown: visible, model: model) }
+                    }
+                    .accessibilityElement(children: model.homeEditing ? .contain : .combine)
+                    .accessibilityLabel(Text(verbatim: "\(p.tile.kinds.map(\.title).joined(separator: ", ")), \(p.tile.size.title)"))
                     .offset(x: f.minX, y: f.minY)
                 }
                 if model.homeEditing {
@@ -980,19 +987,22 @@ struct MusicTile: View {
 
 // MARK: - Edit mode
 
-/// Over a tile while Home is edited: remove (top left), size (top right),
-/// move earlier / later (bottom). The dim layer takes the tile's clicks.
+/// Over a tile while Home is edited: the remove badge, and a drag to
+/// reorder or, onto a tile of the same size, to stack (iOS style). The
+/// context menu (`TileMenu`) does all of it without a drag.
 private struct TileEditChrome: View {
     let tiles: [HomeTile]
     let index: Int
-    let shown: (TileKind) -> Bool
     let model: PanelState
+    @State private var target = false
 
     var body: some View {
         let t = tiles[index]
-        // Over the stand-in: remove on the corner, one pill at the bottom.
         squircle(NB.radiusTile).fill(Color.clear)
             .contentShape(squircle(NB.radiusTile)).onTapGesture {}
+            .overlay {
+                if target { squircle(NB.radiusTile).strokeBorder(NT.accentText, lineWidth: 2) }
+            }
             .overlay(alignment: .topLeading) {
                 IconButton(
                     symbol: "minus.circle.fill", label: "Remove \(t.kind.title)", size: NGlyph.regular, tint: NT.text1, frame: 24
@@ -1001,84 +1011,144 @@ private struct TileEditChrome: View {
                 }
                 .offset(x: -NSpace.s, y: -NSpace.s)
             }
-            .overlay(alignment: .bottom) {
-                HStack(spacing: 0) {
-                    IconButton(symbol: "chevron.left", label: "Move \(t.kind.title) earlier", size: NGlyph.small, tint: NT.text1, frame: 24)
-                    {
-                        model.setHome { $0.move(index, by: -1) }
-                    }
-                    .disabled(index == 0)
-                    if let next = HomeGrid.nextSize(tiles, shown: shown, index: index) {
-                        // A button, not a menu: one click steps to the next size that fits.
-                        Button {
-                            model.setHome { $0.tiles[index].size = next }
-                        } label: {
-                            // An icon says size: "‹ Big ›" alone read as paging (Dec 2026 review).
-                            HStack(spacing: NSpace.xxs) {
-                                Image(systemName: "arrow.up.left.and.arrow.down.right").glyph(NGlyph.small)
-                                Text(verbatim: t.size.title).nfont(.captionStrong)
-                            }
-                            .foregroundStyle(NT.text1)
-                            .padding(.horizontal, NSpace.xs).frame(height: 24).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Make it \(next.title)")
-                        .accessibilityLabel(Text(verbatim: "Size of \(t.kind.title): \(t.size.title). Make it \(next.title)"))
-                    } else {
-                        HStack(spacing: NSpace.xxs) {
-                            Image(systemName: "arrow.up.left.and.arrow.down.right").glyph(NGlyph.small)
-                            Text(verbatim: t.size.title).nfont(.captionStrong)
-                        }
-                        .foregroundStyle(NT.text3).padding(.horizontal, NSpace.xs)
-                    }
-                    stackMenu(t)
-                    IconButton(symbol: "chevron.right", label: "Move \(t.kind.title) later", size: NGlyph.small, tint: NT.text1, frame: 24)
-                    {
-                        model.setHome { $0.move(index, by: 1) }
-                    }
-                    .disabled(index == tiles.count - 1)
-                }
-                .background(NB.control, in: Capsule())
-                .padding(.bottom, NSpace.s)
-            }
+            .modifier(
+                KindDrag(kind: t.kind) { from in
+                    guard let from = tiles.firstIndex(where: { $0.kind == from }) else { return false }
+                    model.setHome { $0.drop(from, onto: index) }
+                    return true
+                } targeted: {
+                    target = $0
+                })
     }
 }
 
-extension TileEditChrome {
-    /// Add a kind to this tile's stack, take one out, Auto on or off.
-    @ViewBuilder fileprivate func stackMenu(_ t: HomeTile) -> some View {
-        let home = HomeConfig(tiles: tiles)
-        let more = home.stackable(index)
-        if !t.kind.solo && (!more.isEmpty || t.kinds.count > 1) {
-            Menu {
-                if !more.isEmpty {
-                    Menu("Add to stack") {
-                        ForEach(more, id: \.self) { k in
-                            Button(k.title) { model.setHome { $0.tiles[index].kinds.append(k) } }
-                        }
-                    }
+/// Drags a kind by its name and takes one dropped. Off in snapshots,
+/// where `ImageRenderer` draws AppKit-backed drag views as a placeholder.
+private struct KindDrag: ViewModifier {
+    let kind: TileKind
+    let dropped: (TileKind) -> Bool
+    var targeted: (Bool) -> Void = { _ in }
+    @Environment(\.isSnapshot) private var snapshot
+
+    func body(content: Content) -> some View {
+        if snapshot {
+            content
+        } else {
+            content.draggable(kind.rawValue)
+                .dropDestination(for: String.self) { items, _ in
+                    guard let k = items.first.flatMap(TileKind.init(rawValue:)) else { return false }
+                    return dropped(k)
+                } isTargeted: {
+                    targeted($0)
                 }
-                if t.kinds.count > 1 {
-                    Menu("Move up in stack") {
-                        ForEach(t.kinds.dropFirst(), id: \.self) { k in
-                            Button(k.title) { model.setHome { $0.raise(index, k) } }
-                        }
-                    }
-                    Menu("Remove from stack") {
-                        ForEach(t.kinds, id: \.self) { k in
-                            Button(k.title) { model.setHome { $0.unstack(index, k) } }
-                        }
-                    }
-                    Toggle("Auto", isOn: Binding(get: { t.auto }, set: { on in model.setHome { $0.tiles[index].auto = on } }))
-                }
-            } label: {
-                Image(systemName: "square.stack").glyph(NGlyph.small).foregroundStyle(NT.text1)
-                    .frame(width: 24, height: 24).contentShape(Rectangle())
-            }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-            .help("Stack")
-            .accessibilityLabel(Text(verbatim: "Stack of \(t.kind.title)"))
         }
+    }
+}
+
+/// A tile's right-click menu, in edit mode or not: size, Edit Stack,
+/// move earlier / later (drag's keyboard stand-in), remove, Edit Home.
+private struct TileMenu: View {
+    let tiles: [HomeTile]
+    let index: Int
+    let shown: (TileKind) -> Bool
+    let model: PanelState
+
+    var body: some View {
+        let t = tiles[index]
+        let sizes = HomeGrid.sizes(tiles, shown: shown, index: index)
+        if sizes.count > 1 {
+            Section("Size") {
+                ForEach(sizes, id: \.self) { size in
+                    Toggle(size.title, isOn: Binding(get: { t.size == size }, set: { _ in model.setHome { $0.tiles[index].size = size } }))
+                }
+            }
+        }
+        if !t.kind.solo {
+            Button("Edit Stack\u{2026}") {
+                model.editHome()
+                model.homeStackEdit = t.kind
+            }
+        }
+        Button("Move Earlier") { model.setHome { $0.move(index, by: -1) } }.disabled(index == 0)
+        Button("Move Later") { model.setHome { $0.move(index, by: 1) } }.disabled(index == tiles.count - 1)
+        Divider()
+        Button("Remove") { model.setHome { $0.tiles.remove(at: index) } }
+        if !model.homeEditing { Button("Edit Home") { model.editHome() } }
+    }
+}
+
+/// Edit Stack: the stack's widgets in order (drag or arrows to reorder,
+/// remove), more to add, and Smart Rotate (the stack's Auto).
+struct StackEditor: View {
+    let tiles: [HomeTile]
+    let index: Int
+    @ObservedObject var model: PanelState
+
+    var body: some View {
+        let t = tiles[index]
+        let more = HomeConfig(tiles: tiles).stackable(index)
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            HStack(spacing: NSpace.xs) {
+                BackButton(label: "Back to Home") { model.homeStackEdit = nil }
+                Text(verbatim: "Edit Stack").nfont(.heading).foregroundStyle(NT.text1)
+                Spacer(minLength: 0)
+                if t.kinds.count > 1 {
+                    Text(verbatim: "Smart Rotate").nfont(.caption).foregroundStyle(NT.text2)
+                    NotchToggle(
+                        isOn: Binding(get: { t.auto }, set: { on in model.setHome { $0.tiles[index].auto = on } }),
+                        label: "Smart Rotate"
+                    )
+                    .help("Show what matters now, as the big card's Auto does")
+                }
+            }
+            NotchScroll {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(t.kinds.enumerated()), id: \.element) { at, k in
+                        HStack(spacing: NSpace.s) {
+                            IconButton(
+                                symbol: "minus.circle.fill", label: "Remove \(k.title) from stack", size: NGlyph.regular, tint: NT.text2,
+                                frame: 24
+                            ) {
+                                model.setHome { $0.unstack(index, k) }
+                                if t.kinds.count == 1 { model.homeStackEdit = nil }
+                            }
+                            Image(systemName: k.symbol).glyph(NGlyph.regular).foregroundStyle(NT.text2).frame(width: 22)
+                            Text(verbatim: k.title).nfont(.emphasis).foregroundStyle(NT.text1)
+                            Spacer(minLength: 0)
+                            IconButton(symbol: "chevron.up", label: "Move \(k.title) up", size: NGlyph.small, tint: NT.text2, frame: 24) {
+                                model.setHome { $0.reorder(index, k, to: at - 1) }
+                            }
+                            .disabled(at == 0)
+                            Image(systemName: "line.3.horizontal").glyph(NGlyph.small).foregroundStyle(NT.text3)
+                                .accessibilityHidden(true)
+                        }
+                        .frame(height: 36)
+                        .contentShape(Rectangle())
+                        .modifier(
+                            KindDrag(kind: k) { from in
+                                guard t.kinds.contains(from) else { return false }
+                                model.setHome { $0.reorder(index, from, to: at) }
+                                // The first kind names the stack; follow it.
+                                if at == 0 { model.homeStackEdit = from }
+                                return true
+                            })
+                        Hairline()
+                    }
+                    if !more.isEmpty {
+                        Menu {
+                            ForEach(more, id: \.self) { k in
+                                Button(k.title) { model.setHome { $0.tiles[index].kinds.append(k) } }
+                            }
+                        } label: {
+                            Label("Add to Stack", systemImage: "plus").nfont(.emphasis).foregroundStyle(NT.text1)
+                        }
+                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                        .frame(height: 36)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
@@ -1102,6 +1172,8 @@ struct HomeCatalogue: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
     let shown: (TileKind) -> Bool
+    /// The kind drawn live at a size, for the gallery's previews.
+    var preview: ((TileKind, TileSize) -> AnyView)?
 
     var body: some View {
         let tiles = vm.settings.home.tiles
@@ -1112,32 +1184,23 @@ struct HomeCatalogue: View {
             }
             NotchScroll {
                 VStack(alignment: .leading, spacing: NSpace.s) {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: NSpace.s), count: 3), spacing: NSpace.s) {
-                        ForEach(TileKind.built, id: \.self) { k in
-                            let note = HomeCatalogue.note(
-                                k, tiles: tiles, settings: vm.settings, room: HomeGrid.room(tiles, shown: shown, for: k))
-                            Button {
-                                model.setHome { $0.add(k) }
-                                model.homeCatalogue = false
-                            } label: {
-                                HStack(spacing: NSpace.s) {
-                                    Image(systemName: k.symbol).glyph(NGlyph.regular).foregroundStyle(NT.text2).frame(width: 22)
-                                    VStack(alignment: .leading, spacing: 0) {
-                                        Text(verbatim: k.title).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
-                                        if let note {
-                                            Text(verbatim: note).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
-                                        }
-                                    }
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(NSpace.s)
-                                .tileBackground(squircle(NB.radiusCell))
-                                .opacity(note == nil ? 1 : 0.5)
-                                .contentShape(squircle(NB.radiusCell))
+                    ForEach(TileKind.built, id: \.self) { k in
+                        let note = HomeCatalogue.note(
+                            k, tiles: tiles, settings: vm.settings, room: HomeGrid.room(tiles, shown: shown, for: k))
+                        VStack(alignment: .leading, spacing: NSpace.xs) {
+                            HStack(spacing: NSpace.s) {
+                                Image(systemName: k.symbol).glyph(NGlyph.small).foregroundStyle(NT.text2)
+                                Text(verbatim: k.title).nfont(.emphasis).foregroundStyle(NT.text1)
+                                if let note { Text(verbatim: note).nfont(.caption).foregroundStyle(NT.text3) }
                             }
-                            .buttonStyle(.plain)
-                            .disabled(note != nil)
+                            // Each size drawn live, scaled down; a click adds it at that size.
+                            HStack(alignment: .top, spacing: NSpace.s) {
+                                ForEach(HomeConfig.sizes(k), id: \.self) { size in
+                                    sizeButton(k, size, disabled: note != nil || !HomeGrid.room(tiles, shown: shown, for: k, size: size))
+                                }
+                            }
                         }
+                        .opacity(note == nil ? 1 : 0.5)
                     }
                     SectionLabel(text: "Presets")
                     ForEach(HomeConfig.presets, id: \.name) { preset in
@@ -1162,6 +1225,37 @@ struct HomeCatalogue: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// A Home unit at its usual size, drawn at `scale` so every size of a kind fits one row.
+    private static let unit = CGSize(width: 140, height: 98)
+    private static let scale: CGFloat = 0.4
+
+    private func sizeButton(_ k: TileKind, _ size: TileSize, disabled: Bool) -> some View {
+        let f = HomeGrid.rect(0, 0, size, unit: Self.unit, gap: NSpace.s)
+        return Button {
+            model.setHome { $0.add(k, size) }
+            model.homeCatalogue = false
+        } label: {
+            VStack(spacing: NSpace.xxs) {
+                Group {
+                    if let preview, k.shows(vm) {
+                        preview(k, size)
+                    } else {
+                        Image(systemName: k.symbol).glyph(NGlyph.regular).foregroundStyle(NT.text3)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity).tileBackground(squircle(NB.radiusTile))
+                    }
+                }
+                .frame(width: f.width, height: f.height)
+                .scaleEffect(Self.scale)
+                .frame(width: f.width * Self.scale, height: f.height * Self.scale)
+                Text(verbatim: size.title).nfont(.caption).foregroundStyle(NT.text2)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .accessibilityLabel(Text(verbatim: "Add \(k.title), \(size.title)"))
     }
 
     /// Why a kind cannot be added now, or nil.

@@ -537,9 +537,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   music (`home::card_stack` / `HomeTile.cardStack`); an old saved `card`
   becomes that stack on load, Auto, or with a fixed `day.home_card` that
   kind first and Auto off. Settings › Day's "Home's big card" picker is
-  gone; which cards a tile flips through is chosen in Edit Home's stack
-  menu (add, move up, remove, Auto). The size button carries a resize icon
-  ("‹ Big ›" alone read as paging). **Stacks**: a tile shows one kind of its stack at a
+  gone; which cards a tile flips through is chosen in Edit Stack.
+  **Stacks**: a tile shows one kind of its stack at a
   time, with the card's dots (`AutoHidingDots`, now generic) and an up/down
   two-finger swipe over it (`homeStackFrames`, `PanelState.stepStack`);
   a pick holds until the panel closes (`homeStackHeld`, by the stack's
@@ -562,22 +561,44 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   shown only while Wellness is on; added Dec 2026 at the owner's request,
   snapshots only). Not built (need data Home lacks): notes (last opened note)
   and disk; the core keeps them, the catalogue leaves them out.
-  **Edit Home** (the grid popover's row, or right click on Home): tiles
-  become a plain stand-in (icon and name; dimmed real content under the
-  controls read as broken; a stack names every kind and says Auto) and get remove, earlier / later arrows, a size button that steps
-  to the next size that still fits (for a stack, one all its kinds offer) and a stack
-  menu (Add to stack, Remove from stack, Auto; the only `Menu` there, it
-  draws in snapshots as a glyph) (a SwiftUI `Menu` was the spec; it does
-  not draw in `ImageRenderer` snapshots and a click sweep could open a real
-  one, so a button); free units are dashed "+" cells; the tab bar's
-  switches give way to + (catalogue) and Done; Esc or closing the panel
-  ends it. The catalogue (`HomeCatalogue`) lists the built kinds three to a
-  row, greyed with On Home, Turn on X to add, or No room, then the presets
-  (choosing one replaces the list). No drag reorder. Every change is one
-  `set_settings`. Bench `homemusic` (wide music tile playing, panel open):
-  0.05–0.10 %, the same as `panel`; whether the bench panel really showed
-  the tile was not checked. Snapshots only (`home-*` in
-  `LiteNotchSnapshot`, four layouts); not yet seen in the running app.
+  **Edit Home** (the grid popover's row, or right click on Home), redone
+  macOS-widget style (Dec 2026, the user found the per-tile pill "‹ Big ▢ ›"
+  and the stack menu hard to use): tiles keep their live content at
+  `NT.editDimmed`, taking no clicks, with only the ⊖ badge on the corner
+  (a tile hidden for now, feature off or no data, still shows its stand-in
+  with the reason). An earlier round had dropped dimmed content because it
+  sat under a pill of controls and read as broken; with the controls gone
+  it reads as macOS's. A right click on any tile, edited or not
+  (`TileMenu`): Size (Small / Medium / Big / Wide, only the sizes that keep
+  every tile on the grid, `HomeGrid.sizes`; `wide` is titled Medium and the
+  4 x 1 `strip` Wide, as macOS names widgets, raw values unchanged), Edit
+  Stack…, Move Earlier / Later (the keyboard's stand-in for a drag),
+  Remove, Edit Home. Drag (edit mode): onto a tile of the same size makes a
+  stack, iOS style, anywhere else takes that tile's place
+  (`HomeConfig.stacks` / `drop`; the Overview list never stacks), so two
+  same-size tiles swap only through the menu. Edit Stack (`StackEditor`,
+  `PanelState.homeStackEdit` by the stack's first kind) is a list page: ⊖,
+  an up arrow and a drag per row (`HomeConfig.reorder`), Add to Stack, and
+  Smart Rotate (the stack's `auto`). The + gallery (`HomeCatalogue`) draws
+  each built kind live at every size it offers at 0.4 scale; a click adds
+  it at that size (`HomeConfig.add(_:_:)`), greyed with On Home, Turn on X
+  to add, or No room for that size. The presets list stays under it.
+  **Layout** (the bar's menu while editing, `HomeLayout`): Classic (the
+  Home of before the tiles, `HomeConfig.default`: card stack + Overview),
+  Cards (the General preset: card stack + four small tiles), Custom
+  (checked whenever Home matches neither; not pickable, it is what the user
+  arranged). Picking one replaces Home and keeps what was there in
+  `PanelState.homeUndo` for the menu's Undo Layout, until Done. While
+  editing the bar's switches and the pin give way to Layout, + and Done:
+  beside a notch a separate Undo icon pushed the bar past the panel (seen
+  in a render). Drags are off in snapshots
+  (`KindDrag` checks `isSnapshot`): `ImageRenderer` draws a `.draggable`
+  view as a yellow "no" placeholder. Esc or closing the panel ends edit
+  mode. Every change is one `set_settings`; nothing new in the core.
+  Bench `homemusic` (wide music tile playing, panel open): 0.05–0.10 %,
+  the same as `panel`. Checked with off-screen renders in the four layouts
+  (edit, gallery, Edit Stack) and `OverflowTests`; drag, drop and the
+  context menus are not yet tried in the running app.
   Settings is a sidebar of sections (`AppModel.settingsSection`,
   so other tabs can deep-link), grouped by task and ordered most used first
   since the last ones sit below the fold: General (launch at login, hover,

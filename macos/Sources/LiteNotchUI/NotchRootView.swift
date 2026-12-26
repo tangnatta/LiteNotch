@@ -1151,7 +1151,24 @@ struct TabBar: View {
             // 12 pt each side of the camera.
             Spacer(minLength: model.layout.island || !model.hasNotch ? 0 : model.notch.width + NSpace.xxl)
             if model.homeEditing {
-                // While Home is edited the switches give way to Add and Done.
+                // While Home is edited the switches and the pin give way to Layout, Add and Done
+                // (beside a notch there is no room for all).
+                Menu {
+                    let now = HomeLayout.of(settings?.home.tiles ?? [])
+                    ForEach(HomeLayout.allCases, id: \.self) { l in
+                        Toggle(l.title, isOn: Binding(get: { now == l }, set: { _ in model.applyHomeLayout(l) }))
+                            .disabled(l == .custom)
+                    }
+                    if model.homeUndo != nil {
+                        Divider()
+                        Button("Undo Layout") { model.undoHomeLayout() }
+                    }
+                } label: {
+                    barIcon("rectangle.3.group", on: false)
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                .help("Layout")
+                .accessibilityLabel(Text(verbatim: "Layout"))
                 barIcon("plus", on: model.homeCatalogue)
                     .wrapButton { model.homeCatalogue.toggle() }
                     .help("Add a tile")
@@ -1160,7 +1177,7 @@ struct TabBar: View {
             } else {
                 ForEach((settings?.tabBar ?? .default).toggles, id: \.self) { toggle($0) }
             }
-            pinButton
+            if !model.homeEditing { pinButton }
             ForEach(Self.right, id: \.self) { tabButton($0) }
         }
         // The first and last buttons start and end at the page content's

@@ -207,4 +207,55 @@ final class CardSwipeTests: XCTestCase {
         p.swiped(.init(axis: .horizontal, forward: true), from: nil)
         XCTAssertEqual(p.tab, .home)
     }
+
+    /// Reported wish (Dec 2026): up/down switches Timer's and Agents' panes.
+    func testUpAndDownSwitchTimerPanesAndStopAtTheEnds() throws {
+        let p = try panel()
+        p.selectTab(.timer)
+        p.timerPane = .focus
+        p.swiped(down, from: nil)
+        XCTAssertEqual(p.timerPane, .meeting)
+        p.swiped(down, from: nil)
+        p.swiped(down, from: nil)
+        XCTAssertEqual(p.timerPane, .countdown, "stops at the last")
+        XCTAssertTrue(p.paneForward)
+    }
+
+    func testAListThatCanStillScrollKeepsThePaneUnlessOverTheDots() throws {
+        let p = try panel()
+        p.selectTab(.agents)
+        p.agentsPane = .sessions
+        p.paneFrame = CGRect(x: 0, y: 40, width: 400, height: 170)
+        p.swiped(down, from: CGPoint(x: 100, y: 100), room: .init(forward: true))
+        XCTAssertEqual(p.agentsPane, .sessions, "the list scrolls on")
+        p.swiped(down, from: CGPoint(x: 100, y: 100), room: .init(back: true))
+        XCTAssertEqual(p.agentsPane, .usage, "at its end the next gesture switches")
+        p.agentsPane = .sessions
+        p.swiped(down, from: CGPoint(x: 404, y: 100), room: .init(forward: true))
+        XCTAssertEqual(p.agentsPane, .usage, "over the dots it always switches")
+    }
+
+    func testAnAskewSwipeOrAnOpenSessionKeepsThePane() throws {
+        let p = try panel()
+        p.selectTab(.timer)
+        p.timerPane = .focus
+        p.swiped(.init(axis: .vertical, forward: true, steep: false), from: nil)
+        XCTAssertEqual(p.timerPane, .focus)
+        XCTAssertNil(PaneRail<TimerPane>.step(TimerPane.allCases, .focus, forward: false))
+    }
+
+    /// ⌥↓ ⌥↑ step the same sub-pages as a swipe; plain ← → still change tab.
+    func testOptionArrowsStepSubPages() throws {
+        let p = try panel()
+        p.selectTab(.agents)
+        p.agentsPane = .sessions
+        p.pagePressed(1)
+        XCTAssertEqual(p.agentsPane, .usage)
+        XCTAssertEqual(p.tab, .agents)
+        p.selectTab(.home)
+        XCTAssertFalse(p.stepSubPage(forward: true), "Home has no sub-pages")
+        p.selectTab(.wellness)
+        p.pagePressed(1)
+        XCTAssertTrue(p.wellnessNumbers)
+    }
 }

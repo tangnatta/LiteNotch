@@ -5,6 +5,7 @@ struct AgentsTab: View {
     @ObservedObject var model: PanelState
     @Environment(\.clock) private var clock
     @AppStorage(SessionActivityText.terminalHintKey) private var hintSeen = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var send: (ShellCommand) -> Void { model.send }
     private var anyConnected: Bool { AgentsText.anyConnected(vm.agents) }
@@ -17,6 +18,24 @@ struct AgentsTab: View {
     var body: some View {
         VStack(spacing: NSpace.m) {
             if !drilledIn { switcher }
+            if drilledIn {
+                panes
+            } else {
+                panes
+                    .id(model.agentsPane)
+                    .paneSlide(model, reduceMotion: reduceMotion)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .clipped()
+                    .modifier(
+                        PaneRail(shown: model.agentsPane, name: AgentsPane.title, model: model) { to in
+                            model.showPane(forward: to == .usage) { model.agentsPane = to }
+                        })
+            }
+        }
+    }
+
+    @ViewBuilder private var panes: some View {
+        ZStack {
             switch model.agentsPane {
             case .sessions:
                 if vm.agents.sessions.isEmpty {
@@ -43,7 +62,7 @@ struct AgentsTab: View {
     private var switcher: some View {
         HStack(spacing: NSpace.m) {
             SegmentedPill(
-                options: [(AgentsPane.sessions, "Sessions"), (AgentsPane.usage, "Usage")],
+                options: AgentsPane.allCases.map { ($0, AgentsPane.title($0)) },
                 selection: $model.agentsPane, label: "Agents view")
             Spacer(minLength: 4)
             if model.agentsPane == .usage && UsagePane.hasAnything(vm.usage) {

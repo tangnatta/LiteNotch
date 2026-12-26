@@ -6,15 +6,26 @@ import SwiftUI
 struct TimerTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: NSpace.m) {
             TimerHeader(vm: vm, model: model)
-            switch model.timerPane {
-            case .focus: focus
-            case .meeting: MeetingPane(vm: vm, model: model)
-            case .countdown: CountdownPane(t: vm.timer, model: model)
+            ZStack {
+                switch model.timerPane {
+                case .focus: focus
+                case .meeting: MeetingPane(vm: vm, model: model)
+                case .countdown: CountdownPane(t: vm.timer, model: model)
+                }
             }
+            .id(model.timerPane)
+            .paneSlide(model, reduceMotion: reduceMotion)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .clipped()
+            .modifier(
+                PaneRail(shown: model.timerPane, name: TimerPane.title, model: model) { to in
+                    model.showPane(forward: to.index > model.timerPane.index) { model.timerPane = to }
+                })
         }
     }
 
@@ -84,10 +95,7 @@ struct TimerHeader: View {
     var body: some View {
         HStack(spacing: NSpace.m) {
             SegmentedPill(
-                options: [
-                    (TimerPane.focus, "Focus"), (TimerPane.meeting, "Meeting"),
-                    (TimerPane.countdown, "Timer"),
-                ],
+                options: TimerPane.allCases.map { ($0, TimerPane.title($0)) },
                 selection: $model.timerPane, label: "Timer view")
             Spacer(minLength: 4)
             if model.timerPane == .meeting

@@ -689,6 +689,10 @@ enum NMotion {
     static var fast: Animation? { reduced ? nil : .easeOut(duration: 0.15) }
     static var base: Animation? { reduced ? nil : .snappy(duration: 0.25) }
     static var spring: Animation? { reduced ? nil : NotchPresentation.spring }
+    /// The lyrics moving to the next line: one eased glide, no bounce. Under
+    /// Reduce Motion the list jumps and only the colours cross-fade (`fade`).
+    static var lyric: Animation? { reduced ? nil : .smooth(duration: 0.4) }
+    static let fade: Animation = .easeOut(duration: 0.2)
     /// The "+200 ml" label rising from a gauge's button.
     static let floatSecs = 1.1
     static var float: Animation? { reduced ? nil : .easeOut(duration: floatSecs) }

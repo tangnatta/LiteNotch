@@ -266,7 +266,20 @@ private struct SyncedLyrics: View {
         }
     }
 
-    @ViewBuilder private func line(_ i: Int) -> some View {
+    private func line(_ i: Int) -> some View {
+        // Every line is laid out in the current line's font and the others
+        // scaled down, so a line change only scales and recolours: changing
+        // the font reflowed the list mid-glide and made it jump.
+        let on = i == current
+        return content(i)
+            .scaleEffect(on ? 1 : Self.dimScale, anchor: .leading)
+            .animation(motion.on ? NMotion.fade : NMotion.lyric, value: on)
+    }
+
+    /// `.lyricDim` over `.lyric`, the size the other lines are drawn at.
+    static let dimScale = NType.lyricDim.size / NType.lyric.size
+
+    @ViewBuilder private func content(_ i: Int) -> some View {
         if i == current, !snapshot, !lines[i].words.isEmpty {
             WordFill(
                 text: lines[i].text,
@@ -281,7 +294,7 @@ private struct SyncedLyrics: View {
 
     private func plainLine(_ i: Int) -> some View {
         VText(lines[i].text.isEmpty ? "\u{266A}" : lines[i].text)
-            .nfont(i == current ? .lyric : .lyricDim)
+            .nfont(.lyric)
             .foregroundStyle(i == current ? NT.text1 : NT.text3)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -298,7 +311,7 @@ private struct SyncedLyrics: View {
             }
             .onAppear { proxy.scrollTo(current ?? 0, anchor: UnitPoint(x: 0, y: 0.3)) }
             .onChange(of: current) { _, c in
-                withAnimation(NMotion.base) {
+                withAnimation(NMotion.lyric) {
                     proxy.scrollTo(c ?? 0, anchor: UnitPoint(x: 0, y: 0.3))
                 }
             }

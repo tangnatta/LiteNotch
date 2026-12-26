@@ -849,19 +849,16 @@ private struct CardFrameReporter: View {
     let model: PanelState
     /// The stack's first kind.
     let stack: TileKind
+    @State private var owner = UUID()
 
     var body: some View {
         GeometryReader { g in
             let frame = g.frame(in: .global)
             Color.clear
-                .onAppear { report(frame) }
-                .onChange(of: frame) { _, f in report(f) }
-                .onDisappear { model.homeStackFrames[stack] = nil }
+                .onAppear { model.reportStackFrame(stack, frame, owner: owner) }
+                .onChange(of: frame) { _, f in model.reportStackFrame(stack, f, owner: owner) }
+                .onDisappear { model.dropStackFrame(stack, owner: owner) }
         }
-    }
-
-    private func report(_ f: CGRect) {
-        model.homeStackFrames[stack] = f
     }
 }
 

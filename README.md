@@ -11,6 +11,37 @@ sessions and approvals. Point at the notch to open it.
 > **Early beta** for Apple silicon, macOS 14+. About 15 MB of memory and
 > under 0.5 % CPU while idle.
 
+## Testing this preview branch
+
+> This is the `preview/phase5` branch: a test build for colleagues, not a
+> release. Settings it saves still load in the released app.
+
+**What is new here:** Home widgets you can arrange and stack (Classic and
+Cards layouts), a Wellness tab (water, stretch, eye break), synced lyrics on
+the Music tab (from lrclib.net, off until you turn it on), a rich Notes
+editor for Apple Notes, a Utilities tab, keyboard control (Settings ›
+Keyboard), sub-pages you switch with a vertical swipe or ⌥↑/⌥↓, a Privacy
+page, and a lighter Liquid Glass light theme.
+
+**Build and run** (Apple silicon, macOS 14+, Xcode, and Rust through
+`rustup`):
+
+```sh
+git clone -b preview/phase5 https://github.com/tangnatta/LiteNotch.git
+cd LiteNotch
+scripts/build-app.sh          # → dist/LiteNotch.app
+open dist/LiteNotch.app
+```
+
+Quit any installed LiteNotch first. The build is ad-hoc signed, so macOS asks
+again for any permission (Accessibility, Calendars, Automation) after each
+rebuild.
+
+**Still being worked on:** lyrics use more CPU than they should while a line
+changes, typing in a long note uses more memory than it should, and
+word-by-word lyrics are coming. Please report anything odd with a screenshot
+and which display you use (with or without a notch, Attached or Island).
+
 ## Install
 
 You need an Apple silicon Mac with macOS 14 or later, and Homebrew. There are

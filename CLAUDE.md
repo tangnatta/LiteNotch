@@ -879,8 +879,8 @@ what was Settings › Day, first in the section: two sections overlapped,
   applies. It is darkened a little in the dark scheme
   (`NT.glassDarkTint`, `PanelFill`; Dec 2026): untinted dark glass let a
   bright window behind wash out the panel's text. In the light scheme it
-  is lightened (`NT.glassLightTint`, white 50 %) and light tiles become
-  white 55 % (`NB.setGlass`, set with the accent from each view model):
+  is lightened (`NT.glassLightTint`, white 15 %; 50 % looked opaque, not glass) and light tiles become
+  white 30 % (`NB.setGlass`, set with the accent from each view model):
   untinted light glass over a dark desktop read grey, Terminal text showed
   through the tab bar and sidebar, and opaque white cards looked pasted on
   (Dec 2026; seen in bench-build screenshots, light, Attached and Island,

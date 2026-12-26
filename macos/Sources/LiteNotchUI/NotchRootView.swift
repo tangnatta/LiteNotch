@@ -1014,6 +1014,9 @@ struct ExpandedView: View {
                             case .wellness: WellnessTab(vm: vm, model: model)
                             }
                         }
+                        // Every page fills the area, so the leaving and arriving
+                        // pages slide by the same width and never overlap.
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                         .id(model.tab)
                         .transition(TabPush.transition(model))
                     }

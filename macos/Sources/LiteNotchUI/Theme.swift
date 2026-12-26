@@ -172,7 +172,7 @@ enum NT {
     static let glassDarkTint = Color(white: 0.08).opacity(0.4)
     /// Its light twin: untinted light glass over a dark desktop read grey
     /// and let dark text behind show through the tab bar (Dec 2026).
-    static let glassLightTint = Color.white.opacity(0.5)
+    static let glassLightTint = Color.white.opacity(0.15)
     /// Stars, words and handles drawn on a sky picture (`DayHoursPicker`),
     /// which is opaque and so the same in both schemes.
     static let skyInk = Color.white
@@ -619,7 +619,7 @@ enum NB {
     /// on (Dec 2026). Dark keeps its grey either way.
     private(set) static var tile = solidTile
     private static let solidTile = dynamic(0x1C1C1E, light: .white)
-    private static let glassTile = dynamic(0x1C1C1E, light: NSColor(white: 1, alpha: 0.55))
+    private static let glassTile = dynamic(0x1C1C1E, light: NSColor(white: 1, alpha: 0.3))
     /// Set with the accent from each view model: whether the panel is glass.
     static func setGlass(_ on: Bool) { tile = on ? glassTile : solidTile }
     /// The hairline round a light tile (`tileBackground`); none on black.

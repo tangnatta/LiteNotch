@@ -133,7 +133,7 @@ extension PanelState {
             let j = (i + (step.forward ? 1 : -1) + tabs.count) % tabs.count
             selectTab(tabs[j], forward: step.forward)
         case .vertical:
-            if tab == .timer || tab == .agents {
+            if tab == .timer || tab == .agents || tab == .music {
                 if step.steep { paneSwipe(forward: step.forward, from: start, room: room) }
                 return
             }
@@ -171,7 +171,7 @@ extension PanelState {
         }
     }
 
-    /// Up/down on Timer and Agents: one pane per gesture, stopping at the
+    /// Up/down on Timer, Agents and Music: one pane per gesture, stopping at the
     /// ends. Over the dots it always turns; elsewhere only once the list
     /// there cannot scroll that way (at its end, or it fits).
     private func paneSwipe(forward: Bool, from start: CGPoint?, room: SwipeTracker.Room) {
@@ -186,7 +186,7 @@ extension PanelState {
         stepSubPage(forward: d > 0)
     }
 
-    /// The shown tab's next or previous sub-page (Timer's and Agents' panes,
+    /// The shown tab's next or previous sub-page (Timer's and Agents' panes, Music's Cover | Lyrics,
     /// Wellness' Overview | All numbers), stopping at the ends; the one
     /// place a swipe and ⌥↑ ⌥↓ change sub-page. False when there is none.
     @discardableResult
@@ -199,6 +199,10 @@ extension PanelState {
             guard !sessionDrilledIn, let p = PaneRail<AgentsPane>.step(AgentsPane.allCases, agentsPane, forward: forward)
             else { return false }
             showPane(forward: forward) { self.agentsPane = p }
+        case .music:
+            // Cover, then Lyrics; only while something plays (else there is one page).
+            guard view?.media != nil, forward != lyricsOpen else { return false }
+            showPane(forward: forward) { self.setLyrics(forward) }
         case .wellness:
             guard forward != wellnessNumbers else { return false }
             showWellness(numbers: forward)

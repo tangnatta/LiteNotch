@@ -33,7 +33,8 @@ private final class Harness {
     private let defaults: UserDefaults
     private let savedDefaults = PanelState.lyricsDefaults
 
-    init(displays: Int) throws {
+    /// `playing`: a stand-in track (scripts/bench/nowplaying-fake.c), built here.
+    init(displays: Int, playing: Bool = false) throws {
         home = URL(fileURLWithPath: "/tmp/ln-e2e-\(UUID().uuidString.prefix(8))")
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         let suite = "dev.litenotch.tests.e2e"
@@ -41,13 +42,22 @@ private final class Harness {
         defaults.removePersistentDomain(forName: suite)
         PanelState.lyricsDefaults = defaults
         model = AppModel(bridge: bridge)
-        let config: [String: String] = [
+        var config: [String: String] = [
             "home": home.path,
             "cli_path": "/usr/bin/true",
             "data_dir": home.appendingPathComponent("data").path,
             // Never lrclib.net: any lyrics request is answered from this file.
             "lyrics_file": home.appendingPathComponent("no-lyrics").path,
         ]
+        if playing {
+            let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+                .appendingPathComponent("../../../scripts/bench/nowplaying-fake.c").standardized.path
+            let lib = home.appendingPathComponent("np.dylib").path
+            let cc = try Process.run(URL(fileURLWithPath: "/usr/bin/clang"), arguments: ["-dynamiclib", "-o", lib, source])
+            cc.waitUntilExit()
+            guard cc.terminationStatus == 0 else { throw XCTSkip("could not build the stand-in player") }
+            config["nowplaying_lib"] = lib
+        }
         let json = try XCTUnwrap(String(data: JSONSerialization.data(withJSONObject: config), encoding: .utf8))
         let context = Unmanaged.passUnretained(model).toOpaque()
         guard json.withCString({ ln_start($0, deliver, context) }) else {
@@ -194,6 +204,39 @@ final class ScenarioTests: XCTestCase {
         h.settle("back on Music")
         h.removeDisplay(b)
         h.settle("display removed")
+        XCTAssertNil(h.model.view?.lyrics)
+    }
+
+    /// Music's Cover | Lyrics as sub-pages (swipe, ⌥↑ ⌥↓) on two displays:
+    /// the core shows lyrics exactly while a panel shows the Lyrics page
+    /// (`settle` checks it after every step).
+    func testMusicSubPagesKeepTheCoreInStep() throws {
+        h = try Harness(displays: 2, playing: true)
+        try XCTUnwrap(h.wait(timeout: 10) { $0.view?.media != nil }, "the stand-in track never played")
+        let (a, b) = (h.panels[0], h.panels[1])
+        a.open()
+        a.selectTab(.music)
+        h.settle("a on Music")
+        a.swiped(SwipeTracker.Step(axis: .vertical, forward: true), from: nil)
+        h.settle("a swiped to Lyrics")
+        XCTAssertTrue(a.lyricsOpen)
+        XCTAssertNotNil(h.model.view?.lyrics)
+        b.open()
+        b.selectTab(.music)
+        h.settle("b on Music")
+        a.pagePressed(-1)
+        h.spin(0.1)
+        h.settle("a back to Cover with ⌥↑")
+        XCTAssertFalse(a.lyricsOpen)
+        XCTAssertNil(h.model.view?.lyrics, "the choice is one, so b shows the cover too")
+        b.stepSubPage(forward: true)
+        h.spin(0.1)
+        h.settle("b to Lyrics")
+        a.close()
+        h.settle("a closed")
+        XCTAssertNotNil(h.model.view?.lyrics, "b still shows them")
+        b.selectTab(.home)
+        h.settle("b left Music")
         XCTAssertNil(h.model.view?.lyrics)
     }
 

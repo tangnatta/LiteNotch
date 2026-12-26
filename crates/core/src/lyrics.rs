@@ -198,6 +198,14 @@ pub fn parse_answer(body: &str) -> Option<LyricsView> {
             .and_then(Value::as_str)
             .filter(|s| !s.trim().is_empty())
     };
+    // Word timings come only in `lyricsfile` (with `hasWordSync`); it wins
+    // over `syncedLyrics`, which carries line times only.
+    if let Some(lines) = text("lyricsfile")
+        .map(|y| parse_lrc(&lyricsfile_to_lrc(y)))
+        .filter(|l| !l.is_empty())
+    {
+        return Some(LyricsView::Synced { lines });
+    }
     if let Some(lines) = text("syncedLyrics")
         .map(parse_lrc)
         .filter(|l| !l.is_empty())
@@ -212,6 +220,132 @@ pub fn parse_answer(body: &str) -> Option<LyricsView> {
         return Some(LyricsView::Instrumental);
     }
     Some(LyricsView::NotFound)
+}
+
+/// A YAML scalar as LRCLIB writes it: double-quoted with `\"` and `\\`
+/// escapes (and `\n`, `\t`, made spaces), single-quoted, or plain.
+fn yaml_scalar(v: &str) -> String {
+    let v = v.trim();
+    if let Some(q) = v.strip_prefix('"') {
+        let mut out = String::new();
+        let mut chars = q.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '"' => break,
+                '\\' => match chars.next() {
+                    Some('n' | 't' | 'r') => out.push(' '),
+                    Some(e) => out.push(e),
+                    None => break,
+                },
+                c => out.push(c),
+            }
+        }
+        return out;
+    }
+    if let Some(q) = v.strip_prefix('\'') {
+        return q.strip_suffix('\'').unwrap_or(q).replace("''", "'");
+    }
+    v.to_string()
+}
+
+fn lrc_time(ms: u64) -> String {
+    format!("{:02}:{:02}.{:03}", ms / 60_000, ms / 1000 % 60, ms % 1000)
+}
+
+/// LRCLIB's `lyricsfile` (YAML: `lines`, each `text`, `start_ms` and
+/// `words`, each `text` and `start_ms`) as enhanced LRC, so it is parsed,
+/// sanitized and capped like any other. Only that shape is read; other keys
+/// are skipped, and a line or word with no start is left out.
+pub fn lyricsfile_to_lrc(yaml: &str) -> String {
+    #[derive(Default)]
+    struct Line {
+        text: String,
+        at: Option<u64>,
+        words: Vec<(String, Option<u64>)>,
+    }
+    let mut lines: Vec<Line> = Vec::new();
+    let mut in_lines = false;
+    for raw in yaml.lines().take(20_000) {
+        let indent = raw.len() - raw.trim_start().len();
+        let t = raw.trim();
+        if indent == 0 && !t.starts_with('-') {
+            in_lines = t == "lines:";
+            continue;
+        }
+        if !in_lines {
+            continue;
+        }
+        let (item, body) = match t.strip_prefix("- ") {
+            Some(b) => (true, b),
+            None => (false, t),
+        };
+        let Some((key, value)) = body.split_once(':') else {
+            continue;
+        };
+        match (indent, item, key.trim()) {
+            (0, true, k) => {
+                lines.push(Line::default());
+                if k == "text" {
+                    if let Some(l) = lines.last_mut() {
+                        l.text = yaml_scalar(value);
+                    }
+                }
+            }
+            (2, false, "text") => {
+                if let Some(l) = lines.last_mut() {
+                    l.text = yaml_scalar(value);
+                }
+            }
+            (2, false, "start_ms") => {
+                if let Some(l) = lines.last_mut() {
+                    l.at = value.trim().parse().ok();
+                }
+            }
+            (2, true, k) => {
+                if let Some(l) = lines.last_mut() {
+                    let text = if k == "text" {
+                        yaml_scalar(value)
+                    } else {
+                        String::new()
+                    };
+                    l.words.push((text, None));
+                }
+            }
+            (4, false, k) => {
+                if let Some(w) = lines.last_mut().and_then(|l| l.words.last_mut()) {
+                    match k {
+                        "text" => w.0 = yaml_scalar(value),
+                        "start_ms" => w.1 = value.trim().parse().ok(),
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = String::new();
+    for l in lines {
+        let Some(at) = l.at else { continue };
+        out.push('[');
+        out.push_str(&lrc_time(at));
+        out.push(']');
+        let words: Vec<_> = l
+            .words
+            .iter()
+            .filter_map(|(t, a)| Some((t, (*a)?)))
+            .collect();
+        if words.is_empty() {
+            out.push_str(&l.text.replace(['\n', '\r'], " "));
+        }
+        for (t, a) in words {
+            out.push('<');
+            out.push_str(&lrc_time(a));
+            out.push('>');
+            out.push_str(&t.replace(['\n', '\r'], " "));
+        }
+        out.push('\n');
+    }
+    out
 }
 
 /// `[mm:ss.xx]` (or `[mm:ss]`, `[mm:ss.xxx]`) to milliseconds.
@@ -408,6 +542,62 @@ mod tests {
         assert_eq!(w(&lines[4]), vec![(60_500, "Again".into())]);
         // Plain lines carry no `words` key.
         assert!(!serde_json::to_string(&lines[1]).unwrap().contains("words"));
+    }
+
+    #[test]
+    fn lyricsfile_words_win_over_synced_lyrics() {
+        // Trimmed from LRCLIB's /api/get/1000 (Dec 2026), plus an escape,
+        // an unknown key, a line with no start and a line with no words.
+        let yaml = r#"version: "1.0"
+metadata:
+  title: Mastermind
+  duration_ms: 191039
+lines:
+- text: "Once upon a time "
+  start_ms: 8719
+  end_ms: 16274
+  words:
+  - text: "Once "
+    start_ms: 8719
+    end_ms: 8980
+    extra: 1
+  - text: "upon "
+    start_ms: 8980
+  - text: "a \"time\" "
+    start_ms: 9462
+- text: "no start"
+  words: []
+- text: 'It''s plain'
+  start_ms: 20000
+"#;
+        let body = serde_json::json!({
+            "syncedLyrics": "[00:08.72]Once upon a time\n[00:20.00]It's plain",
+            "lyricsfile": yaml,
+            "hasWordSync": true,
+        })
+        .to_string();
+        let Some(LyricsView::Synced { lines }) = parse_answer(&body) else {
+            panic!("not synced")
+        };
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].at_ms, 8719);
+        assert_eq!(lines[0].text, "Once upon a \"time\"");
+        assert_eq!(
+            lines[0].words.iter().map(|w| w.at_ms).collect::<Vec<_>>(),
+            vec![8719, 8980, 9462]
+        );
+        assert_eq!(
+            (lines[1].text.as_str(), lines[1].words.len()),
+            ("It's plain", 0)
+        );
+        // Malformed or empty: syncedLyrics as before.
+        let body =
+            serde_json::json!({"syncedLyrics": "[00:01.00]A", "lyricsfile": "lines: nonsense"})
+                .to_string();
+        let Some(LyricsView::Synced { lines }) = parse_answer(&body) else {
+            panic!("not synced")
+        };
+        assert_eq!(lines[0].text, "A");
     }
 
     #[test]

@@ -300,6 +300,13 @@ public enum TimerPane: String, CaseIterable, Equatable {
     var index: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
 
+/// Music's two sub-pages; which one shows is `PanelState.lyricsOpen`.
+public enum MusicPane: CaseIterable, Equatable {
+    case cover, lyrics
+
+    static func title(_ p: MusicPane) -> String { p == .cover ? "Cover" : "Lyrics" }
+}
+
 // MARK: - Screen colour sampler
 
 /// Picks one colour from the screen; `done` gets upper-case sRGB `#RRGGBB`,

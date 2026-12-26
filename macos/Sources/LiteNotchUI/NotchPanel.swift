@@ -344,7 +344,8 @@ public final class NotchPanelController {
             let inSuper = host.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
             let hit = host.hitTest(inSuper)
             e.swipeInside = hit != nil
-            e.swipeRoom = Self.room(hit?.enclosingScrollView)
+            // The lyrics' lines are layers that scroll themselves.
+            e.swipeRoom = (hit as? LyricsStackNSView)?.room ?? Self.room(hit?.enclosingScrollView)
         }
         let step = e.swipe.feed(
             dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, phase: phase, at: point)

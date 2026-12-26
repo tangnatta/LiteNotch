@@ -1012,7 +1012,12 @@ what was Settings › Day, first in the section: two sections overlapped,
   switch stays at the top right above the words, the song on the left (72 pt artwork, title, artist,
   `MediaProgress`, controls), the words on the right. The tab bar was first
   replaced by a slim bar holding only the switch; the user asked to keep it
-  (Dec 2026). Esc, the switch,
+  (Dec 2026). Cover and Lyrics are Music's sub-pages (Dec 2026, asked for;
+  `MusicPane`, `PaneRail` dots, `paneSlide`, `PanelState.stepSubPage`): a
+  vertical two-finger swipe, ⌥↑ ⌥↓, the dots or the switch change them,
+  only while something plays. In Lyrics the lines scroll first; the swipe
+  switches over the dots or once they cannot scroll that way, as in Agents.
+  `setLyrics` stays the one owner of the choice. Esc, the switch,
   another tab or closing the panel ends it (`setLyrics(false)` sends
   `lyrics_show`). The core carries `lyrics` in the view model only while
   the view is on screen. **When it asks:** only while the view is on screen
@@ -1031,22 +1036,44 @@ what was Settings › Day, first in the section: two sections overlapped,
   `Retry-After` seconds, at least 60, at most an hour. **Parsing** in the
   core: LRC `[mm:ss.xx]` stamps, several per line, `[offset:]` and other tags
   and unstamped lines skipped, sorted; else `plainLyrics`; else the
-  `instrumental` flag; each line sanitized (`agent::sanitize`), 400 lines of
+  `instrumental` flag; LRCLIB's `lyricsfile` comes first when present
+  (Dec 2026: its word timings are only there, with `hasWordSync`, never in
+  `syncedLyrics`; the user found it): a YAML document whose `lines` each
+  have `text`, `start_ms` and `words` (`text`, `start_ms`), read by a small
+  parser for exactly that shape (`lyricsfile_to_lrc`, no YAML dependency;
+  double- and single-quoted or plain scalars, other keys skipped, a line or
+  word with no start left out) into enhanced LRC, so it goes through the
+  same parsing, sanitizing and caps; nothing usable falls back to
+  `syncedLyrics`. `end_ms` is not used (a word ends at the next one's
+  start). Mastermind (/api/get/1000) is 30 KB, well inside the 256 KB cap;
+  each line sanitized (`agent::sanitize`), 400 lines of
   200 chars at most. **The shell** works out the current line from the
   position and redraws only at the next line's start (`ChangeSchedule` with
-  future times only, none while paused); the scroll to it is one SwiftUI
-  `scrollTo` animation per line (`NMotion.lyric`, 0.4 s `.smooth`, no
-  bounce), none with Reduce Motion. Every line is laid out in the `.lyric`
-  font and the others drawn scaled to `.lyricDim`'s size
-  (`SyncedLyrics.dimScale`), so a line change only scales and recolours in
-  the same motion (Reduce Motion: a 0.2 s colour fade, `NMotion.fade`); the
-  font switch it replaced reflowed the list mid-glide, which the user
-  found jerky (Dec 2026). The other lines are semibold now, as Apple Music. **Word by word**
+  future times only, none while paused). The lines are Core Animation
+  (`LyricsStackNSView`, Dec 2026): a `CATextLayer` per line near the view
+  (a song has 100+, the rest are not made), all inside one layer that a
+  line change moves with one 0.4 s eased animation (`NMotion.lyricSecs`,
+  `lyricCurve`), the line leaving and the line arriving scaling and
+  recolouring in the same step; everything else is set still. Every line
+  is laid out in the `.lyric` font and the others scaled to `.lyricDim`'s
+  size (`SyncedLyrics.dimScale`), so nothing reflows. The current line sits
+  30 % down (`target`). A two-finger scroll over the lines moves them by
+  hand (`offset(by:)`) until the next line takes them back; `room` tells
+  the sub-page swipe whether they can still scroll. Reduce Motion: they
+  jump and only the colours cross-fade (0.2 s, `NMotion.fadeSecs`). Before,
+  a SwiftUI `scrollTo` with a `.smooth` animation and a `scaleEffect` per
+  line re-rendered the view every frame: the `lyrics` bench went from
+  1.50 % to 8.2 %; cheaper SwiftUI animations measured 1.75–4.85 %, the
+  layers 0.3–1.25 %. A font switch per line, before that, reflowed the list
+  mid-glide, which the user found jerky (Dec 2026). The other lines are semibold now, as Apple Music. **Word by word**
   (Dec 2026): enhanced LRC `<mm:ss.xx>` tags inside a line give
   `SyncedLine.words` (text before the first tag starts with the line, a
   `<…>` that is not a time stays text, empty words such as A2's closing tag
   dropped, a repeated line's words shifted from its earliest stamp; no tags,
-  no `words`). The current line is then `WordFill` (MusicTab.swift): the
+  no `words`). The current line is then `WordFillLayer` (MusicTab.swift), over its layer, adding only the accent copy (the layer draws the line
+  itself, so a fill that fails leaves the plain current line; the fill
+  once drew nothing at all because `NSLayoutManager` holds its text
+  storage weakly and it was freed, so `layout` returns it too): the
   text drawn by TextKit, an accent copy under a mask of one bar per word,
   each bar one Core Animation `transform.scale.x` animation over its span
   (`LyricsText.wordSpans`: to the next word, the last to the next line, at
@@ -1055,8 +1082,9 @@ what was Settings › Day, first in the section: two sections overlapped,
   its start. Snapshots draw the plain line. LRCLIB's search for "Never Gonna
   Give You Up" by Rick Astley (20 results, Dec 2026) had no word tags in
   any `syncedLyrics`, nor did 160 results for eight more popular songs
-  and "karaoke"/"enhanced" (Dec 26, 2026), so this is unit-tested only and not yet seen with real
-  data. Plain lyrics are a
+  and "karaoke"/"enhanced" (Dec 26, 2026): the word timings were in
+  `lyricsfile` all along (see Parsing). The real Mastermind answer parses to
+  42 lines, all with words; not yet seen in the running app. Plain lyrics are a
   list the user scrolls. States: off (with the privacy sentence and Turn
   on), looking up, none found, failed (Try again), instrumental, nothing to
   look up. Text is `Text(verbatim:)`. The Cover | Lyrics choice sticks
@@ -2159,7 +2187,8 @@ alone and only that result counts. `--serial` runs them one at a time:
 | pair | two countdowns side by side in the closed notch | ≤ 1.0 % | ≤ 30 MB |
 | body | the panel open on Home showing the water and stretch gauges (wave animating) | ≤ 1.5 % | ≤ 40 MB |
 | bodyclosed | the closed notch showing the water gauge (redrawn once per percent) | ≤ 1.0 % | ≤ 30 MB |
-| lyrics | the panel open on Music in the lyrics view, a stand-in track with stand-in synced lyrics (a line every 4 s; no network). Dec 2026: 0.65 %, 28 MB | ≤ 1.5 % | ≤ 40 MB |
+| lyrics | the panel open on Music in the lyrics view, a stand-in track with stand-in synced lyrics (a line every 4 s; no network). Dec 2026: 0.65 %, 28 MB; 8.2 % with the SwiftUI glide, 0.30–1.25 % and 25–33 MB with the Core Animation one (load 7–11) | ≤ 1.5 % | ≤ 40 MB |
+| lyricswords | the same, every line with word timings (a word every 0.5 s, a line every 4 s), so the word-by-word fill runs all the time. Its stand-in is a `lyricsfile` answer. Dec 2026: 0.05–1.05 %, 27 MB (load 7–11) | ≤ 1.5 % | ≤ 40 MB |
 | homemusic | the panel open on Home with a wide music tile playing (progress ring, time left each second). Dec 2026: 0.05–0.10 %, 26 MB | ≤ 1.5 % | ≤ 40 MB |
 | dayover | the closed notch on day progress after the day ended (every icon change past; `ChangeSchedule` hands SwiftUI only times to come, `.explicit` with past ones redrew nonstop) | ≤ 1.0 % | ≤ 30 MB |
 | notes | the panel open on the Notes tab, a 200-line note (styles, three lists, a table; `BenchNotesSource`, never the real Notes) in the editor, keyboard held as after a click. Dec 2026: 0.05 %, 28 MB | ≤ 1.5 % | ≤ 40 MB |

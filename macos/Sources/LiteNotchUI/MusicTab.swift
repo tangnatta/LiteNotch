@@ -142,6 +142,26 @@ enum LyricsText {
         return m.playing ? p + max(0, nowMs - m.positionAtMs) : p
     }
 
+    /// Each word's span in song time, start to end: to the next word's start,
+    /// the last one to the next line's (at most `lastWordMs` after its start).
+    static let lastWordMs = 1500
+    static func wordSpans(_ words: [LyricsView.Word], nextAtMs: Int?) -> [(start: Int, end: Int)] {
+        words.indices.map { i in
+            let s = words[i].atMs
+            let next = i + 1 < words.count ? words[i + 1].atMs : min(nextAtMs ?? .max, s + lastWordMs)
+            return (s, max(s, next))
+        }
+    }
+
+    /// How much of each word is filled at `posMs`, 0 to 1.
+    static func wordFill(_ spans: [(start: Int, end: Int)], posMs: Int) -> [Double] {
+        spans.map { sp in
+            if posMs >= sp.end { return 1 }
+            if posMs <= sp.start { return 0 }
+            return Double(posMs - sp.start) / Double(sp.end - sp.start)
+        }
+    }
+
     /// Wall times at which the next lines start, while playing; none paused.
     static func changeTimes(_ lines: [LyricsView.Line], media m: MediaView) -> [Int] {
         guard m.playing, let p = m.positionMs else { return [] }
@@ -188,7 +208,7 @@ struct LyricsPage: View {
         if let l, l.state == .synced, !l.lines.isEmpty {
             TimelineView(ChangeSchedule(timesMs: snapshot ? [] : LyricsText.changeTimes(l.lines, media: media))) { ctx in
                 SyncedLyrics(
-                    lines: l.lines,
+                    lines: l.lines, media: media,
                     current: LyricsText.current(l.lines, posMs: LyricsText.position(media, nowMs: clock.ms(ctx.date))))
             }
         } else if let l, l.state == .plain {
@@ -225,8 +245,12 @@ struct LyricsPage: View {
 /// The lines, the current one large and white, scrolled so it stays in view.
 private struct SyncedLyrics: View {
     let lines: [LyricsView.Line]
+    let media: MediaView
     let current: Int?
     @Environment(\.isSnapshot) private var snapshot
+    @Environment(\.clock) private var clock
+    @Environment(\.colorScheme) private var scheme
+    @ObservedObject private var motion = ReduceMotion.shared
 
     var body: some View {
         if snapshot {
@@ -242,7 +266,20 @@ private struct SyncedLyrics: View {
         }
     }
 
-    private func line(_ i: Int) -> some View {
+    @ViewBuilder private func line(_ i: Int) -> some View {
+        if i == current, !snapshot, !lines[i].words.isEmpty {
+            WordFill(
+                text: lines[i].text,
+                spans: LyricsText.wordSpans(lines[i].words, nextAtMs: i + 1 < lines.count ? lines[i + 1].atMs : nil),
+                words: lines[i].words.map(\.text), media: media, nowMs: clock.ms(), stepped: motion.on,
+                base: NSColor(NT.text1).resolved(dark: scheme == .dark),
+                fill: NSColor(NT.accentText).resolved(dark: scheme == .dark))
+        } else {
+            plainLine(i)
+        }
+    }
+
+    private func plainLine(_ i: Int) -> some View {
         VText(lines[i].text.isEmpty ? "\u{266A}" : lines[i].text)
             .nfont(i == current ? .lyric : .lyricDim)
             .foregroundStyle(i == current ? NT.text1 : NT.text3)
@@ -266,5 +303,146 @@ private struct SyncedLyrics: View {
                 }
             }
         }
+    }
+}
+
+/// The line being sung, filled word by word in the accent colour. The fill is
+/// one Core Animation animation per word (a bar under a mask), started again
+/// only when the position or play state changes; paused it stands still.
+/// Reduce Motion: each word fills at once when it starts.
+private struct WordFill: NSViewRepresentable {
+    let text: String
+    let spans: [(start: Int, end: Int)]
+    let words: [String]
+    let media: MediaView
+    let nowMs: Int
+    let stepped: Bool
+    let base: CGColor
+    let fill: CGColor
+
+    func makeNSView(context: Context) -> WordFillNSView { WordFillNSView(frame: .zero) }
+
+    func updateNSView(_ view: WordFillNSView, context: Context) {
+        view.configure(self)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: WordFillNSView, context: Context) -> CGSize? {
+        let w = proposal.width ?? 300
+        return CGSize(width: w, height: WordFillNSView.layout(text, width: w).height)
+    }
+}
+
+final class WordFillNSView: NSView {
+    private let baseLayer = CALayer()
+    private let fillLayer = CALayer()
+    private let mask = CALayer()
+    private var anchor: [AnyHashable]?
+    private var spec: (text: String, words: [String], spans: [(start: Int, end: Int)], base: CGColor, fill: CGColor)?
+    private var media: MediaView?
+    private var nowMs = 0
+    private var stepped = false
+
+    override var isFlipped: Bool { true }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        fillLayer.mask = mask
+        layer?.addSublayer(baseLayer)
+        layer?.addSublayer(fillLayer)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    static let font = NSFont.systemFont(ofSize: NType.lyric.size, weight: .semibold)
+
+    /// The text laid out at `width`, as AppKit wraps it.
+    static func layout(_ text: String, width: CGFloat) -> (manager: NSLayoutManager, height: CGFloat) {
+        let storage = NSTextStorage(string: text, attributes: [.font: font])
+        let manager = NSLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        manager.addTextContainer(container)
+        storage.addLayoutManager(manager)
+        manager.ensureLayout(for: container)
+        return (manager, ceil(manager.usedRect(for: container).height))
+    }
+
+    fileprivate func configure(_ v: WordFill) {
+        spec = (v.text, v.words, v.spans, v.base, v.fill)
+        media = v.media
+        nowMs = v.nowMs
+        stepped = v.stepped
+        rebuild()
+    }
+
+    override func layout() {
+        super.layout()
+        rebuild()
+    }
+
+    private func rebuild() {
+        guard let spec, let media, bounds.width > 0 else { return }
+        let key: [AnyHashable] = [
+            spec.text, bounds.width, bounds.height, media.positionMs, media.positionAtMs, media.playing, stepped,
+            spec.fill, spec.base,
+        ]
+        if key == anchor { return }
+        anchor = key
+        let (manager, _) = Self.layout(spec.text, width: bounds.width)
+        let size = bounds.size
+        let image = { (color: CGColor) in
+            NSImage(size: size, flipped: true) { _ in
+                if let storage = manager.textStorage {
+                    storage.addAttribute(
+                        .foregroundColor, value: NSColor(cgColor: color) ?? .white,
+                        range: NSRange(location: 0, length: storage.length))
+                }
+                manager.drawGlyphs(forGlyphRange: NSRange(location: 0, length: manager.numberOfGlyphs), at: .zero)
+                return true
+            }
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        baseLayer.frame = bounds
+        baseLayer.contents = image(spec.base)
+        fillLayer.frame = bounds
+        fillLayer.contents = image(spec.fill)
+        mask.frame = bounds
+        mask.sublayers = nil
+        let pos = LyricsText.position(media, nowMs: nowMs)
+        let fills = LyricsText.wordFill(spec.spans, posMs: pos)
+        let now = mask.convertTime(CACurrentMediaTime(), from: nil)
+        var at = 0
+        for (i, word) in spec.words.enumerated() {
+            let chars = NSRange(location: at, length: (word as NSString).length)
+            at += chars.length
+            let glyphs = manager.glyphRange(forCharacterRange: chars, actualCharacterRange: nil)
+            guard let container = manager.textContainers.first else { continue }
+            manager.enumerateEnclosingRects(
+                forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container
+            ) { rect, _ in
+                let bar = CALayer()
+                bar.backgroundColor = CGColor(gray: 0, alpha: 1)
+                bar.anchorPoint = CGPoint(x: 0, y: 0.5)
+                bar.bounds = CGRect(origin: .zero, size: rect.size)
+                bar.position = CGPoint(x: rect.minX, y: rect.midY)
+                let f = self.stepped ? (fills[i] > 0 ? 1 : 0) : fills[i]
+                bar.transform = CATransform3DMakeScale(CGFloat(max(f, 0.0001)), 1, 1)
+                if media.playing, fills[i] < 1, !(self.stepped && fills[i] > 0) {
+                    let span = spec.spans[i]
+                    let anim = CABasicAnimation(keyPath: "transform.scale.x")
+                    anim.fromValue = 0.0001
+                    anim.toValue = 1
+                    anim.beginTime = now + Double((self.stepped ? max(span.start, pos) : span.start) - pos) / 1000
+                    anim.duration = self.stepped ? 0.001 : Double(max(1, span.end - span.start)) / 1000
+                    anim.fillMode = .both
+                    anim.isRemovedOnCompletion = false
+                    bar.add(anim, forKey: "fill")
+                }
+                self.mask.addSublayer(bar)
+            }
+        }
+        CATransaction.commit()
     }
 }

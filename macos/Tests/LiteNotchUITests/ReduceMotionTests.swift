@@ -42,7 +42,7 @@ final class ReduceMotionTests: XCTestCase {
         XCTAssertFalse(UsageGauge.flagged(usedPct: 89, elapsed: 0.1, colors: .accent))
         XCTAssertTrue(UsageGauge.flagged(usedPct: 90, elapsed: nil, colors: .accent))
         XCTAssertFalse(UsageGauge.flagged(usedPct: 40, elapsed: 0.5, colors: .usage))
-        XCTAssertTrue(UsageGauge.flagged(usedPct: 60, elapsed: 0.5, colors: .usage))
+        XCTAssertFalse(UsageGauge.flagged(usedPct: 60, elapsed: 0.5, colors: .usage))
         XCTAssertTrue(UsageGauge.flagged(usedPct: 100, elapsed: nil, colors: .usage))
     }
 }

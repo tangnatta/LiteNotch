@@ -1813,11 +1813,17 @@ public struct LyricsView: Codable, Equatable {
         /// When it is sung; nil for plain lyrics.
         public var atMs: Int?
         public var text: String
+        /// Word by word times (enhanced LRC); empty for a plain line.
+        public var words: [Word] = []
+    }
+    public struct Word: Codable, Equatable {
+        public var atMs: Int
+        public var text: String
     }
     public var state: State
     public var lines: [Line] = []
 
-    private struct Synced: Codable { var atMs: Int; var text: String }
+    private struct Synced: Codable { var atMs: Int; var text: String; var words: [Word]? }
     enum CodingKeys: String, CodingKey { case state, lines }
 
     public init(state: State, lines: [Line] = []) {
@@ -1829,7 +1835,7 @@ public struct LyricsView: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         state = try c.decode(State.self, forKey: .state)
         if let synced = try? c.decode([Synced].self, forKey: .lines) {
-            lines = synced.map { Line(atMs: $0.atMs, text: $0.text) }
+            lines = synced.map { Line(atMs: $0.atMs, text: $0.text, words: $0.words ?? []) }
         } else {
             lines = ((try? c.decode([String].self, forKey: .lines)) ?? []).map { Line(atMs: nil, text: $0) }
         }
@@ -1839,7 +1845,7 @@ public struct LyricsView: Codable, Equatable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(state, forKey: .state)
         if state == .synced {
-            try c.encode(lines.map { Synced(atMs: $0.atMs ?? 0, text: $0.text) }, forKey: .lines)
+            try c.encode(lines.map { Synced(atMs: $0.atMs ?? 0, text: $0.text, words: $0.words.isEmpty ? nil : $0.words) }, forKey: .lines)
         } else if state == .plain {
             try c.encode(lines.map(\.text), forKey: .lines)
         }

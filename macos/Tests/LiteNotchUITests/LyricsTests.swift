@@ -7,6 +7,23 @@ import XCTest
 final class LyricsTests: XCTestCase {
     private let lines = [10_000, 20_000, 30_000].map { LyricsView.Line(atMs: $0, text: "l\($0)") }
 
+    func testWordsFillFromTheirStartToTheNextAndDecode() throws {
+        let json =
+            #"{"state":"synced","lines":[{"at_ms":1000,"text":"Never gonna","words":[{"at_ms":1000,"text":"Never "},{"at_ms":1400,"text":"gonna"}]},{"at_ms":5000,"text":"Plain"}]}"#
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        let l = try d.decode(LyricsView.self, from: Data(json.utf8))
+        XCTAssertEqual(l.lines[0].words.map(\.atMs), [1000, 1400])
+        XCTAssertTrue(l.lines[1].words.isEmpty)
+        let spans = LyricsText.wordSpans(l.lines[0].words, nextAtMs: l.lines[1].atMs)
+        // The last word ends at the next line, at most 1.5 s after it starts.
+        XCTAssertEqual(spans.map(\.end), [1400, 2900])
+        XCTAssertEqual(LyricsText.wordSpans(l.lines[0].words, nextAtMs: 1600).map(\.end), [1400, 1600])
+        XCTAssertEqual(LyricsText.wordFill(spans, posMs: 900), [0, 0])
+        XCTAssertEqual(LyricsText.wordFill(spans, posMs: 1200), [0.5, 0])
+        XCTAssertEqual(LyricsText.wordFill(spans, posMs: 3000), [1, 1])
+    }
+
     func testTheCurrentLineIsTheLastOneStarted() {
         XCTAssertNil(LyricsText.current(lines, posMs: 9_999))
         XCTAssertEqual(LyricsText.current(lines, posMs: 10_000), 0)

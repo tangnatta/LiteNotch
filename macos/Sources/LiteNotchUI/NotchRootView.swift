@@ -993,23 +993,28 @@ struct ExpandedView: View {
                     .frame(height: headerHeight)
                     .zIndex(1)
                 if let vm {
-                    Group {
-                        switch model.tab {
-                        case .home: HomeTab(vm: vm, model: model)
-                        case .music: MusicTab(vm: vm, model: model)
-                        case .timer: TimerTab(vm: vm, model: model)
-                        case .clipboard: ClipboardTab(vm: vm, model: model)
-                        case .agents: AgentsTab(vm: vm, model: model)
-                        case .inbox: InboxTab(vm: vm, model: model)
-                        case .settings: SettingsTab(vm: vm, model: model)
-                        case .calendar: CalendarTab(vm: vm, model: model)
-                        case .notes: NotesTab(model: model)
-                        case .mac: MacTab(model: model)
-                        case .wellness: WellnessTab(vm: vm, model: model)
+                    // Pages slide inside the content area, clipped there, not
+                    // through the panel's side margin.
+                    ZStack {
+                        Group {
+                            switch model.tab {
+                            case .home: HomeTab(vm: vm, model: model)
+                            case .music: MusicTab(vm: vm, model: model)
+                            case .timer: TimerTab(vm: vm, model: model)
+                            case .clipboard: ClipboardTab(vm: vm, model: model)
+                            case .agents: AgentsTab(vm: vm, model: model)
+                            case .inbox: InboxTab(vm: vm, model: model)
+                            case .settings: SettingsTab(vm: vm, model: model)
+                            case .calendar: CalendarTab(vm: vm, model: model)
+                            case .notes: NotesTab(model: model)
+                            case .mac: MacTab(model: model)
+                            case .wellness: WellnessTab(vm: vm, model: model)
+                            }
                         }
+                        .id(model.tab)
+                        .transition(TabPush.transition(model))
                     }
-                    .id(model.tab)
-                    .transition(TabPush.transition(model))
+                    .clipped()
                     .padding(.horizontal, ear + 14)
                     .padding(.top, NSpace.m)
                     .padding(.bottom, NPanel.bottomInset)

@@ -103,7 +103,10 @@ enum SettingsSearch {
             ]
         case .notes: return ["Show Notes tab", "Shortcuts while typing in a note"]
         case .utilities:
-            return ["Show Utilities tab", "Speaker", "Microphone", "Headphones", "Homebrew updates", "Battery health", "Build folders"]
+            return [
+                "Show Utilities tab", "Sound devices", "Speaker", "Microphone", "Headphones", "Startup disk", "Battery health",
+                "Updates", "macOS updates", "Homebrew updates", "Clean up", "Build folders", "Projects folder",
+            ]
         case .privacy:
             return [
                 "Usage statistics (stays on this Mac)", "Stored counts", "Check for updates", "Check automatically",
@@ -463,26 +466,51 @@ struct SettingsTab: View {
         }
     }
 
+    /// One group per utility, so each has room for its own choices
+    /// (Dec 2026: the user found them cramped in one list).
     @ViewBuilder private var utilities: some View {
         panel {
             toggle(
                 "Show Utilities tab", $draft.mac.enabled,
                 caption: "Sound devices, free space, caches, downloads and macOS updates.")
-            if !draft.mac.enabled, let audio = model.app?.audio {
-                AudioGroup(devices: audio)
-            }
-            if draft.mac.enabled {
-                toggle(
-                    "Homebrew updates", $draft.mac.brew,
-                    caption:
-                        "The Utilities tab lists what Homebrew could upgrade. Runs Homebrew\u{2019}s own brew command. LiteNotch never upgrades anything."
-                )
+        }
+        // Here even with the tab off: the only other place to pick them.
+        if let audio = model.app?.audio {
+            header("Sound devices")
+            panel { AudioRows(devices: audio) }
+        }
+        if draft.mac.enabled {
+            header("Startup disk")
+            panel {
                 toggle(
                     "Battery health", $draft.mac.batteryHealth,
-                    caption: "Capacity and charge cycles, in the Utilities tab.")
+                    caption: "Capacity and charge cycles, under the disk.")
+            }
+            header("Updates")
+            panel {
+                row("macOS updates", caption: "Checked when the tab opens. Software Update installs them.") {
+                    TextPill(title: "Software Update", tint: NT.text1, height: NControl.small) {
+                        NSWorkspace.shared.open(MacText.softwareUpdateURL)
+                    }
+                }
+                toggle(
+                    "Homebrew updates", $draft.mac.brew,
+                    caption: "Lists what Homebrew could upgrade, with its own brew command. LiteNotch never upgrades anything.")
+            }
+            header("Clean up")
+            panel {
                 toggle(
                     "Build folders", $draft.mac.buildFolders,
                     caption: "Lists build folders inside a folder you choose.")
+                if draft.mac.buildFolders {
+                    row(
+                        "Projects folder",
+                        caption: draft.mac.buildRoot.isEmpty
+                            ? "None chosen yet." : MacText.visible((draft.mac.buildRoot as NSString).abbreviatingWithTildeInPath)
+                    ) {
+                        TextPill(title: "Choose", tint: NT.text1, height: NControl.small) { MacTab.chooseBuildRoot { draft.mac.buildRoot = $0 } }
+                    }
+                }
             }
         }
     }

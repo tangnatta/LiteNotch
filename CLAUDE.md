@@ -236,7 +236,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   and nobody at the Mac gets nothing. Checked with `scripts/sample-sheet.py
   --only peek-thermal`; not tried in the running app.
   Speaker and microphone (Utilities tab, its first group; Settings ›
-  Utilities while the tab is off, so they stay reachable; persona review Dec 2026, 4 of
+  Utilities › Sound devices always, so they stay reachable; persona review Dec 2026, 4 of
   5): Speaker and Microphone pickers set the system's default devices
   (`AudioDevices`, CoreAudio, no permission; aggregate and virtual devices
   such as Zoom's are left out unless in use), and `peek.sound_output` (off
@@ -1266,6 +1266,10 @@ what was Settings › Day, first in the section: two sections overlapped,
 - **Utilities tab** (`settings.mac.enabled`, off by default, Settings ›
   Utilities › Show Utilities tab; called the Mac tab until Dec 2026, and the
   code and saved settings keep `mac`; renamed so sound devices could live there; the icon sits right, after Notes).
+  Settings › Utilities is one group per utility (Sound devices, Startup
+  disk, Updates, Clean up; Dec 2026, the one list was cramped), each with
+  its own controls, the projects folder for build folders included
+  (`MacTab.chooseBuildRoot`, shared with the tab's strip).
   Layout (Dec 2026, from the B2 Utilities mockups): summary tiles that
   fill the 220 pt (audio and disk 90 pt, then macOS updates, Homebrew and
   "can be cleaned" 78 pt, then Downloads and build folders as 36 pt

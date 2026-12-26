@@ -86,6 +86,13 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   caffeine, media, agent, usage, calendar, analytics). Inputs go in with a timestamp (`apply(Input, now_ms)`,
   `hook(json, now_ms)`); `Effect`s come out for the platform layer; `view(now)`
   builds the `ViewModel` the shell renders.
+- **Autorelease pools off the main thread.** The view-model callback runs
+  on the core's own Rust thread, which no run loop or GCD drains, so it
+  decodes inside `autoreleasepool` (`viewCallback`, main.swift); the
+  Calendar queue drains per block, and `osascript`'s output (a note's whole
+  HTML) is read inside one. Freed memory stays with the process as free
+  malloc pages (40–50 % of the zone after a spike), so a peak is paid for
+  until quit: keep ObjC-heavy work off the main thread inside a pool.
 - **Shell ⇄ core** is JSON over three C functions (`crates/app/src/ffi.rs`,
   header in `macos/Sources/CLiteNotch`): `ln_start(config, callback, ctx)`,
   `ln_send(command_json)`, `ln_stop()`. Commands are `state::Command`
@@ -1282,7 +1289,16 @@ what was Settings › Day, first in the section: two sections overlapped,
     the allocator otherwise kept the freed pages and the footprint stayed
     at 50–73 MB; now about 40 MB (16 MB before the tab was opened). Short
     spikes of 85–92 MB remain while the tab opens and closes. Measured with
-    `sample` on the release build; no bench scenario scrolls.
+    `sample` on the release build. Bench `calendarscroll` now scrolls the
+    real list with wheel events over a stand-in calendar (`CalendarBench`,
+    ten events a day). The user measured +191 MB peak scrolling with real
+    calendars (Dec 2026); the stand-in peaks at 73–85 MB, about 40 of it
+    SwiftUI building the tab, so the rest came from what the stand-in does
+    not do: `EventKitSource`'s reads ran on a queue with no autorelease
+    pool per block, so each read's EKEvents stayed until the thread went
+    idle, read after read while scrolling. Its queue now drains per block
+    (`autoreleaseFrequency: .workItem`). Not measured against a real
+    calendar (a bench run never asks for one).
     Today is always a day of the list and the strip, empty or not
     (`CalendarText.withToday`, "Nothing today"). Ended events are dimmed
     on their own day; one still running counts as today; all-day events
@@ -2236,8 +2252,19 @@ alone and only that result counts. `--serial` runs them one at a time:
 | notes | the panel open on the Notes tab, a 200-line note (styles, three lists, a table; `BenchNotesSource`, never the real Notes) in the editor, keyboard held as after a click. Dec 2026: 0.05 %, 28 MB | ≤ 1.5 % | ≤ 40 MB |
 | notestyping | the same, typing a key every 0.15 s (a Return every 40, `LITENOTCH_BENCH_NOTES_TYPE`). Dec 2026: 4.9–5.6 %, 28 MB; restyling the whole note on each key measured 16.8 %, so only the edited paragraphs are restyled (`RichNoteText.restyle(_:in:)`). CI's runner then measured 8.05 % alone and 20 % beside the others; most of it was SwiftUI rebuilding the Notes pane on every key, because typing republished the open note. Typing now publishes only when the title line (the header) changes (`NotesStore.changed`): 1.5–2.3 % here. Without the keyboard held the panel closed whenever the pointer was elsewhere and the run measured nothing | ≤ 8.0 % | ≤ 40 MB |
 | tabs (by name only, not in CI) | the panel open, changing to the next tab every second (the page slide and the tab bar's pill running all the time; `LITENOTCH_BENCH_TABS`). Dec 2026, alone: main's fade 6.1–6.6 %; the slide via `.push` on `NMotion.base` 21 %, on `NMotion.fast` 8.3 %; `TabPush` (offset in `visualEffect`, `fast`) 5.8 %. The pill alone costs nothing measurable. Often measures a panel that is not open (~0.3 %, 21–26 MB), so it is left out of the default list and `--check`; read only the runs with ~30 MB | ≤ 10.0 % | ≤ 40 MB |
+| calendarscroll | the Calendar tab on a stand-in calendar (`CalendarBench`, ten events a day), its list scrolled with the wheel through months and back (`LITENOTCH_BENCH_CALENDAR_SCROLL`). Peak footprint ≤ 100 MB too. Dec 2026: peak 73–85 MB, ~40 of it at opening. Needs the display awake: with the screen locked SwiftUI draws nothing and the list never moves (CPU ~0.4 %, no reads) | ≤ 60 % | ≤ 90 MB |
+| notesbrowse | the Notes tab on 100 stand-in notes of 200 to 3800 lines, another opened every 3 s while typing (`LITENOTCH_BENCH_NOTES_BROWSE`). Peak ≤ 120 MB. Dec 2026: peak 99–102 MB, of which ~40 MB is graphics memory ("owned unmapped (graphics)", 2 MB buffers) that appears when typing starts and is gone 10 s later; `notestyping` has it too. Not from the note's size and not malloc; its cause is not found (limiting the text view's prepared content did not change it). Malloc stayed under 25 MB | ≤ 15 % | ≤ 120 MB |
+| settingsbrowse | Settings, another section every 0.5 s (`LITENOTCH_BENCH_SETTINGS`). Peak ≤ 80 MB. Dec 2026: peak 60–64 MB, 45 MB after closing | ≤ 20 % | ≤ 60 MB |
 | wellness | the panel open on Wellness › Overview | ≤ 1.5 % | ≤ 40 MB |
 | closedglass | the closed notch drawn with glass (Island, Match theme, light) and a countdown; needs a display without a notch | ≤ 1.0 % | ≤ 30 MB |
+
+The peak budgets (only those three) read vmmap's "Physical footprint
+(peak)"; the user's own measurements with real data (Dec 2026, release
+build: start 104 MB peak, Calendar scrolling 295, Notes typing 342,
+Settings 345) were far above what the stand-ins reach, so the gap is in
+real data the benches do not have (EventKit, Notes' HTML through
+`osascript`, real settings sections). Not yet measured again with real data
+after the autorelease-pool changes.
 
 Bundle ≤ 15 MB (measured on `dist/LiteNotch.app`); Rust line coverage ≥ 90 %;
 Swift line coverage ≥ 86 % of `macos/Sources/LiteNotchUI` minus what no unit

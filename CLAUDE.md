@@ -2138,7 +2138,8 @@ alone and only that result counts. `--serial` runs them one at a time:
 | pair | two countdowns side by side in the closed notch | ≤ 1.0 % | ≤ 30 MB |
 | body | the panel open on Home showing the water and stretch gauges (wave animating) | ≤ 1.5 % | ≤ 40 MB |
 | bodyclosed | the closed notch showing the water gauge (redrawn once per percent) | ≤ 1.0 % | ≤ 30 MB |
-| lyrics | the panel open on Music in the lyrics view, a stand-in track with stand-in synced lyrics (a line every 4 s; no network). Dec 2026: 0.65 %, 28 MB | ≤ 1.5 % | ≤ 40 MB |
+| lyrics | the panel open on Music in the lyrics view, a stand-in track with stand-in synced lyrics (a line every 4 s; no network). Dec 2026: 0.65 %, 28 MB; 8.2 % with the SwiftUI glide, 0.30–1.25 % and 25–33 MB with the Core Animation one (load 7–11) | ≤ 1.5 % | ≤ 40 MB |
+| lyricswords | the same, every line with enhanced-LRC word stamps (a word every 0.5 s, a line every 4 s), so the word-by-word fill runs all the time. Dec 2026: 0.05–1.05 %, 27 MB (load 7–11) | ≤ 1.5 % | ≤ 40 MB |
 | homemusic | the panel open on Home with a wide music tile playing (progress ring, time left each second). Dec 2026: 0.05–0.10 %, 26 MB | ≤ 1.5 % | ≤ 40 MB |
 | dayover | the closed notch on day progress after the day ended (every icon change past; `ChangeSchedule` hands SwiftUI only times to come, `.explicit` with past ones redrew nonstop) | ≤ 1.0 % | ≤ 30 MB |
 | notes | the panel open on the Notes tab, a 200-line note (styles, three lists, a table; `BenchNotesSource`, never the real Notes) in the editor, keyboard held as after a click. Dec 2026: 0.05 %, 28 MB | ≤ 1.5 % | ≤ 40 MB |

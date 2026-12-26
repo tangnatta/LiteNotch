@@ -13,7 +13,7 @@ sessions and approvals. Point at the notch to open it.
 
 ## Testing this preview branch
 
-> This is the `preview/0.3.0` branch: a test build for colleagues, not a
+> This is the `preview/1.0.0` branch: a test build for colleagues, not a
 > release. Settings it saves still load in the released app.
 
 **What is new here:** Home widgets you can arrange and stack (Classic and
@@ -27,7 +27,7 @@ page, and a lighter Liquid Glass light theme.
 `rustup`):
 
 ```sh
-git clone -b preview/0.3.0 https://github.com/tangnatta/LiteNotch.git
+git clone -b preview/1.0.0 https://github.com/tangnatta/LiteNotch.git
 cd LiteNotch
 scripts/build-app.sh          # → dist/LiteNotch.app
 open dist/LiteNotch.app

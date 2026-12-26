@@ -1345,6 +1345,8 @@ struct SegmentedPill<Value: Hashable>: View {
     /// An SF Symbol before each title, in the same order; none if empty.
     /// `optionIcon` wins when both are given.
     var symbols: [String] = []
+    /// A hover explanation for each option, in the same order; none if empty.
+    var helps: [String] = []
 
     var body: some View {
         HStack(spacing: NSpace.xxs) {
@@ -1371,6 +1373,7 @@ struct SegmentedPill<Value: Hashable>: View {
                     .contentShape(Capsule())
                 }
                 .buttonStyle(NotchButtonStyle(shape: Capsule()))
+                .help(i < helps.count ? helps[i] : "")
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }

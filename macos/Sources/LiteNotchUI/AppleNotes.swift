@@ -40,6 +40,8 @@ public protocol NotesSource: AnyObject {
     /// Moves the note to Recently Deleted (Notes keeps it 30 days).
     func delete(id: String) async throws
     func show(id: String)
+    /// Ids of unlocked notes whose text holds `query`, ignoring case and accents.
+    func search(_ query: String) async throws -> [String]
 }
 
 public struct NotesError: Error, Equatable {
@@ -140,6 +142,21 @@ public enum NotesText {
     static func matching(_ notes: [NoteSummary], _ query: String) -> [NoteSummary] {
         let q = query.trimmingCharacters(in: .whitespaces)
         return q.isEmpty ? notes : notes.filter { $0.name.localizedStandardContains(q) }
+    }
+
+    /// Name matches first, then notes found only by their text, each in list order.
+    static func matching(_ notes: [NoteSummary], _ query: String, content: Set<String>) -> [NoteSummary] {
+        let byName = matching(notes, query)
+        let named = Set(byName.map(\.id))
+        return byName + notes.filter { content.contains($0.id) && !named.contains($0.id) }
+    }
+
+    /// Asks the source after typing pauses; nil when cancelled (newer typing) or too short.
+    static func searchContent(_ source: NotesSource, _ query: String, pause: Duration = .milliseconds(400)) async -> Set<String>? {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard q.count >= 2, (try? await Task.sleep(for: pause)) != nil else { return nil }
+        let ids = (try? await source.search(q)) ?? []
+        return Task.isCancelled ? nil : Set(ids)
     }
 
     public static func count(_ n: Int) -> String { n == 1 ? "1 note" : "\(n) notes" }

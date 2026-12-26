@@ -1212,6 +1212,14 @@ what was Settings › Day, first in the section: two sections overlapped,
   is read back and Notes' own rewrite becomes the base (`settle`): Notes
   adds a `/` to links, turns a subheading plain bold, so without it the next
   sync saw a change in Notes, and typing meanwhile a conflict.
+  **Search** finds names at once and, once typing pauses 0.4 s with 2+
+  characters, notes by their text (`NotesText.searchContent`, the view's
+  `.task(id:)` cancels it on the next key): one `osascript` run of the fixed
+  `searchScript`, the query as an argument, case and accents folded, locked
+  and deleted notes skipped, at most 200 ids, 20 s timeout. Text matches
+  follow the name matches in list order; "Searching…" stands in the count
+  meanwhile. No snippet. Unit tests (script run in `JSContext` against a
+  stub); not yet run against the real Notes or in the running app.
   **What scripting gives** (every Aa-menu style written to scratch notes and
   read back, Dec 2026): bold, italic, underline, strikethrough, text colour,
   Title (24 px), Heading (18 px), Monostyled (Courier + `tt`), links, the

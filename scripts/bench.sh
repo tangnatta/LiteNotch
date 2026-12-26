@@ -12,6 +12,8 @@
 #   glassisland the panel open on Home in the Island style, drawn with
 #               Liquid Glass (macOS 26)
 #   calendar    an event about to start: the closed notch counts down to it
+#   calendarpanel the panel open on the Calendar tab, six weeks of events
+#               (three a day) in its window, as the tab would read them
 #   pair        two countdowns side by side in the closed notch
 #   body        the panel open on Home showing the water and stretch
 #               gauges (their wave is a Core Animation loop)
@@ -54,7 +56,7 @@ while :; do
 done
 WINDOW=20
 case "${1:-}" in ''|*[!0-9]*) ;; *) WINDOW=$1; shift ;; esac
-ALL="idle timer music panel island glass glassisland calendar pair body bodyclosed closedglass day dayanim treeanim daypanel daypanelanim dayover notes notestyping wellness homemusic lyrics"
+ALL="idle timer music panel island glass glassisland calendar calendarpanel pair body bodyclosed closedglass day dayanim treeanim daypanel daypanelanim dayover notes notestyping wellness homemusic lyrics"
 # By name only (`scripts/bench.sh tabs`), not in CI: its panel is sometimes
 # not open while measuring, and switching tabs is not steady work.
 SCENARIOS=${*:-$ALL}
@@ -204,6 +206,18 @@ launch() {
             begin=$(( ($(date +%s) + 3000) * 1000 ))
             start calendar 1.0 30 '{"calendar":{"enabled":true,"alert_minutes":60}}' \
                 LITENOTCH_BENCH_COMMANDS="[{\"cmd\":\"calendar_events\",\"events\":[{\"id\":\"bench\",\"title\":\"Review\",\"start_ms\":$begin,\"end_ms\":$((begin + 1800000))}]},{\"cmd\":\"notify_dismiss_banner\"}]" ;;
+        calendarpanel)
+            # The tab's own window (two weeks back, four ahead), sent as the
+            # shell would after reading EventKit, which a bench run never does.
+            range=$(python3 -c '
+import json, time
+day = 86400000
+now = int(time.time() * 1000) // day * day
+evs = [{"id": f"e{d}-{k}", "title": f"Event {k}", "start_ms": now + d * day + (9 + 3 * k) * 3600000,
+        "end_ms": now + d * day + (10 + 3 * k) * 3600000} for d in range(-14, 28) for k in range(3)]
+print(json.dumps([{"cmd": "calendar_range", "from_ms": now - 14 * day, "to_ms": now + 28 * day, "events": evs}]))')
+            start calendarpanel 1.5 40 '{"calendar":{"enabled":true}}' LITENOTCH_BENCH_OPEN=1 LITENOTCH_BENCH_TAB=calendar \
+                LITENOTCH_BENCH_COMMANDS="$range" ;;
         pair) start pair 1.0 30 "$QUIET" \
             LITENOTCH_BENCH_COMMANDS='[{"cmd":"timer_set","secs":3600},{"cmd":"timer_toggle"},{"cmd":"pomodoro_toggle"}]' ;;
         body) start body 1.5 40 '{"body":{"water_mins":60,"stretch_mins":45},"day":{"home_card":"body"}}' \

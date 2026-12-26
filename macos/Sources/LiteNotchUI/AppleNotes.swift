@@ -201,6 +201,9 @@ public enum NotesText {
         "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{00A0}",
     ]
 
+    /// The entities HTML also reads without a `;` that Notes uses.
+    private static let legacy = [("amp", "&"), ("lt", "<"), ("gt", ">"), ("quot", "\""), ("nbsp", "\u{00A0}")]
+
     /// HTML text to plain text in one pass: the named entities above and any
     /// numeric one (`&#62;`, `&#x3E;`); anything else stays as written.
     static func unescape(_ s: String) -> String {
@@ -223,6 +226,14 @@ public enum NotesText {
                     rest = rest[rest.index(after: semi)...]
                     continue
                 }
+            }
+            // Notes writes some entities without their `;` (`=&gt x`); HTML reads
+            // these as the character, and keeping them literal re-escaped them on
+            // every save (`=>` became `=&ampampgt`).
+            if let (name, value) = legacy.first(where: { rest.dropFirst().hasPrefix($0.0) }) {
+                out += value
+                rest = rest.dropFirst(name.count + 1)
+                continue
             }
             out += "&"
             rest = rest.dropFirst()

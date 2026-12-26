@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 
 @testable import LiteNotchUI
@@ -296,5 +297,40 @@ final class NotesRichTests: XCTestCase {
         RichNoteText.restyle(st, in: NSRange(location: 2, length: 0))
         XCTAssertEqual(st.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, .red, "first line left alone")
         XCTAssertNotEqual(st.attribute(.foregroundColor, at: 2, effectiveRange: nil) as? NSColor, .red, "second line restyled")
+    }
+
+    /// Reported: `=>` became `=&gt` then `=&ampampgt` over syncs. Notes
+    /// writes some entities without their `;` (`=&gt Sputum`), which HTML
+    /// reads as the character; read literally, each save escaped it again.
+    func testEntitiesWithoutSemicolonReadAsHTMLDoes() throws {
+        let doc = try XCTUnwrap(NoteDoc(html: "<div>=&gt Sputum &amp x &lt;y &ampgt a;b</div>"))
+        XCTAssertEqual(doc.contents[0].plain, "=> Sputum & x <y &gt a;b")
+        let text = "=> & ; < a;b &gt; &amp ส่ง"
+        var html = NoteDoc.empty.html(lines: [NoteLine(runs: [NoteRun(text)])])
+        for _ in 0..<5 {
+            // What Notes hands back: entities with their `;` dropped.
+            html = html.replacingOccurrences(of: "&amp;", with: "&amp").replacingOccurrences(of: "&gt;", with: "&gt")
+            let read = try XCTUnwrap(NoteDoc(html: html))
+            XCTAssertEqual(read.contents[0].plain, text)
+            html = read.html(lines: read.contents)
+        }
+    }
+
+    /// Reported: a long note could not be scrolled to its last lines.
+    func testALongNoteScrollsToItsLastLine() throws {
+        let lines = (0..<80).map { NoteLine(runs: [NoteRun("line \($0)")]) }
+        let editor = RichNoteEditor(
+            lines: lines, revision: 0, editable: true, controller: RichNoteController(), onChange: { _ in }, onClick: {})
+        let host = NSHostingView(rootView: editor.frame(width: 300, height: 150))
+        host.frame = NSRect(x: 0, y: 0, width: 300, height: 150)
+        host.layoutSubtreeIfNeeded()
+        func find(_ v: NSView) -> NSScrollView? { (v as? NSScrollView) ?? v.subviews.lazy.compactMap(find).first }
+        let scroll = try XCTUnwrap(find(host))
+        let tv = try XCTUnwrap(scroll.documentView as? NSTextView)
+        let lm: NSLayoutManager = try XCTUnwrap(tv.layoutManager)
+        let tc: NSTextContainer = try XCTUnwrap(tv.textContainer)
+        lm.ensureLayout(for: tc)
+        XCTAssertGreaterThanOrEqual(tv.frame.height, lm.usedRect(for: tc).height, "the document holds every line")
+        XCTAssertGreaterThan(tv.frame.height, scroll.contentSize.height)
     }
 }

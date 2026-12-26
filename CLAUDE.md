@@ -1151,7 +1151,14 @@ what was Settings › Day, first in the section: two sections overlapped,
   (`NotesText.readOnlyReason`). The editor offers only what survives.
   Text is decoded in one pass (`NotesText.unescape`: `&amp; &lt; &gt; &quot;
   &apos; &nbsp;` and every numeric entity); only named entities were
-  decoded before, so `&#62;` showed as typed. **Model** (`NoteDoc`): each top-level `div`/`h1`–`h6` is a line, each list
+  decoded before, so `&#62;` showed as typed. `amp lt gt quot nbsp` are also
+  read without their `;`, as HTML does: Notes writes some that way, and
+  read literally they were escaped again on every save (`=>` became
+  `=&gt`, then `=&ampampgt`; reported Dec 2026, a real note). Notes already
+  damaged that way are not repaired: `&ampampgt` is also what a user could
+  type, so it is left for the user to fix by hand. The editor's text view
+  is built by hand and needs `maxSize` set, or it never grew past the
+  scroll view and a long note's last lines were unreachable. **Model** (`NoteDoc`): each top-level `div`/`h1`–`h6` is a line, each list
   item a line, each `<div><object><table>` one line; a write keeps the HTML
   of every line whose content did not change (matched by common ends, then
   longest common subsequence) and writes the rest in Notes' markup

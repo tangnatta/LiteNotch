@@ -483,6 +483,9 @@ struct RichNoteEditor: NSViewRepresentable {
         tv.allowsUndo = true
         tv.drawsBackground = false
         tv.isVerticallyResizable = true
+        // Built by hand, so the default maxSize is the .zero frame: without this the
+        // view never grew past the scroll view and the last lines were unreachable.
+        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         tv.autoresizingMask = [.width]
         tv.textContainerInset = .zero
         tv.isAutomaticQuoteSubstitutionEnabled = false

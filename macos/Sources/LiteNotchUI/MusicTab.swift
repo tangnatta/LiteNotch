@@ -4,14 +4,27 @@ import SwiftUI
 struct MusicTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let m = vm.media {
-            if model.lyricsOpen {
-                LyricsPage(vm: vm, media: m, model: model)
-            } else {
-                playing(m)
+            // Cover and Lyrics are sub-pages: a vertical swipe, ⌥↑ ⌥↓, the
+            // dots or the switch change them (`PanelState.stepSubPage`).
+            ZStack {
+                if model.lyricsOpen {
+                    LyricsPage(vm: vm, media: m, model: model)
+                } else {
+                    playing(m)
+                }
             }
+            .id(model.lyricsOpen)
+            .paneSlide(model, reduceMotion: reduceMotion)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .clipped()
+            .modifier(
+                PaneRail(shown: model.lyricsOpen ? MusicPane.lyrics : .cover, name: MusicPane.title, model: model) { to in
+                    model.showPane(forward: to == .lyrics) { model.setLyrics(to == .lyrics) }
+                })
         } else {
             empty
         }
@@ -111,7 +124,7 @@ struct LyricsSwitch: View {
     var body: some View {
         TextSwitch(
             options: [(false, "Cover"), (true, "Lyrics")],
-            selection: Binding(get: { model.lyricsOpen }, set: { model.setLyrics($0) }),
+            selection: Binding(get: { model.lyricsOpen }, set: { on in model.showPane(forward: on) { model.setLyrics(on) } }),
             label: "Lyrics")
     }
 }
@@ -487,7 +500,8 @@ final class LyricsStackNSView: NSView {
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        l.foregroundColor = CGColor(gray: 0, alpha: 0)
+        // The layer keeps drawing the line itself; the fill only adds the
+        // accent over it, so a fill that fails leaves the plain current line.
         if words.superlayer !== l { l.addSublayer(words) }
         words.frame = l.bounds
         words.contentsScale = l.contentsScale
@@ -523,7 +537,9 @@ final class WordFillLayer: CALayer {
     required init?(coder: NSCoder) { nil }
 
     /// The text laid out at `width`, as AppKit wraps it.
-    static func layout(_ text: String, width: CGFloat) -> (manager: NSLayoutManager, height: CGFloat) {
+    /// The storage is returned too: a layout manager holds its storage weakly,
+    /// and once it was freed the line drew nothing (seen in the bench, Dec 2026).
+    static func layout(_ text: String, width: CGFloat) -> (manager: NSLayoutManager, height: CGFloat, storage: NSTextStorage) {
         let storage = NSTextStorage(string: text, attributes: [.font: font])
         let manager = NSLayoutManager()
         let container = NSTextContainer(size: CGSize(width: width, height: .greatestFiniteMagnitude))
@@ -531,7 +547,7 @@ final class WordFillLayer: CALayer {
         manager.addTextContainer(container)
         storage.addLayoutManager(manager)
         manager.ensureLayout(for: container)
-        return (manager, ceil(manager.usedRect(for: container).height))
+        return (manager, ceil(manager.usedRect(for: container).height), storage)
     }
 
     func configure(
@@ -543,15 +559,13 @@ final class WordFillLayer: CALayer {
         ]
         if key == anchor || bounds.width <= 0 { return }
         anchor = key
-        let (manager, _) = Self.layout(text, width: bounds.width)
+        let (manager, _, storage) = Self.layout(text, width: bounds.width)
         let size = bounds.size
         let image = { (color: CGColor) in
             NSImage(size: size, flipped: true) { _ in
-                if let storage = manager.textStorage {
-                    storage.addAttribute(
-                        .foregroundColor, value: NSColor(cgColor: color) ?? .white,
-                        range: NSRange(location: 0, length: storage.length))
-                }
+                storage.addAttribute(
+                    .foregroundColor, value: NSColor(cgColor: color) ?? .white,
+                    range: NSRange(location: 0, length: storage.length))
                 manager.drawGlyphs(forGlyphRange: NSRange(location: 0, length: manager.numberOfGlyphs), at: .zero)
                 return true
             }
@@ -559,8 +573,14 @@ final class WordFillLayer: CALayer {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for l in [baseLayer, fillLayer, maskLayer] { l.frame = bounds }
-        baseLayer.contents = image(base)
-        fillLayer.contents = image(fill)
+        // Drawn now into a bitmap, not left to a lazy NSImage handler.
+        let scale = max(contentsScale, 1)
+        func bitmap(_ c: CGColor) -> CGImage? {
+            var r = CGRect(origin: .zero, size: size)
+            return image(c).cgImage(forProposedRect: &r, context: nil, hints: [.ctm: AffineTransform(scale: scale)])
+        }
+        baseLayer.contents = nil
+        fillLayer.contents = bitmap(fill)
         maskLayer.sublayers = nil
         let pos = LyricsText.position(media, nowMs: nowMs)
         let fills = LyricsText.wordFill(spans, posMs: pos)

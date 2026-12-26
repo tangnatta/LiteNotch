@@ -197,7 +197,47 @@ final class LyricsTests: XCTestCase {
         let c = CGColor(gray: 1, alpha: 1)
         v.configure(.init(lines: [line], current: 0, media: m, nowMs: 0, reduced: true, on: c, off: c, fill: c))
         let l = try XCTUnwrap(v.layer?.sublayers?.first?.sublayers?.first as? CATextLayer)
-        XCTAssertTrue(l.sublayers?.first is WordFillLayer)
-        XCTAssertEqual(l.foregroundColor?.alpha, 0, "the fill draws the text")
+        XCTAssertEqual(l.string as? String, "Never gonna", "the current line keeps its text")
+        XCTAssertEqual(l.foregroundColor, c, "drawn highlighted under the fill")
+        let fill = try XCTUnwrap(l.sublayers?.first as? WordFillLayer)
+        XCTAssertNotNil(fill.sublayers?[1].contents, "the accent copy is drawn")
+        XCTAssertFalse(fill.sublayers?[1].mask?.sublayers?.isEmpty ?? true, "one bar per word")
+    }
+
+    /// Asked for (Dec 2026): Cover and Lyrics are sub-pages like Timer's and
+    /// Agents' panes. The lyrics scroll first; over the dots, or once they
+    /// cannot scroll that way, the swipe switches. ⌥↑ ⌥↓ too.
+    func testMusicCoverAndLyricsAreSubPages() throws {
+        let bridge = MockBridge()
+        let model = AppModel(bridge: bridge)
+        model.apply(try fixture("lyrics"))
+        let p = model.primary
+        p.open()
+        p.selectTab(.music)
+        let down = SwipeTracker.Step(axis: .vertical, forward: true)
+        let up = SwipeTracker.Step(axis: .vertical, forward: false)
+        p.swiped(down, from: nil)
+        XCTAssertTrue(p.lyricsOpen)
+        XCTAssertEqual(bridge.sent.filter { $0.contains("lyrics_show") }.count, 1, "the one owner told the core")
+        p.swiped(down, from: nil)
+        XCTAssertTrue(p.lyricsOpen, "stops at the last")
+        p.paneFrame = CGRect(x: 0, y: 40, width: 400, height: 170)
+        p.swiped(up, from: CGPoint(x: 100, y: 100), room: .init(back: true))
+        XCTAssertTrue(p.lyricsOpen, "the lyrics scroll on")
+        p.swiped(up, from: CGPoint(x: 404, y: 100), room: .init(back: true))
+        // A change of direction slides on the next turn of the run loop (`showPane`).
+        let turn = { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
+        turn()
+        XCTAssertFalse(p.lyricsOpen, "over the dots it switches")
+        p.pagePressed(1)
+        turn()
+        XCTAssertTrue(p.lyricsOpen)
+        p.pagePressed(-1)
+        turn()
+        XCTAssertFalse(p.lyricsOpen)
+        var vm = try fixture("lyrics")
+        vm.media = nil
+        model.apply(vm)
+        XCTAssertFalse(p.stepSubPage(forward: true), "nothing playing: one page")
     }
 }

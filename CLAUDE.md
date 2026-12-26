@@ -985,7 +985,12 @@ what was Settings › Day, first in the section: two sections overlapped,
   switch stays at the top right above the words, the song on the left (72 pt artwork, title, artist,
   `MediaProgress`, controls), the words on the right. The tab bar was first
   replaced by a slim bar holding only the switch; the user asked to keep it
-  (Dec 2026). Esc, the switch,
+  (Dec 2026). Cover and Lyrics are Music's sub-pages (Dec 2026, asked for;
+  `MusicPane`, `PaneRail` dots, `paneSlide`, `PanelState.stepSubPage`): a
+  vertical two-finger swipe, ⌥↑ ⌥↓, the dots or the switch change them,
+  only while something plays. In Lyrics the lines scroll first; the swipe
+  switches over the dots or once they cannot scroll that way, as in Agents.
+  `setLyrics` stays the one owner of the choice. Esc, the switch,
   another tab or closing the panel ends it (`setLyrics(false)` sends
   `lyrics_show`). The core carries `lyrics` in the view model only while
   the view is on screen. **When it asks:** only while the view is on screen
@@ -1028,7 +1033,10 @@ what was Settings › Day, first in the section: two sections overlapped,
   `SyncedLine.words` (text before the first tag starts with the line, a
   `<…>` that is not a time stays text, empty words such as A2's closing tag
   dropped, a repeated line's words shifted from its earliest stamp; no tags,
-  no `words`). The current line is then `WordFillLayer` (MusicTab.swift), over its layer: the
+  no `words`). The current line is then `WordFillLayer` (MusicTab.swift), over its layer, adding only the accent copy (the layer draws the line
+  itself, so a fill that fails leaves the plain current line; the fill
+  once drew nothing at all because `NSLayoutManager` holds its text
+  storage weakly and it was freed, so `layout` returns it too): the
   text drawn by TextKit, an accent copy under a mask of one bar per word,
   each bar one Core Animation `transform.scale.x` animation over its span
   (`LyricsText.wordSpans`: to the next word, the last to the next line, at

@@ -221,6 +221,21 @@ final class MacTests: XCTestCase {
         XCTAssertTrue(store.bigFiles.isEmpty)
     }
 
+    /// The walks drain an autorelease pool per file (a whole ~/Library/Caches
+    /// held at once peaked at 130 MB); they must still count every file.
+    func testTheWalksCountEveryFileAndKeepTheLargest() {
+        let probe = FakeMacProbe()
+        for i in 0..<300 { probe.file("c/\(i % 7)/f\(i)", bytes: 10) }
+        probe.file("d/big", bytes: 300_000)
+        probe.file("d/sub/bigger", bytes: 600_000)
+        probe.file("d/small", bytes: 10)
+        let real = SystemMacProbe()
+        XCTAssertGreaterThanOrEqual(real.size(of: probe.home.appendingPathComponent("c")) ?? 0, 300 * 10)
+        let big = real.bigFiles(in: probe.home.appendingPathComponent("d"), min: 100_000, limit: 9)
+        XCTAssertEqual(big.map(\.url.lastPathComponent), ["bigger", "big"])
+        XCTAssertEqual(real.bigFiles(in: probe.home.appendingPathComponent("d"), min: 100_000, limit: 1).count, 1)
+    }
+
     func testBuildFoldersNeedTheirManifestAndAreNeverReachedThroughALink() async throws {
         let probe = FakeMacProbe()
         probe.file("code/web/package.json", bytes: 1)

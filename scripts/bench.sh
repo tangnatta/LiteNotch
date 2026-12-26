@@ -200,7 +200,7 @@ QUIET='{}'
 day() { printf '{"day":{"enabled":true,"start_min":%s,"end_min":%s,"days":127,"icons":"%s","motion":%s,"home_card":"day"}}' "${3:-0}" "${4:-1440}" "$1" "$2"; }
 launch() {
     case "$1" in
-        idle) start idle 0.5 30 "$QUIET" ;;
+        idle) PEAK=80 start idle 0.5 30 "$QUIET" ;;
         timer) start timer 1.0 30 "$QUIET" LITENOTCH_BENCH_COMMANDS="$TIMER" ;;
         music) start music 1.0 30 "$QUIET" LITENOTCH_BENCH_NOWPLAYING_LIB="$FAKE_LIB" ;;
         panel) start panel 1.5 40 "$QUIET" LITENOTCH_BENCH_OPEN=1 ;;

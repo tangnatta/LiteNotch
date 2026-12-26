@@ -1009,7 +1009,17 @@ what was Settings › Day, first in the section: two sections overlapped,
   `Retry-After` seconds, at least 60, at most an hour. **Parsing** in the
   core: LRC `[mm:ss.xx]` stamps, several per line, `[offset:]` and other tags
   and unstamped lines skipped, sorted; else `plainLyrics`; else the
-  `instrumental` flag; each line sanitized (`agent::sanitize`), 400 lines of
+  `instrumental` flag; LRCLIB's `lyricsfile` comes first when present
+  (Dec 2026: its word timings are only there, with `hasWordSync`, never in
+  `syncedLyrics`; the user found it): a YAML document whose `lines` each
+  have `text`, `start_ms` and `words` (`text`, `start_ms`), read by a small
+  parser for exactly that shape (`lyricsfile_to_lrc`, no YAML dependency;
+  double- and single-quoted or plain scalars, other keys skipped, a line or
+  word with no start left out) into enhanced LRC, so it goes through the
+  same parsing, sanitizing and caps; nothing usable falls back to
+  `syncedLyrics`. `end_ms` is not used (a word ends at the next one's
+  start). Mastermind (/api/get/1000) is 30 KB, well inside the 256 KB cap;
+  each line sanitized (`agent::sanitize`), 400 lines of
   200 chars at most. **The shell** works out the current line from the
   position and redraws only at the next line's start (`ChangeSchedule` with
   future times only, none while paused). The lines are Core Animation
@@ -1045,8 +1055,9 @@ what was Settings › Day, first in the section: two sections overlapped,
   its start. Snapshots draw the plain line. LRCLIB's search for "Never Gonna
   Give You Up" by Rick Astley (20 results, Dec 2026) had no word tags in
   any `syncedLyrics`, nor did 160 results for eight more popular songs
-  and "karaoke"/"enhanced" (Dec 26, 2026), so this is unit-tested only and not yet seen with real
-  data. Plain lyrics are a
+  and "karaoke"/"enhanced" (Dec 26, 2026): the word timings were in
+  `lyricsfile` all along (see Parsing). The real Mastermind answer parses to
+  42 lines, all with words; not yet seen in the running app. Plain lyrics are a
   list the user scrolls. States: off (with the privacy sentence and Turn
   on), looking up, none found, failed (Try again), instrumental, nothing to
   look up. Text is `Text(verbatim:)`. The Cover | Lyrics choice sticks
@@ -2147,7 +2158,7 @@ alone and only that result counts. `--serial` runs them one at a time:
 | body | the panel open on Home showing the water and stretch gauges (wave animating) | ≤ 1.5 % | ≤ 40 MB |
 | bodyclosed | the closed notch showing the water gauge (redrawn once per percent) | ≤ 1.0 % | ≤ 30 MB |
 | lyrics | the panel open on Music in the lyrics view, a stand-in track with stand-in synced lyrics (a line every 4 s; no network). Dec 2026: 0.65 %, 28 MB; 8.2 % with the SwiftUI glide, 0.30–1.25 % and 25–33 MB with the Core Animation one (load 7–11) | ≤ 1.5 % | ≤ 40 MB |
-| lyricswords | the same, every line with enhanced-LRC word stamps (a word every 0.5 s, a line every 4 s), so the word-by-word fill runs all the time. Dec 2026: 0.05–1.05 %, 27 MB (load 7–11) | ≤ 1.5 % | ≤ 40 MB |
+| lyricswords | the same, every line with word timings (a word every 0.5 s, a line every 4 s), so the word-by-word fill runs all the time. Its stand-in is a `lyricsfile` answer. Dec 2026: 0.05–1.05 %, 27 MB (load 7–11) | ≤ 1.5 % | ≤ 40 MB |
 | homemusic | the panel open on Home with a wide music tile playing (progress ring, time left each second). Dec 2026: 0.05–0.10 %, 26 MB | ≤ 1.5 % | ≤ 40 MB |
 | dayover | the closed notch on day progress after the day ended (every icon change past; `ChangeSchedule` hands SwiftUI only times to come, `.explicit` with past ones redrew nonstop) | ≤ 1.0 % | ≤ 30 MB |
 | notes | the panel open on the Notes tab, a 200-line note (styles, three lists, a table; `BenchNotesSource`, never the real Notes) in the editor, keyboard held as after a click. Dec 2026: 0.05 %, 28 MB | ≤ 1.5 % | ≤ 40 MB |

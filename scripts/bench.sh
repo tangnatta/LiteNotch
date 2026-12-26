@@ -80,13 +80,14 @@ clang -dynamiclib -o "$FAKE_LIB" scripts/bench/nowplaying-fake.c
 # 10 minutes. The lyrics scenario never asks lrclib.net.
 LYRICS="$WORK/lyrics.json"
 python3 -c 'import json; print(json.dumps({"syncedLyrics": "\n".join("[%02d:%02d.00]Line %d of the benchmark song" % (s // 60, s % 60, s // 4) for s in range(0, 600, 4))}))' > "$LYRICS"
-# The same with enhanced-LRC word stamps: a line every 4 s, a word every 0.5 s.
+# The same with word timings in LRCLIB's `lyricsfile` (YAML, where its
+# word sync comes): a line every 4 s, a word every 0.5 s.
 LYRICS_WORDS="$WORK/lyrics-words.json"
 python3 -c '
 import json
-t = lambda ms: "%02d:%02d.%02d" % (ms // 60000, ms // 1000 % 60, ms // 10 % 100)
 words = "Never gonna give you up never gonna let".split()
-print(json.dumps({"syncedLyrics": "\n".join("[%s] " % t(s) + " ".join("<%s>%s" % (t(s + 500 * i), w) for i, w in enumerate(words)) for s in range(0, 600000, 4000))}))' > "$LYRICS_WORDS"
+y = "version: \"1.0\"\nlines:\n" + "".join("- text: \"%s\"\n  start_ms: %d\n  words:\n" % (" ".join(words), s) + "".join("  - text: \"%s \"\n    start_ms: %d\n" % (w, s + 500 * i) for i, w in enumerate(words)) for s in range(0, 600000, 4000))
+print(json.dumps({"syncedLyrics": "[00:00.00]x", "hasWordSync": True, "lyricsfile": y}))' > "$LYRICS_WORDS"
 
 FAILED=0
 # One line per running scenario: name pid cpu-budget memory-budget cpu-before

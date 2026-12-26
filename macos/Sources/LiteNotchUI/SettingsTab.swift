@@ -993,11 +993,15 @@ struct SettingsTab: View {
         panel {
             row("What stays awake") {
                 SegmentedPill(
-                    options: [(AwakeMode.display, "Mac and screen"), (AwakeMode.system, "Mac only")],
+                    options: [(AwakeMode.display, "System and screen"), (AwakeMode.system, "System only")],
                     selection: Binding(
                         get: { draft.caffeine.defaultMode == .system ? .system : .display },
                         set: { draft.caffeine.defaultMode = $0 }),
-                    label: "Default keep-awake mode", height: NControl.small)
+                    label: "Default keep-awake mode", height: NControl.small,
+                    helps: [
+                        "The Mac and the display both stay on.",
+                        "The Mac stays awake, but the display may sleep.",
+                    ])
             }
             row("With the lid closed", caption: c.lid == .pending ? "" : lidCaption(c)) {
                 NotchToggle(isOn: $draft.caffeine.lidClosed, label: "Keep awake with lid closed")

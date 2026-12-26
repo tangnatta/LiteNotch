@@ -917,7 +917,13 @@ what was Settings › Day, first in the section: two sections overlapped,
   200 chars at most. **The shell** works out the current line from the
   position and redraws only at the next line's start (`ChangeSchedule` with
   future times only, none while paused); the scroll to it is one SwiftUI
-  `scrollTo` animation per line, none with Reduce Motion. **Word by word**
+  `scrollTo` animation per line (`NMotion.lyric`, 0.4 s `.smooth`, no
+  bounce), none with Reduce Motion. Every line is laid out in the `.lyric`
+  font and the others drawn scaled to `.lyricDim`'s size
+  (`SyncedLyrics.dimScale`), so a line change only scales and recolours in
+  the same motion (Reduce Motion: a 0.2 s colour fade, `NMotion.fade`); the
+  font switch it replaced reflowed the list mid-glide, which the user
+  found jerky (Dec 2026). The other lines are semibold now, as Apple Music. **Word by word**
   (Dec 2026): enhanced LRC `<mm:ss.xx>` tags inside a line give
   `SyncedLine.words` (text before the first tag starts with the line, a
   `<…>` that is not a time stays text, empty words such as A2's closing tag
@@ -930,7 +936,8 @@ what was Settings › Day, first in the section: two sections overlapped,
   change; paused it stands still, Reduce Motion fills each word at once at
   its start. Snapshots draw the plain line. LRCLIB's search for "Never Gonna
   Give You Up" by Rick Astley (20 results, Dec 2026) had no word tags in
-  any `syncedLyrics`, so this is unit-tested only and not yet seen with real
+  any `syncedLyrics`, nor did 160 results for eight more popular songs
+  and "karaoke"/"enhanced" (Dec 26, 2026), so this is unit-tested only and not yet seen with real
   data. Plain lyrics are a
   list the user scrolls. States: off (with the privacy sentence and Turn
   on), looking up, none found, failed (Try again), instrumental, nothing to
@@ -1643,7 +1650,11 @@ what was Settings › Day, first in the section: two sections overlapped,
   `battery_floor_pct` covers every mode (0 = no limit); there is no lid-only
   limit and no AC-only switch (settings saved with `lid_battery_floor_pct` or
   `lid_requires_ac` still load, the keys are ignored). The `caffeine_lid`
-  command sets the choice.
+  command sets the choice. A failed or cancelled password prompt (`LidResult { ok: false }`
+  while pending) turns the saved choice off too, so the switch does not stay
+  on (reported Dec 2026). The two modes are labelled System and screen
+  (`display`) and System only (`system`), each with a hover explanation
+  (`SegmentedPill.helps`); they said Mac and screen / Mac only before.
 - **Closed-lid keep-awake** needs root (`pmset -a disablesleep 1`). One admin
   prompt per run of LiteNotch starts a root shell loop, the helper, which
   sets the flag and then sleeps in `read` on a named pipe that LiteNotch

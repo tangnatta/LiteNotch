@@ -49,7 +49,7 @@ enum SettingsSearch {
         case .general:
             return [
                 "Launch at login", "Open on hover", "Show on every display", "Open the panel with a shortcut", "Keys",
-                "Announce for VoiceOver", "Show welcome again", "Quit LiteNotch",
+                "Show welcome again", "Quit LiteNotch",
             ]
         case .look:
             return [
@@ -310,9 +310,6 @@ struct SettingsTab: View {
             if draft.general.panelShortcut {
                 keysRow(\.general.panelShortcutKey)
             }
-            toggle(
-                "Announce for VoiceOver", $draft.general.announce,
-                caption: "Says when an agent needs approval (name and tool) or a notification shows (title only).")
         }
         panel {
             row("Show welcome again", caption: "What the notch is and how to open it, on Home.") {

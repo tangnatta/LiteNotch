@@ -429,8 +429,8 @@ final class GeometryTests: XCTestCase {
         XCTAssertFalse(working.value.isEmpty)
         XCTAssertEqual(NotchGeometry.wingWidth(for: working), 130)
         XCTAssertEqual(NotchGeometry.islandWingWidth(for: working), 80)
-        XCTAssertEqual(ClosedActivityView.nudgeSymbol(working), "cup.and.saucer.fill")
-        XCTAssertNotNil(NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: nil))
+        XCTAssertEqual(ClosedActivityView.nudgeSymbol(working), "leaf.fill")
+        XCTAssertNotNil(NSImage(systemSymbolName: "leaf.fill", accessibilityDescription: nil))
 
         // A nudge from a newer core with a peek this shell does not know
         // still fits its line, within the usual cap.

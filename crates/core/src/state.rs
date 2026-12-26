@@ -102,9 +102,6 @@ pub struct General {
     pub panel_shortcut: bool,
     /// Its keys, in the clipboard shortcut's form (`clipboard::normalize_shortcut`).
     pub panel_shortcut_key: String,
-    /// VoiceOver is told when an approval or a banner appears (the shell posts
-    /// it). Off by default.
-    pub announce: bool,
 }
 
 /// The panel shortcut's keys until the user picks others.
@@ -123,7 +120,6 @@ impl Default for General {
             check_updates: false,
             panel_shortcut: false,
             panel_shortcut_key: DEFAULT_PANEL_SHORTCUT.to_owned(),
-            announce: false,
         }
     }
 }

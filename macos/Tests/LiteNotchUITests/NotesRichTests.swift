@@ -274,6 +274,26 @@ final class NotesRichTests: XCTestCase {
         XCTAssertEqual(saved.first, NoteLine(runs: [NoteRun("1. https://x")]), "a loaded line stays plain")
     }
 
+    /// On an empty item at the end of the note the list button lights, and
+    /// one Backspace takes the whole marker (it took two: space, then dash).
+    func testAnEmptyItemLightsItsListAndOneBackspaceEndsIt() {
+        var saved: [NoteLine] = []
+        let rich = RichNoteController()
+        let co = RichNoteEditor(lines: [], revision: 0, editable: true, controller: rich, onChange: { saved = $0 }, onClick: {})
+            .makeCoordinator()
+        let tv = NoteTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 300))
+        tv.delegate = co
+        rich.textView = tv
+        co.load([NoteLine(runs: [NoteRun("Task")])], into: tv)
+        tv.setSelectedRange(NSRange(location: (tv.string as NSString).length, length: 0))
+        tv.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        for c in "- " { tv.insertText(String(c), replacementRange: tv.selectedRange()) }
+        XCTAssertEqual(rich.currentList, .dash)
+        tv.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+        XCTAssertEqual(saved.last, NoteLine(runs: []))
+        XCTAssertEqual(rich.currentList, NoteLine.List.none)
+    }
+
     /// Typing below a table that ends the note starts a new line.
     func testTypingAfterATableAtTheEndIsANewLine() {
         let rich = RichNoteController()

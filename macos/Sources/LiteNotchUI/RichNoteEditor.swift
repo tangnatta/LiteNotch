@@ -259,7 +259,9 @@ public final class RichNoteController: ObservableObject {
             }
         }
         let para = (tv.string as NSString).paragraphRange(for: NSRange(location: sel.location, length: 0))
-        let list = RichNoteText.marker(st, NSRange(location: para.location, length: max(para.length - 1, 0))).list
+        // The last line has no newline to leave out; cutting one char there split an empty item's marker.
+        let ends = para.length > 0 && (tv.string as NSString).character(at: NSMaxRange(para) - 1) == 10
+        let list = RichNoteText.marker(st, NSRange(location: para.location, length: para.length - (ends ? 1 : 0))).list
         if s != current { current = s }
         if list != currentList { currentList = list }
     }
@@ -620,6 +622,11 @@ struct RichNoteEditor: NSViewRepresentable {
                     return true
                 }
                 return false
+            case #selector(NSResponder.deleteBackward(_:))
+            where kind != .none && sel.length == 0 && sel.location == para.location + m.length:
+                // One Backspace right after a marker takes the whole marker, as in Notes.
+                insert("", at: NSRange(location: para.location, length: m.length), in: tv, marker: 0)
+                return true
             case #selector(NSResponder.insertTab(_:)) where kind != .none:
                 insert("  ", at: NSRange(location: para.location, length: 0), in: tv, marker: 2)
                 return true

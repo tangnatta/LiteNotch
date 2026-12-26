@@ -449,13 +449,6 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   the core and again when the path is built.
   The pomodoro's icon is a timer while focusing and a leaf during a break
   (`ClosedActivityView.pomodoroSymbol`, from the core's phase label).
-- **VoiceOver announcements** (`general.announce`, off by default, Settings ›
-  General): when the approval or banner that shows changes, the shell posts
-  `announcementRequested` at high priority (`Announcement.text`): the agent
-  and tool, or the banner's title (once per banner id, so one an approval
-  covered is not repeated); never tool input or a banner body. Unit
-  tested; not tried in the running app or with VoiceOver (whether macOS
-  speaks an announcement from a background app is unchecked).
 - **Keys in the panel** (`NotchPanel.onEscape` / `onDigit`): Escape closes
   it and ⌘1…⌘9 pick a tab in the bar's order (by key code, so a Thai layout
   works; a tenth tab has no key). Only while the panel holds the keyboard,

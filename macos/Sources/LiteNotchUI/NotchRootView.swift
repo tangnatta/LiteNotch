@@ -444,7 +444,7 @@ struct ClosedActivityView: View {
     /// The Move reminder's kind is its title; a quote gets sparkles, a
     /// break the user is working through a cup.
     static func nudgeSymbol(_ compact: CompactView) -> String {
-        if compact.peek == .stillWorking { return "cup.and.saucer.fill" }
+        if compact.peek == .stillWorking { return "leaf.fill" }
         if compact.peek == .battery { return batterySymbol(compact.value) }
         if compact.peek == .thermal { return "thermometer.medium" }
         if compact.peek == .sound { return AudioText.symbol(compact.value) }

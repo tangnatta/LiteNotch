@@ -145,8 +145,6 @@ public struct GeneralSettings: Codable, Equatable {
     public var panelShortcutKey: String = GeneralSettings.defaultPanelKey
     /// Mirrors `state::DEFAULT_PANEL_SHORTCUT`.
     public static let defaultPanelKey = "ctrl+opt+n"
-    /// VoiceOver announces new approvals and banners.
-    public var announce: Bool = false
 }
 
 extension GeneralSettings {
@@ -161,7 +159,6 @@ extension GeneralSettings {
         checkUpdates = (try? c.decodeIfPresent(Bool.self, forKey: .checkUpdates)) ?? false
         panelShortcut = (try? c.decodeIfPresent(Bool.self, forKey: .panelShortcut)) ?? false
         panelShortcutKey = (try? c.decodeIfPresent(String.self, forKey: .panelShortcutKey)) ?? Self.defaultPanelKey
-        announce = (try? c.decodeIfPresent(Bool.self, forKey: .announce)) ?? false
     }
 }
 

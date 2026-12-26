@@ -787,12 +787,27 @@ public final class PanelState: ObservableObject {
 
     /// The Music page shows its lyrics view. Not saved;
     /// closing the panel, leaving the page or Esc ends it.
-    @Published public private(set) var lyricsOpen = false
+    /// The Music page's Cover | Lyrics choice. It stays until the user picks
+    /// Cover again (kept in `lyricsDefaults`); the core is told the lyrics
+    /// show only while the panel is open on Music (`syncLyrics`).
+    @Published public private(set) var lyricsOpen = PanelState.lyricsDefaults.bool(forKey: PanelState.lyricsKey)
+    private var lyricsShown = false
+    /// Replaced only by tests.
+    static var lyricsDefaults = UserDefaults.standard
+    static let lyricsKey = "musicLyrics"
 
     public func setLyrics(_ on: Bool) {
         guard on != lyricsOpen else { return }
         lyricsOpen = on
-        send(.lyricsShow(on: on))
+        Self.lyricsDefaults.set(on, forKey: Self.lyricsKey)
+        syncLyrics()
+    }
+
+    private func syncLyrics() {
+        let show = lyricsOpen && expanded && tab == .music
+        guard show != lyricsShown else { return }
+        lyricsShown = show
+        send(.lyricsShow(on: show))
     }
 
     init(app: AppModel) {
@@ -888,7 +903,7 @@ public final class PanelState: ObservableObject {
         tab = t
         moreOpen = false
         clipPreview = nil
-        setLyrics(false)
+        syncLyrics()
         send(.tabOpened(t))
     }
 
@@ -1201,7 +1216,7 @@ public final class PanelState: ObservableObject {
         guard expanded != value else { return }
         if value && land { landing() }
         withAnimation(NMotion.spring) { expanded = value }
-        if !value { setLyrics(false) }
+        syncLyrics()
         if !value {
             keyboardRequested = false
             keptByKeys = false

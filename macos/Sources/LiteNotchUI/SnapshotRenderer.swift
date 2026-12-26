@@ -609,7 +609,8 @@ public enum SnapshotRenderer {
             model.primary.macPage = macPage
         }
         // A view model carries lyrics only while their view is on screen.
-        if vm.lyrics != nil, tab == .music { model.primary.setLyrics(true) }
+        // Set either way: the choice is saved, so a render must not inherit the last one.
+        model.primary.setLyrics(vm.lyrics != nil && tab == .music)
         model.primary.sessionPage = sessionPage
         model.primary.usagePeriod = period
         model.primary.usageGroup = group

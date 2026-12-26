@@ -903,11 +903,33 @@ what was Settings › Day, first in the section: two sections overlapped,
   200 chars at most. **The shell** works out the current line from the
   position and redraws only at the next line's start (`ChangeSchedule` with
   future times only, none while paused); the scroll to it is one SwiftUI
-  `scrollTo` animation per line, none with Reduce Motion. Plain lyrics are a
+  `scrollTo` animation per line, none with Reduce Motion. **Word by word**
+  (Dec 2026): enhanced LRC `<mm:ss.xx>` tags inside a line give
+  `SyncedLine.words` (text before the first tag starts with the line, a
+  `<…>` that is not a time stays text, empty words such as A2's closing tag
+  dropped, a repeated line's words shifted from its earliest stamp; no tags,
+  no `words`). The current line is then `WordFill` (MusicTab.swift): the
+  text drawn by TextKit, an accent copy under a mask of one bar per word,
+  each bar one Core Animation `transform.scale.x` animation over its span
+  (`LyricsText.wordSpans`: to the next word, the last to the next line, at
+  most 1.5 s), restarted only when position, play state, width or colours
+  change; paused it stands still, Reduce Motion fills each word at once at
+  its start. Snapshots draw the plain line. LRCLIB's search for "Never Gonna
+  Give You Up" by Rick Astley (20 results, Dec 2026) had no word tags in
+  any `syncedLyrics`, so this is unit-tested only and not yet seen with real
+  data. Plain lyrics are a
   list the user scrolls. States: off (with the privacy sentence and Turn
   on), looking up, none found, failed (Try again), instrumental, nothing to
-  look up. Text is `Text(verbatim:)`. Deviations from the spec: the time is `MediaProgress`'s two ends rather than
-  "1:42 / 3:58", and the lyrics start under the switch, not 36 pt down.
+  look up. Text is `Text(verbatim:)`. The Cover | Lyrics choice sticks
+  (Dec 2026, asked for): kept in `UserDefaults` (`musicLyrics`), through tab
+  changes, closing the panel, a track with no lyrics and a restart, until
+  the user picks Cover (or Esc); the core is told `lyrics_show` only while
+  the panel is open on Music (`PanelState.syncLyrics`), so nothing is
+  fetched with the panel closed. Deviations from the spec: the time is `MediaProgress`'s two ends rather than
+  "1:42 / 3:58" (Dec 2026: its bar is gone, the progress is a `ProgressRing`
+  round 120 pt artwork, as on Home, which filled the empty middle of the
+  column; seeking from the lyrics view went with the bar, the Cover view
+  still has it), and the lyrics start under the switch, not 36 pt down.
   Checked with snapshots, unit tests and the `lyrics` bench (stand-in
   lyrics from `LITENOTCH_BENCH_LYRICS`, read by `MacPorts::lyrics_file`
   from the start config, which only the bench shell fills in); never
@@ -1504,7 +1526,10 @@ what was Settings › Day, first in the section: two sections overlapped,
   line was shortened to stay on the ring), coloured by `gauge_colors`: the accent, red from
   90 % (default), or by usage: green while the fill is behind the reset
   line, orange past it, red when full (`UsageGauge.usageTint`; the closed
-  notch only, the panel's bars keep their own colours), each with a line for how
+  notch only, the panel's bars keep their own colours; a line under the
+  percent or around the bar only at a real warning, 100 % by usage or 90 %
+  with the accent: being ahead of pace was marked too and was dropped, Dec
+  2026, the colour already says it), each with a line for how
   far the window is toward its reset, moved once a minute. It ranks after
   a meeting or an event about to start, before everything else (a running
   timer included: that is why it is off by default), is never the second

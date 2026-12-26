@@ -5,7 +5,36 @@ import XCTest
 
 @MainActor
 final class LyricsTests: XCTestCase {
+    private var savedDefaults = PanelState.lyricsDefaults
+
+    // The Cover | Lyrics choice is saved: never in the real defaults.
+    override func setUp() {
+        savedDefaults = PanelState.lyricsDefaults
+        let store = UserDefaults(suiteName: "lyrics-choice-test") ?? .standard
+        store.removePersistentDomain(forName: "lyrics-choice-test")
+        PanelState.lyricsDefaults = store
+    }
+
+    override func tearDown() { PanelState.lyricsDefaults = savedDefaults }
+
     private let lines = [10_000, 20_000, 30_000].map { LyricsView.Line(atMs: $0, text: "l\($0)") }
+
+    func testWordsFillFromTheirStartToTheNextAndDecode() throws {
+        let json =
+            #"{"state":"synced","lines":[{"at_ms":1000,"text":"Never gonna","words":[{"at_ms":1000,"text":"Never "},{"at_ms":1400,"text":"gonna"}]},{"at_ms":5000,"text":"Plain"}]}"#
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        let l = try d.decode(LyricsView.self, from: Data(json.utf8))
+        XCTAssertEqual(l.lines[0].words.map(\.atMs), [1000, 1400])
+        XCTAssertTrue(l.lines[1].words.isEmpty)
+        let spans = LyricsText.wordSpans(l.lines[0].words, nextAtMs: l.lines[1].atMs)
+        // The last word ends at the next line, at most 1.5 s after it starts.
+        XCTAssertEqual(spans.map(\.end), [1400, 2900])
+        XCTAssertEqual(LyricsText.wordSpans(l.lines[0].words, nextAtMs: 1600).map(\.end), [1400, 1600])
+        XCTAssertEqual(LyricsText.wordFill(spans, posMs: 900), [0, 0])
+        XCTAssertEqual(LyricsText.wordFill(spans, posMs: 1200), [0.5, 0])
+        XCTAssertEqual(LyricsText.wordFill(spans, posMs: 3000), [1, 1])
+    }
 
     func testTheCurrentLineIsTheLastOneStarted() {
         XCTAssertNil(LyricsText.current(lines, posMs: 9_999))
@@ -80,8 +109,24 @@ final class LyricsTests: XCTestCase {
         p.escapePressed()
         XCTAssertFalse(p.lyricsOpen)
         XCTAssertTrue(p.expanded, "the first Esc only goes back to the cover")
+    }
+
+    func testTheLyricsChoiceStaysUntilCoverIsPicked() throws {
+        let bridge = MockBridge()
+        let model = AppModel(bridge: bridge)
+        model.apply(try fixture("lyrics"))
+        let p = model.primary
+        p.open()
+        p.selectTab(.music)
         p.setLyrics(true)
         p.selectTab(.home)
-        XCTAssertFalse(p.lyricsOpen)
+        XCTAssertTrue(p.lyricsOpen, "a tab change keeps it")
+        p.close()
+        p.open()
+        p.selectTab(.music)
+        XCTAssertTrue(p.lyricsOpen, "closing the panel keeps it")
+        XCTAssertTrue(AppModel(bridge: MockBridge()).primary.lyricsOpen, "a restart keeps it")
+        p.setLyrics(false)
+        XCTAssertFalse(AppModel(bridge: MockBridge()).primary.lyricsOpen)
     }
 }

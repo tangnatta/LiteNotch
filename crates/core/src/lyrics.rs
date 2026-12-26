@@ -61,6 +61,16 @@ pub enum Answer {
 pub struct SyncedLine {
     pub at_ms: u64,
     pub text: String,
+    /// Word by word times from enhanced LRC (`<mm:ss.xx>` tags); empty for
+    /// a plain line. Their texts joined are `text`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<Word>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Word {
+    pub at_ms: u64,
+    pub text: String,
 }
 
 /// The lyrics view's state, as the shell draws it.
@@ -224,6 +234,61 @@ fn stamp(tag: &str) -> Option<u64> {
     Some(m * 60_000 + s * 1000 + ms)
 }
 
+/// A line's text and, when it has `<mm:ss.xx>` word tags, its words (text
+/// before the first tag starts at the line's time `at_ms`). A `<…>` that is
+/// not a time stays text. Words with no text (A2's closing tag) are dropped;
+/// a line that would be cut short gets no words.
+fn words(rest: &str, at_ms: u64) -> (String, Vec<Word>) {
+    let mut words = Vec::new();
+    let mut cur = (at_ms, String::new());
+    let mut tagged = false;
+    let mut rest = rest;
+    while let Some(i) = rest.find('<') {
+        let after = &rest[i + 1..];
+        let Some(ms) = after.split_once('>').and_then(|(tag, _)| stamp(tag)) else {
+            cur.1.push_str(&rest[..=i]);
+            rest = after;
+            continue;
+        };
+        cur.1.push_str(&rest[..i]);
+        words.push(std::mem::replace(&mut cur, (ms, String::new())));
+        tagged = true;
+        rest = after.split_once('>').map_or("", |(_, t)| t);
+    }
+    cur.1.push_str(rest);
+    words.push(cur);
+    let joined: String = words.iter().map(|w| w.1.as_str()).collect();
+    let text = clean(&joined);
+    if !tagged || joined.trim().chars().count() > LINE_CHARS {
+        return (text, Vec::new());
+    }
+    let words: Vec<Word> = words
+        .into_iter()
+        .map(|(at_ms, t)| Word {
+            at_ms,
+            text: sanitize(&t).replace('\t', " "),
+        })
+        .filter(|w| !w.text.is_empty())
+        .collect();
+    // Trimmed like the line, so the words join to exactly `text`.
+    let n = words.len();
+    let words = words
+        .into_iter()
+        .enumerate()
+        .map(|(i, mut w)| {
+            if i == 0 {
+                w.text = w.text.trim_start().to_string();
+            }
+            if i + 1 == n {
+                w.text = w.text.trim_end().to_string();
+            }
+            w
+        })
+        .filter(|w| !w.text.is_empty())
+        .collect();
+    (text, words)
+}
+
 /// Parses LRC: every leading `[mm:ss.xx]` stamp gives the line's text a time;
 /// other tags (`[offset:…]`, `[ar:…]`) and lines without a stamp are skipped.
 /// Sorted by time, sanitized and capped.
@@ -242,10 +307,24 @@ pub fn parse_lrc(lrc: &str) -> Vec<SyncedLine> {
             }
             rest = tail;
         }
-        let text = clean(rest);
-        out.extend(stamps.into_iter().map(|at_ms| SyncedLine {
-            at_ms,
-            text: text.clone(),
+        // Word times are written for the earliest of a repeated line's stamps.
+        let Some(&first) = stamps.iter().min() else {
+            continue;
+        };
+        let (text, words) = words(rest, first);
+        // A repeated line's word times move with its own stamp.
+        out.extend(stamps.into_iter().map(|at_ms| {
+            SyncedLine {
+                at_ms,
+                text: text.clone(),
+                words: words
+                    .iter()
+                    .map(|w| Word {
+                        at_ms: (w.at_ms + at_ms).saturating_sub(first),
+                        text: w.text.clone(),
+                    })
+                    .collect(),
+            }
         }));
         if out.len() >= MAX_LINES {
             break;
@@ -284,6 +363,51 @@ mod tests {
                 (62_500, "Chorus")
             ]
         );
+    }
+
+    #[test]
+    fn enhanced_lrc_word_tags() {
+        let lines = parse_lrc(
+            "[00:12.00] <00:12.34>Never <00:12.80>gonna <00:13.10>give<00:13.50>\n[00:20.00]Plain <b> line\n[00:30.00]<00:31.00>Two <xx:yy>bad <00:32.00>end\n[01:00.00][00:40.00]<00:40.50>Again",
+        );
+        let w = |l: &SyncedLine| {
+            l.words
+                .iter()
+                .map(|w| (w.at_ms, w.text.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(lines[0].text, "Never gonna give");
+        assert_eq!(
+            w(&lines[0]),
+            vec![
+                (12_340, "Never ".into()),
+                (12_800, "gonna ".into()),
+                (13_100, "give".into())
+            ]
+        );
+        assert_eq!(
+            lines[0]
+                .words
+                .iter()
+                .map(|w| w.text.as_str())
+                .collect::<String>(),
+            lines[0].text
+        );
+        // No tags, or only a malformed one: the line as before.
+        assert_eq!(
+            (lines[1].text.as_str(), lines[1].words.len()),
+            ("Plain <b> line", 0)
+        );
+        assert_eq!(lines[2].text, "Two <xx:yy>bad end");
+        assert_eq!(
+            w(&lines[2]),
+            vec![(31_000, "Two <xx:yy>bad ".into()), (32_000, "end".into())]
+        );
+        // A repeated line's words follow each stamp.
+        assert_eq!(w(&lines[3]), vec![(40_500, "Again".into())]);
+        assert_eq!(w(&lines[4]), vec![(60_500, "Again".into())]);
+        // Plain lines carry no `words` key.
+        assert!(!serde_json::to_string(&lines[1]).unwrap().contains("words"));
     }
 
     #[test]

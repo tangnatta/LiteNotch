@@ -76,11 +76,10 @@ struct UsageGauge: View {
         return NT.allow
     }
 
-    /// Over the line the colour marks (`tint`): said by shape too, a line
-    /// under the ring's percentage or around the bar.
+    /// A real warning, said by shape too: a line under the ring's percentage
+    /// or around the bar. Being ahead of pace is said by colour alone.
     static func flagged(usedPct: Double, elapsed: Double?, colors: GaugeColors) -> Bool {
-        if colors == .usage { return usedPct >= 100 || elapsed.map { usedPct / 100 > $0 } == true }
-        return usedPct >= 90
+        usedPct >= (colors == .usage ? 100 : 90)
     }
 
     private func flagged(_ elapsed: Double?) -> Bool {

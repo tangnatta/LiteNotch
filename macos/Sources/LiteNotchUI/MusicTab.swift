@@ -191,7 +191,7 @@ struct LyricsPage: View {
 
     private var song: some View {
         VStack(alignment: .center, spacing: NSpace.xxs) {
-            ArtworkView(path: media.artworkPath, size: 72, radius: NT.radiusContainer)
+            ArtworkView(path: media.artworkPath, size: 104, radius: NT.radiusContainer)
                 .padding(.bottom, NSpace.s)
             VText(media.title.isEmpty ? "Unknown title" : media.title)
                 .nfont(.title).foregroundStyle(NT.text1).lineLimit(1)

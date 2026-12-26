@@ -342,6 +342,51 @@ public enum Format {
             + "long break \(p.longBreakSecs / 60) min every \(p.roundsBeforeLong)"
     }
 
+    /// What follows the phase now, for Home's big timer: "Then a 5 min break".
+    public static func pomodoroNext(_ p: PomodoroView, _ c: PomodoroConfig) -> String {
+        switch p.phase {
+        case .focus:
+            return p.round >= p.roundsBeforeLong
+                ? "Then a \(c.longBreakSecs / 60) min long break" : "Then a \(c.shortBreakSecs / 60) min break"
+        case .shortBreak, .longBreak: return "Then \(c.focusSecs / 60) min of focus"
+        case .idle, .unknown: return Format.schedule(c)
+        }
+    }
+
+    /// "3 sessions, 1h 15m today"; "None yet today".
+    public static func pomodoroToday(_ p: PomodoroView) -> String {
+        guard p.completedToday > 0 else { return "None yet today" }
+        let n = p.completedToday == 1 ? "1 session" : "\(p.completedToday) sessions"
+        return "\(n), \(duration(secs: p.focusSecsToday)) today"
+    }
+
+    /// Home's usage tile: each platform's shortest window that is known, in
+    /// Agents › Usage's order (Claude Code, Claude Desktop, Codex, then each
+    /// Antigravity group by its name). A window past its reset reads 0 %.
+    public static func homeLimits(_ u: UsageSnapshot, nowMs: Int) -> [(name: String, pct: Double)] {
+        func pct(_ used: Double?, _ resets: Int?) -> Double? {
+            guard let used else { return nil }
+            return (resets ?? Int.max) <= nowMs ? 0 : used
+        }
+        let app = u.web.first { $0.id == ClaudeAppSignIn.accountId }
+        let rows: [(String, Double?)] =
+            [
+                ("Claude Code", pct(u.fiveHour?.usedPct, u.fiveHour?.resetsAtMs)),
+                ("Claude Desktop", pct(app?.fiveHour?.usedPct, app?.fiveHour?.resetsAtMs)),
+                ("Codex", pct(u.codex?.primary?.usedPct, u.codex?.primary?.resetsAtMs)),
+            ] + (u.antigravity?.groups ?? []).map { g in (g.name, pct(g.primary?.usedPct, g.primary?.resetsAtMs)) }
+        return rows.compactMap { name, p in p.map { (name, $0) } }
+    }
+
+    /// Keep awake's lid line: what closed-lid mode is doing, or will do.
+    public static func awakeLid(_ lid: LidState, saved: Bool) -> String {
+        switch lid {
+        case .on: return "Lid closed: on"
+        case .pending: return "Lid closed: asking"
+        case .off, .unknown: return saved ? "Lid closed: with keep awake" : "Lid closed: off"
+        }
+    }
+
     /// `0m`, `45m`, `1h 20m`, `2h`.
     public static func duration(secs: Int) -> String {
         let m = max(0, secs) / 60

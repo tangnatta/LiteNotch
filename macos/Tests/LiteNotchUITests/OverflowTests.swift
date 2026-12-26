@@ -70,6 +70,7 @@ final class OverflowTests: XCTestCase {
         vm.settings.peek.thermal = true
         vm.settings.peek.quietInMeetings = true
         vm.settings.wellness.enabled = true
+        vm.settings.peek.eyeBreakMins = 20
         vm.wellnessKept = 90
         vm.settings.notify.system = true
         vm.settings.caffeine.lidClosed = true

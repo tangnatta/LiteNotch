@@ -313,7 +313,7 @@ struct ClipboardTab: View {
             let actions = ClipActions.of(item, hasPreview: source != nil)
             if actions.contains(.copyPlain) {
                 IconButton(
-                    symbol: "doc.plaintext", label: "Copy as plain text", size: NGlyph.small,
+                    symbol: "textformat", label: "Copy as plain text", size: NGlyph.small,
                     tint: item.rich ? NT.text2 : NT.text3, help: "Copy without formatting"
                 ) {
                     copyPlain(item)

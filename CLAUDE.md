@@ -1070,16 +1070,24 @@ what was Settings › Day, first in the section: two sections overlapped,
   `SyncedLine.words` (text before the first tag starts with the line, a
   `<…>` that is not a time stays text, empty words such as A2's closing tag
   dropped, a repeated line's words shifted from its earliest stamp; no tags,
-  no `words`). The current line is then `WordFillLayer` (MusicTab.swift), over its layer, adding only the accent copy (the layer draws the line
-  itself, so a fill that fails leaves the plain current line; the fill
-  once drew nothing at all because `NSLayoutManager` holds its text
-  storage weakly and it was freed, so `layout` returns it too): the
-  text drawn by TextKit, an accent copy under a mask of one bar per word,
+  no `words`). The current line is then `WordFillLayer` (MusicTab.swift), over its layer, which goes clear: words not sung yet are the
+  other lines' grey and sung ones the accent, a little heavier (asked for,
+  Dec 2026: with the whole line bright the fill was hard to see). Both
+  copies are drawn from one TextKit layout, as are the mask's bars, so word
+  edges line up (`testTheGreyAndSungCopiesLineUpWordForWord`; the grey was
+  the `CATextLayer` before, laid out apart). The weight is a stroke
+  (`NType.lyricSungStroke`, −3 % of the size), not a bolder font: a stroke
+  leaves the advances alone, a heavier font would not line up with the grey.
+  `NSLayoutManager` holds its text storage weakly (it was once freed and the
+  fill drew nothing), so `layout` returns it too. An accent copy under a mask of one bar per word,
   each bar one Core Animation `transform.scale.x` animation over its span
   (`LyricsText.wordSpans`: to the next word, the last to the next line, at
   most 1.5 s), restarted only when position, play state, width or colours
-  change; paused it stands still, Reduce Motion fills each word at once at
-  its start. Snapshots draw the plain line. LRCLIB's search for "Never Gonna
+  change; paused it stands still, Reduce Motion fades each word in at its
+  start (`NMotion.fadeSecs`). The lyricsfile's `end_ms` still does not reach
+  the shell. Checked in an off-screen render mid-line; in the bench app the
+  stand-in lyrics stayed on "Looking up lyrics…" (Dec 26, not looked into),
+  so the `lyrics`/`lyricswords` figures may not include the fill. Snapshots draw the plain line. LRCLIB's search for "Never Gonna
   Give You Up" by Rick Astley (20 results, Dec 2026) had no word tags in
   any `syncedLyrics`, nor did 160 results for eight more popular songs
   and "karaoke"/"enhanced" (Dec 26, 2026): the word timings were in

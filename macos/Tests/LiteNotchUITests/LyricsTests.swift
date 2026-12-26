@@ -198,10 +198,67 @@ final class LyricsTests: XCTestCase {
         v.configure(.init(lines: [line], current: 0, media: m, nowMs: 0, reduced: true, on: c, off: c, fill: c))
         let l = try XCTUnwrap(v.layer?.sublayers?.first?.sublayers?.first as? CATextLayer)
         XCTAssertEqual(l.string as? String, "Never gonna", "the current line keeps its text")
-        XCTAssertEqual(l.foregroundColor, c, "drawn highlighted under the fill")
+        XCTAssertEqual(l.foregroundColor, CGColor.clear, "the fill layer draws the whole line")
         let fill = try XCTUnwrap(l.sublayers?.first as? WordFillLayer)
-        XCTAssertNotNil(fill.sublayers?[1].contents, "the accent copy is drawn")
-        XCTAssertFalse(fill.sublayers?[1].mask?.sublayers?.isEmpty ?? true, "one bar per word")
+        XCTAssertNotNil(fill.baseLayer.contents, "the grey copy is drawn")
+        XCTAssertNotNil(fill.fillLayer.contents, "the accent copy is drawn")
+        XCTAssertEqual(fill.maskLayer.sublayers?.count, 2, "one bar per word")
+    }
+
+    /// Asked for (Dec 2026): words not sung yet are grey like the other
+    /// lines. The grey copy and the sung copy come from one layout, so each
+    /// word's ink sits inside its bar in both (the base was a `CATextLayer`
+    /// before, laid out apart from the bars).
+    func testTheGreyAndSungCopiesLineUpWordForWord() throws {
+        let m = try XCTUnwrap(fixture("media").media)
+        let texts = ["Never ", "gonna ", "give ", "you ", "up, ", "never ", "gonna ", "let ", "you ", "down"]
+        var line = LyricsView.Line(atMs: 0, text: texts.joined())
+        line.words = texts.enumerated().map { LyricsView.Word(atMs: $0.offset * 400, text: $0.element) }
+        let v = LyricsStackNSView(frame: CGRect(x: 0, y: 0, width: 220, height: 180))
+        let grey = CGColor(gray: 0.5, alpha: 1), white = CGColor(gray: 1, alpha: 1)
+        let red = CGColor(red: 1, green: 0, blue: 0, alpha: 1)
+        v.configure(.init(lines: [line], current: 0, media: m, nowMs: 0, reduced: false, on: white, off: grey, fill: red))
+        let l = try XCTUnwrap(v.layer?.sublayers?.first?.sublayers?.first as? CATextLayer)
+        let fill = try XCTUnwrap(l.sublayers?.first as? WordFillLayer)
+        let base = try XCTUnwrap(fill.baseLayer.contents.map { $0 as! CGImage })
+        let sung = try XCTUnwrap(fill.fillLayer.contents.map { $0 as! CGImage })
+        let bars = try XCTUnwrap(fill.maskLayer.sublayers)
+        XCTAssertGreaterThanOrEqual(bars.count, texts.count, "wrapped words give a bar per line piece")
+        let scale = CGFloat(base.width) / fill.bounds.width
+        for bar in bars {
+            // The bar's rect in the image, whose rows run downward.
+            let f = bar.frame
+            let rect = CGRect(x: f.minX, y: fill.bounds.height - f.maxY, width: bar.bounds.width, height: f.height)
+            let a = try XCTUnwrap(Self.ink(base, in: rect, scale: scale), "grey ink in \(rect)")
+            let b = try XCTUnwrap(Self.ink(sung, in: rect, scale: scale), "sung ink in \(rect)")
+            XCTAssertEqual(a.minX, b.minX, accuracy: 1, "left edges of the word line up")
+            XCTAssertEqual(a.maxX, b.maxX, accuracy: 1, "right edges of the word line up")
+        }
+        XCTAssertGreaterThan(Self.inkCount(sung), Self.inkCount(base), "the sung copy is heavier")
+    }
+
+    /// The x extent, in points, of the pixels with ink inside `rect` (points, top-down).
+    private static func ink(_ img: CGImage, in rect: CGRect, scale: CGFloat) -> (minX: CGFloat, maxX: CGFloat)? {
+        let px = pixels(img)
+        var lo = Int.max, hi = Int.min
+        let x0 = max(0, Int(rect.minX * scale)), x1 = min(img.width, Int(rect.maxX * scale))
+        let y0 = max(0, Int(rect.minY * scale)), y1 = min(img.height, Int(rect.maxY * scale))
+        for y in y0..<y1 { for x in x0..<x1 where px[(y * img.width + x) * 4 + 3] > 64 { lo = min(lo, x); hi = max(hi, x) } }
+        return lo <= hi ? (CGFloat(lo) / scale, CGFloat(hi) / scale) : nil
+    }
+
+    private static func inkCount(_ img: CGImage) -> Int {
+        let px = pixels(img)
+        return stride(from: 3, to: px.count, by: 4).filter { px[$0] > 64 }.count
+    }
+
+    private static func pixels(_ img: CGImage) -> [UInt8] {
+        var px = [UInt8](repeating: 0, count: img.width * img.height * 4)
+        let ctx = CGContext(
+            data: &px, width: img.width, height: img.height, bitsPerComponent: 8, bytesPerRow: img.width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        ctx?.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
+        return px
     }
 
     /// Asked for (Dec 2026): Cover and Lyrics are sub-pages like Timer's and

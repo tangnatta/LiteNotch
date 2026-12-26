@@ -542,6 +542,10 @@ enum NType: CaseIterable {
     /// The other lines of the lyrics view.
     case lyricDim
 
+    /// A sung word's extra weight: a stroke in percent of the font size,
+    /// negative so it fills too. A heavier font would change the advances.
+    static let lyricSungStroke: CGFloat = -3
+
     var size: CGFloat {
         switch self {
         case .caption, .captionStrong, .code: return 10.5

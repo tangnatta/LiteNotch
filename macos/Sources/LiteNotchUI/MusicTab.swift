@@ -465,7 +465,7 @@ final class LyricsStackNSView: NSView {
         for (i, l) in shown {
             let on = i == s.current, changed = i == previous || i == s.current
             Self.set(l, "transform", on ? CATransform3DIdentity : Self.dim, over: changed ? glide : nil)
-            Self.set(l, "foregroundColor", on ? s.on : s.off, over: changed ? fade : nil)
+            Self.set(l, "foregroundColor", Self.color(i, s), over: changed ? fade : nil)
         }
         CATransaction.commit()
         previous = s.current
@@ -492,6 +492,13 @@ final class LyricsStackNSView: NSView {
         l.foregroundColor = on ? s.on : s.off
     }
 
+    /// A current line with word stamps is drawn whole by `WordFillLayer`
+    /// (grey and the sung copy from one TextKit layout), so its own text goes clear.
+    private static func color(_ i: Int, _ s: Spec) -> CGColor {
+        guard i == s.current else { return s.off }
+        return s.lines[i].words.isEmpty ? s.on : .clear
+    }
+
     /// The current line's word-by-word fill, over its text, when it has word stamps.
     private func fillWords(_ s: Spec) {
         guard let i = s.current, !s.lines[i].words.isEmpty, let l = shown[i] else {
@@ -500,8 +507,6 @@ final class LyricsStackNSView: NSView {
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        // The layer keeps drawing the line itself; the fill only adds the
-        // accent over it, so a fill that fails leaves the plain current line.
         if words.superlayer !== l { l.addSublayer(words) }
         words.frame = l.bounds
         words.contentsScale = l.contentsScale
@@ -509,18 +514,20 @@ final class LyricsStackNSView: NSView {
         words.configure(
             text: s.lines[i].text, words: s.lines[i].words.map(\.text),
             spans: LyricsText.wordSpans(s.lines[i].words, nextAtMs: i + 1 < s.lines.count ? s.lines[i + 1].atMs : nil),
-            media: s.media, nowMs: s.nowMs, stepped: s.reduced, base: s.on, fill: s.fill)
+            media: s.media, nowMs: s.nowMs, stepped: s.reduced, base: s.off, fill: s.fill)
     }
 }
 
-/// The line being sung, filled word by word in the accent colour. The fill is
-/// one Core Animation animation per word (a bar under a mask), started again
-/// only when the position or play state changes; paused it stands still.
-/// Reduce Motion: each word fills at once when it starts.
+/// The line being sung: grey like the other lines, each word turning to the
+/// accent, a little heavier, as it is sung. Both copies come from one TextKit
+/// layout, so they line up. The sweep is one Core Animation animation per word
+/// (a bar under a mask), started again only when the position or play state
+/// changes; paused it stands still. Reduce Motion: each word fades in
+/// (`NMotion.fadeSecs`) at its start.
 final class WordFillLayer: CALayer {
-    private let baseLayer = CALayer()
-    private let fillLayer = CALayer()
-    private let maskLayer = CALayer()
+    let baseLayer = CALayer()
+    let fillLayer = CALayer()
+    let maskLayer = CALayer()
     private var anchor: [AnyHashable]?
 
     static let font = NSFont.systemFont(ofSize: NType.lyric.size, weight: .semibold)
@@ -561,11 +568,12 @@ final class WordFillLayer: CALayer {
         anchor = key
         let (manager, _, storage) = Self.layout(text, width: bounds.width)
         let size = bounds.size
-        let image = { (color: CGColor) in
+        let image = { (color: CGColor, stroke: CGFloat) in
             NSImage(size: size, flipped: true) { _ in
-                storage.addAttribute(
-                    .foregroundColor, value: NSColor(cgColor: color) ?? .white,
-                    range: NSRange(location: 0, length: storage.length))
+                let all = NSRange(location: 0, length: storage.length)
+                storage.addAttribute(.foregroundColor, value: NSColor(cgColor: color) ?? .white, range: all)
+                // Weight by stroke, not a bolder font: a stroke leaves the advances alone, a heavier font would not line up.
+                storage.addAttribute(.strokeWidth, value: stroke, range: all)
                 manager.drawGlyphs(forGlyphRange: NSRange(location: 0, length: manager.numberOfGlyphs), at: .zero)
                 return true
             }
@@ -575,12 +583,12 @@ final class WordFillLayer: CALayer {
         for l in [baseLayer, fillLayer, maskLayer] { l.frame = bounds }
         // Drawn now into a bitmap, not left to a lazy NSImage handler.
         let scale = max(contentsScale, 1)
-        func bitmap(_ c: CGColor) -> CGImage? {
+        func bitmap(_ c: CGColor, _ stroke: CGFloat) -> CGImage? {
             var r = CGRect(origin: .zero, size: size)
-            return image(c).cgImage(forProposedRect: &r, context: nil, hints: [.ctm: AffineTransform(scale: scale)])
+            return image(c, stroke).cgImage(forProposedRect: &r, context: nil, hints: [.ctm: AffineTransform(scale: scale)])
         }
-        baseLayer.contents = nil
-        fillLayer.contents = bitmap(fill)
+        baseLayer.contents = bitmap(base, 0)
+        fillLayer.contents = bitmap(fill, NType.lyricSungStroke)
         maskLayer.sublayers = nil
         let pos = LyricsText.position(media, nowMs: nowMs)
         let fills = LyricsText.wordFill(spans, posMs: pos)
@@ -600,15 +608,19 @@ final class WordFillLayer: CALayer {
                 bar.bounds = CGRect(origin: .zero, size: rect.size)
                 // TextKit's rects run downward; this layer's y runs up.
                 bar.position = CGPoint(x: rect.minX, y: size.height - rect.midY)
-                let f = stepped ? (fills[i] > 0 ? 1 : 0) : fills[i]
-                bar.transform = CATransform3DMakeScale(CGFloat(max(f, 0.0001)), 1, 1)
-                if media.playing, fills[i] < 1, !(stepped && fills[i] > 0) {
+                let started = fills[i] > 0
+                if stepped {
+                    bar.opacity = started ? 1 : 0
+                } else {
+                    bar.transform = CATransform3DMakeScale(CGFloat(max(fills[i], 0.0001)), 1, 1)
+                }
+                if media.playing, fills[i] < 1, !(stepped && started) {
                     let span = spans[i]
-                    let anim = CABasicAnimation(keyPath: "transform.scale.x")
-                    anim.fromValue = 0.0001
+                    let anim = CABasicAnimation(keyPath: stepped ? "opacity" : "transform.scale.x")
+                    anim.fromValue = stepped ? 0 : 0.0001
                     anim.toValue = 1
-                    anim.beginTime = now + Double((stepped ? max(span.start, pos) : span.start) - pos) / 1000
-                    anim.duration = stepped ? 0.001 : Double(max(1, span.end - span.start)) / 1000
+                    anim.beginTime = now + Double(span.start - pos) / 1000
+                    anim.duration = stepped ? NMotion.fadeSecs : Double(max(1, span.end - span.start)) / 1000
                     anim.fillMode = .both
                     anim.isRemovedOnCompletion = false
                     bar.add(anim, forKey: "fill")

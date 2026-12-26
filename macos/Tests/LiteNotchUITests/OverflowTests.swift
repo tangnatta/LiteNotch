@@ -178,6 +178,7 @@ final class OverflowTests: XCTestCase {
             var vm = vm0
             Self.everythingOn(&vm, icons: .sun)
             var lists = HomeConfig.presets.map(\.tiles) + [HomeConfig.default.tiles]
+            lists.append([HomeTile([.timer, .agents, .notification, .usage, .awake], .small, auto: true)])
             for k in TileKind.allCases { for size in HomeConfig.sizes(k) { lists.append([HomeTile(k, size)]) } }
             for tiles in lists {
                 vm.settings.home.tiles = tiles
@@ -186,6 +187,10 @@ final class OverflowTests: XCTestCase {
                     p.homeCatalogue = catalogue
                     assertFits(HomeTab(vm: vm, model: p), "Home \(tiles), editing \(editing), catalogue \(catalogue), \(name)")
                 }
+                p.homeCatalogue = false
+                p.homeStackEdit = tiles[0].kind
+                assertFits(HomeTab(vm: vm, model: p), "Edit Stack of \(tiles), \(name)")
+                p.homeStackEdit = nil
             }
             p.endHomeEdit()
         }

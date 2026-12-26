@@ -15,9 +15,10 @@ public enum TileSize: String, Codable, CaseIterable, Equatable {
     public var title: String {
         switch self {
         case .small: return "Small"
-        case .wide: return "Wide"
+        // Named as macOS widgets are; the 4 x 1 strip is the extra one.
+        case .wide: return "Medium"
         case .big: return "Big"
-        case .strip: return "Strip"
+        case .strip: return "Wide"
         }
     }
 }
@@ -154,20 +155,9 @@ public enum HomeGrid {
         return place(visible).count == visible.count
     }
 
-    /// The size after the tile's own, in the kind's order and round again, that still fits; nil if none.
-    public static func nextSize(_ tiles: [HomeTile], shown: (TileKind) -> Bool, index: Int) -> TileSize? {
-        // A stack offers the sizes all its kinds offer.
-        let sizes = HomeConfig.sizes(tiles[index].kind).filter { s in
-            tiles[index].kinds.allSatisfy { HomeConfig.sizes($0).contains(s) }
-        }
-        guard let at = sizes.firstIndex(of: tiles[index].size) else { return nil }
-        return (1..<sizes.count).map { sizes[(at + $0) % sizes.count] }
-            .first { fits(tiles, shown: shown, index: index, size: $0) }
-    }
-
-    /// Whether `kind` at its smallest size can join the shown tiles.
-    public static func room(_ tiles: [HomeTile], shown: (TileKind) -> Bool, for kind: TileKind) -> Bool {
-        let visible = (tiles + [HomeTile(kind, HomeConfig.sizes(kind)[0])]).filter { $0.kinds.contains(where: shown) }
+    /// Whether `kind` at `size` (its smallest by default) can join the shown tiles.
+    public static func room(_ tiles: [HomeTile], shown: (TileKind) -> Bool, for kind: TileKind, size: TileSize? = nil) -> Bool {
+        let visible = (tiles + [HomeTile(kind, size ?? HomeConfig.sizes(kind)[0])]).filter { $0.kinds.contains(where: shown) }
         return place(visible).count == visible.count
     }
 
@@ -286,5 +276,79 @@ extension HomeConfig {
         guard tiles.indices.contains(i) else { return }
         tiles[i].kinds.removeAll { $0 == kind }
         if tiles[i].kinds.isEmpty { tiles.remove(at: i) } else if tiles[i].kinds.count < 2 { tiles[i].auto = false }
+    }
+}
+
+/// Edit mode's Layout menu: the Home of before the tiles, the card with
+/// small tiles, or whatever the user arranged.
+public enum HomeLayout: String, CaseIterable {
+    case classic, cards, custom
+
+    public var title: String { rawValue.capitalized }
+
+    /// The tiles a preset puts on Home; Custom has none of its own.
+    public var tiles: [HomeTile]? {
+        switch self {
+        case .classic: return HomeConfig.default.tiles
+        case .cards: return HomeConfig.presets[0].tiles
+        case .custom: return nil
+        }
+    }
+
+    public static func of(_ tiles: [HomeTile]) -> HomeLayout {
+        allCases.first { $0.tiles == tiles } ?? .custom
+    }
+}
+
+extension HomeTile {
+    /// The sizes every kind of the stack offers, in the first kind's order.
+    public var sizes: [TileSize] {
+        HomeConfig.sizes(kind).filter { s in kinds.allSatisfy { HomeConfig.sizes($0).contains(s) } }
+    }
+}
+
+extension HomeGrid {
+    /// The sizes tile `index` can take without pushing another off the grid; its own included.
+    public static func sizes(_ tiles: [HomeTile], shown: (TileKind) -> Bool, index: Int) -> [TileSize] {
+        tiles[index].sizes.filter { $0 == tiles[index].size || fits(tiles, shown: shown, index: index, size: $0) }
+    }
+}
+
+extension HomeConfig {
+    /// Adds `kind` at `size` at the end; a kind shows once.
+    public mutating func add(_ kind: TileKind, _ size: TileSize) {
+        guard !onHome(kind), HomeConfig.sizes(kind).contains(size) else { return }
+        tiles.append(HomeTile(kind, size))
+    }
+
+    /// Whether dropping tile `from` onto tile `onto` makes a stack: same
+    /// size, neither the list, and every kind offering that size.
+    public func stacks(_ from: Int, onto: Int) -> Bool {
+        guard tiles.indices.contains(from), tiles.indices.contains(onto), from != onto else { return false }
+        let a = tiles[from]
+        let b = tiles[onto]
+        return a.size == b.size && !a.kind.solo && !b.kind.solo
+            && a.kinds.allSatisfy { HomeConfig.sizes($0).contains(b.size) }
+    }
+
+    /// A tile dragged onto another: joins its stack (iOS style) when
+    /// `stacks` allows, else takes its place in the order.
+    public mutating func drop(_ from: Int, onto: Int) {
+        guard tiles.indices.contains(from), tiles.indices.contains(onto), from != onto else { return }
+        if stacks(from, onto: onto) {
+            tiles[onto].kinds += tiles[from].kinds
+            tiles.remove(at: from)
+        } else {
+            tiles.insert(tiles.remove(at: from), at: onto)
+        }
+    }
+
+    /// Moves `kind` to `to` in tile `i`'s stack (Edit Stack's drag).
+    public mutating func reorder(_ i: Int, _ kind: TileKind, to: Int) {
+        guard tiles.indices.contains(i), let at = tiles[i].kinds.firstIndex(of: kind) else { return }
+        var kinds = tiles[i].kinds
+        kinds.remove(at: at)
+        kinds.insert(kind, at: min(max(to, 0), kinds.count))
+        tiles[i].kinds = kinds
     }
 }

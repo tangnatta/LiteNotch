@@ -189,6 +189,8 @@ enum NT {
     /// Opacity of a control or row that cannot be used right now (was
     /// 0.35, 0.4 or 0.5 by screen).
     static let disabledOpacity: Double = 0.4
+    /// Home's tiles while edited: live but dimmed, as macOS widgets are.
+    static let editDimmed: Double = 0.6
 
     /// The neutral tokens as grey levels with alpha, per scheme. The colours
     /// are built from this table and the contrast test reads it.

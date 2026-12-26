@@ -272,7 +272,8 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Checked with a fake and `scripts/sample-sheet.py --only 'mic*' 'camera*'`; not
   tried in the running app with a real camera.
   Quiet during meetings (`peek.quiet_in_meetings`, off by default, Settings ›
-  Timer; needs Calendar): while a timed event the core holds spans now
+  Notifications › Quiet times beside Hold during focus, both being "keep
+  things back while busy"; needs Calendar): while a timed event the core holds spans now
   (`Calendar::in_event`; all-day ones are never in that list, a timed event
   of several days is), no eye break, gauge peek, line after a break or
   still-working check. The eye break's count goes on, so one that falls in
@@ -294,6 +295,12 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   nothing; a new break starts gently again. No polling: a 5-minute break
   costs three readings. Reading the screen without touching the keyboard
   or mouse counts as being on the break.
+- **Wellness settings layout** (Dec 2026, the user found one "Breaks and
+  gauges" group cramped): Settings › Wellness has Day, Eye break, Water and
+  stretch (with the big gauges card choice), Wellness tab, each its own
+  group. The line after a break and the still-working check are in
+  Settings › Timer & breaks › Breaks, since both are about the focus
+  timer's breaks.
 - **Day progress** (`settings.day`, off by default, `core::day`): fixed
   office hours (default 10:00–18:00, Mon–Fri). On a working day the view
   model carries today's `day: {start_ms, end_ms, line}` and the closed

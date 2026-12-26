@@ -72,18 +72,18 @@ enum SettingsSearch {
         case .notifications:
             return [
                 "Show notifications", "Notifications from other apps", "Accessibility", "Banner stays for",
-                "Hold during focus", "Already allowed it?",
+                "Hold during focus", "Already allowed it?", "Quiet times", "Quiet during meetings",
             ]
         case .timer:
             return [
                 "Focus", "Pomodoro", "Short break", "Long break", "Rounds before a long break", "Auto-start breaks",
-                "Auto-start focus", "Briefly show time left", "Sound when time is up", "Sound",
+                "Auto-start focus", "Briefly show time left", "Sound when time is up", "Sound", "Breaks",
+                "Briefly show a few words after a break", "Notify me if I keep working on a break",
             ]
         case .wellness:
             return [
                 "Day progress", "Starts", "Ends", "Days", "Icon", "Animate",
-                "Briefly show a few words after a break", "Eye break", "Water", "Stretch", "Wander", "Quiet during meetings",
-                "Notify me if I keep working on a break", "Big gauges card", "Water and stretch", "Show Wellness tab",
+                "Eye break", "Water", "Stretch", "Wander", "Big gauges card", "Water and stretch", "Show Wellness tab",
                 "History",
             ]
         case .music:
@@ -657,21 +657,30 @@ struct SettingsTab: View {
                 }
             }
         }
+        header("Breaks")
+        panel {
+            toggle(
+                "Briefly show a few words after a break", $draft.peek.breakQuote,
+                caption: "A short line of encouragement.")
+            toggle(
+                "Notify me if I keep working on a break", $draft.peek.stillWorking,
+                caption: "Checks for keyboard or mouse use during a break.")
+        }
     }
 
     @ViewBuilder private var wellness: some View {
         header("Day")
         dayProgress
-        header("Breaks and gauges")
+        header("Eye break")
         panel {
-            toggle(
-                "Briefly show a few words after a break", $draft.peek.breakQuote,
-                caption: "A short line of encouragement.")
             wideRow("Eye break", caption: "Blink and look away, every so many minutes.") {
                 SegmentedPill(
                     options: SettingsLimits.eyeBreakMins.map { ($0, $0 == 0 ? "Off" : $0 == 20 ? "20 min" : "\($0)") },
                     selection: $draft.peek.eyeBreakMins, label: "Eye break", height: NControl.small)
             }
+        }
+        header("Water and stretch")
+        panel {
             toggle(
                 "Water", gauge($draft.body.waterMins, SettingsLimits.waterMins),
                 caption: "Runs down as you work; tap a cup to refill.")
@@ -681,12 +690,17 @@ struct SettingsTab: View {
             toggle(
                 "Wander", $draft.body.wander,
                 caption: "Runs down at the Mac, fills while you\u{2019}re away.")
-            toggle(
-                "Quiet during meetings", $draft.peek.quietInMeetings,
-                caption: "No wellbeing reminders during events. Needs Calendar.")
-            toggle(
-                "Notify me if I keep working on a break", $draft.peek.stillWorking,
-                caption: "Checks for keyboard or mouse use during a break.")
+            // Which cards a tile shows moved to Home's own edit mode (Dec 2026 review).
+            row(
+                "Big gauges card",
+                caption: "What the gauges card shows. Pick each tile's cards in Edit Home."
+            ) {
+                SegmentedPill(
+                    options: [(BodyShow.water, "Water"), (.both, "Water and stretch")],
+                    selection: $draft.body.show, label: "Big gauges card", height: NControl.small,
+                    symbols: ["drop", "figure.flexibility"])
+            }
+            .opacity(bodyOn ? 1 : NT.disabledOpacity)
         }
         header("Wellness tab")
         panel {
@@ -738,20 +752,6 @@ struct SettingsTab: View {
                     caption: "The sun turns slowly, the tree sways.")
             }
         }
-        header("Home")
-        panel {
-            // Which cards a tile shows moved to Home's own edit mode (Dec 2026 review).
-            row(
-                "Big gauges card",
-                caption: "What the gauges card shows. Pick each tile's cards in Edit Home."
-            ) {
-                SegmentedPill(
-                    options: [(BodyShow.water, "Water"), (.both, "Water and stretch")],
-                    selection: $draft.body.show, label: "Big gauges card", height: NControl.small,
-                    symbols: ["drop", "figure.flexibility"])
-            }
-            .opacity(bodyOn ? 1 : NT.disabledOpacity)
-        }
     }
 
     private var bodyOn: Bool { draft.body.waterMins > 0 || draft.body.stretchMins > 0 || draft.body.wander }
@@ -787,9 +787,16 @@ struct SettingsTab: View {
                 }
             }
             stepper("Banner stays for", $draft.notify.bannerSecs, SettingsLimits.bannerSecs, unit: "s")
+        }
+        // Both keep things back while you are busy, so they sit together.
+        header("Quiet times")
+        panel {
             toggle(
                 "Hold during focus", $draft.notify.dndDuringFocus,
                 caption: "Approvals, calendar, timer, meeting, keep-awake, urgent script and 95% limit alerts still show.")
+            toggle(
+                "Quiet during meetings", $draft.peek.quietInMeetings,
+                caption: "No wellbeing reminders during events. Needs Calendar.")
         }
     }
 

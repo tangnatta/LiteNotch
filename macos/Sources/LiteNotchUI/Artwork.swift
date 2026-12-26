@@ -87,6 +87,7 @@ struct ArtworkView: View {
 struct MediaProgress: View {
     let media: MediaView
     var showTimes = true
+    var showBar = true
     var height: CGFloat = 4
     /// Set where a click or the end of a drag on the bar may move the track.
     var seek: ((Double) -> Void)? = nil
@@ -105,10 +106,12 @@ struct MediaProgress: View {
         let pos = Format.mediaPosition(media, nowMs: now) ?? 0
         let dur = media.durationMs ?? 0
         return VStack(spacing: 4) {
-            ProgressBar(value: dur > 0 ? Double(pos) / Double(dur) : 0, height: height)
-                .overlay {
-                    if let seek, dur > 0 { SeekArea(posMs: pos, durationMs: dur, seek: seek) }
-                }
+            if showBar {
+                ProgressBar(value: dur > 0 ? Double(pos) / Double(dur) : 0, height: height)
+                    .overlay {
+                        if let seek, dur > 0 { SeekArea(posMs: pos, durationMs: dur, seek: seek) }
+                    }
+            }
             if showTimes {
                 HStack {
                     Text(verbatim: Format.clock(ms: pos))

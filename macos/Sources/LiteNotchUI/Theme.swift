@@ -170,11 +170,18 @@ enum NT {
     /// Tint of Liquid Glass in the dark scheme only (`PanelFill`): untinted
     /// dark glass let a bright window behind wash out the panel's text.
     static let glassDarkTint = Color(white: 0.08).opacity(0.4)
+    /// Its light twin: untinted light glass over a dark desktop read grey
+    /// and let dark text behind show through the tab bar (Dec 2026).
+    static let glassLightTint = Color.white.opacity(0.5)
     /// Stars, words and handles drawn on a sky picture (`DayHoursPicker`),
     /// which is opaque and so the same in both schemes.
     static let skyInk = Color.white
     /// A dune on that sky; two overlap under the words so they read on day blue.
     static let skyShade = Color.black.opacity(0.25)
+    /// Knob of a switched-on toggle: white on any accent, as macOS draws it
+    /// (it was `onAccent`, black on orange); `onAccent` only for mono, whose
+    /// accent is white in the dark scheme.
+    static var knobOn: Color { accentHex == "mono" ? onAccent : .white }
     /// Knob of a switched-off toggle.
     static let knob = dynamic(dark: NSColor(white: 1, alpha: 0.85), light: .white)
 
@@ -603,8 +610,14 @@ enum NB {
     static let lightControlRGB = ColorMath.over(ColorMath.RGB(r: 0, g: 0, b: 0), alpha: 0.10, lightPanelRGB)
     /// The open panel.
     static let panel = dynamic(0x000000, light: grey(0xF2F2F4))
-    /// A tile or popover on the panel.
-    static let tile = dynamic(0x1C1C1E, light: .white)
+    /// A tile or popover on the panel. Under light glass a translucent
+    /// white (`setGlass`): an opaque white slab on the glass read as pasted
+    /// on (Dec 2026). Dark keeps its grey either way.
+    private(set) static var tile = solidTile
+    private static let solidTile = dynamic(0x1C1C1E, light: .white)
+    private static let glassTile = dynamic(0x1C1C1E, light: NSColor(white: 1, alpha: 0.55))
+    /// Set with the accent from each view model: whether the panel is glass.
+    static func setGlass(_ on: Bool) { tile = on ? glassTile : solidTile }
     /// The hairline round a light tile (`tileBackground`); none on black.
     static let edge = Color(
         nsColor: NSColor(name: nil) { a in
@@ -862,7 +875,7 @@ struct NotchToggle: View {
         } label: {
             ZStack(alignment: isOn ? .trailing : .leading) {
                 Capsule().fill(isOn ? NT.accent : NT.fillHi).accentEdged(Capsule(), isOn)
-                Circle().fill(isOn ? NT.onAccent : NT.knob)
+                Circle().fill(isOn ? NT.knobOn : NT.knob)
                     .padding(NSpace.xxs)
             }
             .frame(width: 30, height: 18)

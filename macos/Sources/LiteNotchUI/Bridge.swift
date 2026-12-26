@@ -558,6 +558,7 @@ public final class AppModel: ObservableObject {
         let before = panels.map(\.mode)
         let after = panels.map { NotchPresentation.mode(expanded: $0.expanded, view: vm) }
         NT.setAccent(vm.settings.appearance.accent)
+        NB.setGlass(vm.settings.appearance.usesGlass)
         if let w = screenshots, w.isOn != vm.settings.clipboard.screenshots {
             MainActor.assumeIsolated { w.set(on: vm.settings.clipboard.screenshots) }
         }
@@ -628,6 +629,7 @@ public final class AppModel: ObservableObject {
         calendarPage: CalendarPage = .list, accessibilityNeeded: Bool = false
     ) {
         NT.setAccent(vm.settings.appearance.accent)
+        NB.setGlass(vm.settings.appearance.usesGlass)
         view = vm
         let p = primary
         p.expanded = expanded

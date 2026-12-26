@@ -821,9 +821,15 @@ what was Settings › Day, first in the section: two sections overlapped,
   the panel draws Solid. `ImageRenderer` snapshots never show glass.
   Glass is always Apple's Frosted (`regular`) glass; there are no style or
   tint options (tried and dropped), so the system's own glass setting
-  applies. It is untinted in the light scheme and darkened a little in the
-  dark one (`NT.glassDarkTint`, `PanelFill`; Dec 2026): untinted dark glass
-  let a bright window behind wash out the panel's text. The window's
+  applies. It is darkened a little in the dark scheme
+  (`NT.glassDarkTint`, `PanelFill`; Dec 2026): untinted dark glass let a
+  bright window behind wash out the panel's text. In the light scheme it
+  is lightened (`NT.glassLightTint`, white 50 %) and light tiles become
+  white 55 % (`NB.setGlass`, set with the accent from each view model):
+  untinted light glass over a dark desktop read grey, Terminal text showed
+  through the tab bar and sidebar, and opaque white cards looked pasted on
+  (Dec 2026; seen in bench-build screenshots, light, Attached and Island,
+  before and after). Switches' knobs are white when on (`NT.knobOn`). The window's
   `appearance` follows the theme (`NotchPanelController.make`): glass reads
   the window's NSAppearance, not SwiftUI's colorScheme, so a Light theme on
   a Dark system drew dark glass. Checked in the running app on Sea's fork

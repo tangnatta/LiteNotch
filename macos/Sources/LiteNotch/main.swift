@@ -212,7 +212,23 @@ enum Bench {
             // The Notes tab on a stand-in note, open in the editor; with
             // `_NOTES_TYPE` a key every this many seconds, a Return every 40.
             if env["LITENOTCH_BENCH_NOTES"] == "1" {
-                MainActor.assumeIsolated { model.notes = NotesStore(source: BenchNotesSource()) }
+                let browse = env["LITENOTCH_BENCH_NOTES_BROWSE"].flatMap(Double.init) ?? 0
+                MainActor.assumeIsolated {
+                    model.notes = NotesStore(source: BenchNotesSource(count: browse > 0 ? 100 : 1))
+                }
+                // With `_NOTES_BROWSE` another of 100 notes opens every this many seconds.
+                if browse > 0 {
+                    var n = 0
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                        Timer.scheduledTimer(withTimeInterval: browse, repeats: true) { timer in
+                            MainActor.assumeIsolated {
+                                guard model.primary.expanded else { return timer.invalidate() }
+                                n += 1
+                                Task { await model.notes?.openNote("bench-\(n % 100)") }
+                            }
+                        }
+                    }
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                     MainActor.assumeIsolated {
                         model.primary.open()
@@ -230,6 +246,46 @@ enum Bench {
                             MainActor.assumeIsolated {
                                 NotesBench.type(n % 40 == 0 ? "\n" : n % 6 == 0 ? " " : "a")
                             }
+                        }
+                    }
+                }
+            }
+            // The Calendar tab on a stand-in calendar, its list scrolled with
+            // the wheel every this many seconds, back through months then forward.
+            if let secs = env["LITENOTCH_BENCH_CALENDAR_SCROLL"].flatMap(Double.init), secs > 0 {
+                MainActor.assumeIsolated { CalendarBench.start(model: model) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    MainActor.assumeIsolated {
+                        model.primary.open()
+                        model.primary.selectTab(.calendar)
+                        model.primary.requestKeyboard(true)
+                    }
+                    var n = 0
+                    Timer.scheduledTimer(withTimeInterval: secs, repeats: true) { _ in
+                        MainActor.assumeIsolated {
+                            // Not invalidated when closed: it may be opening still.
+                            guard model.primary.expanded else { return }
+                            CalendarBench.step(n)
+                            n += 1
+                        }
+                    }
+                }
+            }
+            // Settings, another section every this many seconds, round the list.
+            if let secs = env["LITENOTCH_BENCH_SETTINGS"].flatMap(Double.init), secs > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    MainActor.assumeIsolated {
+                        model.primary.open()
+                        model.primary.selectTab(.settings)
+                        model.primary.requestKeyboard(true)
+                    }
+                    var n = 0
+                    Timer.scheduledTimer(withTimeInterval: secs, repeats: true) { timer in
+                        MainActor.assumeIsolated {
+                            guard model.primary.expanded else { return timer.invalidate() }
+                            n += 1
+                            let all = SettingsSection.allCases
+                            model.primary.settingsSection = all[n % all.count]
                         }
                     }
                 }
@@ -270,7 +326,9 @@ enum Bench {
 private let viewCallback: @convention(c) (UnsafePointer<CChar>?, UnsafeMutableRawPointer?) -> Void = { json, context in
     guard let json, let context else { return }
     let model = Unmanaged<AppModel>.fromOpaque(context).takeUnretainedValue()
-    model.receive(viewJSON: Data(bytes: json, count: strlen(json)))
+    // The core's thread is not a GCD or run-loop thread: nothing drains an
+    // autorelease pool there, so whatever decoding autoreleased stayed.
+    autoreleasepool { model.receive(viewJSON: Data(bytes: json, count: strlen(json))) }
 }
 
 let app = NSApplication.shared

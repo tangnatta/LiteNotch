@@ -21,13 +21,21 @@
 #   bodyclosed  the closed notch showing a water gauge (redrawn once per
 #               percent)
 #   wellness    the panel open on Wellness › Overview
+#   calendarscroll the Calendar tab on a stand-in calendar (ten events a
+#               day), its list scrolled with the wheel through months and
+#               back, reading further as it goes
+#   notesbrowse the Notes tab on 100 stand-in notes (200 to 3800 lines),
+#               another opened every 3 s while typing
+#   settingsbrowse Settings, another section every 0.5 s
 #   closedglass the closed notch drawn with Liquid Glass (Island, Match
 #               theme, light) with a countdown running; on a display with a
 #               notch it is drawn black, so measure it on one without
 #
 # Memory is the physical footprint, the figure Activity Monitor shows as
 # "Memory"; RSS is printed for reference only (it counts shared framework
-# pages). CPU is measured after the app has settled. Every scenario uses its
+# pages). The browse scenarios also have a budget on the peak footprint
+# (vmmap's "Physical footprint (peak)"): freed memory stays with the
+# process as free malloc pages, so the peak is what it keeps. CPU is measured after the app has settled. Every scenario uses its
 # own empty data directory, so the real app and its state are untouched.
 #
 # The scenarios run side by side by default: each is its own process and
@@ -57,7 +65,7 @@ while :; do
 done
 WINDOW=20
 case "${1:-}" in ''|*[!0-9]*) ;; *) WINDOW=$1; shift ;; esac
-ALL="idle timer music panel island glass glassisland calendar calendarpanel pair body bodyclosed closedglass day dayanim treeanim daypanel daypanelanim dayover notes notestyping wellness homemusic lyrics lyricswords"
+ALL="idle timer music panel island glass glassisland calendar calendarpanel pair body bodyclosed closedglass day dayanim treeanim daypanel daypanelanim dayover notes notestyping notesbrowse calendarscroll settingsbrowse wellness homemusic lyrics lyricswords"
 # By name only (`scripts/bench.sh tabs`), not in CI: its panel is sometimes
 # not open while measuring, and switching tabs is not steady work.
 SCENARIOS=${*:-$ALL}
@@ -90,7 +98,8 @@ y = "version: \"1.0\"\nlines:\n" + "".join("- text: \"%s\"\n  start_ms: %d\n  wo
 print(json.dumps({"syncedLyrics": "[00:00.00]x", "hasWordSync": True, "lyricsfile": y}))' > "$LYRICS_WORDS"
 
 FAILED=0
-# One line per running scenario: name pid cpu-budget memory-budget cpu-before
+# One line per running scenario: name pid cpu-budget memory-budget peak-budget
+# (- for none), then cpu-before in the measured copy
 RUNNING="$WORK/running"
 : > "$RUNNING"
 
@@ -116,14 +125,16 @@ trap 'stop_all; rm -rf "$WORK"' EXIT
 cpu_seconds() { # cumulative CPU time as [[hh:]mm:]ss.cc
     ps -o time= -p "$1" | awk -F: '{ s = 0; for (i = 1; i <= NF; i++) s = s * 60 + $i; print s }'
 }
-footprint_mb() {
-    vmmap --summary "$1" 2>/dev/null | awk '/^Physical footprint:/ {
-        v = $3; unit = substr(v, length(v)); n = substr(v, 1, length(v) - 1)
+footprint_mb() { # the footprint now, or with `peak` its peak
+    vmmap --summary "$1" 2>/dev/null | awk -v want="Physical footprint${2:+ (peak)}:" 'index($0, want) == 1 {
+        v = $NF
+        unit = substr(v, length(v)); n = substr(v, 1, length(v) - 1)
         if (unit == "K") n = n / 1024; else if (unit == "G") n = n * 1024
         print n; exit }'
 }
 
 # scenario name, CPU budget %, memory budget MB, then settings JSON and env.
+# PEAK set before it is the peak footprint budget in MB.
 start() {
     name=$1 max_cpu=$2 max_mem=$3 settings=$4
     shift 4
@@ -132,7 +143,8 @@ start() {
     mkdir "$data"
     printf '{"settings":%s}' "$settings" > "$data/state.json"
     env LITENOTCH_DATA_DIR="$data" "$@" "$APP/Contents/MacOS/LiteNotch" >/dev/null 2>&1 &
-    echo "$name $! $max_cpu $max_mem" >> "$RUNNING"
+    echo "$name $! $max_cpu $max_mem ${PEAK:--}" >> "$RUNNING"
+    PEAK=
 }
 
 # Settles, then measures every running scenario over the same window.
@@ -144,28 +156,30 @@ measure() {
     sleep "$SETTLE"
     before="$WORK/before"
     : > "$before"
-    while read -r name pid max_cpu max_mem; do
+    while read -r name pid max_cpu max_mem max_peak; do
         if kill -0 "$pid" 2>/dev/null; then
-            echo "$name $pid $max_cpu $max_mem $(cpu_seconds "$pid")" >> "$before"
+            echo "$name $pid $max_cpu $max_mem $max_peak $(cpu_seconds "$pid")" >> "$before"
         else
             echo "$name: LiteNotch exited during startup" >&2; FAILED=1
         fi
     done < "$RUNNING"
     sleep "$WINDOW"
-    while read -r name pid max_cpu max_mem cpu_before; do
+    while read -r name pid max_cpu max_mem max_peak cpu_before; do
         after=$(cpu_seconds "$pid")
         if [ -z "$after" ]; then
             echo "$name: LiteNotch exited while measured" >&2; FAILED=1; continue
         fi
         mem=$(footprint_mb "$pid")
+        peak=$(footprint_mb "$pid" peak)
         rss=$(ps -o rss= -p "$pid" | tr -d ' ')
         [ -n "$mem" ] || { echo "$name: could not read the memory footprint (vmmap)" >&2; FAILED=1; }
         verdict=$(awk -v a="$cpu_before" -v b="$after" -v w="$WINDOW" -v mem="${mem:-0}" -v rss="$rss" \
-            -v mc="$max_cpu" -v mm="$max_mem" -v name="$name" 'BEGIN {
+            -v mc="$max_cpu" -v mm="$max_mem" -v name="$name" -v peak="${peak:-0}" -v mp="$max_peak" 'BEGIN {
             cpu = (b - a) / w * 100
-            ok = (cpu <= mc && mem <= mm) ? "ok" : "OVER"
-            printf "%-11s cpu %5.2f %% (≤ %s)   memory %5.1f MB (≤ %s)   rss %5.1f MB   %s\n",
-                name, cpu, mc, mem, mm, rss / 1024, ok
+            ok = (cpu <= mc && mem <= mm && (mp == "-" || peak <= mp)) ? "ok" : "OVER"
+            p = mp == "-" ? "" : sprintf("   peak %5.1f MB (≤ %s)", peak, mp)
+            printf "%-11s cpu %5.2f %% (≤ %s)   memory %5.1f MB (≤ %s)%s   rss %5.1f MB   %s\n",
+                name, cpu, mc, mem, mm, p, rss / 1024, ok
         }')
         case "$verdict" in
             *OVER)
@@ -202,6 +216,13 @@ launch() {
         notes) start notes 1.5 40 '{"notes":{"enabled":true}}' LITENOTCH_BENCH_OPEN=1 LITENOTCH_BENCH_NOTES=1 ;;
         notestyping) start notestyping 8.0 40 '{"notes":{"enabled":true}}' LITENOTCH_BENCH_OPEN=1 \
             LITENOTCH_BENCH_NOTES=1 LITENOTCH_BENCH_NOTES_TYPE=0.15 ;;
+        # Peaks: freed memory is kept as free malloc pages, so these hold
+        # what a minute of scrolling or opening notes leaves behind.
+        notesbrowse) PEAK=120 start notesbrowse 15.0 120 '{"notes":{"enabled":true}}' LITENOTCH_BENCH_OPEN=1 \
+            LITENOTCH_BENCH_NOTES=1 LITENOTCH_BENCH_NOTES_TYPE=0.15 LITENOTCH_BENCH_NOTES_BROWSE=3 ;;
+        calendarscroll) PEAK=100 start calendarscroll 60.0 90 '{"calendar":{"enabled":true}}' \
+            LITENOTCH_BENCH_CALENDAR_SCROLL=0.05 ;;
+        settingsbrowse) PEAK=80 start settingsbrowse 20.0 60 "$QUIET" LITENOTCH_BENCH_SETTINGS=0.5 ;;
         wellness) start wellness 1.5 40 '{"wellness":{"enabled":true},"body":{"water_mins":90,"stretch_mins":60}}' \
             LITENOTCH_BENCH_OPEN=1 LITENOTCH_BENCH_TAB=wellness ;;
         tabs) start tabs 10.0 40 "$QUIET" LITENOTCH_BENCH_OPEN=1 LITENOTCH_BENCH_TABS=1 ;;

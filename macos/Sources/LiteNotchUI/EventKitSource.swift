@@ -8,7 +8,10 @@ import Foundation
 final class EventKitSource: CalendarSource {
     private var store = EKEventStore()
     private var observer: NSObjectProtocol?
-    private let queue = DispatchQueue(label: "dev.litenotch.calendar", qos: .utility)
+    // `.workItem`: the EKEvents a read makes are autoreleased; without a pool
+    // per read they piled up until the thread went idle, a range read
+    // after another while scrolling through months.
+    private let queue = DispatchQueue(label: "dev.litenotch.calendar", qos: .utility, autoreleaseFrequency: .workItem)
     var onChange: (() -> Void)?
 
     init() { observe() }

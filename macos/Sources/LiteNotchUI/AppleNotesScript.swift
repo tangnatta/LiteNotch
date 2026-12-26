@@ -116,9 +116,12 @@ public final class OsaNotesSource: NotesSource {
                 do { try p.run() } catch { return done.resume(throwing: NotesError("Could not start osascript.")) }
                 // The first run waits for the user's answer to macOS' question.
                 DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if p.isRunning { p.terminate() } }
-                let data = out.fileHandleForReading.readDataToEndOfFile()
-                p.waitUntilExit()
-                let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                // A note's whole HTML comes through here; let its buffers go at once.
+                let text = autoreleasepool {
+                    let data = out.fileHandleForReading.readDataToEndOfFile()
+                    p.waitUntilExit()
+                    return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                }
                 if p.terminationStatus != 0 {
                     done.resume(throwing: NotesError("Notes did not answer. Allow LiteNotch under Privacy & Security \u{203A} Automation."))
                 } else if text == "missing" {

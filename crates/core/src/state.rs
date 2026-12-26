@@ -1541,7 +1541,15 @@ impl Core {
             }
             Input::LidResult { ok } => {
                 let effects = self.caffeine.lid_result(ok, now);
+                // A pending enable failed (the password prompt was cancelled):
+                // turn the saved choice off too, or its switch stays on.
+                let failed = !ok && !effects.is_empty();
                 self.caffeine_effects(effects, now, &mut fx);
+                if failed && self.settings.caffeine.lid_closed {
+                    let mut settings = self.settings.clone();
+                    settings.caffeine.lid_closed = false;
+                    self.set_settings(settings, now, &mut fx);
+                }
             }
             Input::LidLost => {
                 let effects = self.caffeine.lid_lost();
@@ -5343,6 +5351,8 @@ mod tests {
         start_lid(&mut c, T0);
         c.apply(Input::LidResult { ok: false }, T0 + 1);
         assert_eq!(c.view(T0 + 1).caffeine.lid, LidState::Off);
+        // Cancelling the password prompt turns the switch off as well.
+        assert!(!c.view(T0 + 1).settings.caffeine.lid_closed);
         assert_eq!(
             c.view(T0 + 1).inbox.banner.unwrap().title,
             "Lid mode failed"

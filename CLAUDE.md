@@ -1650,7 +1650,9 @@ what was Settings › Day, first in the section: two sections overlapped,
   `battery_floor_pct` covers every mode (0 = no limit); there is no lid-only
   limit and no AC-only switch (settings saved with `lid_battery_floor_pct` or
   `lid_requires_ac` still load, the keys are ignored). The `caffeine_lid`
-  command sets the choice.
+  command sets the choice. A failed or cancelled password prompt (`LidResult { ok: false }`
+  while pending) turns the saved choice off too, so the switch does not stay
+  on (reported Dec 2026).
 - **Closed-lid keep-awake** needs root (`pmset -a disablesleep 1`). One admin
   prompt per run of LiteNotch starts a root shell loop, the helper, which
   sets the flag and then sleeps in `read` on a named pipe that LiteNotch

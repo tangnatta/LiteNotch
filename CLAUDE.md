@@ -1124,7 +1124,7 @@ what was Settings › Day, first in the section: two sections overlapped,
   loader that pulls in our own `libnowplaying.dylib`
   (`crates/platform/src/nowplaying.rs`, `macos/NowPlayingHelper`). The
   helper prints one JSON line per change and exits when LiteNotch does;
-  artwork is written to `<data dir>/artwork/art-<hash>` and only the path
+  artwork is written to `<data dir>/artwork/art-<hash>` (the 8 newest are kept, so a track resumed without artwork, as a browser does after another tab played, still shows its own: `Media::set` remembers its path) and only the path
   travels in the view model. Transport commands start the same helper in
   `send` mode. `settings.media.enabled = false` stops the process. This is
   the same approach Notchy uses (via mediaremote-adapter); it depends on

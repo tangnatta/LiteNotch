@@ -74,8 +74,21 @@ static NSString *storeArtwork(NSData *data) {
     if ([path isEqualToString:lastArtworkPath]) return path;
     if (![data writeToFile:path options:NSDataWritingAtomic error:nil]) return nil;
     [[NSFileManager defaultManager] setAttributes:@{NSFilePosixPermissions: @0600} ofItemAtPath:path error:nil];
-    if (lastArtworkPath) [[NSFileManager defaultManager] removeItemAtPath:lastArtworkPath error:nil];
     lastArtworkPath = path;
+    // Keep the few newest: a track resumed after another app played sends
+    // no artwork again, and LiteNotch shows the file it saw before.
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSMutableArray<NSURL *> *arts = [NSMutableArray array];
+    for (NSURL *u in [fm contentsOfDirectoryAtURL:[NSURL fileURLWithPath:artworkDir]
+                       includingPropertiesForKeys:@[NSURLContentModificationDateKey] options:0 error:nil])
+        if ([u.lastPathComponent hasPrefix:@"art-"]) [arts addObject:u];
+    [arts sortUsingComparator:^NSComparisonResult(NSURL *a, NSURL *b) {
+        NSDate *da = nil, *db = nil;
+        [a getResourceValue:&da forKey:NSURLContentModificationDateKey error:nil];
+        [b getResourceValue:&db forKey:NSURLContentModificationDateKey error:nil];
+        return [db compare:da];
+    }];
+    for (NSUInteger i = 8; i < arts.count; i++) [fm removeItemAtURL:arts[i] error:nil];
     return path;
 }
 

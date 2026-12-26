@@ -87,29 +87,37 @@ The pill, icon, round, segmented, toggle and decision buttons share
 `NotchButtonStyle(shape:)` (Dec 2026, theme review: a 5 % hover was not
 seen): text1 at `NPress.hover` 10 % under the pointer, `NPress.pressed`
 18 % and `NPress.scale` 0.97 while held (no scale under Reduce Motion).
-Other rows use `.buttonStyle(.plain)`. The panel never takes key focus
-except while a number is being typed. A state shown by colour also has a
+Other rows use `.buttonStyle(.plain)`. While the panel holds the keyboard
+(never on hover) the house controls take focus with Tab (`.keyFocus(shape)`:
+an accent ring `NB.focusRing` 2 pt on the control's own shape, Space or
+Return presses it), and the row ↑ ↓ are on gets the same ring
+(`.keySelected`, red while ⌫ waits for its second press). Inside an
+approval or question nothing takes focus (`\.panelKeysOff`). A state shown by colour also has a
 shape: a toolbar toggle that is on gets a filled circle
 (`IconButton(selected:)`), and with Differentiate Without Color a usage
 limit at 80 % gets a warning triangle.
 
 | Component | Hover | Pressed | Focus | Disabled |
 |---|---|---|---|---|
-| List row (`.rowHover()`) | `NT.fill` behind, 6 pt past the edges, `NMotion.fast` | none | none | not used |
-| `IconButton`, `BackButton` | circle overlay | yes | none | `NT.disabledOpacity` where a screen sets it |
-| `TextPill` | overlay | yes | none | `NT.disabledOpacity` (e.g. Reset) |
-| `ConfirmPill` | `NB.control` fill like `TextPill` (bare text did not read as a button, Dec 2026); first click arms it (red text, red tint) | yes | none | `enabled: false`: text3, no action |
+| List row (`.rowHover()`) | `NT.fill` behind, 6 pt past the edges, `NMotion.fast` | none | `.keySelected`: accent ring 6 pt past the edges | not used |
+| `IconButton`, `BackButton` | circle overlay | yes | accent ring (`NB.focusRing`) | `NT.disabledOpacity` where a screen sets it |
+| `TextPill` | overlay | yes | accent ring | `NT.disabledOpacity` (e.g. Reset) |
+| `ConfirmPill` | `NB.control` fill like `TextPill` (bare text did not read as a button, Dec 2026); first click arms it (red text, red tint) | yes | accent ring | `enabled: false`: text3, no action |
 | `SegmentedPill` | overlay on an option | yes | none | `NT.disabledOpacity` on the row |
 | `TextSwitch` | none | none | none | not used |
-| `NotchToggle` | overlay | yes | none | `NT.disabledOpacity` on the row |
+| `NotchToggle` | overlay | yes | accent ring | `NT.disabledOpacity` on the row |
 | `DayHoursPicker` handle | resize pointer | none | accent ring; ← / → move it | not used |
 | `MiniStepper` | `NT.fill` on − / + | none | while typing: the field has the keyboard; Escape restores, a click elsewhere ends it | not used |
-| Approval and question buttons | overlay | yes | none | `NT.disabledOpacity`, never hidden except Allow on a truncated request |
+| Approval and question buttons | overlay | yes | none, ever (no key answers a request) | `NT.disabledOpacity`, never hidden except Allow on a truncated request |
 
 A wellness card is a button as a whole: it grows 1.2 % on hover and gives 1 %
 when pressed (`NMotion.fast`), as nothing else would show it can be clicked.
 
-A new focus look or another pressed look would be the first one: add it here and to the
+`KeysSheet` (the "?" sheet: `NB.tile`, `NB.radiusPopover`, the popover
+shadow, keys in `captionStrong`, what they do in `body` text2) is drawn over
+the page, at most eight lines so it fits 220 pt.
+
+Another focus look or another pressed look would be the first one: add it here and to the
 component, not to one screen.
 
 ## Why the values are what they are

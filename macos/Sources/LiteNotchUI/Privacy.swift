@@ -127,10 +127,12 @@ public enum PrivacyText {
                 title: "Keychain", symbol: "key",
                 state: keychainUsers.isEmpty ? "Not used" : "Read for " + keychainUsers.joined(separator: " and "),
                 granted: !keychainUsers.isEmpty,
-                what: "Reads an agent\u{2019}s sign-in with /usr/bin/security to show its limits. macOS asks each time unless you chose Always Allow.",
+                what:
+                    "Reads an agent\u{2019}s sign-in with /usr/bin/security to show its limits. macOS asks each time unless you chose Always Allow.",
                 usedBy: "Claude Code and Claude Desktop limits (Settings \u{203A} Agents)", pane: nil),
             PermissionRow(
-                title: LoginItemStatus.title, symbol: "power", state: login.isOn ? "On" : login == .needsApproval ? "Needs approval" : "Off",
+                title: LoginItemStatus.title, symbol: "power",
+                state: login.isOn ? "On" : login == .needsApproval ? "Needs approval" : "Off",
                 granted: login.isOn, what: "Starts LiteNotch when you log in.", usedBy: "Settings \u{203A} General",
                 pane: nil),
         ]

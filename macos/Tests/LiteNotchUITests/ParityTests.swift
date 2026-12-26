@@ -226,7 +226,6 @@ final class ParityTests: XCTestCase {
         "agent.session_keep_secs": "timing of the session list, no control",
         "agent.auto_allow_tools": "no editor yet; allowing tools unseen stays a file-only choice",
         "analytics.share": "uploading is not implemented",
-        "mac.build_root": "chosen in the Mac tab, beside what it lists",
     ]
 
     func testEverySettingHasAControlOrAStatedReason() throws {

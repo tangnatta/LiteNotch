@@ -645,6 +645,8 @@ public final class PanelState: ObservableObject {
     /// Which Settings category is showing; other tabs deep-link through
     /// `openSettings(_:)`.
     @Published public var settingsSection: SettingsSection = .general
+    /// The row a Settings search result opened: scrolled to and lit for a moment.
+    @Published public var settingsFocus: String?
     @Published public var agentsPane: AgentsPane = .sessions
     /// The session whose page Agents › Sessions shows; nil for the list.
     @Published public var sessionPage: String?

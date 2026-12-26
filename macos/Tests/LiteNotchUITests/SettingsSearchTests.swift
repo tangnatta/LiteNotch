@@ -12,6 +12,41 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertEqual(SettingsSearch.matches("zzz"), [])
     }
 
+    func testResultsNameTheRowAndItsSection() {
+        XCTAssertEqual(SettingsSearch.results(" "), [])
+        XCTAssertEqual(
+            SettingsSearch.results("quiet during"), [.init(section: .notifications, label: "Quiet during meetings")])
+        XCTAssertTrue(SettingsSearch.results("keep awake").contains(.init(section: .keepAwake, label: nil)), "a section by name")
+        // Found by its caption only ("Ignores what password managers copy.").
+        XCTAssertEqual(SettingsSearch.results("password managers"), [.init(section: .clipboard, label: "Skip passwords")])
+        XCTAssertEqual(SettingsSearch.results("zzz"), [])
+    }
+
+    /// Every literal caption must be in `help` under its row's title, so a
+    /// search finds help text and the table cannot drift from the panes.
+    func testEveryCaptionIsInTheHelpTable() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .appendingPathComponent("../../../Sources/LiteNotchUI/SettingsTab.swift").standardizedFileURL
+        let text = try String(contentsOf: url, encoding: .utf8)
+        let str = #""((?:[^"\\\n]|\\[^(\n])*)""#
+        let call = #"\b(?:toggle|row|wideRow|stepper)\("#
+        let re = try NSRegularExpression(
+            pattern: call + #"\s*"# + str + #"(?:(?!"# + call + #")[^{}])*?caption:\s*"# + str)
+        var n = 0
+        for m in re.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let t = Range(m.range(at: 1), in: text), let c = Range(m.range(at: 2), in: text) else { continue }
+            let title = String(text[t])
+            // The source spells escapes out (`\u{2019}`); the table, compiled, holds the characters.
+            let caption = String(text[c]).replacingOccurrences(of: #"\u{2019}"#, with: "\u{2019}")
+                .replacingOccurrences(of: #"\u{203A}"#, with: "\u{203A}")
+            guard !caption.isEmpty else { continue }
+            n += 1
+            XCTAssertTrue(
+                SettingsSearch.help[title]?.contains(caption) ?? false, "add \"\(caption)\" to SettingsSearch.help[\"\(title)\"]")
+        }
+        XCTAssertGreaterThan(n, 30, "the scan is broken")
+    }
+
     /// Every literal row title must be searchable in its section. Read from
     /// the source, so rows behind a switch or a hardware notch count too.
     func testEveryRowLabelIsInTheSearchTable() throws {

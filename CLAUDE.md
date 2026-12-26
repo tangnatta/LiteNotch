@@ -295,6 +295,16 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   nothing; a new break starts gently again. No polling: a 5-minute break
   costs three readings. Reading the screen without touching the keyboard
   or mouse counts as being on the break.
+- **Settings search** (`SettingsSearch`, SettingsTab.swift): typing lists
+  every matching row as "row over section" (`results`: a section's name,
+  a row's title, or a word only in its caption, `help`); a click opens
+  the section, scrolls the row to the top (`PanelState.settingsFocus`,
+  rows and headers carry `.found(title)`: their title as scroll id) and
+  lights it with `NT.foundWash` for 2 s. Both tables are checked against
+  the source by `SettingsSearchTests` (every literal row title, every
+  literal caption), so they cannot drift. Rows drawn by other files
+  (Notch order, the agent list, audio pickers) open their section but do
+  not scroll. Rendered off-screen; not yet tried in the running app.
 - **Settings › Privacy** (Dec 2026): Permissions first, one row each for
   Accessibility, Calendars, Automation (Terminal, iTerm2, Notes), Keychain
   and Launch at login, with state, what it allows, which features use it

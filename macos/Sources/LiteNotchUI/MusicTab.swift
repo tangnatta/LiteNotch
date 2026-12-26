@@ -191,33 +191,15 @@ struct LyricsPage: View {
 
     private var song: some View {
         VStack(alignment: .center, spacing: NSpace.xxs) {
-            art.padding(.bottom, NSpace.xs)
+            ArtworkView(path: media.artworkPath, size: 72, radius: NT.radiusContainer)
+                .padding(.bottom, NSpace.s)
             VText(media.title.isEmpty ? "Unknown title" : media.title)
                 .nfont(.title).foregroundStyle(NT.text1).lineLimit(1)
             VText(MediaText.secondLine(media)).nfont(.body).foregroundStyle(NT.text2).lineLimit(1)
-            Spacer(minLength: 0)
-            // The ring around the artwork is the progress bar; the times stay.
-            MediaProgress(media: media, showBar: false)
+            Spacer(minLength: NSpace.s)
+            MediaProgress(media: media, seek: { model.send(.mediaSeek(secs: $0)) })
             MediaControls(media: media, size: 30, spacing: NSpace.m, send: model.send)
                 .padding(.top, NSpace.xs)
-        }
-    }
-
-    /// The artwork inside the song's progress, like Home's card and the
-    /// closed notch (`ProgressRing`: Core Animation, still while paused).
-    @ViewBuilder private var art: some View {
-        let ring: CGFloat = 120
-        let line: CGFloat = 2
-        let inset = line + 1
-        let radius = NT.radiusContainer
-        if media.durationMs != nil, media.positionMs != nil {
-            ZStack {
-                ProgressRing(media: media, radius: radius + inset, line: line).frame(width: ring, height: ring)
-                ArtworkView(path: media.artworkPath, size: ring - 2 * inset, radius: radius)
-            }
-            .frame(width: ring, height: ring)
-        } else {
-            ArtworkView(path: media.artworkPath, size: ring - 2 * inset, radius: radius).frame(width: ring, height: ring)
         }
     }
 

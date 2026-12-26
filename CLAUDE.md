@@ -947,10 +947,7 @@ what was Settings › Day, first in the section: two sections overlapped,
   the user picks Cover (or Esc); the core is told `lyrics_show` only while
   the panel is open on Music (`PanelState.syncLyrics`), so nothing is
   fetched with the panel closed. Deviations from the spec: the time is `MediaProgress`'s two ends rather than
-  "1:42 / 3:58" (Dec 2026: its bar is gone, the progress is a `ProgressRing`
-  round 120 pt artwork, as on Home, which filled the empty middle of the
-  column; seeking from the lyrics view went with the bar, the Cover view
-  still has it), and the lyrics start under the switch, not 36 pt down.
+  "1:42 / 3:58", and the lyrics start under the switch, not 36 pt down.
   Checked with snapshots, unit tests and the `lyrics` bench (stand-in
   lyrics from `LITENOTCH_BENCH_LYRICS`, read by `MacPorts::lyrics_file`
   from the start config, which only the bench shell fills in); never

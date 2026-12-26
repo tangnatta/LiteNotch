@@ -111,6 +111,25 @@ final class LyricsTests: XCTestCase {
         XCTAssertTrue(p.expanded, "the first Esc only goes back to the cover")
     }
 
+    /// With two displays, the other panel closing does not turn the core's
+    /// lyrics off under the one still showing them (it went back to loading).
+    func testAnotherDisplaysPanelDoesNotHideTheLyrics() throws {
+        let bridge = MockBridge()
+        let model = AppModel(bridge: bridge)
+        model.apply(try fixture("lyrics"))
+        let a = model.primary, b = model.addPanel()
+        for p in [a, b] {
+            p.open()
+            p.selectTab(.music)
+            p.setLyrics(true)
+        }
+        b.close()
+        let shows = bridge.sent.filter { $0.contains("lyrics_show") }
+        XCTAssertEqual(shows.count, 1, "one on, no off while a still shows: \(shows)")
+        a.close()
+        XCTAssertEqual(bridge.sent.filter { $0.contains("lyrics_show") }.count, 2)
+    }
+
     func testTheLyricsChoiceStaysUntilCoverIsPicked() throws {
         let bridge = MockBridge()
         let model = AppModel(bridge: bridge)

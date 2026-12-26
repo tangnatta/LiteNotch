@@ -96,12 +96,13 @@ public final class PanelHotKeyController {
 
     public func stop() { hotKey.stop() }
 
-    /// The first panel is the built-in (or main) display's, where the notch
-    /// shows by default; with `all_screens` the others stay as they are.
-    static func toggle(_ panels: [PanelState]) {
-        guard let p = panels.first else { return }
-        if p.expanded { p.close() } else { p.openByKeys() }
+    /// An open panel closes; otherwise the one on the display under the
+    /// pointer opens (`target`), else the built-in (or main) display's.
+    static func toggle(_ panels: [PanelState], target: PanelState? = nil) {
+        let open = panels.filter(\.expanded)
+        if !open.isEmpty { return open.forEach { $0.close() } }
+        (target ?? panels.first)?.openByKeys()
     }
 
-    func toggle() { if let model { Self.toggle(model.panels) } }
+    func toggle() { if let model { Self.toggle(model.panels, target: model.panelUnderPointer?()) } }
 }

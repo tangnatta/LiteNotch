@@ -274,6 +274,20 @@ final class PanelKeyTests: XCTestCase {
         XCTAssertEqual(k(kVK_RightArrow, approval: true), .arrow(1))
     }
 
+    /// With several displays the shortcut opens the one under the pointer,
+    /// not always the built-in one; pressed again it closes it.
+    func testTheShortcutOpensThePanelUnderThePointer() throws {
+        let (model, first) = try openPanel("idle")
+        first.close()
+        let second = model.addPanel()
+        PanelHotKeyController.toggle(model.panels, target: second)
+        XCTAssertTrue(second.expanded)
+        XCTAssertFalse(first.expanded)
+        PanelHotKeyController.toggle(model.panels, target: first)
+        XCTAssertFalse(second.expanded, "the same keys close the open one")
+        XCTAssertFalse(first.expanded)
+    }
+
     func testTheShortcutOpensWithKeysAndArrowsWalkTheTabs() throws {
         let (model, p) = try openPanel("idle")
         p.close()

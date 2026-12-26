@@ -816,7 +816,7 @@ public struct TabBarConfig: Codable, Equatable {
     /// The switches shown, at most `maxToggles`.
     public var toggles: [BarToggle]
     /// Mirrors the core's `BAR_PAGES` and `MAX_BAR_TOGGLES`.
-    public static let allPages: [Tab] = [.home, .music, .timer, .clipboard, .agents, .calendar, .notes, .mac, .wellness]
+    public static let allPages: [Tab] = [.home, .music, .timer, .clipboard, .agents, .calendar, .notes, .wellness, .mac]
     public static let maxToggles = 3
     public static let `default` = TabBarConfig(pages: allPages, hidden: [], toggles: [.keepAwake])
 }

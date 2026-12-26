@@ -352,8 +352,8 @@ pub const BAR_PAGES: [BarPage; 9] = [
     BarPage::Agents,
     BarPage::Calendar,
     BarPage::Notes,
-    BarPage::Mac,
     BarPage::Wellness,
+    BarPage::Mac,
 ];
 
 /// A one-click switch on the right of the tab bar. Only behaviour the core

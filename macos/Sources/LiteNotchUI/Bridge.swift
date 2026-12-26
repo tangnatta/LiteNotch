@@ -502,6 +502,9 @@ public final class AppModel: ObservableObject {
         view = vm
     }
 
+    /// The panel of the display the pointer is on; set by the panel controller.
+    public var panelUnderPointer: (() -> PanelState?)?
+
     /// The first panel: the built-in (or main) display's.
     public var primary: PanelState { panels[0] }
 
@@ -518,6 +521,7 @@ public final class AppModel: ObservableObject {
         p.detach()
         panels.removeAll { $0 === p }
         openPanels.remove(ObjectIdentifier(p))
+        lyricsShown(by: p, false)
     }
 
     // MARK: Core to UI
@@ -554,6 +558,17 @@ public final class AppModel: ObservableObject {
 
     public func send(_ command: ShellCommand) {
         bridge.send(command.encode())
+    }
+
+    /// Panels showing the lyrics. The core has one switch, so it is on while
+    /// any panel shows them: one display's panel turning it off sent the other
+    /// back to "Looking for lyrics".
+    private var lyricsPanels: Set<ObjectIdentifier> = []
+
+    func lyricsShown(by panel: PanelState, _ on: Bool) {
+        let was = !lyricsPanels.isEmpty
+        if on { lyricsPanels.insert(ObjectIdentifier(panel)) } else { lyricsPanels.remove(ObjectIdentifier(panel)) }
+        if was != !lyricsPanels.isEmpty { send(.lyricsShow(on: !was)) }
     }
 
     /// Runs the screen sampler; the colour is copied and remembered by the core.
@@ -831,7 +846,7 @@ public final class PanelState: ObservableObject {
         let show = lyricsOpen && expanded && tab == .music
         guard show != lyricsShown else { return }
         lyricsShown = show
-        send(.lyricsShow(on: show))
+        app?.lyricsShown(by: self, show)
     }
 
     init(app: AppModel) {

@@ -380,6 +380,13 @@ public final class NotchPanelController {
     /// Brings the panels in line with the screens and the setting.
     public func rebuild() {
         guard shown else { return }
+        model.panelUnderPointer = { [weak self] in
+            let at = NSEvent.mouseLocation
+            guard let s = NSScreen.screens.first(where: { NSMouseInRect(at, $0.frame, false) }),
+                let id = Self.displayID(s)
+            else { return nil }
+            return self?.entries[id]?.state
+        }
         let all = model.view?.settings.general.allScreens ?? false
         let screens = Self.screens(allScreens: all).compactMap { s in Self.displayID(s).map { (s, $0) } }
         let primaryID = screens.first?.1

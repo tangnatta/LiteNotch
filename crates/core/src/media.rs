@@ -69,6 +69,10 @@ pub struct MediaSnapshot {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Media {
     current: Option<NowPlaying>,
+    /// The last artwork seen and its track: a browser resuming a track
+    /// (after another tab played) often sends no artwork again.
+    #[serde(skip)]
+    last_art: Option<(String, String, String)>,
 }
 
 impl Media {
@@ -84,6 +88,18 @@ impl Media {
         let changed = np
             .as_ref()
             .is_some_and(|n| n.playing && before != Some((&n.title, &n.artist)));
+        let mut np = np;
+        if let Some(n) = np.as_mut() {
+            match (&n.artwork_path, &self.last_art) {
+                (Some(path), _) => {
+                    self.last_art = Some((n.title.clone(), n.artist.clone(), path.clone()))
+                }
+                (None, Some((t, a, path))) if *t == n.title && *a == n.artist => {
+                    n.artwork_path = Some(path.clone())
+                }
+                _ => {}
+            }
+        }
         self.current = np;
         changed
     }
@@ -187,6 +203,26 @@ pub fn parse_helper_line(line: &str, now: u64) -> Option<Option<NowPlaying>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_resumed_track_keeps_its_artwork() {
+        let track = |title: &str, art: Option<&str>| NowPlaying {
+            title: title.into(),
+            artist: "Room39".into(),
+            artwork_path: art.map(Into::into),
+            playing: true,
+            ..Default::default()
+        };
+        let mut m = Media::new();
+        m.set(Some(track("Song", Some("/d/artwork/art-1"))));
+        m.set(Some(track("Show", None)));
+        assert_eq!(m.active().unwrap().artwork_path, None);
+        m.set(Some(track("Song", None)));
+        assert_eq!(
+            m.active().unwrap().artwork_path.as_deref(),
+            Some("/d/artwork/art-1")
+        );
+    }
+
     use super::*;
 
     const NOW: u64 = 1_700_000_100_000;

@@ -36,11 +36,9 @@ final class PrivacyTests: XCTestCase {
                 "Antigravity on this Mac",
             ])
         XCTAssertEqual(rows.filter(\.local).map(\.host), ["Antigravity on this Mac"])
-        // Each can be turned off from the row, or names where.
-        XCTAssertTrue(rows.allSatisfy { $0.toggle != nil || $0.section != nil })
-        let lyrics = try XCTUnwrap(rows.first { $0.host == "lrclib.net" }?.toggle)
-        s[keyPath: lyrics] = false
-        XCTAssertFalse(s.media.lyrics)
+        // No second switch: each row links to the section that has it.
+        XCTAssertEqual(rows.first { $0.host == "lrclib.net" }?.section, .music)
+        XCTAssertEqual(rows.first { $0.host == "GitHub" }?.section, .general)
     }
 
     func testPermissionRowsSayWhatIsKnown() throws {

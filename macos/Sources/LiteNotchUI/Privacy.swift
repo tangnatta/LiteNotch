@@ -51,9 +51,8 @@ struct OnlineRow: Equatable {
     var what: String
     /// Only to a process on this Mac.
     var local = false
-    /// The switch that turns it off right here, or else the section that does.
-    var toggle: WritableKeyPath<Settings, Bool>?
-    var section: SettingsSection?
+    /// The section with its switch; the list itself has none, so a choice has one place.
+    var section: SettingsSection
 }
 
 public enum PrivacyText {
@@ -143,10 +142,10 @@ public enum PrivacyText {
     static func online(_ s: Settings) -> [OnlineRow] {
         var rows: [OnlineRow] = []
         if s.general.checkUpdates {
-            rows.append(.init(host: "GitHub", what: "Checks for a new version once a day.", toggle: \.general.checkUpdates))
+            rows.append(.init(host: "GitHub", what: "Checks for a new version once a day.", section: .general))
         }
         if s.media.lyrics {
-            rows.append(.init(host: "lrclib.net", what: "The song\u{2019}s title, artist, album and length.", toggle: \.media.lyrics))
+            rows.append(.init(host: "lrclib.net", what: "The song\u{2019}s title, artist, album and length.", section: .music))
         }
         if s.agent.webAccounts.contains(where: { $0.id == ClaudeAppSignIn.accountId }) {
             rows.append(.init(host: "claude.ai", what: "Claude Desktop\u{2019}s usage limits.", section: .agents))
@@ -158,7 +157,7 @@ public enum PrivacyText {
             rows.append(.init(host: "Apple software update", what: "The Utilities tab\u{2019}s macOS update check.", section: .utilities))
             if s.mac.brew {
                 rows.append(
-                    .init(host: "formulae.brew.sh", what: "Only if Homebrew\u{2019}s own cache is missing.", toggle: \.mac.brew))
+                    .init(host: "formulae.brew.sh", what: "Only if Homebrew\u{2019}s own cache is missing.", section: .utilities))
             }
         }
         if s.agent.antigravityUsage {

@@ -17,7 +17,7 @@ extension SettingsSection {
         case .agents: return "Agents"
         case .keepAwake: return "Keep awake"
         case .utilities: return "Utilities"
-        case .privacy: return "Privacy & updates"
+        case .privacy: return "Privacy"
         }
     }
 
@@ -49,7 +49,7 @@ enum SettingsSearch {
         case .general:
             return [
                 "Launch at login", "Open on hover", "Show on every display", "Open the panel with a shortcut", "Keys",
-                "Show welcome again", "Quit LiteNotch",
+                "Show welcome again", "Quit LiteNotch", "Updates", "Check for updates", "Check automatically",
             ]
         case .look:
             return [
@@ -112,7 +112,7 @@ enum SettingsSearch {
                 "Permissions", "Accessibility", "Calendars", "Automation", "Keychain", "Launch at login",
                 "Talks to the internet", "GitHub", "lrclib.net", "claude.ai", "api.anthropic.com", "Apple software update",
                 "formulae.brew.sh", "Antigravity on this Mac",
-                "Usage statistics (stays on this Mac)", "Stored counts", "Check for updates", "Check automatically",
+                "Usage statistics (stays on this Mac)", "Stored counts",
                 "Kept on this Mac",
             ]
         }
@@ -466,6 +466,8 @@ struct SettingsTab: View {
                     .help("Show the welcome on Home")
             }
         }
+        header("Updates")
+        panel { updateBlock }
     }
 
     @ViewBuilder private var look: some View {
@@ -1294,22 +1296,16 @@ struct SettingsTab: View {
         panel {
             let online = PrivacyText.online(draft)
             if online.isEmpty {
-                VText("Nothing that is on sends anything out. Check for updates below asks GitHub only when pressed.")
+                VText("Nothing that is on sends anything out. Check for updates in General asks GitHub only when pressed.")
                     .nfont(.caption).foregroundStyle(NB.text2).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(online, id: \.host) { o in
                 row(o.host, caption: o.what, tint: o.local ? NT.text2 : NT.text1) {
-                    if let key = o.toggle {
-                        NotchToggle(isOn: $draft[dynamicMember: key], label: o.host)
-                    } else if let section = o.section {
-                        TextPill(title: section.title, tint: NT.text1, height: NControl.small) { model.settingsSection = section }
-                            .help("Turn it off in Settings \u{203A} \(section.title)")
-                    }
+                    TextPill(title: o.section.title, tint: NT.text1, height: NControl.small) { model.settingsSection = o.section }
+                        .help("Turn it off in Settings \u{203A} \(o.section.title)")
                 }
             }
         }
-        header("Updates")
-        panel { updateBlock }
         header("Usage statistics")
         panel {
             toggle(

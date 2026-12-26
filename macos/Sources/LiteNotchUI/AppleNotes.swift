@@ -197,10 +197,37 @@ public enum NotesText {
             .replacingOccurrences(of: ">", with: "&gt;")
     }
 
+    private static let named: [String: String] = [
+        "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{00A0}",
+    ]
+
+    /// HTML text to plain text in one pass: the named entities above and any
+    /// numeric one (`&#62;`, `&#x3E;`); anything else stays as written.
     static func unescape(_ s: String) -> String {
-        s.replacingOccurrences(of: "&nbsp;", with: "\u{00A0}").replacingOccurrences(of: "&lt;", with: "<")
-            .replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&quot;", with: "\"")
-            .replacingOccurrences(of: "&#39;", with: "'").replacingOccurrences(of: "&amp;", with: "&")
+        guard s.contains("&") else { return s }
+        var out = ""
+        var rest = Substring(s)
+        while let amp = rest.firstIndex(of: "&") {
+            out += rest[..<amp]
+            rest = rest[amp...]
+            if let semi = rest.prefix(12).firstIndex(of: ";") {
+                let name = rest[rest.index(after: rest.startIndex)..<semi]
+                var value = named[String(name)]
+                if value == nil, name.hasPrefix("#") {
+                    let hex = name.dropFirst().first.map { $0 == "x" || $0 == "X" } ?? false
+                    let digits = name.dropFirst(hex ? 2 : 1)
+                    if let n = UInt32(digits, radix: hex ? 16 : 10), let c = Unicode.Scalar(n) { value = String(c) }
+                }
+                if let value {
+                    out += value
+                    rest = rest[rest.index(after: semi)...]
+                    continue
+                }
+            }
+            out += "&"
+            rest = rest.dropFirst()
+        }
+        return out + rest
     }
 }
 

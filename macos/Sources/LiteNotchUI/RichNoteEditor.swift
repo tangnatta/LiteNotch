@@ -546,12 +546,37 @@ struct RichNoteEditor: NSViewRepresentable {
         func textDidChange(_ notification: Notification) {
             guard !loading, let tv = notification.object as? NSTextView, let st = tv.textStorage else { return }
             // Restyling under marked text would end a Thai or Japanese composition.
+            if !tv.hasMarkedText(), autoList(tv, st) { return }
             if !tv.hasMarkedText() {
                 RichNoteText.restyle(st, in: edited.map { NSUnionRange($0, tv.selectedRange()) } ?? tv.selectedRange())
                 edited = nil
             }
             parent.onChange(RichNoteText.lines(st))
             parent.controller.refreshState()
+        }
+
+        /// A space typed after `-`, `*` or `1.` at the start of a plain line
+        /// makes it a list item, as in Notes. Only live typing: a loaded
+        /// line reading `1. https://…` stays plain.
+        private func autoList(_ tv: NSTextView, _ st: NSTextStorage) -> Bool {
+            let sel = tv.selectedRange()
+            guard sel.length == 0, let e = edited, e.length == 1, NSMaxRange(e) == sel.location else { return false }
+            let s = st.string as NSString
+            let para = s.paragraphRange(for: NSRange(location: sel.location, length: 0))
+            let typed = NSRange(location: para.location, length: sel.location - para.location)
+            let prefix = s.substring(with: typed)
+            let kind: NoteLine.List
+            switch prefix {
+            case "- ": kind = .dash
+            case "* ": kind = .bullet
+            case _ where prefix.range(of: #"^[0-9]+\. $"#, options: .regularExpression) != nil: kind = .number
+            default: return false
+            }
+            guard RichNoteText.marker(st, typed).list == .none, RichNoteText.block(st, typed) == nil else { return false }
+            let m = NoteRich.marker(kind, depth: 1, number: 1)
+            edited = nil
+            insert(m, at: typed, in: tv, marker: (m as NSString).length)
+            return true
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {

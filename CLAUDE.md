@@ -1149,7 +1149,9 @@ what was Settings › Day, first in the section: two sections overlapped,
   (`NoteBody.pictures`: attachments minus tables, since Notes counts each
   table as an attachment) and locked notes stay read-only, each saying why
   (`NotesText.readOnlyReason`). The editor offers only what survives.
-  **Model** (`NoteDoc`): each top-level `div`/`h1`–`h6` is a line, each list
+  Text is decoded in one pass (`NotesText.unescape`: `&amp; &lt; &gt; &quot;
+  &apos; &nbsp;` and every numeric entity); only named entities were
+  decoded before, so `&#62;` showed as typed. **Model** (`NoteDoc`): each top-level `div`/`h1`–`h6` is a line, each list
   item a line, each `<div><object><table>` one line; a write keeps the HTML
   of every line whose content did not change (matched by common ends, then
   longest common subsequence) and writes the rest in Notes' markup
@@ -1162,7 +1164,9 @@ what was Settings › Day, first in the section: two sections overlapped,
   (`.noteStyle`) and fonts and colours are only drawn from it, so pasted
   fonts are not saved. List markers carry `.noteMarker`: only they make an
   item, since a real note had a plain line starting `1. https://…` that the
-  text rule turned into a list. Return continues a list (on an empty item
+  text rule turned into a list. Typing `- `, `* ` or `1. ` at the start of a plain line makes it a
+  list item, as in Notes (live typing only, never on load; not under marked
+  text). Return continues a list (on an empty item
   ends it), Tab / Shift-Tab nest, Return after a title goes back to body.
   Links are drawn, never opened. Toolbar (`RichNoteController`): Aa menu
   (Title, Heading, Body, Monostyled), B I U S, bulleted / dashed / numbered

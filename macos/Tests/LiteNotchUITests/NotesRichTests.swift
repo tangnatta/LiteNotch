@@ -242,6 +242,37 @@ final class NotesRichTests: XCTestCase {
             ])
     }
 
+    /// Reported: `>` showed as `&gt;`. Every entity reads as its character,
+    /// and what is written back cannot become markup.
+    func testEntitiesReadAsTheirCharacters() throws {
+        let doc = try XCTUnwrap(NoteDoc(html: "<div><b>a</b> &gt; &#62; &#x3E; &lt;b&gt; &amp;lt; &apos; &copy;</div>"))
+        XCTAssertEqual(doc.contents[0].plain, "a > > > <b> &lt; ' &copy;")
+        let line = NoteLine(runs: [NoteRun("x < y & <b>")])
+        XCTAssertEqual(NoteDoc(html: NoteDoc.empty.html(lines: [line]))?.contents, [line])
+    }
+
+    /// Reported: typing `- ` at a line's start stayed plain text.
+    func testTypingAMarkerAndSpaceStartsAList() {
+        var saved: [NoteLine] = []
+        let rich = RichNoteController()
+        let editor = RichNoteEditor(
+            lines: [], revision: 0, editable: true, controller: rich, onChange: { saved = $0 }, onClick: {})
+        let co = editor.makeCoordinator()
+        let tv = NoteTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 300))
+        tv.delegate = co
+        rich.textView = tv
+        co.load([NoteLine(runs: [NoteRun("1. https://x")])], into: tv)
+        func type(_ s: String) { for c in s { tv.insertText(String(c), replacementRange: tv.selectedRange()) } }
+        tv.setSelectedRange(NSRange(location: (tv.string as NSString).length, length: 0))
+        for (start, kind) in [("- ", NoteLine.List.dash), ("* ", .bullet), ("1. ", .number)] {
+            tv.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            if saved.last?.list != NoteLine.List.none { tv.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
+            type(start + "a")
+            XCTAssertEqual(saved.last, NoteLine(list: kind, depth: 1, runs: [NoteRun("a")]), start)
+        }
+        XCTAssertEqual(saved.first, NoteLine(runs: [NoteRun("1. https://x")]), "a loaded line stays plain")
+    }
+
     /// Typing below a table that ends the note starts a new line.
     func testTypingAfterATableAtTheEndIsANewLine() {
         let rich = RichNoteController()

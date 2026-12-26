@@ -1860,6 +1860,37 @@ enough. Checked in Chrome at 1512 px and in a 390 px frame; previews sit two to 
   notarized; notarization needs a Developer ID certificate.
 - Only Apple silicon is built: every Mac with a notch is Apple silicon.
 
+## End-to-end scenarios
+
+`macos/Tests/LiteNotchFFITests/ScenarioTests.swift` (Dec 2026) runs the
+app's own `AppModel` and one to three `PanelState`s (one per display) on
+top of the real core through `ln_start`/`ln_send`, each panel's
+`NotchRootView` hosted in a borderless window at alpha 0 that ignores the
+mouse (no click is ever posted; views appear and disappear as in the
+app). Actions go through the shell's entry points: hover, strip click (a
+click outside for the others), the panel shortcut
+(`PanelHotKeyController.toggle`), Esc, arrows, swipes, tabs, lyrics, Home
+edit, stack pages, pomodoro, timer, a notification, pin, displays added
+and removed. After every step `settle` sends a marker
+(`set_utc_offset`, read back in `settings.pomodoro`) and waits for it, so
+the check sees the core's answer to that step; checking without it
+passed on the view model from before the step. Then `violations()`: lyrics
+on in the core exactly while some panel shows them, a closed panel holds
+no keyboard, pin, more menu, Home edit or stack page, at most one
+unpinned panel holds the keyboard, an open panel's tab is in its bar, the
+core refused no command. Deterministic tests replay three reported bugs
+(lyrics with two displays, the shortcut's display, a stack after editing
+Home; each checked to fail with its fix reverted), and
+`testRandomSequencesKeepEveryRule` runs seeds 1–3 × 150 steps (~35 s; the
+seed and last steps are in the failure). No sound (turned off first), no
+lrclib (`lyrics_file`), no keep-awake, approvals or Notes; the data
+directory is `/tmp/ln-e2e-*`. In CI through `scripts/swift-coverage.sh`.
+**The rule behind those bugs:** state the core holds once but several
+panels change (lyrics showing, the panel opened, the keyboard) goes
+through one place in `AppModel` that tracks every panel, never straight
+from one panel to the core. Add a new such state to `violations()`, and
+a new user action to the random steps.
+
 ## Core and shell are held to each other
 
 `core::schema` writes `macos/Fixtures/schema.json` with the fixtures: the

@@ -920,7 +920,12 @@ what was Settings › Day, first in the section: two sections overlapped,
   data. Plain lyrics are a
   list the user scrolls. States: off (with the privacy sentence and Turn
   on), looking up, none found, failed (Try again), instrumental, nothing to
-  look up. Text is `Text(verbatim:)`. Deviations from the spec: the time is `MediaProgress`'s two ends rather than
+  look up. Text is `Text(verbatim:)`. The Cover | Lyrics choice sticks
+  (Dec 2026, asked for): kept in `UserDefaults` (`musicLyrics`), through tab
+  changes, closing the panel, a track with no lyrics and a restart, until
+  the user picks Cover (or Esc); the core is told `lyrics_show` only while
+  the panel is open on Music (`PanelState.syncLyrics`), so nothing is
+  fetched with the panel closed. Deviations from the spec: the time is `MediaProgress`'s two ends rather than
   "1:42 / 3:58", and the lyrics start under the switch, not 36 pt down.
   Checked with snapshots, unit tests and the `lyrics` bench (stand-in
   lyrics from `LITENOTCH_BENCH_LYRICS`, read by `MacPorts::lyrics_file`

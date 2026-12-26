@@ -5,6 +5,18 @@ import XCTest
 
 @MainActor
 final class LyricsTests: XCTestCase {
+    private var savedDefaults = PanelState.lyricsDefaults
+
+    // The Cover | Lyrics choice is saved: never in the real defaults.
+    override func setUp() {
+        savedDefaults = PanelState.lyricsDefaults
+        let store = UserDefaults(suiteName: "lyrics-choice-test") ?? .standard
+        store.removePersistentDomain(forName: "lyrics-choice-test")
+        PanelState.lyricsDefaults = store
+    }
+
+    override func tearDown() { PanelState.lyricsDefaults = savedDefaults }
+
     private let lines = [10_000, 20_000, 30_000].map { LyricsView.Line(atMs: $0, text: "l\($0)") }
 
     func testWordsFillFromTheirStartToTheNextAndDecode() throws {
@@ -97,8 +109,24 @@ final class LyricsTests: XCTestCase {
         p.escapePressed()
         XCTAssertFalse(p.lyricsOpen)
         XCTAssertTrue(p.expanded, "the first Esc only goes back to the cover")
+    }
+
+    func testTheLyricsChoiceStaysUntilCoverIsPicked() throws {
+        let bridge = MockBridge()
+        let model = AppModel(bridge: bridge)
+        model.apply(try fixture("lyrics"))
+        let p = model.primary
+        p.open()
+        p.selectTab(.music)
         p.setLyrics(true)
         p.selectTab(.home)
-        XCTAssertFalse(p.lyricsOpen)
+        XCTAssertTrue(p.lyricsOpen, "a tab change keeps it")
+        p.close()
+        p.open()
+        p.selectTab(.music)
+        XCTAssertTrue(p.lyricsOpen, "closing the panel keeps it")
+        XCTAssertTrue(AppModel(bridge: MockBridge()).primary.lyricsOpen, "a restart keeps it")
+        p.setLyrics(false)
+        XCTAssertFalse(AppModel(bridge: MockBridge()).primary.lyricsOpen)
     }
 }

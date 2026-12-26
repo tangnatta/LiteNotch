@@ -140,7 +140,7 @@ pub fn schema() -> Value {
             "update_status": variants!(UpdateStatus: Idle, Checking, UpToDate, Available, Failed),
             "update_channel": variants!(Channel: Stable, Beta),
             "tab": variants!(Tab: Home, Music, Timer, Clipboard, Agents, Inbox, Settings, Calendar, Notes, Mac, Wellness),
-            "bar_page": variants!(BarPage: Home, Music, Timer, Clipboard, Agents, Calendar, Notes, Mac, Wellness, Unknown),
+            "bar_page": variants!(BarPage: Home, Music, Timer, Clipboard, Agents, Calendar, Notes, Wellness, Mac, Unknown),
             "bar_toggle": variants!(BarToggle: KeepAwake, Focus, Unknown),
             "tile_kind": variants!(TileKind: Card, NowPlaying, Timer, Agents, Body, Notes, Day, Usage,
                 Event, Clipboard, Notification, Awake, Disk, Wellness, Water, Stretch, EyeBreak, List, Unknown),

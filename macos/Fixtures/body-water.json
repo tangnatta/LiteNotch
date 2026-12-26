@@ -1086,8 +1086,8 @@
         "agents",
         "calendar",
         "notes",
-        "mac",
-        "wellness"
+        "wellness",
+        "mac"
       ],
       "hidden": [],
       "toggles": [

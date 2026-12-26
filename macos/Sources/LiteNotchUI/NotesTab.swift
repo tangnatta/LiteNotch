@@ -58,6 +58,11 @@ struct NotesPane: View {
                 searching = false
             }
             .onChange(of: searching) { _, f in model.requestKeyboard(f) }
+            .onChange(of: model.searchRequest) { _, r in
+                guard let r else { return }
+                search += r.text
+                searching = true
+            }
             .onDisappear { if searching { model.requestKeyboard(false) } }
             // Cancelled by the next keystroke, so Notes is asked once typing pauses.
             .task(id: search) {
@@ -95,6 +100,7 @@ struct NotesPane: View {
                             row(n)
                         }
                         .buttonStyle(.plain)
+                        .keySelected(model.listSelection == n.id, inset: 0)
                     }
                 }
                 .padding(.horizontal, NSpace.s)

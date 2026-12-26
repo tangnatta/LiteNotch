@@ -58,7 +58,11 @@ final class NotchPanel: NSPanel {
 
     /// Something that edits text: AppKit's text views and editable fields.
     static func takesTyping(_ view: NSView?) -> Bool {
-        if let v = view as? NSTextView { return v.isEditable }
+        if let v = view as? NSTextView {
+            // A search field's editor outlives its field when the page changes.
+            if v.isFieldEditor, let field = v.delegate as? NSView, field.window == nil { return false }
+            return v.isEditable
+        }
         if let f = view as? NSTextField { return f.isEditable }
         return false
     }
@@ -136,6 +140,18 @@ final class NotchPanel: NSPanel {
         }
     }
 
+    /// Keys no control took go to the page first (`PageKeys`): ↑ ↓ walk its
+    /// list before the key view loop, Return opens its row before pressing.
+    static func reachesPage(_ key: NavKey) -> Bool {
+        switch key {
+        case .focus, .press, .pass: return true
+        default: return false
+        }
+    }
+
+    /// A key for the page; true when it used it. Set by the controller.
+    var onPageKey: (PageKey) -> Bool = { _ in false }
+
     /// The user's keys; set by the controller.
     var keys: () -> KeyboardConfig = { .default }
 
@@ -148,6 +164,18 @@ final class NotchPanel: NSPanel {
     /// With no field focused AppKit sends Escape here, never to `cancelOperation`.
     override func keyDown(with event: NSEvent) { handle(navKey(event), event) }
 
+    /// Routes the keys to `state`, as the app does (tests use it too).
+    func attach(_ state: PanelState) {
+        onEscape = { [weak state] in state?.escapePressed() }
+        onDigit = { [weak state] n in state?.pickTab(number: n) }
+        onArrow = { [weak state] d in state?.arrowPressed(d) }
+        onPage = { [weak state] d in state?.pagePressed(d) }
+        onPageKey = { [weak state] k in state?.pageKey(k) ?? false }
+        keys = { [weak state] in state?.view?.settings.keyboard ?? .default }
+        approvalShown = { [weak state] in !(state?.view?.agents.pending.isEmpty ?? true) }
+        onTextPress = { [weak state] in state?.requestKeyboard(true) }
+    }
+
     /// Only a field that edits text keeps the keys; a selectable label does not.
     private func navKey(_ event: NSEvent) -> NavKey {
         Self.navKey(
@@ -156,6 +184,13 @@ final class NotchPanel: NSPanel {
     }
 
     private func handle(_ key: NavKey, _ event: NSEvent) {
+        if Self.reachesPage(key), allowsKey, !approvalShown(), !Self.takesTyping(firstResponder as? NSView),
+            let k = PageKeys.key(
+                keyCode: Int(event.keyCode), characters: event.charactersIgnoringModifiers, flags: event.modifierFlags),
+            onPageKey(k)
+        {
+            return
+        }
         switch key {
         case .escape: cancelOperation(nil)
         case .arrow(let d): onArrow(d)
@@ -500,13 +535,7 @@ public final class NotchPanelController {
         host.shapeContains = { [weak state] p in state?.shapeContains(p) ?? false }
         host.autoresizingMask = [.width, .height]
         window.contentView = host
-        window.onEscape = { [weak state] in state?.escapePressed() }
-        window.onDigit = { [weak state] n in state?.pickTab(number: n) }
-        window.onArrow = { [weak state] d in state?.arrowPressed(d) }
-        window.onPage = { [weak state] d in state?.pagePressed(d) }
-        window.keys = { [weak state] in state?.view?.settings.keyboard ?? .default }
-        window.approvalShown = { [weak state] in !(state?.view?.agents.pending.isEmpty ?? true) }
-        window.onTextPress = { [weak state] in state?.requestKeyboard(true) }
+        window.attach(state)
         let entry = PanelEntry(window: window, state: state)
         // Active glass while open or showing a toast, never closed.
         // `receive(on:)` hops to the next turn, so `mode` is read after

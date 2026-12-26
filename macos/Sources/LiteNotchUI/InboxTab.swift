@@ -8,12 +8,7 @@ struct InboxTab: View {
     private var send: (ShellCommand) -> Void { model.send }
 
     private var rows: [NotificationItem] {
-        var r = vm.inbox.history
-        if let b = vm.inbox.banner {
-            r.removeAll { $0.id == b.id }
-            r.insert(b, at: 0)
-        }
-        return r
+        model.inboxRows
     }
 
     static func emptyHint(_ connectors: [ConnectorView], otherApps: Bool) -> String {
@@ -145,6 +140,7 @@ struct InboxTab: View {
                 .accessibilityLabel(Text(verbatim: n.read ? "Read" : "Unread"))
         }
         .rowHover()
+        .keySelected(model.listSelection == String(n.id), armed: model.deleteArmed == String(n.id))
     }
 
     /// Title and time on the first line, the message below, the source

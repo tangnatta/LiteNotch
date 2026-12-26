@@ -558,6 +558,40 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   walks every tab with the real core and real key events.
   Tested with a real `NotchPanel` that is never shown; not tried in the
   running app or with VoiceOver.
+  **Keys inside a page** (Dec 2026, user's wish: "a way to interact with
+  each panel"; `PageKeys.swift`, pure and unit-tested in `PageKeyTests`):
+  a key no view took reaches `NotchPanel.keyDown`, which offers it to the
+  page first (`PanelState.pageKey`; only with the keys held, no editable
+  field typing, no approval), then falls back to the old ↑/↓ key view loop
+  and Return-as-Space. ↑ ↓ walk the rows of Clipboard, Agents › Sessions,
+  Inbox, Calendar's list and Notes' list (`listSelection`, Agents keeps its
+  `sessionSelection`; cleared on a tab change, clamped at the ends), Return
+  is the row's main action (copy, the session's terminal, open, the event,
+  the note), ⌫ ⌫ deletes a clipboard row (first press arms, ring turns
+  red, `ConfirmGate.window`); the inbox has no ⌫ since its ✕ only marks a
+  notice read. Space: Music play/pause, Timer › Focus and › Timer
+  start/pause, Wellness drink. "/" or a letter focuses the search of
+  Clipboard, Notes and Settings with that letter (`searchRequest`). "?"
+  toggles `KeysSheet` over the page (≤ 8 lines). Esc goes back one level
+  before closing (`PanelState.backStep`: sheet, Home edit, lyrics, armed
+  ⌫, clip preview, session page, calendar edit → event → list, open
+  note, Utilities page, All numbers, popover/pin, then close). Tab/⇧Tab:
+  `IconButton`, `TextPill`, `ConfirmPill`, `NotchToggle` carry
+  `.keyFocus` (`.focusable` + own accent ring `NB.focusRing`, Space/Return
+  run the action), so they are in the loop without macOS's Keyboard
+  navigation setting; list rows are reached by ↑ ↓ instead. Under an
+  approval `\.panelKeysOff` keeps every control out of focus (the
+  decision buttons never had it), so no key can answer a request.
+  Clipboard's kind filter moved to `PanelState.clipFilter` so the keys walk
+  the rows shown. A search field's editor stayed first responder after
+  its page was gone, which turned every later page key into "typing";
+  `takesTyping` now ignores a field editor whose field left the window.
+  `ScenarioTests.testKeysWorkInsideEveryPage` drives it with real key
+  events into a real `NotchPanel` (wired by `NotchPanel.attach`, as the
+  controller does) and the random sequences press page keys; `violations()`
+  adds: no request answered, every selection in its list, no keys sheet on
+  a closed panel. Not tried in the running app: a click on a `.focusable`
+  button (should still click), the ring's look, VoiceOver.
 - **Shell layout.** Home (dashboard: now playing, timer, agents once one
   is connected or a session was heard, inbox), Music, Timer, Clipboard,
   Agents (Sessions | Usage), Calendar, Notes, Utilities are pages of the

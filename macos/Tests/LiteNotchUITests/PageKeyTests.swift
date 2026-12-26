@@ -1,0 +1,185 @@
+import AppKit
+import Carbon.HIToolbox
+import SwiftUI
+import XCTest
+
+@testable import LiteNotchUI
+
+/// Keys inside a page (`PageKeys`): the mapping, the lists, Esc's order,
+/// the "?" sheet and the focus ring.
+@MainActor
+final class PageKeyTests: XCTestCase {
+    private var keep: [AppModel] = []
+
+    private func panel(_ name: String, _ change: (inout ViewModel) -> Void = { _ in }) throws -> (MockBridge, PanelState) {
+        let bridge = MockBridge()
+        let model = AppModel(bridge: bridge)
+        var vm = try fixture(name)
+        change(&vm)
+        model.apply(vm)
+        keep.append(model)
+        model.primary.open()
+        return (bridge, model.primary)
+    }
+
+    func testKeysMapByCodeAndCharacter() {
+        XCTAssertEqual(PageKeys.key(keyCode: kVK_UpArrow, characters: nil, flags: []), .up)
+        XCTAssertEqual(PageKeys.key(keyCode: kVK_Return, characters: "\r", flags: []), .enter)
+        XCTAssertEqual(PageKeys.key(keyCode: kVK_Delete, characters: nil, flags: []), .delete)
+        XCTAssertEqual(PageKeys.key(keyCode: kVK_Space, characters: " ", flags: []), .space)
+        XCTAssertEqual(PageKeys.key(keyCode: kVK_ANSI_Slash, characters: "?", flags: .shift), .help)
+        XCTAssertEqual(PageKeys.key(keyCode: kVK_ANSI_Slash, characters: "/", flags: []), .type(""))
+        XCTAssertEqual(PageKeys.key(keyCode: kVK_ANSI_K, characters: "K", flags: .shift), .type("K"))
+        // Thai is a letter too.
+        XCTAssertEqual(PageKeys.key(keyCode: kVK_ANSI_D, characters: "ก", flags: []), .type("ก"))
+        XCTAssertNil(PageKeys.key(keyCode: kVK_ANSI_K, characters: "k", flags: .command))
+        XCTAssertNil(PageKeys.key(keyCode: kVK_UpArrow, characters: nil, flags: .option))
+        XCTAssertNil(PageKeys.key(keyCode: kVK_ANSI_Minus, characters: "-", flags: []))
+    }
+
+    func testEachPageUsesOnlyItsOwnKeys() {
+        typealias C = PageKeys.Context
+        XCTAssertEqual(PageKeys.action(.down, C(tab: .clipboard)), .select(1))
+        XCTAssertEqual(PageKeys.action(.delete, C(tab: .clipboard)), .delete)
+        XCTAssertNil(PageKeys.action(.delete, C(tab: .inbox)), "the inbox deletes nothing")
+        XCTAssertNil(PageKeys.action(.delete, C(tab: .agents)))
+        XCTAssertNil(PageKeys.action(.down, C(tab: .agents, agentsPane: .usage)))
+        XCTAssertNil(PageKeys.action(.down, C(tab: .clipboard, deeper: true)), "a preview has no list")
+        XCTAssertNil(PageKeys.action(.enter, C(tab: .calendar, calendarList: false)))
+        XCTAssertNil(PageKeys.action(.down, C(tab: .home)), "↑ ↓ stay the key view loop")
+        XCTAssertEqual(PageKeys.action(.space, C(tab: .music)), .playPause)
+        XCTAssertEqual(PageKeys.action(.space, C(tab: .timer)), .focusToggle)
+        XCTAssertEqual(PageKeys.action(.space, C(tab: .timer, timerPane: .countdown)), .timerToggle)
+        XCTAssertNil(PageKeys.action(.space, C(tab: .timer, timerPane: .meeting)))
+        XCTAssertEqual(PageKeys.action(.space, C(tab: .wellness)), .drink)
+        XCTAssertEqual(PageKeys.action(.type("a"), C(tab: .settings)), .search("a"))
+        XCTAssertNil(PageKeys.action(.type("a"), C(tab: .music)))
+        XCTAssertNil(PageKeys.action(.type("a"), C(tab: .notes, deeper: true)), "the open note is not searched")
+        for tab in Tab.allCases { XCTAssertEqual(PageKeys.action(.help, C(tab: tab)), .help) }
+    }
+
+    func testTheSelectionStaysInTheList() {
+        let ids = ["a", "b", "c"]
+        XCTAssertEqual(PanelState.step(ids, from: nil, by: 1), "a")
+        XCTAssertEqual(PanelState.step(ids, from: nil, by: -1), "c")
+        XCTAssertEqual(PanelState.step(ids, from: "c", by: 1), "c")
+        XCTAssertEqual(PanelState.step(ids, from: "a", by: -1), "a")
+        XCTAssertEqual(PanelState.step(ids, from: "gone", by: 1), "a")
+        XCTAssertNil(PanelState.step([], from: "a", by: 1))
+    }
+
+    func testArrowsWalkTheClipboardAndReturnCopies() throws {
+        let (bridge, p) = try panel("media")
+        p.selectTab(.clipboard)
+        let ids = p.listIDs()
+        XCTAssertGreaterThan(ids.count, 1)
+        XCTAssertTrue(p.pageKey(.down))
+        XCTAssertEqual(p.listSelection, ids[0])
+        for _ in 0..<10 { _ = p.pageKey(.down) }
+        XCTAssertEqual(p.listSelection, ids.last)
+        XCTAssertTrue(p.pageKey(.enter))
+        XCTAssertTrue(bridge.sent.last?.contains("clip_copy") == true)
+        // ⌫ arms, the second deletes, the row before takes its place.
+        XCTAssertTrue(p.pageKey(.delete))
+        XCTAssertEqual(p.deleteArmed, ids.last)
+        XCTAssertFalse(bridge.sent.last?.contains("clip_remove") == true)
+        XCTAssertTrue(p.pageKey(.delete))
+        XCTAssertTrue(bridge.sent.last?.contains("clip_remove") == true)
+        XCTAssertEqual(p.listSelection, ids[ids.count - 2])
+        // Another tab starts with no row.
+        p.selectTab(.inbox)
+        XCTAssertNil(p.listSelection)
+    }
+
+    func testSpaceIsThePageMainAction() throws {
+        let (bridge, p) = try panel("media")
+        p.selectTab(.music)
+        XCTAssertTrue(p.pageKey(.space))
+        XCTAssertTrue(bridge.sent.last?.contains("play_pause") == true)
+        p.selectTab(.timer)
+        p.timerPane = .focus
+        XCTAssertTrue(p.pageKey(.space))
+        XCTAssertTrue(bridge.sent.last?.contains("pomodoro_toggle") == true)
+        p.selectTab(.home)
+        XCTAssertFalse(p.pageKey(.space), "Home has no main action: Space goes to AppKit")
+    }
+
+    func testTypingFocusesTheSearch() throws {
+        let (_, p) = try panel("idle")
+        p.selectTab(.settings)
+        XCTAssertTrue(p.pageKey(.type("k")))
+        XCTAssertEqual(p.searchRequest?.text, "k")
+        XCTAssertTrue(p.keyboardRequested)
+    }
+
+    /// No key answers an approval: the page keys do nothing under one.
+    func testAnApprovalTakesNoPageKey() throws {
+        let (bridge, p) = try panel("approval")
+        p.selectTab(.clipboard)
+        let before = bridge.sent.count
+        for k in [PageKey.down, .enter, .space, .delete, .delete, .help, .type("a")] {
+            XCTAssertFalse(p.pageKey(k), "\(k)")
+        }
+        XCTAssertEqual(bridge.sent.count, before)
+        XCTAssertFalse(p.keysHelp)
+    }
+
+    /// Esc goes back one level at a time before it closes.
+    func testEscapeGoesBackBeforeClosing() throws {
+        let (_, p) = try panel("calendar-detail")
+        p.selectTab(.calendar)
+        p.calendarPage = .edit("x")
+        p.keysHelp = true
+        XCTAssertEqual(p.backStep, .help)
+        p.escapePressed()
+        XCTAssertEqual(p.backStep, .calendar(.event("x")))
+        p.escapePressed()
+        XCTAssertEqual(p.calendarPage, .event("x"))
+        p.escapePressed()
+        XCTAssertEqual(p.calendarPage, .list)
+        XCTAssertTrue(p.expanded)
+        p.selectTab(.mac)
+        p.macPage = .caches
+        p.escapePressed()
+        XCTAssertEqual(p.macPage, .main)
+        p.selectTab(.clipboard)
+        p.clipPreview = 1
+        p.escapePressed()
+        XCTAssertNil(p.clipPreview)
+        XCTAssertTrue(p.expanded)
+        p.escapePressed()
+        XCTAssertFalse(p.expanded)
+    }
+
+    func testTheKeysSheetFitsEveryPage() {
+        let room = CGSize(width: NotchGeometry.expandedSize.width - 2 * (NotchGeometry.expandedEar + 14), height: 220)
+        for tab in Tab.allCases {
+            for deeper in [false, true] {
+                let lines = PageKeys.help(.init(tab: tab, deeper: deeper))
+                XCTAssertLessThanOrEqual(lines.count, 8, "\(tab)")
+                let size = NSHostingController(rootView: KeysSheet(lines: lines)).sizeThatFits(in: room)
+                XCTAssertLessThanOrEqual(size.height, room.height, "\(tab)")
+                XCTAssertLessThanOrEqual(size.width, room.width, "\(tab)")
+            }
+        }
+    }
+
+    /// The selected row's ring and the "?" sheet draw in the four layouts.
+    func testTheRingAndSheetDrawInEveryLayout() throws {
+        for style in [NotchStyle.attached, .island] {
+            for notch in [true, false] {
+                let (_, p) = try panel("media") { $0.settings.appearance.notchStyle = style }
+                p.hasNotch = notch
+                p.selectTab(.clipboard)
+                _ = p.pageKey(.down)
+                _ = p.pageKey(.delete)
+                for help in [false, true] {
+                    p.keysHelp = help
+                    let r = ImageRenderer(content: NotchRootView(model: p).frame(width: 700, height: 300))
+                    r.scale = 1
+                    XCTAssertEqual(r.nsImage?.size, CGSize(width: 700, height: 300), "\(style), notch \(notch)")
+                }
+            }
+        }
+    }
+}

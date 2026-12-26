@@ -982,8 +982,11 @@ struct ExpandedView: View {
                 // Each request's ring starts from its own level.
                 .id(request.id)
                 .frame(height: headerHeight)
+                .environment(\.panelKeysOff, true)
                 // A new id re-arms Allow (see ApprovalView.armDelay).
                 ApprovalView(request: request, send: model.send, keyboard: model.requestKeyboard)
+                    // No control here takes keyboard focus: no key answers a request.
+                    .environment(\.panelKeysOff, true)
                     .id(request.id)
                     .padding(.horizontal, ear + 14)
                     .padding(.top, NSpace.m)
@@ -1018,6 +1021,9 @@ struct ExpandedView: View {
                     .padding(.horizontal, ear + 14)
                     .padding(.top, NSpace.m)
                     .padding(.bottom, NPanel.bottomInset)
+                    .overlay {
+                        if model.keysHelp { KeysSheet(lines: PageKeys.help(model.pageContext)) }
+                    }
                 } else {
                     Spacer()
                 }

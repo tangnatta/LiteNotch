@@ -649,6 +649,9 @@ enum NB {
     static let popoverShadowRadius: CGFloat = 12
     static let radiusCell: CGFloat = 10
     static let radiusButton: CGFloat = 8
+    /// The keyboard's ring (accent) round the focused control and the row
+    /// the arrow keys are on: 2 pt, so it reads on the accent-filled pills too.
+    static let focusRing: CGFloat = 2
     /// A Settings panel: a group of rows on the tile colour.
     static let radiusPanel: CGFloat = 12
 
@@ -803,6 +806,57 @@ extension View {
     func rowHover(inset: CGFloat = 6) -> some View { modifier(RowHover(inset: inset)) }
 }
 
+extension View {
+    /// The row ↑ ↓ are on (`PanelState.listSelection`): an accent ring, red
+    /// while ⌫ waits for its second press.
+    func keySelected(_ on: Bool, armed: Bool = false, inset: CGFloat = 6) -> some View {
+        overlay(
+            squircle(NB.radiusButton)
+                .strokeBorder(armed ? NT.deny : NT.accent, lineWidth: NB.focusRing)
+                .padding(.horizontal, -inset)
+                .opacity(on ? 1 : 0)
+                .allowsHitTesting(false))
+    }
+
+    /// Puts a control in Tab's loop with the accent ring, and Space/Return
+    /// press it. Off under `\.panelKeysOff` (an approval: no key decides one).
+    func keyFocus<S: InsettableShape>(_ shape: S, action: @escaping () -> Void) -> some View {
+        modifier(KeyFocus(shape: shape, action: action))
+    }
+}
+
+extension EnvironmentValues {
+    /// True inside an approval or question: its controls take no keyboard focus.
+    @Entry var panelKeysOff = false
+}
+
+private struct KeyFocus<S: InsettableShape>: ViewModifier {
+    let shape: S
+    let action: () -> Void
+    @FocusState private var focused: Bool
+    @Environment(\.panelKeysOff) private var off
+    @Environment(\.isEnabled) private var enabled
+
+    func body(content: Content) -> some View {
+        if off {
+            content
+        } else {
+            content
+                .focusable(enabled)
+                .focused($focused)
+                .focusEffectDisabled()
+                .overlay(
+                    shape.strokeBorder(NT.accent, lineWidth: NB.focusRing).opacity(focused ? 1 : 0)
+                        .allowsHitTesting(false)
+                )
+                .onKeyPress(keys: [.space, .return]) { _ in
+                    action()
+                    return .handled
+                }
+        }
+    }
+}
+
 private struct RowHover: ViewModifier {
     let inset: CGFloat
     @State private var hover = false
@@ -888,6 +942,7 @@ struct NotchToggle: View {
             .animation(NMotion.fast, value: isOn)
         }
         .buttonStyle(NotchButtonStyle(shape: Capsule()))
+        .keyFocus(Capsule()) { isOn.toggle() }
         .accessibilityLabel(Text(verbatim: label))
         .accessibilityValue(Text(verbatim: isOn ? "On" : "Off"))
         .accessibilityAddTraits(.isToggle)
@@ -1177,6 +1232,7 @@ struct IconButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(NotchButtonStyle(shape: Circle()))
+        .keyFocus(Circle(), action: action)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .help(help ?? label)
         .accessibilityLabel(Text(verbatim: label))
@@ -1204,6 +1260,7 @@ struct TextPill: View {
                 .contentShape(squircle(NB.radiusButton))
         }
         .buttonStyle(NotchButtonStyle(shape: squircle(NB.radiusButton)))
+        .keyFocus(squircle(NB.radiusButton), action: action)
     }
 }
 
@@ -1268,6 +1325,7 @@ struct ConfirmPill: View {
                 .contentShape(squircle(NB.radiusButton))
         }
         .buttonStyle(NotchButtonStyle(shape: squircle(NB.radiusButton)))
+        .keyFocus(squircle(NB.radiusButton), action: tap)
         .disabled(!enabled)
         .help(armed ? "Click again to confirm" : help)
         .accessibilityLabel(Text(verbatim: armed ? "\(question) Activate again to confirm." : title))

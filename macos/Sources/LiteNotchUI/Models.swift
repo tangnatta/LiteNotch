@@ -1935,7 +1935,7 @@ extension BarToggle {
     var symbol: String {
         switch self {
         case .keepAwake: return "cup.and.heat.waves"
-        case .focus: return "timer"
+        case .focus: return ClosedActivityView.focusSymbol
         }
     }
 }

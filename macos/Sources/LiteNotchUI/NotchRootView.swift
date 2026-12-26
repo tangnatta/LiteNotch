@@ -258,8 +258,11 @@ struct ClosedActivityView: View {
     /// The pomodoro's icon: a timer while focusing, a leaf during a break,
     /// so the two can be told apart at a glance. `title` is the core's
     /// phase label (`Focus`, `Break`, `Long break`).
+    /// Not an SF Symbol: drawn as `FocusTomato`.
+    static let focusSymbol = "tomato"
+
     static func pomodoroSymbol(title: String) -> String {
-        title.localizedCaseInsensitiveContains("break") ? "leaf.fill" : "timer"
+        title.localizedCaseInsensitiveContains("break") ? "leaf.fill" : focusSymbol
     }
 
     /// What VoiceOver says for the closed notch.
@@ -362,8 +365,16 @@ struct ClosedActivityView: View {
     @ViewBuilder private func icon(_ compact: CompactView) -> some View {
         switch compact.kind {
         case .pomodoro:
-            Image(systemName: Self.pomodoroSymbol(title: compact.title))
-                .font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
+            if Self.pomodoroSymbol(title: compact.title) == Self.focusSymbol {
+                FocusTomato(
+                    endsAtMs: compact.endsAtMs, totalSecs: compact.totalSecs ?? 0,
+                    remainingSecs: TomatoMath.seconds(compact.value), size: NGlyph.wing
+                )
+                .foregroundStyle(NT.text1)
+            } else {
+                Image(systemName: Self.pomodoroSymbol(title: compact.title))
+                    .font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
+            }
         case .media:
             ClosedArtwork(path: artworkPath, size: artworkSize, round: artworkInset != nil, media: ring)
         case .mic:
@@ -1240,7 +1251,12 @@ struct TabBar: View {
     /// Starts or pauses the focus session.
     private var focusButton: some View {
         let on = model.view?.pomodoro.runState == .running && model.view?.pomodoro.phase == .focus
-        return barIcon("timer", on: on)
+        return FillingTomato(level: on ? 1 : 0, size: NB.barGlyph)
+            .foregroundStyle(on ? NT.accentText : NB.text3)
+            .frame(width: NB.barButton, height: NB.barButton)
+            .background(on ? NB.control : Color.clear, in: squircle(NB.radiusButton))
+            .controlHover(squircle(NB.radiusButton))
+            .barHitArea(width: NB.barButton)
             .wrapButton { model.send(.pomodoroToggle) }
             .help(on ? "Pause the focus session" : "Start a focus session")
             .accessibilityLabel(Text(verbatim: "Focus"))

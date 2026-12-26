@@ -501,8 +501,14 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   file in `/System/Library/Sounds` and lets it finish. `sound_preview`
   plays one while the user chooses. Names are letters only, checked in
   the core and again when the path is built.
-  The pomodoro's icon is a timer while focusing and a leaf during a break
-  (`ClosedActivityView.pomodoroSymbol`, from the core's phase label).
+  The pomodoro's icon is a tomato while focusing and a leaf during a break
+  (`ClosedActivityView.pomodoroSymbol`, from the core's phase label). The
+  tomato (`FocusTomato`, `Tomato.swift`) is outlined in the text colour and
+  fills from the bottom in the accent with the session's progress, redrawn
+  once per whole percent (`TomatoSchedule`; a paused session reads its time
+  left from the closed notch's `value`). It replaced `timer`, which the tab
+  bar's Focus switch shared with the Timer tab (Dec 2026 review); the
+  countdown is `hourglass`. Seen in snapshots only, not the running app.
 - **Keys in the panel** (`NotchPanel.onEscape` / `onDigit`): Escape closes
   it and ⌘1…⌘9 pick a tab in the bar's order (by key code, so a Thai layout
   works; a tenth tab has no key). Only while the panel holds the keyboard:

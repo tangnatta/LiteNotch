@@ -385,8 +385,8 @@ final class ClosedSpaceTests: XCTestCase {
     }
 
     func testFocusAndBreakHaveDifferentIcons() {
-        XCTAssertEqual(ClosedActivityView.pomodoroSymbol(title: "Focus"), "timer")
-        XCTAssertEqual(ClosedActivityView.pomodoroSymbol(title: "Pomodoro"), "timer")
+        XCTAssertEqual(ClosedActivityView.pomodoroSymbol(title: "Focus"), "tomato")
+        XCTAssertEqual(ClosedActivityView.pomodoroSymbol(title: "Pomodoro"), "tomato")
         XCTAssertEqual(ClosedActivityView.pomodoroSymbol(title: "Break"), "leaf.fill")
         XCTAssertEqual(ClosedActivityView.pomodoroSymbol(title: "Long break"), "leaf.fill")
     }

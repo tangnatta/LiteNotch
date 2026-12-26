@@ -113,7 +113,7 @@ public enum NotchPriority {
         case .meeting: return "person.2.fill"
         case .calendar: return "calendar"
         case .timer: return "hourglass"
-        case .pomodoro: return "timer"
+        case .pomodoro: return ClosedActivityView.focusSymbol
         case .media: return "music.note"
         case .caffeine: return "cup.and.heat.waves.fill"
         case .mic: return "mic.fill"
@@ -287,7 +287,7 @@ struct NotchPriorityPane: View {
         return HStack(spacing: NSpace.s) {
             Text(verbatim: "\(index + 1)").nfont(.caption).monospacedDigit().foregroundStyle(NT.text3)
                 .frame(width: 12, alignment: .trailing)
-            Image(systemName: NotchPriority.symbol(kind)).glyph(NGlyph.small)
+            SymbolIcon(name: NotchPriority.symbol(kind), size: NGlyph.small)
                 .foregroundStyle(shown ? NT.text1 : NT.text3).frame(width: 18)
             Text(verbatim: name).nfont(.body).foregroundStyle(shown ? NT.text1 : NT.text3).lineLimit(1)
             Spacer(minLength: 4)

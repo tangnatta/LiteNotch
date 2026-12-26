@@ -56,3 +56,110 @@ private struct TomatoLeaves: Shape {
         }
     }
 }
+
+/// How far a focus session has gone, for the tomato that fills up.
+enum TomatoMath {
+    /// 0 at the start of the session, 1 at its end.
+    static func level(endsAtMs: Int?, totalSecs: Int, remainingSecs: Int, nowMs: Int) -> Double {
+        guard totalSecs > 0 else { return 0 }
+        let leftMs = endsAtMs.map { max($0 - nowMs, 0) } ?? remainingSecs * 1000
+        return min(max(1 - Double(leftMs) / Double(totalSecs * 1000), 0), 1)
+    }
+
+    static func percent(_ level: Double) -> Int { Int((level * 100).rounded(.down)) }
+
+    /// When the whole percent next goes up while running; nil when done.
+    static func nextPercentMs(endsAtMs: Int, totalSecs: Int, nowMs: Int) -> Int? {
+        let p = percent(level(endsAtMs: endsAtMs, totalSecs: totalSecs, remainingSecs: 0, nowMs: nowMs))
+        guard p < 100, totalSecs > 0 else { return nil }
+        let startMs = endsAtMs - totalSecs * 1000
+        return startMs + (p + 1) * totalSecs * 10
+    }
+
+    /// Seconds in the closed notch's "12:34" (a paused session carries no end time).
+    static func seconds(_ mmss: String) -> Int {
+        let parts = mmss.split(separator: ":").compactMap { Int($0) }
+        return parts.reduce(0) { $0 * 60 + $1 }
+    }
+}
+
+/// One entry each time the session's whole percent goes up.
+struct TomatoSchedule: TimelineSchedule {
+    let endsAtMs: Int
+    let totalSecs: Int
+
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnySequence<Date> {
+        let end = endsAtMs, total = totalSecs
+        return AnySequence(
+            sequence(first: startDate) { date in
+                let now = NotchClock().ms(date)
+                guard let next = TomatoMath.nextPercentMs(endsAtMs: end, totalSecs: total, nowMs: now) else { return nil }
+                return date.addingTimeInterval(Double(max(next - now, 1)) / 1000)
+            })
+    }
+}
+
+/// The focus icon: the tomato outlined in the current foreground style,
+/// filling from the bottom in the accent as the session goes on.
+struct FillingTomato: View {
+    let level: Double
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            TomatoBody().fill(NT.accent).mask(alignment: .bottom) {
+                GeometryReader { g in
+                    // The body spans 5.5–22.5 of the 24-unit frame.
+                    let h = g.size.height * (1.5 + 17 * level) / 24
+                    Rectangle().frame(height: h).frame(maxHeight: .infinity, alignment: .bottom)
+                }
+            }
+            TomatoBody().stroke(lineWidth: max(1, size * 0.11))
+            // Stroked too: at the notch's 11.5 pt the bare leaves were hairlines
+            // and the tomato read as the `timer` symbol it replaced.
+            TomatoLeaves().fill()
+            TomatoLeaves().stroke(style: StrokeStyle(lineWidth: max(1, size * 0.12), lineJoin: .round))
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The tomato for a focus session, redrawn once per whole percent while it
+/// runs; a paused or ended session draws once.
+struct FocusTomato: View {
+    let endsAtMs: Int?
+    let totalSecs: Int
+    let remainingSecs: Int
+    let size: CGFloat
+    @Environment(\.isSnapshot) private var snapshot
+    @Environment(\.clock) private var clock
+
+    var body: some View {
+        if let end = endsAtMs, !snapshot {
+            TimelineView(TomatoSchedule(endsAtMs: end, totalSecs: totalSecs)) { _ in tomato }
+        } else {
+            tomato
+        }
+    }
+
+    private var tomato: some View {
+        FillingTomato(
+            level: TomatoMath.level(endsAtMs: endsAtMs, totalSecs: totalSecs, remainingSecs: remainingSecs, nowMs: clock.ms()),
+            size: size)
+    }
+}
+
+/// An SF Symbol by name, or the empty tomato for `ClosedActivityView.focusSymbol`.
+struct SymbolIcon: View {
+    let name: String
+    let size: CGFloat
+
+    var body: some View {
+        if name == ClosedActivityView.focusSymbol {
+            FillingTomato(level: 0, size: size)
+        } else {
+            Image(systemName: name).glyph(size)
+        }
+    }
+}

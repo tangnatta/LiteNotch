@@ -573,7 +573,7 @@ struct SettingsTab: View {
         eye: @escaping () -> Void, move: @escaping (Int) -> Void
     ) -> some View {
         HStack(spacing: NSpace.m) {
-            Image(systemName: symbol).glyph(NGlyph.regular).foregroundStyle(NT.text3).frame(width: NControl.regular)
+            SymbolIcon(name: symbol, size: NGlyph.regular).foregroundStyle(NT.text3).frame(width: NControl.regular)
             Text(verbatim: title).nfont(.body).foregroundStyle(shown ? NT.text1 : NT.text3)
             Spacer(minLength: 0)
             IconButton(

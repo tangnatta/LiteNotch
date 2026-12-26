@@ -403,7 +403,7 @@ struct HomeTab: View {
         let p = vm.pomodoro
         let running = p.runState == .running
         let onBreak = p.phase == .shortBreak || p.phase == .longBreak
-        return HomeRow(symbol: onBreak ? "leaf.fill" : "timer", tint: p.phase == .focus ? NT.accentText : NT.text2) {
+        return HomeRow(symbol: "leaf.fill", tint: p.phase == .focus ? NT.text1 : NT.text2, tomato: onBreak ? nil : p) {
             EverySecond { now in
                 let left = Format.secondsLeft(running: running, endsAtMs: p.endsAtMs, remaining: p.remainingSecs, nowMs: now)
                 Text(verbatim: Format.countdown(seconds: left))
@@ -426,8 +426,14 @@ struct HomeTab: View {
         let onBreak = p.phase == .shortBreak || p.phase == .longBreak
         return VStack(alignment: .leading, spacing: NSpace.xs) {
             HStack(spacing: NSpace.xs) {
-                Image(systemName: onBreak ? "leaf.fill" : "timer").glyph(NGlyph.small)
-                    .foregroundStyle(p.phase == .focus ? NT.accentText : NT.text2)
+                Group {
+                    if onBreak {
+                        Image(systemName: "leaf.fill").glyph(NGlyph.small)
+                    } else {
+                        FocusTomato(endsAtMs: p.endsAtMs, totalSecs: p.totalSecs, remainingSecs: p.remainingSecs, size: NGlyph.small)
+                    }
+                }
+                .foregroundStyle(p.phase == .focus ? NT.text1 : NT.text2)
                 Text(verbatim: Format.pomodoroCaption(p.phase, p.runState)).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
                 Spacer(minLength: 0)
                 HStack(spacing: NSpace.xxs) {
@@ -836,6 +842,8 @@ private struct HomeRow<Lines: View, Trailing: View>: View {
     let tint: Color
     /// Drawn instead of `symbol`: day progress with the plant chosen.
     var plant: GrowthStage? = nil
+    /// Drawn instead of `symbol`: the focus tomato, filled to the session.
+    var tomato: PomodoroView? = nil
     @ViewBuilder var lines: Lines
     @ViewBuilder var trailing: Trailing
     @Environment(\.homeTileSize) private var size
@@ -898,6 +906,9 @@ private struct HomeRow<Lines: View, Trailing: View>: View {
         Group {
             if let plant {
                 GrowthIcon(stage: plant, size: 16, color: tint)
+            } else if let p = tomato {
+                FocusTomato(endsAtMs: p.endsAtMs, totalSecs: p.totalSecs, remainingSecs: p.remainingSecs, size: NGlyph.regular)
+                    .foregroundStyle(tint)
             } else {
                 Image(systemName: symbol).glyph(NGlyph.regular).foregroundStyle(tint)
             }
@@ -1127,9 +1138,9 @@ struct MusicTile: View {
             send(.media(.playPause))
         } label: {
             Image(systemName: m.playing ? "pause.fill" : "play.fill")
-                .glyph(NGlyph.small, .bold).foregroundStyle(NT.panel)
+                .glyph(NGlyph.small, .bold).foregroundStyle(NT.onAccent)
                 .frame(width: 32, height: 32)
-                .background(NT.text1, in: Circle())
+                .background(NT.accent, in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

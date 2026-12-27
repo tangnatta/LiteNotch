@@ -1606,7 +1606,10 @@ what was Settings › Day, first in the section: two sections overlapped,
   with its title and symbol, its page in `MacPane.utility`, its card's
   figure in `MacPane.summary`; the sidebar, the overview, the keys and the
   swipes follow. Eight cards fill the overview (eight today: a ninth needs
-  a third row or a scroll). Sidebar titles must fit the sidebar in its bold
+  a third row or a scroll). Every utility's page is one style, the volume
+  mixer's (`MacPane.subpage`: title row, rows on one tile in a
+  `NotchScroll`); Sound, Startup disk and Updates were tiles of their own
+  until Dec 2026, which the user found mixed. Sidebar titles must fit the sidebar in its bold
   weight (`MixerTests.testSidebarTitlesFit`): "Large downloads" was cut to
   "Large downloa…", now "Downloads".
   **Volume mixer** (`Mixer.swift`, `VolumeMixer`, Dec 2026): the output's
@@ -1641,12 +1644,28 @@ what was Settings › Day, first in the section: two sections overlapped,
   closed and nothing muted. No timer, so no bench scenario. Keys on the page:
   ↑ ↓ walk the output and the apps and past either end go to the next page,
   Space mutes or unmutes the selected row (the output when none).
-  **Per-app volume (phase 2) was not built**: it needs a tap read through
-  an aggregate device with an IOProc scaling every sample for each app
-  below 100 %, steady audio work while it plays; with the audio recording
-  permission it could not be measured in a bench run (a bench build cannot
-  be granted it unattended), and the old Core Audio tap for the music bars
-  cost about 3 % CPU and 7 MB, three times the music budget.
+  **Per-app volume** (Dec 2026): a slider per app (`VolumeMixer.setLevel`,
+  `levels`, not saved). Below 100 % and not muted (`MixerText.needsScale`)
+  the app gets a muted private tap like Mute's, added to a private
+  aggregate device whose main sub-device is the current output
+  (`CoreAudioMixer.scale`, tap drift-compensated); a C IOProc copies the
+  tap's buffers to the output's times the gain (`MixerText.gain`: level
+  squared, so the middle sounds about half as loud), reading the gain as a
+  plain aligned Float through its client pointer: no allocation, lock or
+  runtime call on the audio thread. Dragging only writes that Float
+  (`setGain`). At 100 %, when muted (the mute tap replaces it, unmute brings
+  it back at the level) or when the app quits, the tap, the aggregate and
+  the IOProc go (`unscale`: stopped first, then the gain freed), so nothing
+  runs for an app at full level. Remade on an output change or a new helper,
+  like the mute tap; refused, the row says "Could not change the volume of
+  …" with the same Open button. A scaled app stays listed while silent.
+  Buffers are paired in order as Float32, so an output whose layout differs
+  from the tap's stereo mix would not match (shortcut, in the code).
+  `MixerE2ETests` (skipped unless `LITENOTCH_MIXER_E2E=1`; needs the audio
+  recording permission, plays a quiet tone) scales a real `afplay` to 50 %
+  through `CoreAudioMixer`: Dec 2026, the test process's CPU 0.01 % before,
+  1.42 % while scaled (debug build, so an upper bound). Not checked: that
+  the sound really got quieter (no tap-free reading of the output).
   **Listening ports** (`Ports.swift`): the TCP ports in LISTEN state of the
   user's own processes (lsof run unprivileged sees no others), with name,
   pid, port and whether only this Mac can reach it. `/usr/sbin/lsof -nP
@@ -2739,7 +2758,9 @@ Other vendors' undocumented formats and endpoints (see How it works):
   and drawn off-screen only. Not tried in the running app: a real tap
   muting an app, macOS's audio recording question and a denial, a
   Bluetooth switch while muted, the browser helper grouping on real
-  processes, the slider against a real device.
+  processes, the slider against a real device, and per-app volume's
+  aggregate device and IOProc (whether the sound really gets quieter, a
+  multi-channel output, a Bluetooth switch while scaled).
 - Shortlist from the Notchy comparison, deliberately not built to keep the
   app small: none left. (Listening ports were built in Utilities and the
   file shelf at the owner's request, both Dec 2026; see Shelf above.)

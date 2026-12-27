@@ -44,6 +44,21 @@ final class FakeMixer: MixerSystem {
         removed.append(tap)
         live[tap] = nil
     }
+    /// Scaling taps alive now: their objects and gain.
+    var scaled: [AudioObjectID: (objects: [AudioObjectID], gain: Float)] = [:]
+    var unscaled: [AudioObjectID] = []
+    var refuseScale: MixerError?
+    func scale(_ objects: [AudioObjectID], gain: Float) throws -> AudioObjectID {
+        if let refuseScale { throw refuseScale }
+        next += 1
+        scaled[next] = (objects, gain)
+        return next
+    }
+    func setGain(_ tap: AudioObjectID, _ gain: Float) { scaled[tap]?.gain = gain }
+    func unscale(_ tap: AudioObjectID) {
+        unscaled.append(tap)
+        scaled[tap] = nil
+    }
     func watch(_ changed: @escaping () -> Void) { self.changed = changed }
     func unwatch() { changed = nil }
 
@@ -297,6 +312,114 @@ final class MixerTests: XCTestCase {
     }
 
     /// Every sidebar title fits the sidebar in its bold (selected) weight; "Large downloads" did not.
+    func testLevelToGain() {
+        XCTAssertEqual(MixerText.gain(0), 0)
+        XCTAssertEqual(MixerText.gain(1), 1)
+        XCTAssertEqual(MixerText.gain(0.5), 0.25)
+        XCTAssertEqual(MixerText.gain(2), 1)
+        XCTAssertEqual(MixerText.gain(-1), 0)
+        XCTAssertEqual(MixerText.gain(.nan), 0)
+        XCTAssertTrue(MixerText.needsScale(0, muted: false), "0 % is a silent scale, not a mute")
+        XCTAssertTrue(MixerText.needsScale(0.99, muted: false))
+        XCTAssertFalse(MixerText.needsScale(1, muted: false))
+        XCTAssertFalse(MixerText.needsScale(0.5, muted: true))
+    }
+
+    func testLevelBelowFullMakesOneScaleTapAndFullRemovesIt() {
+        let (f, m) = setup()
+        m.show()
+        XCTAssertEqual(m.level("com.apple.Music"), 1)
+        m.setLevel("com.apple.Music", 0.5)
+        XCTAssertEqual(f.scaled.count, 1)
+        let tap = f.scaled.keys.first!
+        XCTAssertEqual(f.scaled[tap]?.objects, [1])
+        XCTAssertEqual(f.scaled[tap]?.gain, 0.25)
+        m.setLevel("com.apple.Music", 0.2)
+        XCTAssertEqual(f.scaled.count, 1, "dragging changes the gain, never remakes the tap")
+        XCTAssertEqual(f.scaled[tap]!.gain, 0.04, accuracy: 0.0001)
+        m.setLevel("com.apple.Music", 0)
+        XCTAssertEqual(f.scaled[tap]?.gain, 0, "0 % keeps the tap, silent")
+        m.setLevel("com.apple.Music", 1)
+        XCTAssertTrue(f.scaled.isEmpty, "100 %: nothing runs")
+        XCTAssertEqual(f.unscaled, [tap])
+        XCTAssertTrue(m.levels.isEmpty)
+        m.setLevel("com.unknown", 0.5)
+        XCTAssertTrue(f.scaled.isEmpty, "an app not listed is ignored")
+    }
+
+    func testMuteReplacesTheScaleTapAndUnmuteBringsItBack() {
+        let (f, m) = setup()
+        m.show()
+        m.setLevel("com.apple.Music", 0.5)
+        m.toggle("com.apple.Music")
+        XCTAssertTrue(f.scaled.isEmpty, "muted: only the mute tap")
+        XCTAssertEqual(f.live.count, 1)
+        m.setLevel("com.apple.Music", 0.3)
+        XCTAssertTrue(f.scaled.isEmpty, "a level set while muted waits")
+        m.toggle("com.apple.Music")
+        XCTAssertTrue(f.live.isEmpty)
+        XCTAssertEqual(f.scaled.values.first?.gain ?? -1, 0.09, accuracy: 0.0001, "unmuted at the level set")
+    }
+
+    func testAScaledAppQuittingTakesItsTapAndLevel() {
+        let (f, m) = setup()
+        m.show()
+        m.setLevel("com.apple.Music", 0.5)
+        f.procs.removeAll { $0.pid == 10 }
+        f.changed?()
+        XCTAssertTrue(f.scaled.isEmpty)
+        XCTAssertEqual(f.unscaled.count, 1)
+        XCTAssertNil(m.levels["com.apple.Music"])
+        XCTAssertFalse(m.apps.contains { $0.id == "com.apple.Music" })
+    }
+
+    func testOutputChangeRemakesTheScaleTapAtTheSameLevel() {
+        let (f, m) = setup()
+        m.show()
+        m.setLevel("com.apple.Music", 0.5)
+        let old = f.scaled.keys.first!
+        f.device = 2
+        f.changed?()
+        XCTAssertEqual(f.unscaled, [old])
+        XCTAssertEqual(f.scaled.count, 1)
+        XCTAssertEqual(f.scaled.values.first?.gain, 0.25)
+        // A scaled app that falls silent stays listed, so its slider can go back to 100 %.
+        f.procs = f.procs.map {
+            var p = $0; p.playing = false; return p
+        }
+        f.changed?()
+        XCTAssertEqual(m.apps.map(\.id), ["com.apple.Music"])
+    }
+
+    func testRefusedScaleSaysWhyAndKeepsListening() {
+        let (f, m) = setup()
+        m.show()
+        f.refuseScale = .refused(-1)
+        m.setLevel("com.apple.Music", 0.5)
+        XCTAssertTrue(f.scaled.isEmpty)
+        XCTAssertTrue(m.needsPermission)
+        XCTAssertEqual(m.problem, "Could not change the volume of Music. " + MixerText.denied)
+        f.refuseScale = nil
+        m.setLevel("com.apple.Music", 0.4)
+        XCTAssertEqual(f.scaled.count, 1, "tried again on the next move")
+        XCTAssertNil(m.problem)
+        XCTAssertFalse(m.needsPermission)
+        f.refuseScale = .unsupported
+        m.setLevel("com.google.Chrome", 0.5)
+        XCTAssertEqual(m.problem, MixerText.tooOld)
+    }
+
+    func testStopRemovesScaleTapsAndAScaleKeepsTheListener() {
+        let (f, m) = setup()
+        m.show()
+        m.setLevel("com.apple.Music", 0.5)
+        m.hide()
+        XCTAssertTrue(m.listening, "a scaled app is followed while hidden")
+        m.stop()
+        XCTAssertTrue(f.scaled.isEmpty)
+        XCTAssertFalse(m.listening)
+    }
+
     func testSidebarTitlesFit() {
         let font = NSFont.systemFont(ofSize: NType.emphasis.size, weight: .semibold)
         let room = NPanel.topicListWidth - NSpace.s - 2 * NSpace.m - 16 - NSpace.s

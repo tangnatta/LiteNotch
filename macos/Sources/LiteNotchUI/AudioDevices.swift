@@ -243,7 +243,7 @@ struct AudioRows: View {
             Spacer(minLength: NSpace.m)
             AudioDevicePicker(devices: devices, output: output)
         }
-        .frame(minHeight: NControl.small)
+        .frame(minHeight: MacPane.stripHeight)
     }
 }
 

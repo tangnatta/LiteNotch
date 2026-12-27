@@ -1645,7 +1645,9 @@ what was Settings › Day, first in the section: two sections overlapped,
   "Large downloa…", now "Downloads".
   **Volume mixer** (`Mixer.swift`, `VolumeMixer`, Dec 2026): the output's
   volume (`kAudioHardwareServiceDeviceProperty_VirtualMainVolume`, a
-  slider, clamped 0–1; none for a device without one) and mute, then each
+  slider, clamped 0–1; none for a device without one) and mute (a device
+  with no mute control shows its real state, unmuted, and the button is
+  disabled with the reason; it used to show Muted while sound played), then each
   app making sound. Apps are Core Audio process objects
   (`kAudioHardwarePropertyProcessObjectList`) with
   `kAudioProcessPropertyIsRunningOutput`, grouped under their app
@@ -1690,7 +1692,10 @@ what was Settings › Day, first in the section: two sections overlapped,
   plays (or already has a tap), then its taps are made with whatever pid
   it has now. They survive the app quitting, the player stopping and a
   restart (`load` from every view model, acting only on a change; `onSave`
-  sends the list). While anything is set the listeners stay on (property
+  sends the list). A saved mute or level applies from launch: `load` reads
+  the processes when anything is saved, without the page having opened
+  (it used to wait for `show()`, so a restart played everything at 100 %
+  until the mixer was opened); nothing saved, no read, tap or listener. While anything is set the listeners stay on (property
   listeners, no polling) so an app is caught when it starts playing. A row's
   Reset (↺, only on a set app) goes back to 100 %, unmuted, and drops the
   entry. A saved mute that macOS refuses is undone and saved so.
@@ -1716,7 +1721,7 @@ what was Settings › Day, first in the section: two sections overlapped,
   **Core** (`core::eq`): ids are `[A-Za-z0-9_-]`, at most 40, never a
   built-in, `same`, `off` or `custom` (the shell makes `u-` + 20 hex);
   bands made 10 and clamped; names: control characters to spaces,
-  sanitized, trimmed, at most 40, unique (case ignored, " 2" added); at
+  sanitized, trimmed, at most 40 Unicode scalars (the shell cuts the same way, `EqLibrary.cut`; it counted characters, so a Thai name was cut differently), unique (case ignored, " 2" added); at
   most 100 presets (the first kept). A choice naming an unknown preset
   falls back: Off for All apps, Same for an app (then the app entry, at
   defaults, is dropped). **Migration** of the earlier settings: `eq.enabled`
@@ -1849,7 +1854,9 @@ what was Settings › Day, first in the section: two sections overlapped,
   the EQ when that set changes). Tapping those again would play a scaled
   app twice and a muted one aloud. Instead an app with a tap of its own
   plays its EQ choice in that tap (see EQ presets and per-app EQ); a muted one is silent
-  anyway. The Overview has no card for it (eight fill it). Refused,
+  anyway. A restart that fails (the output gone, a refused tap) keeps the
+  device listener, so the EQ comes back with the device; it used to stop
+  listening first and stay off. The Overview has no card for it (eight fill it). Refused,
   the page says why with the mixer's Open button. `EqualizerE2ETests`
   (skipped unless `LITENOTCH_EQ_E2E=1`): Dec 2026, a quiet `afplay`, the
   test process's CPU 0.00 % before, 1.58–1.91 % with Loudness on (debug build,
@@ -2199,7 +2206,10 @@ what was Settings › Day, first in the section: two sections overlapped,
   already allowed (`AXIsProcessTrusted`, never asked) the shell reads its
   focused window's title, finds the folder name a live VS Code session's
   `project` (the cwd's last component) appears as between separators
-  (`EditorWindow.folder`: ` — `, ` - `, ` | `, … and the `●` dirty marker)
+  (`EditorWindow.folder`: ` — `, ` - `, ` | `, … and the `●` dirty marker;
+  a `[SSH: box]`, `[Dev Container: …]` or ` (Workspace)` suffix is dropped,
+  and a name with a separator in it, `my - app`, matches as a whole,
+  longest first)
   and resends `front_app` with `window` (that name, or `""` for a window
   with none of them). The core drops a window over 60 chars or with
   control, bidi or invisible characters (then the app rule applies), keeps
@@ -2373,15 +2383,21 @@ what was Settings › Day, first in the section: two sections overlapped,
   (SIGKILL, power loss) LiteNotch writes `lid-sleep-marker` in its data
   dir before asking for sleep to be disabled (previous value, time, pid;
   parsed strictly, four fixed lines), removes it once the flag is back
-  (mode off, quit) or when the prompt fails, and the value to restore comes
-  from a leftover marker before `pmset -g`. At launch `lid::check_stale`:
+  (mode off, quit) or when the prompt fails, and the value to restore is
+  `pmset -g`'s flag, lowered to 0 by a leftover marker that says 0 but never
+  raised by one (`lid::original`: a forged `previous 1` cannot keep the Mac
+  awake afterwards; review, Dec 2026). At launch `lid::check_stale`:
   no marker, or the marker's process alive, or the flag unreadable: nothing;
+  a marker set before the last boot (`kern.boottime`) or whose pid now
+  belongs to a process started after it counts as dead (`kill(pid, 0)`
+  alone trusted a reused pid, so the restore was never offered);
   flag 0, a marker that says the flag was 1 before, or a corrupt file: the
   marker is removed silently; flag 1 and previous 0: the runtime posts a
   High notice "Your Mac cannot sleep" whose banner has Restore
   (`BannerAction::RestoreSleep` → `restore_sleep`). Only that click asks for
   the password, running the fixed text `/usr/bin/pmset -a disablesleep 0`
-  after checking the marker again; nothing from the marker reaches a
+  after checking the marker again (an unreadable flag is reported as a
+  failure, never as "Sleep restored", `restore_wanted`); nothing from the marker reaches a
   command. Missed banner: it is offered again at the next launch (the
   inbox has no button). Limit: a marker left by a quit that could not wait
   for the flag, followed by another tool setting it to 1, is offered too.

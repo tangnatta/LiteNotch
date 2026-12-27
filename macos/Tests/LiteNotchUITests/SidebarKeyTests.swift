@@ -33,6 +33,8 @@ final class SidebarKeyTests: XCTestCase {
         XCTAssertEqual(p.settingsSection, .look)
         p.settingsFocus = "x"
         XCTAssertTrue(p.pageKey(.up))
+        // A change of direction slides a run-loop turn later (`PanelState.showPane`).
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         XCTAssertEqual(p.settingsSection, .general)
         XCTAssertNil(p.settingsFocus, "a search hit's highlight goes with its section")
         p.settingsSection = SettingsSection.allCases.last!

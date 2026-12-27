@@ -394,8 +394,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   scroll view; a scrolling card would have to page only at its edge. None while an approval or a
   text field is up. Direction follows the system's natural scrolling.
   **Sub-pages** (Dec 2026, user's wish): a tab with panes (Timer: Focus |
-  Meeting | Timer; Agents: Sessions | Usage; Wellness: Overview | All
-  numbers; Utilities: Overview then one page per utility in its sidebar's order, `UtilityPane`; ↑ ↓ too there) changes pane by `PanelState.stepSubPage`, the one owner,
+  Meeting | Timer; Agents: Sessions | Usage; Wellness: Overview then each
+  topic in its sidebar's order, `wellnessTopics`, set by the tab on either page;
+  Settings: its sections in sidebar order; Utilities: Overview then one page per utility in its sidebar's order, `UtilityPane`; ↑ ↓ too there) changes pane by `PanelState.stepSubPage`, the one owner,
   stopping at the ends; reached by an up/down swipe and by ⌥↑ / ⌥↓
   (`NotchPanel.NavKey.page`, not in a text field or under an approval).
   Plain ← → stay tabs and plain ↑ ↓ controls, so swipe and keys never
@@ -408,11 +409,19 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (`SwipeTracker.Room`, read once at `began` from its `NSScrollView`), so
   a list at its end changes pane on the next gesture. To add sub-pages to
   a tab: a `CaseIterable` pane enum, a case in `stepSubPage`,
-  `.modifier(PaneRail(...))` and `.paneSlide` on the pane. Not adopted:
-  Clipboard's kind filter (a filter, not pages), Settings' sidebar (a
-  scrolling list), Home's stacks (per tile, own rule). Unit-tested and
+  `.modifier(PaneRail(...))` and `.paneSlide` on the pane. Wellness and
+  Settings scroll like Utilities (Dec 2026, user's wish): a page at its end
+  shows the end, the next gesture that way steps; a swipe begun over their
+  sidebar (`wellnessSidebarFrame`, `settingsSidebarFrame`, like
+  `utilitySidebarFrame`) only scrolls it; they have no dots, so the rail
+  check is skipped there (`paneFrame` would be another tab's). Settings
+  steps through every section: its search, the only thing that hides some,
+  holds the keyboard, which stops swipes. ↑ ↓ on their sidebars go through
+  `stepSubPage` too. Not adopted:
+  Clipboard's kind filter (a filter, not pages), Home's stacks (per tile, own rule). Unit-tested and
   rendered off-screen only; not tried in the running app (the room
-  reading assumes SwiftUI's ScrollView is an `NSScrollView`). The line under the
+  reading assumes SwiftUI's ScrollView is an `NSScrollView`); Wellness and
+  Settings stepping not tried there either. The line under the
   number is one of `DAY_LINES`, one per day.
   With the sun icons Home's day card sits on a grainy sky gradient at 50 % (`DaySky.swift`): morning, day, evening, night follow `Format.daySymbol`; still, no animation.
   Settings › Wellness › Animate (`day.motion`, off by default): the sun turns

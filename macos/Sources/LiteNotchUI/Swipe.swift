@@ -133,12 +133,8 @@ extension PanelState {
             let j = (i + (step.forward ? 1 : -1) + tabs.count) % tabs.count
             selectTab(tabs[j], forward: step.forward)
         case .vertical:
-            if tab == .timer || tab == .agents || tab == .music || tab == .mac {
+            if [.timer, .agents, .music, .mac, .wellness, .settings].contains(tab) {
                 if step.steep { paneSwipe(forward: step.forward, from: start, room: room) }
-                return
-            }
-            if tab == .wellness {
-                if step.steep { wellnessSwipe(forward: step.forward, from: start) }
                 return
             }
             guard tab == .home, let vm = view, let start else { return }
@@ -171,12 +167,22 @@ extension PanelState {
         }
     }
 
-    /// Up/down on Timer, Agents and Music: one pane per gesture, stopping at the
-    /// ends. Over the dots it always turns; elsewhere only once the list
-    /// there cannot scroll that way (at its end, or it fits).
+    /// Up/down on Timer, Agents, Music, Utilities, Wellness and Settings: one
+    /// pane per gesture, stopping at the ends. Over the dots it always turns;
+    /// elsewhere only once the list there cannot scroll that way (at its end,
+    /// or it fits). Over a sidebar it only scrolls the sidebar.
     private func paneSwipe(forward: Bool, from start: CGPoint?, room: SwipeTracker.Room) {
-        if tab == .mac, let start, utilitySidebarFrame.contains(start) { return }
-        let overRail = start.map { PaneRail<TimerPane>.frame(paneFrame).contains($0) } ?? false
+        let sidebar: CGRect =
+            switch tab {
+            case .mac: utilitySidebarFrame
+            case .wellness: wellnessSidebarFrame
+            case .settings: settingsSidebarFrame
+            default: .null
+            }
+        if let start, sidebar.contains(start) { return }
+        // Wellness and Settings have no dots; `paneFrame` is another tab's then.
+        let railed = tab != .wellness && tab != .settings
+        let overRail = railed && (start.map { PaneRail<TimerPane>.frame(paneFrame).contains($0) } ?? false)
         if !overRail && (forward ? room.forward : room.back) { return }
         stepSubPage(forward: forward)
     }
@@ -188,8 +194,8 @@ extension PanelState {
     }
 
     /// The shown tab's next or previous sub-page (Timer's and Agents' panes, Music's Cover | Lyrics,
-    /// Wellness' Overview | All numbers), stopping at the ends; the one
-    /// place a swipe and ⌥↑ ⌥↓ change sub-page. False when there is none.
+    /// Utilities' panes, Wellness' Overview then each topic, Settings' sections), stopping at the
+    /// ends; the one place a swipe, ⌥↑ ⌥↓ and ↑ ↓ on a sidebar change sub-page. False when there is none.
     @discardableResult
     public func stepSubPage(forward: Bool) -> Bool {
         switch tab {
@@ -211,8 +217,23 @@ extension PanelState {
             else { return false }
             showPane(forward: forward) { self.utilityPane = p }
         case .wellness:
-            guard forward != wellnessNumbers else { return false }
-            showWellness(numbers: forward)
+            // Overview, then each topic as the sidebar lists it.
+            let topics = wellnessTopics.isEmpty ? WellnessTopic.allCases : wellnessTopics
+            if !wellnessNumbers {
+                guard forward, let first = topics.first else { return false }
+                showWellness(numbers: true, topic: first)
+            } else if let t = PaneRail<WellnessTopic>.step(topics, wellnessTopic, forward: forward) {
+                showPane(forward: forward) { self.wellnessTopic = t }
+            } else {
+                guard !forward else { return false }
+                showWellness(numbers: false)
+            }
+        case .settings:
+            // Every section: a search, the only thing that hides some, holds the keyboard, so no swipe or key gets here.
+            guard let s = PaneRail<SettingsSection>.step(SettingsSection.allCases, settingsSection, forward: forward)
+            else { return false }
+            settingsFocus = nil
+            showPane(forward: forward) { self.settingsSection = s }
         default:
             return false
         }
@@ -239,13 +260,6 @@ extension PanelState {
             paneForward = forward
             DispatchQueue.main.async(execute: slide)
         }
-    }
-
-    /// Down opens All numbers, up comes back to Overview; over the list of
-    /// topics it only scrolls.
-    private func wellnessSwipe(forward: Bool, from start: CGPoint?) {
-        if wellnessNumbers, let start, wellnessSidebarFrame.contains(start) { return }
-        if forward != wellnessNumbers { showWellness(numbers: forward) }
     }
 
     /// Overview or All numbers, on `topic` when one was clicked.

@@ -884,6 +884,8 @@ public final class PanelState: ObservableObject {
     var wellnessTopics: [WellnessTopic] = []
     /// Its list of topics on screen: a swipe there only scrolls.
     var wellnessSidebarFrame: CGRect = .null
+    /// Settings' search and section list on screen: a swipe there only scrolls.
+    var settingsSidebarFrame: CGRect = .null
     /// Where Timer's or Agents' pane is (`PaneRail`); not published.
     var paneFrame: CGRect = .null
     /// Which way the last pane change went, for its slide.

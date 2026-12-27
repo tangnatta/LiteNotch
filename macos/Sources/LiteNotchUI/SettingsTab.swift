@@ -247,6 +247,7 @@ struct SettingsTab: View {
     @ObservedObject var model: PanelState
 
     @Environment(\.clock) private var clock
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var draft: Settings
     @State private var pending: DispatchWorkItem?
     /// The hue strip was asked for (it also shows for a custom accent).
@@ -282,6 +283,11 @@ struct SettingsTab: View {
                 sidebar
             }
             .frame(width: NB.sidebarWidth)
+            .onGeometryChange(for: CGRect.self) {
+                $0.frame(in: .global)
+            } action: {
+                model.settingsSidebarFrame = $0
+            }
             .onChange(of: search) { _, q in
                 // Stay on the shown section while it still matches.
                 let found = SettingsSearch.matches(q)
@@ -307,6 +313,7 @@ struct SettingsTab: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .id(model.settingsSection)
+            .paneSlide(model, reduceMotion: reduceMotion)
         }
         .onChange(of: draft) { _, new in schedule(new) }
         .onChange(of: vm.settings) { _, incoming in

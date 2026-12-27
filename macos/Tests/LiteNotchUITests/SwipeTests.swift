@@ -368,4 +368,67 @@ final class CardSwipeTests: XCTestCase {
         p.pagePressed(1)
         XCTAssertTrue(p.wellnessNumbers)
     }
+
+    /// Wellness steps Overview, then each listed topic, like Utilities' panes:
+    /// only past a list's end, never from its sidebar, stopping at the ends.
+    func testWellnessSwipesStepOverviewThenEachListedTopic() throws {
+        let p = try panel()
+        p.selectTab(.wellness)
+        p.wellnessTopics = [.screen, .breaks, .run]
+        p.swiped(up, from: nil)
+        XCTAssertFalse(p.wellnessNumbers, "nothing above Overview")
+        p.swiped(down, from: nil)
+        XCTAssertTrue(p.wellnessNumbers)
+        XCTAssertEqual(p.wellnessTopic, .screen, "the first topic listed")
+        p.swiped(down, from: nil)
+        XCTAssertEqual(p.wellnessTopic, .breaks, "hidden topics (wander) are skipped")
+        p.swiped(down, from: nil, room: .init(forward: true))
+        XCTAssertEqual(p.wellnessTopic, .breaks, "the page can still scroll down")
+        p.wellnessSidebarFrame = CGRect(x: 0, y: 0, width: 100, height: 200)
+        p.swiped(down, from: CGPoint(x: 20, y: 20))
+        XCTAssertEqual(p.wellnessTopic, .breaks, "over the sidebar it only scrolls")
+        p.swiped(down, from: CGPoint(x: 300, y: 20))
+        XCTAssertEqual(p.wellnessTopic, .run)
+        p.swiped(down, from: nil)
+        XCTAssertEqual(p.wellnessTopic, .run, "nothing below the last")
+        p.swiped(up, from: nil)
+        settle()
+        XCTAssertEqual(p.wellnessTopic, .breaks)
+        p.pagePressed(-1)
+        settle()
+        XCTAssertEqual(p.wellnessTopic, .screen, "⌥↑ the same order")
+        p.pagePressed(-1)
+        XCTAssertFalse(p.wellnessNumbers, "up from the first is Overview")
+    }
+
+    /// Settings steps through its sections in the sidebar's order the same way.
+    func testSettingsSwipesStepTheSections() throws {
+        let p = try panel()
+        p.selectTab(.settings)
+        let all = SettingsSection.allCases
+        p.swiped(up, from: nil)
+        XCTAssertEqual(p.settingsSection, all[0], "nothing above the first")
+        p.swiped(down, from: nil)
+        XCTAssertEqual(p.settingsSection, all[1])
+        p.swiped(down, from: nil, room: .init(forward: true))
+        XCTAssertEqual(p.settingsSection, all[1], "the pane can still scroll down")
+        p.swiped(up, from: nil, room: .init(back: true))
+        XCTAssertEqual(p.settingsSection, all[1], "nor up")
+        p.settingsSidebarFrame = CGRect(x: 0, y: 0, width: 120, height: 200)
+        p.swiped(down, from: CGPoint(x: 20, y: 20))
+        XCTAssertEqual(p.settingsSection, all[1], "over the sidebar it only scrolls")
+        p.settingsFocus = "x"
+        p.swiped(down, from: CGPoint(x: 300, y: 20))
+        XCTAssertEqual(p.settingsSection, all[2])
+        XCTAssertNil(p.settingsFocus)
+        p.swiped(up, from: CGPoint(x: 300, y: 20))
+        settle()
+        XCTAssertEqual(p.settingsSection, all[1])
+        p.pagePressed(1)
+        settle()
+        XCTAssertEqual(p.settingsSection, all[2], "⌥↓ the same order")
+        p.settingsSection = all.last!
+        p.swiped(down, from: nil)
+        XCTAssertEqual(p.settingsSection, all.last, "nothing below the last")
+    }
 }

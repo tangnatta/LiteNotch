@@ -11,13 +11,7 @@ struct HomeTab: View {
     private var icons: DayIcons { vm.settings.day.icons }
 
     var body: some View {
-        if model.welcome {
-            WelcomeCard(hasNotch: model.hasNotch, shortcut: WelcomeCard.shortcut(vm.settings.general)) {
-                model.app?.dismissWelcome()
-            }
-        } else {
-            dashboard
-        }
+        dashboard
     }
 
     private var dashboard: some View {
@@ -966,57 +960,6 @@ public enum CalendarText {
             startMs: e.startMs, endMs: e.endMs, nowMs: nowMs,
             calendar: calendar, locale: locale)
         return e.location.isEmpty ? time : "\(time) \u{b7} \(e.location)"
-    }
-}
-
-/// Shown on the first launch (and from Settings › General): what the notch is and how to open,
-/// close and quit it. Fits the panel's 220 pt without scrolling.
-struct WelcomeCard: View {
-    var hasNotch = true
-    /// The panel shortcut's keys as shown (`⌃⌥N`); nil while it is off.
-    var shortcut: String?
-    let done: () -> Void
-
-    static func shortcut(_ g: GeneralSettings) -> String? {
-        g.panelShortcut ? ShortcutKey(g.panelShortcutKey)?.display : nil
-    }
-
-    static func lines(hasNotch: Bool, shortcut: String?) -> [(symbol: String, text: String)] {
-        let shape = hasNotch ? "the notch" : "the black shape at the top of the screen"
-        let keys = shortcut.map { " (or press \($0))" } ?? ""
-        return [
-            ("cursorarrow.motionlines", "Move the pointer onto \(shape), or click it\(keys), to open this panel. Move away to close it."),
-            (
-                "square.grid.2x2",
-                "Home, Music, Timer, Clipboard and Agents on the left; Keep awake, Inbox and Settings on the right. No Dock icon: quit from Settings \u{203A} General."
-            ),
-            (
-                "rectangle.topthird.inset.filled",
-                "While closed, \(hasNotch ? "the notch" : "it") shows what is running: a timer, music, a meeting. When nothing runs it stays empty; it still opens."
-            ),
-            ("terminal", "Using Claude Code, Codex or Antigravity? Settings \u{203A} Agents \u{203A} Connect shows its requests here."),
-        ]
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: NSpace.m) {
-            Text(verbatim: "Welcome to LiteNotch").nfont(.title).foregroundStyle(NT.text1)
-            ForEach(Self.lines(hasNotch: hasNotch, shortcut: shortcut), id: \.text) { line in
-                HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
-                    Image(systemName: line.symbol).glyph(NGlyph.small).foregroundStyle(NT.accentText)
-                        .frame(width: 16)
-                    VText(line.text).nfont(.body).foregroundStyle(NT.text2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: 0)
-            HStack {
-                Spacer()
-                TextPill(
-                    title: "Got it", tint: NT.onAccent, background: NT.accent, height: NControl.regular, weight: .semibold, action: done)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 

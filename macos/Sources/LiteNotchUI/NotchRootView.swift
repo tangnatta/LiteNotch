@@ -1033,6 +1033,13 @@ struct ExpandedView: View {
                     .padding(.horizontal, ear + 14)
                     .padding(.top, NSpace.m)
                     .padding(.bottom, NPanel.bottomInset)
+                    .overlay(alignment: .bottomTrailing) {
+                        if let tour = model.app?.tour {
+                            TourCard(tour: tour, vm: vm, model: model)
+                                .padding(.trailing, ear + 14)
+                                .padding(.bottom, NSpace.m)
+                        }
+                    }
                     .overlay {
                         if model.keysHelp { KeysSheet(lines: PageKeys.help(model.pageContext)) }
                     }

@@ -310,14 +310,13 @@ final class OffscreenViewTests: XCTestCase {
             }
             keep.removeAll()
         }
-        // Edit mode (stand-ins, edit chrome, the free "+" cells) and the welcome, for each preset.
+        // Edit mode (stand-ins, edit chrome, the free "+" cells) for each preset.
         for preset in HomeConfig.presets {
             for editing in [true, false] {
                 let (_, p, _) = try panel("media") { $0.settings.home.tiles = preset.tiles }
                 p.open()
                 p.tab = .home
                 p.homeEditing = editing
-                p.welcome = !editing
                 draw(NotchRootView(model: p), "\(preset.name) editing \(editing)", size: CGSize(width: 700, height: 300))
             }
         }

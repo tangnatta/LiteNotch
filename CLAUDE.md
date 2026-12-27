@@ -391,7 +391,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   rest of the time so a stack is seen to be one, 16 pt targets, read by
   VoiceOver as "Page 2 of 3" with an adjustable action (Dec 2026 review).
   No card a stack holds scrolls inside, so a vertical swipe never fights a
-  scroll view; a scrolling card would have to page only at its edge. None while an approval, the welcome or a
+  scroll view; a scrolling card would have to page only at its edge. None while an approval or a
   text field is up. Direction follows the system's natural scrolling.
   **Sub-pages** (Dec 2026, user's wish): a tab with panes (Timer: Focus |
   Meeting | Timer; Agents: Sessions | Usage; Wellness: Overview | All
@@ -788,7 +788,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Settings is a sidebar of sections (`AppModel.settingsSection`,
   so other tabs can deep-link), grouped by task and ordered most used first
   since the last ones sit below the fold: General (launch at login, hover,
-  displays, VoiceOver, welcome, Quit, updates), Look (style, shrink,
+  displays, VoiceOver, tour, Quit, updates), Look (style, shrink,
   closed notch, theme, accent, panel), Notch (two at once, dot, countdown
   ring, order and preview, every "Briefly show" note), Agents (accounts,
   then "Limits & cost" and "Approvals"), Notifications, Timer & breaks
@@ -810,15 +810,30 @@ what was Settings › Day, first in the section: two sections overlapped,
   (the user's earlier pick over a "More options" fold) had grown to about 22
   mixed rows, and the user chose this split. The colour eyedropper is in
   the Clipboard tab, where picked colours land. The first launch opens the
-  panel once on a welcome card on Home (`AppModel.welcomeIfFirstRun`,
-  remembered in `UserDefaults` as soon as it shows; never in a benchmark
-  run). The card says that the
-  closed notch is empty when nothing runs and where to connect an agent;
-  it does not scroll, so its lines are merged to stay within 220 pt
-  (`testTheWelcomeFitsThePanel`; seen in off-screen renders only). Its text says "the black shape at the top of the screen" without a
-  notch and names the panel shortcut when on; Settings › General › Show
-  welcome again brings it back on the panel clicked (not tried in the running
-  app or with VoiceOver). Hover opens after a delay, a click opens at
+  panel once and starts the **guided tour** (`Tour.swift`, Dec 2026; it
+  replaced a static welcome card on Home): a coach card (`TourCard`,
+  bottom right over the page, 340 pt, popover look) with a title, one line,
+  step dots, Back and Skip tour, that asks the user to do each thing and
+  moves on when the panel sees it (`TourEvent`, fed by `PanelState.watchTour`
+  from its own `@Published` state, `filesDropped` and the view model's
+  running focus session). Steps: close and reopen, change tab, a sub-page
+  (Timer/Agents/Utilities), "?" (or Show keys), start a focus session, drop a
+  file on the Shelf, Cover/Lyrics on Music, a demo approval, Settings, done.
+  Only the step's own event counts (early, late or repeated ones are
+  ignored); Next shows only where nothing can be seen (the last card, Music
+  with nothing playing). Shelf or Music off: the card says so and offers
+  Turn on or Skip step. The demo approval is drawn in the card, marked Demo;
+  its buttons only move the tour on, nothing reaches the core. Closing the
+  panel pauses it (Esc too); the step is kept in `UserDefaults`
+  (`tour.step`), so a quit resumes there without opening the panel; Skip or
+  Finish sets `tour.over` and it never comes back by itself; Settings ›
+  General › Start tour again (also in its search) starts over. Never in a
+  benchmark run (the `Bench.enabled` guard in `main.swift`, checked by
+  `TourTests`). A stand-in track for Music and a demo peek were not built:
+  with nothing playing the Music card explains and offers Next. Checked with
+  `TourTests` (state machine, persistence, detection through a real
+  `PanelState`, renders of every step in the four layouts); not yet seen in
+  the running app, with real swipes, a real file drop or with VoiceOver. Hover opens after a delay, a click opens at
   once, a click on the tab-bar background closes.
   Opening (hover or click) lands on the page of a banner that showed since
   the panel last closed (within 5 min; agent banners → Agents › Sessions,

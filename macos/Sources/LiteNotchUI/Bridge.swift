@@ -438,32 +438,78 @@ public final class AppModel: ObservableObject {
     public let panelOpened = PassthroughSubject<Void, Never>()
 
     static let welcomedKey = "welcomed"
+    /// The step a tour was paused on (`TourStep` raw value), kept across a quit.
+    static let tourStepKey = "tour.step"
+    /// Skipped or finished: never shown again by itself.
+    static let tourOverKey = "tour.over"
 
-    /// The first launch opens the panel once on a short welcome on Home,
-    /// since a black notch alone does not say it can be opened. Remembered
-    /// as soon as it shows, so it never comes back after a quit.
+    /// The guided tour while it runs; drawn over every open panel (`TourCard`).
+    @Published public private(set) var tour: Tour?
+    private var tourDefaults: UserDefaults = .standard
+
+    /// The first launch opens the panel once and starts the tour, since a
+    /// black notch alone does not say it can be opened. Remembered as soon as
+    /// it shows; a tour left mid-way resumes on that step at the next launch,
+    /// without opening the panel. Never in a benchmark run (`main.swift`).
     public func welcomeIfFirstRun(
         on panel: PanelState? = nil, defaults: UserDefaults = .standard, after delay: TimeInterval = 1
     ) {
+        tourDefaults = defaults
+        guard !defaults.bool(forKey: Self.tourOverKey) else { return }
+        if let raw = defaults.string(forKey: Self.tourStepKey), let step = TourStep(rawValue: raw) {
+            tour = Tour(step: step)
+            return
+        }
         guard !defaults.bool(forKey: Self.welcomedKey) else { return }
         defaults.set(true, forKey: Self.welcomedKey)
         let p = panel ?? primary
-        p.welcome = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak p] in
-            guard let p else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak p] in
+            guard let self, let p else { return }
             p.selectTab(.home)
             p.open()
+            // After the open, so that open does not count as step one.
+            self.setTour(Tour())
         }
     }
 
-    /// Settings › General › Show welcome again, on the panel it was clicked in.
-    public func welcomeAgain(on panel: PanelState, defaults: UserDefaults = .standard) {
-        defaults.removeObject(forKey: Self.welcomedKey)
-        welcomeIfFirstRun(on: panel, defaults: defaults, after: 0)
+    /// Settings › General › Start tour again, on the panel it was clicked in.
+    public func startTour(on panel: PanelState, defaults: UserDefaults = .standard) {
+        tourDefaults = defaults
+        defaults.removeObject(forKey: Self.tourOverKey)
+        defaults.set(true, forKey: Self.welcomedKey)
+        panel.open()
+        setTour(Tour())
     }
 
-    public func dismissWelcome() {
-        for p in panels { p.welcome = false }
+    /// Something the user did; moves the tour on if its step asked for it.
+    public func tourEvent(_ e: TourEvent) {
+        guard var t = tour, t.handle(e) else { return }
+        setTour(t)
+    }
+
+    public func tourBack() {
+        guard var t = tour else { return }
+        t.back()
+        setTour(t)
+    }
+
+    /// Next, or Finish on the last card.
+    public func tourNext() {
+        guard var t = tour else { return }
+        setTour(t.next() ? t : nil)
+    }
+
+    /// Ends it for good.
+    public func tourSkip() { setTour(nil) }
+
+    private func setTour(_ t: Tour?) {
+        tour = t
+        if let t {
+            tourDefaults.set(t.step.rawValue, forKey: Self.tourStepKey)
+        } else {
+            tourDefaults.removeObject(forKey: Self.tourStepKey)
+            tourDefaults.set(true, forKey: Self.tourOverKey)
+        }
     }
 
     /// What "Quit" does. Defaults to `NSApplication.terminate`.
@@ -630,6 +676,7 @@ public final class AppModel: ObservableObject {
         if let b = vm.inbox.banner, b.id != latestBanner?.item.id {
             latestBanner = (b, uptime())
         }
+        if vm.pomodoro.runState == .running && vm.pomodoro.phase == .focus { tourEvent(.focusRunning) }
         if before != after {
             withAnimation(NMotion.spring) { view = vm }
         } else {
@@ -720,8 +767,6 @@ public final class PanelState: ObservableObject {
         // A page's row and its "?" sheet are its own.
         didSet { if tab != oldValue { listSelection = nil; deleteArmed = nil; keysHelp = false } }
     }
-    /// Home shows the first-run welcome instead of the dashboard.
-    @Published public var welcome = false
     /// Which Settings category is showing; other tabs deep-link through
     /// `openSettings(_:)`.
     @Published public var settingsSection: SettingsSection = .general
@@ -967,6 +1012,24 @@ public final class PanelState: ObservableObject {
         self.app = app
         uptime = { [weak app] in app?.uptime() ?? ProcessInfo.processInfo.systemUptime }
         forward = app.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        watchTour()
+    }
+
+    private var tourWatch: [AnyCancellable] = []
+
+    /// Feeds the tour what this panel sees (`TourEvent`). `@Published` sends
+    /// before the change, with the new value; the first value is the initial one.
+    private func watchTour() {
+        let event: (TourEvent) -> Void = { [weak self] e in self?.app?.tourEvent(e) }
+        tourWatch = [
+            $expanded.removeDuplicates().dropFirst().filter { $0 }.sink { _ in event(.opened) },
+            $tab.removeDuplicates().dropFirst().sink { event(.tab($0)) },
+            $timerPane.removeDuplicates().dropFirst().sink { _ in event(.subPage) },
+            $agentsPane.removeDuplicates().dropFirst().sink { _ in event(.subPage) },
+            $utilityPane.removeDuplicates().dropFirst().sink { _ in event(.subPage) },
+            $keysHelp.filter { $0 }.sink { _ in event(.keysShown) },
+            $lyricsOpen.removeDuplicates().dropFirst().sink { _ in event(.lyrics) },
+        ]
     }
 
     fileprivate func detach() {
@@ -1385,7 +1448,9 @@ public final class PanelState: ObservableObject {
     public func filesDropped(_ urls: [URL]) -> Int {
         openedByFileDrag = false
         guard view?.settings.shelf.enabled == true, let store = app?.shelf else { return 0 }
-        return store.add(urls)
+        let n = store.add(urls)
+        if n > 0 { app?.tourEvent(.fileDropped) }
+        return n
     }
 
     public func close() {

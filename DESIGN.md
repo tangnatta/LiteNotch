@@ -114,6 +114,8 @@ limit at 80 % gets a warning triangle.
 A wellness card is a button as a whole: it grows 1.2 % on hover and gives 1 %
 when pressed (`NMotion.fast`), as nothing else would show it can be clicked.
 
+`TourCard` (the guided tour's coach card: the `KeysSheet` look, 340 pt wide at the page's bottom right, title in `emphasis`, a `body` line, 6 pt step dots, `TextPill`s small; a demo approval inside it on `NB.control`, `NB.radiusCell`, with a `StatusTag` Demo) sits over the page while the tour runs.
+
 `KeysSheet` (the "?" sheet: `NB.tile`, `NB.radiusPopover`, the popover
 shadow, keys in `captionStrong`, what they do in `body` text2) is drawn over
 the page, at most eight lines so it fits 220 pt.

@@ -33,31 +33,33 @@ final class FakeMixer: MixerSystem {
     func setVolume(_ v: Float) { vol = v }
     func outputMuted() -> Bool? { outMuted }
     func setOutputMuted(_ on: Bool) { outMuted = on }
-    func mute(_ objects: [AudioObjectID]) throws -> AudioObjectID {
-        if let refuse { throw refuse }
-        next += 1
-        made += 1
-        live[next] = objects
-        return next
-    }
-    func unmute(_ tap: AudioObjectID) {
-        removed.append(tap)
-        live[tap] = nil
-    }
-    /// Scaling taps alive now: their objects and gain.
+    /// Scaling taps alive now: their objects and gain (gain-0 mute taps are in `live`).
     var scaled: [AudioObjectID: (objects: [AudioObjectID], gain: Float)] = [:]
     var unscaled: [AudioObjectID] = []
     var refuseScale: MixerError?
+    /// Every tap started, with the gain its device plays at.
+    var started: [Float] = []
     func scale(_ objects: [AudioObjectID], gain: Float) throws -> AudioObjectID {
-        if let refuseScale { throw refuseScale }
+        if gain == 0, let refuse { throw refuse }
+        if gain > 0, let refuseScale { throw refuseScale }
         next += 1
-        scaled[next] = (objects, gain)
+        started.append(gain)
+        if gain == 0 {
+            made += 1
+            live[next] = objects
+        } else {
+            scaled[next] = (objects, gain)
+        }
         return next
     }
     func setGain(_ tap: AudioObjectID, _ gain: Float) { scaled[tap]?.gain = gain }
     func unscale(_ tap: AudioObjectID) {
-        unscaled.append(tap)
-        scaled[tap] = nil
+        if live.removeValue(forKey: tap) != nil {
+            removed.append(tap)
+        } else {
+            unscaled.append(tap)
+            scaled[tap] = nil
+        }
     }
     func watch(_ changed: @escaping () -> Void) { self.changed = changed }
     func unwatch() { changed = nil }
@@ -177,6 +179,18 @@ final class MixerTests: XCTestCase {
         XCTAssertEqual(f.removed.count, 1, "unmuting twice removes nothing more")
         m.setMuted("com.nobody", true)
         XCTAssertEqual(f.made, 1, "an app not listed cannot be muted")
+    }
+
+    /// Reported: Mute did nothing. A bare muted tap mutes only while a device
+    /// reads it, so a mute must start a device playing the tap at gain 0.
+    func testMuteStartsADeviceAtGainZero() {
+        let (f, m) = setup()
+        m.show()
+        XCTAssertTrue(f.started.isEmpty, "nothing muted or scaled: nothing runs")
+        m.toggle("com.google.Chrome")
+        XCTAssertEqual(f.started, [0], "the mute tap is played, silent")
+        m.toggle("com.google.Chrome")
+        XCTAssertTrue(f.live.isEmpty && f.scaled.isEmpty, "unmuted: nothing runs")
     }
 
     func testAMutedAppStaysListedWhenSilentAndItsTapGoesWhenItQuits() {

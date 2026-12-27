@@ -56,6 +56,10 @@ final class MixerE2ETests: XCTestCase {
         let scaled = (cpuSeconds() - t0) / 10 * 100
         sys.setGain(tap, 0)
         sys.unscale(tap)
+        // Mute is the same device at gain 0; it must start without an error.
+        let mute = try sys.scale(objects, gain: 0)
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        sys.unscale(mute)
         print("MIXER_E2E cpu idle \(String(format: "%.2f", idle)) % scaled \(String(format: "%.2f", scaled)) %")
     }
 }

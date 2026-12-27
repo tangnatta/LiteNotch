@@ -1638,8 +1638,14 @@ what was Settings › Day, first in the section: two sections overlapped,
   under that name). LiteNotch's own processes are left out; names are
   cleaned like device names. Mute per app is a private process tap
   (`CATapDescription(stereoMixdownOfProcesses:)`, `muteBehavior = .muted`,
-  macOS 14.2+) over every process of the app, made only while it is muted
-  and never read, so no audio is processed for anyone; removed on unmute,
+  macOS 14.2+) over every process of the app, made only while it is
+  muted. It is read by per-app volume's aggregate device at gain 0
+  (`scale(objects, gain: 0)`): at first the tap was made and never read,
+  and Mute did nothing (reported Dec 2026; a muted tap silences its
+  processes only while a running device reads it, which is why per-app
+  volume worked). Confirmed only so far as the real device starts at gain 0
+  without an error (`MixerE2ETests`); that the app falls silent was not
+  heard. Removed on unmute,
   on LiteNotch's quit (`VolumeMixer.stop`; a private tap dies with its
   process anyway), and when the app's processes are gone. It is remade when
   the app gains or loses a process (a new helper) and when the default

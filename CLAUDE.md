@@ -824,7 +824,9 @@ what was Settings › Day, first in the section: two sections overlapped,
   does (without a notch the 120 x 8 pt strip, beside one the bare notch;
   peeks, banners and approvals still show), through `PanelState.fullScreen`.
   It was offered only without a notch at first; the user wanted the bare
-  notch in full screen too (Dec 2026).
+  notch in full screen too (Dec 2026). The first version of that changed
+  only the layout: the controller still skipped notch displays when
+  setting `fullScreen`, so a full-screen Netflix kept its wings (reported).
   `FullScreenSpaces` reads that from the private `CGSCopyManagedDisplaySpaces`
   (see Private and undocumented APIs) only while the setting is on: on every
   Space change (`activeSpaceDidChangeNotification`, which updates only the

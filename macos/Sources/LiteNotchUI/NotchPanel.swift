@@ -519,15 +519,15 @@ public final class NotchPanelController {
         }
     }
 
-    /// Shrinks the notch on each display without one whose current Space is
+    /// Shrinks the notch on each display (with a notch too) whose current Space is
     /// a full-screen app, while "Shrink in full screen" is on. The private
     /// Spaces list is read only then.
     private func updateFullScreen() {
         let on = model.view?.settings.general.shrinkFullScreen ?? false
         let fullScreen = on ? FullScreenSpaces.current() : []
         for (id, e) in entries {
-            // Only without a notch; beside one the notch stays as it is.
-            let shrink = !e.state.hasNotch && FullScreenSpaces.covers(fullScreen, displayUUID: Self.displayUUID(id))
+            // With a notch too: there the shrunk shape is the bare notch.
+            let shrink = FullScreenSpaces.covers(fullScreen, displayUUID: Self.displayUUID(id))
             if e.state.fullScreen != shrink { e.state.fullScreen = shrink }
         }
     }

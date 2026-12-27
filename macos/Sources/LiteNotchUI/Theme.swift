@@ -699,6 +699,8 @@ enum NControl {
     static let small: CGFloat = 22
     static let regular: CGFloat = 24
     static let decision: CGFloat = 34
+    /// A right-aligned value (`100%`) after a slider, so the sliders line up (the volume mixer's rows).
+    static let valueColumn: CGFloat = 32
 }
 
 /// Three motions for the whole shell, each off when the user asks macOS to

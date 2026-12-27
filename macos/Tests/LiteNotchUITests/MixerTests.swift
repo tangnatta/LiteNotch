@@ -33,7 +33,7 @@ final class FakeMixer: MixerSystem {
     func volume() -> Float? { vol }
     func setVolume(_ v: Float) { vol = v }
     func outputMuted() -> Bool? { outMuted }
-    func setOutputMuted(_ on: Bool) { outMuted = on }
+    func setOutputMuted(_ on: Bool) { if outMuted != nil { outMuted = on } }
     var input: AudioObjectID? = 7
     var micVol: Float? = 0.5
     var micMuted: Bool? = false
@@ -187,6 +187,33 @@ final class MixerTests: XCTestCase {
         m.toggle(MixerText.outputRow)
         XCTAssertEqual(f.outMuted, false)
         XCTAssertEqual(f.made, 0, "the output's mute makes no tap")
+    }
+
+    func testAnOutputWithNoMuteControlNeverShowsMuted() {
+        let (f, m) = setup()
+        f.outMuted = nil
+        m.show()
+        XCTAssertFalse(m.outputCanMute)
+        m.toggle(MixerText.outputRow)
+        XCTAssertFalse(m.outputMuted, "the row shows the real state, not the request")
+        XCTAssertNotEqual(m.summary.0, "Muted")
+    }
+
+    func testSavedMuteAndLevelApplyWithoutOpeningThePage() {
+        let (f, m) = setup()
+        m.load([MixerAppSetting(bundleId: "com.apple.Music", level: 100, muted: true, eq: EqLibrary.same)])
+        XCTAssertEqual(Array(f.live.values), [[1]], "the saved mute taps Music at once (gain 0)")
+        XCTAssertTrue(m.listening)
+        m.load([MixerAppSetting(bundleId: "com.apple.Music", level: 50, muted: false, eq: EqLibrary.same)])
+        XCTAssertEqual(f.scaled.values.map(\.gain), [0.25], "the saved level too")
+        XCTAssertTrue(m.listening)
+    }
+
+    func testNothingSavedRunsNothing() {
+        let (f, m) = setup()
+        m.load([])
+        XCTAssertEqual(f.made, 0)
+        XCTAssertFalse(m.listening)
     }
 
     func testMuteMakesOneTapAndUnmuteRemovesIt() {

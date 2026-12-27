@@ -119,6 +119,7 @@ public enum MixerText {
     /// An app's level goes to 120 % (+3 dB at the top); the speaker and the
     /// microphone are hardware volumes and stop at 100 %.
     public static let levelMax: Float = 1.2
+    static let noOutputMute = "This output has no mute control; lower its volume instead."
     public static func clampLevel(_ v: Float) -> Float { v.isFinite ? min(max(v, 0), levelMax) : 0 }
 
     public static func percent(_ v: Float) -> String { "\(Int((clampLevel(v) * 100).rounded()))%" }
@@ -130,11 +131,14 @@ public enum MixerText {
         return l * l
     }
 
+    /// A gain the tap may play: 0 up to the gain of 120 %.
+    static func clampGain(_ g: Float) -> Float { min(max(g, 0), gain(levelMax)) }
+
     /// Every row's slider is this wide, so a level sits at the same x on each.
     static let sliderWidth: CGFloat = 96
     static let space = "mixerRows"
     /// After the percent, an app row has its EQ menu and Reset; the other rows keep the room empty.
-    static let trailing: CGFloat = eqColumn + NSpace.m + 22
+    static let trailing: CGFloat = eqColumn + NSpace.m + NControl.small
 
     /// An app needs the scaling tap only below full level and while not muted
     /// (a mute tap silences it already).
@@ -216,6 +220,8 @@ public final class VolumeMixer: ObservableObject {
     @Published public var showAll = false
     @Published public private(set) var volume: Float?
     @Published public private(set) var outputMuted = false
+    /// The output device has a mute control; without one the row's mute is disabled.
+    @Published public private(set) var outputCanMute = true
     @Published public private(set) var outputName: String?
     /// The microphone: nil name when there is no input device.
     @Published public private(set) var inputName: String?
@@ -291,7 +297,8 @@ public final class VolumeMixer: ObservableObject {
             prefs[s.bundleId] = AppPref(level: MixerText.clampLevel(Float(s.level) / 100), muted: s.muted, eq: s.eq)
             order.append(s.bundleId)
         }
-        if readOnce { read() }
+        // Saved mutes and levels apply at launch, not only once the page opens; nothing saved, nothing runs.
+        if readOnce || !prefs.isEmpty { read() }
     }
 
     func read() {
@@ -310,6 +317,7 @@ public final class VolumeMixer: ObservableObject {
         for app in all { reconcile(app, remake: moved) }
         apps = all.filter(isUp) + all.filter { !isUp($0) }
         volume = system.volume().map(MixerText.clamp)
+        outputCanMute = system.outputMuted() != nil
         outputMuted = system.outputMuted() ?? false
         outputName = system.outputName().map(AudioText.clean)
         inputName = system.inputDevice() == nil ? nil : system.inputName().map(AudioText.clean) ?? "Microphone"
@@ -504,7 +512,9 @@ public final class VolumeMixer: ObservableObject {
 
     public func setOutputMuted(_ on: Bool) {
         system.setOutputMuted(on)
-        outputMuted = system.outputMuted() ?? on
+        // The real state: a device with no mute control stays unmuted, whatever was asked.
+        outputCanMute = system.outputMuted() != nil
+        outputMuted = system.outputMuted() ?? false
     }
 
     public func setInputVolume(_ v: Float) {
@@ -752,7 +762,7 @@ public final class CoreAudioMixer: MixerSystem {
             AudioHardwareDestroyProcessTap(tap)
             throw MixerError.refused(status == noErr ? kAudioHardwareUnspecifiedError : status)
         }
-        lneq_set_gain(e, min(max(gain, 0), MixerText.gain(MixerText.levelMax)))
+        lneq_set_gain(e, MixerText.clampGain(gain))
         lneq_set_rate(e, rate(agg))
         load(e, eq, rate: rate(agg))
         var proc: AudioDeviceIOProcID?
@@ -783,7 +793,7 @@ public final class CoreAudioMixer: MixerSystem {
     }
 
     public func setGain(_ tap: AudioObjectID, _ gain: Float) {
-        if let s = scalers[tap] { lneq_set_gain(s.eq, min(max(gain, 0), MixerText.gain(MixerText.levelMax))) }
+        if let s = scalers[tap] { lneq_set_gain(s.eq, MixerText.clampGain(gain)) }
     }
 
     public func setEQ(_ tap: AudioObjectID, _ eq: [Int]?) {
@@ -898,6 +908,8 @@ struct MixerRows: View {
     private var outputRow: some View {
         HStack(spacing: NSpace.m) {
             muteButton(MixerText.outputRow, on: mixer.outputMuted, name: "the output")
+                .disabled(!mixer.outputCanMute)
+                .help(mixer.outputCanMute ? "" : MixerText.noOutputMute)
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: "Output").nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
                 if let n = mixer.outputName { Text(verbatim: n).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1) }
@@ -911,7 +923,7 @@ struct MixerRows: View {
                     .sliderFrame(MixerText.outputRow)
                     .accessibilityLabel(Text(verbatim: "Output volume"))
                 Text(verbatim: MixerText.percent(v)).nfont(.caption).monospacedDigit().foregroundStyle(NT.text2)
-                    .frame(width: 32, alignment: .trailing)
+                    .frame(width: NControl.valueColumn, alignment: .trailing)
                 Color.clear.frame(width: MixerText.trailing, height: 1)
             }
         }
@@ -924,7 +936,7 @@ struct MixerRows: View {
             IconButton(
                 symbol: mixer.inputMuted ? "mic.slash.fill" : "mic.fill",
                 label: mixer.inputMuted ? "Unmute the microphone" : "Mute the microphone",
-                size: NGlyph.small, tint: mixer.inputMuted ? NT.accentText : NT.text2, frame: 22, selected: mixer.inputMuted
+                size: NGlyph.small, tint: mixer.inputMuted ? NT.accentText : NT.text2, frame: NControl.small, selected: mixer.inputMuted
             ) { mixer.toggle(MixerText.inputRow) }
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: "Microphone").nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
@@ -940,7 +952,7 @@ struct MixerRows: View {
                     .sliderFrame(MixerText.inputRow)
                     .accessibilityLabel(Text(verbatim: "Microphone volume"))
                 Text(verbatim: MixerText.percent(v)).nfont(.caption).monospacedDigit().foregroundStyle(NT.text2)
-                    .frame(width: 32, alignment: .trailing)
+                    .frame(width: NControl.valueColumn, alignment: .trailing)
                 Color.clear.frame(width: MixerText.trailing, height: 1)
             }
         }
@@ -959,7 +971,7 @@ struct MixerRows: View {
                     Image(systemName: "app").glyph(NGlyph.large).foregroundStyle(NT.text3)
                 }
             }
-            .frame(width: 20, height: 20).accessibilityHidden(true)
+            .frame(width: NGlyph.large, height: NGlyph.large).accessibilityHidden(true)
             VText(app.name).nfont(.body).foregroundStyle(on ? NT.text3 : NT.text1).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: NSpace.m)
             let level = mixer.level(app.id)
@@ -973,11 +985,11 @@ struct MixerRows: View {
             .sliderFrame(app.id)
             .accessibilityLabel(Text(verbatim: "\(app.name) volume"))
             Text(verbatim: MixerText.percent(level)).nfont(.caption).monospacedDigit().foregroundStyle(NT.text2)
-                .frame(width: 32, alignment: .trailing)
+                .frame(width: NControl.valueColumn, alignment: .trailing)
             eqLabel(app)
             Group {
                 if mixer.prefs[app.id] != nil {
-                    IconButton(symbol: "arrow.counterclockwise", label: "Reset \(app.name)", size: NGlyph.small, frame: 22) {
+                    IconButton(symbol: "arrow.counterclockwise", label: "Reset \(app.name)", size: NGlyph.small, frame: NControl.small) {
                         mixer.reset(app.id)
                     }
                     .help("Back to 100 %, unmuted, same EQ as all apps, and forget it")
@@ -985,7 +997,7 @@ struct MixerRows: View {
                     Color.clear
                 }
             }
-            .frame(width: 22)
+            .frame(width: NControl.small)
         }
         .frame(minHeight: MacPane.stripHeight)
         .keySelected(selected == app.id)
@@ -1028,7 +1040,7 @@ struct MixerRows: View {
     private func muteButton(_ id: String, on: Bool, name: String) -> some View {
         IconButton(
             symbol: on ? "speaker.slash.fill" : "speaker.wave.2.fill", label: on ? "Unmute \(name)" : "Mute \(name)",
-            size: NGlyph.small, tint: on ? NT.accentText : NT.text2, frame: 22, selected: on
+            size: NGlyph.small, tint: on ? NT.accentText : NT.text2, frame: NControl.small, selected: on
         ) { mixer.toggle(id) }
     }
 

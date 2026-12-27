@@ -260,6 +260,80 @@ final class CardSwipeTests: XCTestCase {
         XCTAssertNil(PaneRail<TimerPane>.step(TimerPane.allCases, .focus, forward: false))
     }
 
+    func testUtilityPanesFollowWhatThereIsToShow() {
+        XCTAssertEqual(UtilityPane.shown(audio: true, builds: true), UtilityPane.allCases)
+        XCTAssertEqual(UtilityPane.shown(audio: false, builds: false), [.disk, .updates, .clean, .downloads])
+        XCTAssertEqual(UtilityPane.shown(audio: false, builds: true).first, .disk, "no sound devices read")
+        XCTAssertEqual(UtilityPane.current(.builds, in: [.disk, .updates]), .disk, "a pane turned off gives way to the first")
+        XCTAssertEqual(UtilityPane.current(.updates, in: [.disk, .updates]), .updates)
+        XCTAssertEqual(UtilityPane.current(.audio, in: []), .disk, "nothing shown at all")
+        XCTAssertEqual(Set(UtilityPane.allCases.map(UtilityPane.title)).count, UtilityPane.allCases.count, "each named apart")
+    }
+
+    /// Utilities is one pane per utility, stepped like Timer's: stops at both ends.
+    @MainActor func testUpAndDownStepUtilitiesAndStopAtTheEnds() throws {
+        let p = try panel()
+        var v = try XCTUnwrap(p.view)
+        v.settings.mac.enabled = true
+        v.settings.mac.buildFolders = false
+        p.app?.apply(v)
+        p.selectTab(.mac)
+        XCTAssertEqual(p.utilityPanes, [.disk, .updates, .clean, .downloads], "no audio, no build folders")
+        p.utilityPane = .disk
+        XCTAssertFalse(p.stepSubPage(forward: false), "the first stops")
+        XCTAssertEqual(p.utilityPane, .disk)
+        p.swiped(down, from: nil)
+        XCTAssertEqual(p.utilityPane, .updates)
+        p.pagePressed(1)
+        p.pagePressed(1)
+        XCTAssertEqual(p.utilityPane, .downloads)
+        XCTAssertFalse(p.stepSubPage(forward: true), "the last stops, no wrap")
+        p.swiped(up, from: nil)
+        settle()
+        XCTAssertEqual(p.utilityPane, .clean)
+        XCTAssertFalse(p.paneForward)
+        // Build folders turned on: one more below Downloads.
+        v.settings.mac.buildFolders = true
+        p.app?.apply(v)
+        p.utilityPane = .downloads
+        XCTAssertTrue(p.stepSubPage(forward: true))
+        settle()
+        XCTAssertEqual(p.utilityPane, .builds)
+        // Turned off again while shown: the step starts from the first.
+        v.settings.mac.buildFolders = false
+        p.app?.apply(v)
+        XCTAssertTrue(p.stepSubPage(forward: true))
+        XCTAssertEqual(p.utilityPane, .updates)
+        // Sound devices read: Sound comes first.
+        p.app?.audio = AudioDevices(system: StandInAudio(), report: { _ in })
+        XCTAssertEqual(p.utilityPanes.first, .audio)
+        p.utilityPane = .disk
+        p.pagePressed(-1)
+        settle()
+        XCTAssertEqual(p.utilityPane, .audio)
+    }
+
+    /// A change of direction slides a run-loop turn later (`PanelState.showPane`).
+    private func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+
+    func testUtilitiesDoNotStepWhenOffOrOnHomebrewsPage() throws {
+        let p = try panel()
+        var v = try XCTUnwrap(p.view)
+        v.settings.mac.enabled = false
+        p.app?.apply(v)
+        p.selectTab(.mac)
+        p.utilityPane = .disk
+        XCTAssertFalse(p.stepSubPage(forward: true), "Utilities is off")
+        v.settings.mac.enabled = true
+        p.app?.apply(v)
+        p.macPage = .brew
+        XCTAssertFalse(p.stepSubPage(forward: true), "a list page opened from a pane")
+        XCTAssertEqual(p.utilityPane, .disk)
+        p.macPage = .main
+        p.swiped(.init(axis: .vertical, forward: true, steep: false), from: nil)
+        XCTAssertEqual(p.utilityPane, .disk, "askew")
+    }
+
     /// ⌥↓ ⌥↑ step the same sub-pages as a swipe; plain ← → still change tab.
     func testOptionArrowsStepSubPages() throws {
         let p = try panel()

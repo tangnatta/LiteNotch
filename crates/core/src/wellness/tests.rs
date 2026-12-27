@@ -133,7 +133,8 @@ fn breaks_refills_and_app_switches_are_counted() {
     ] {
         front(&mut c, app, T0 + 3);
     }
-    assert_eq!(today(&c, "refills", T0 + 3), Some(2.0));
+    assert_eq!(today(&c, "water", T0 + 3), Some(1.0));
+    assert_eq!(today(&c, "stretch", T0 + 3), Some(1.0));
     assert_eq!(today(&c, "switches", T0 + 3), Some(2.0));
     let mut t = T0 + 4;
     while today(&c, "breaks", t) == Some(0.0) && t < T0 + 10 * MIN {
@@ -279,4 +280,21 @@ fn wanders_day_has_the_times_away_and_ends_unknown_when_saved() {
             (102, Presence::Here, Some(40))
         ]
     );
+}
+
+#[test]
+fn drink_and_stretch_count_apart_and_an_old_refills_key_is_dropped() {
+    let mut c = on();
+    set(&mut c, T0, |s| {
+        s.body.water_mins = 90;
+        s.body.stretch_mins = 0;
+    });
+    cmd(&mut c, Command::BodyDrink, T0 + 1);
+    cmd(&mut c, Command::BodyDrink, T0 + 2);
+    // Stretch is off: its tap counts nowhere.
+    cmd(&mut c, Command::BodyStretch, T0 + 3);
+    assert_eq!(today(&c, "water", T0 + 3), Some(2.0));
+    assert_eq!(today(&c, "stretch", T0 + 3), Some(0.0));
+    let old: WellnessDay = serde_json::from_str(r#"{"refills":5,"breaks":1}"#).unwrap();
+    assert_eq!((old.drinks, old.stretches, old.breaks), (0, 0, 1));
 }

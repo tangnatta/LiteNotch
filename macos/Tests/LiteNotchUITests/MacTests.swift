@@ -411,14 +411,14 @@ final class MacTests: XCTestCase {
         probe.file("code/site/node_modules/x", bytes: 100)
         let code = probe.home.appendingPathComponent("code").path
         await store.refresh(brew: true, battery: true, builds: code)
-        let shown = MacPane(
-            store: store, brew: true, battery: true, buildRoot: code, sessions: [code + "/site"], page: .constant(.main))
-        let pages = [MacPage.caches, .downloads, .builds, .brew].map {
-            MacPane(store: store, brew: true, battery: true, buildRoot: code, sessions: [code + "/site"], page: .constant($0))
+        let panes = UtilityPane.allCases.map {
+            MacPane(
+                store: store, brew: true, battery: true, buildRoot: code, sessions: [code + "/site"], page: .constant(.main), pane: $0)
         }
+        let brewPage = MacPane(store: store, brew: true, battery: true, buildRoot: code, page: .constant(.brew))
         let pane = VStack {
-            shown.summary
-            ForEach(0..<pages.count, id: \.self) { pages[$0].frame(height: 220) }
+            ForEach(0..<panes.count, id: \.self) { panes[$0].frame(height: 220) }
+            brewPage.frame(height: 220)
         }
         .frame(width: 540).padding(NSpace.l).background(Color.black)
         .environment(\.colorScheme, .dark)
@@ -430,8 +430,10 @@ final class MacTests: XCTestCase {
         {
             try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("mac-tab.png"))
         }
-        let host = NSHostingController(rootView: shown.frame(width: 540))
-        XCTAssertLessThanOrEqual(host.sizeThatFits(in: CGSize(width: 540, height: 220)).height, 220)
+        for (p, shown) in zip(UtilityPane.allCases, panes) {
+            let host = NSHostingController(rootView: shown.frame(width: 540))
+            XCTAssertLessThanOrEqual(host.sizeThatFits(in: CGSize(width: 540, height: 220)).height, 220, "\(p)")
+        }
         XCTAssertEqual(MacText.free(DiskSpace(free: 1_000_000_000, total: 2_000_000_000)), "1 GB free of 2 GB")
     }
 }

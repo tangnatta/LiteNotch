@@ -2189,13 +2189,13 @@ impl Core {
             Command::BodyDrink => {
                 if self.body.drink(!self.is_away(), now).is_some() {
                     self.dirty = true;
-                    self.wellness.refill(now, self.utc_offset_secs);
+                    self.wellness.drink(now, self.utc_offset_secs);
                 }
             }
             Command::BodyStretch => {
                 if self.body.stretch(!self.is_away(), now).is_some() {
                     self.dirty = true;
-                    self.wellness.refill(now, self.utc_offset_secs);
+                    self.wellness.stretch(now, self.utc_offset_secs);
                 }
             }
             Command::PanelOpened => self.count(Feature::PanelOpen, now),

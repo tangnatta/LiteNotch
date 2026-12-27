@@ -395,7 +395,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   text field is up. Direction follows the system's natural scrolling.
   **Sub-pages** (Dec 2026, user's wish): a tab with panes (Timer: Focus |
   Meeting | Timer; Agents: Sessions | Usage; Wellness: Overview | All
-  numbers) changes pane by `PanelState.stepSubPage`, the one owner,
+  numbers; Utilities: one pane per utility, `UtilityPane`) changes pane by `PanelState.stepSubPage`, the one owner,
   stopping at the ends; reached by an up/down swipe and by ⌥↑ / ⌥↓
   (`NotchPanel.NavKey.page`, not in a text field or under an approval).
   Plain ← → stay tabs and plain ↑ ↓ controls, so swipe and keys never
@@ -482,6 +482,12 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   it in the secondary text colour (`BodyPercent`), redrawn once per whole
   percent (`BodySchedule`). Not yet: a button on the empty peek, and a look
   at the wave in the running app (snapshots draw the liquid flat).
+  **In the Wellness tab** (Dec 2026, the user's wish): Water and Stretch
+  are two topics (`WellnessTopic.water` / `.stretch`, series `water` and
+  `stretch` from `WellnessDay.drinks` / `.stretches`), each listed only
+  while its gauge is on. One "Water and stretch" topic counted both taps as
+  `refills` before; that key cannot be split, so old days load without it
+  (shown as 0, the history is 14 days).
   **Kept across a restart** (Dec 2026; they went back to half before):
   `Persisted.gauges` (`body::SavedBody`) holds each level and its last fill.
   The time LiteNotch was closed counts as neither use nor rest, so the level
@@ -1484,12 +1490,18 @@ what was Settings › Day, first in the section: two sections overlapped,
   disk, Updates, Clean up; Dec 2026, the one list was cramped), each with
   its own controls, the projects folder for build folders included
   (`MacTab.chooseBuildRoot`, shared with the tab's strip).
-  Layout (Dec 2026, from the B2 Utilities mockups): summary tiles that
-  fill the 220 pt (audio and disk 90 pt, then macOS updates, Homebrew and
-  "can be cleaned" 78 pt, then Downloads and build folders as 36 pt
-  strips); each list opens as its own page (`MacPage`, `PanelState.macPage`,
-  back to the summary on close) with a back chevron, the total on the right
-  and 36 pt rows on one tile. Fixture `utilities` turns every part on; its
+  Layout (Dec 2026, the user's wish, like Wellness): one utility per
+  sub-page (`UtilityPane`: Sound, Startup disk, Updates with Homebrew,
+  Can be cleaned, Large downloads, Build folders), stepped up and down
+  like Timer's panes (`PanelState.stepSubPage`, `PaneRail` dots with only
+  the panes shown, `paneSlide`), stopping at the ends. Sound shows only
+  with the devices read, Build folders only while its setting is on
+  (`UtilityPane.shown`); a pane turned off while shown gives way to the
+  first (`UtilityPane.current`). A new utility is a case of `UtilityPane`
+  and a view in `MacPane.utility`. The lists are panes themselves (title,
+  total on the right, 36 pt rows on one tile); only Homebrew's list is a
+  page of its own (`MacPage.brew`, back chevron, Esc). Before, summary
+  tiles filled the 220 pt and each list opened as a page. Fixture `utilities` turns every part on; its
   readings in snapshots are `MacStore.sample()` and a stand-in audio
   system (`StandInAudio`); a `Menu` (the device pickers) draws as a
   placeholder there. Contents: the startup disk's free

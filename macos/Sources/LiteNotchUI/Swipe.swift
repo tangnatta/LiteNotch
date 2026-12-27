@@ -133,7 +133,7 @@ extension PanelState {
             let j = (i + (step.forward ? 1 : -1) + tabs.count) % tabs.count
             selectTab(tabs[j], forward: step.forward)
         case .vertical:
-            if tab == .timer || tab == .agents || tab == .music {
+            if tab == .timer || tab == .agents || tab == .music || tab == .mac {
                 if step.steep { paneSwipe(forward: step.forward, from: start, room: room) }
                 return
             }
@@ -203,6 +203,12 @@ extension PanelState {
             // Cover, then Lyrics; only while something plays (else there is one page).
             guard view?.media != nil, forward != lyricsOpen else { return false }
             showPane(forward: forward) { self.setLyrics(forward) }
+        case .mac:
+            let panes = utilityPanes
+            guard macPage == .main, view?.settings.mac.enabled == true,
+                let p = PaneRail<UtilityPane>.step(panes, UtilityPane.current(utilityPane, in: panes), forward: forward)
+            else { return false }
+            showPane(forward: forward) { self.utilityPane = p }
         case .wellness:
             guard forward != wellnessNumbers else { return false }
             showWellness(numbers: forward)
@@ -210,6 +216,11 @@ extension PanelState {
             return false
         }
         return true
+    }
+
+    /// The Utilities panes shown now (`UtilityPane.shown`).
+    var utilityPanes: [UtilityPane] {
+        UtilityPane.shown(audio: app?.audio != nil, builds: view?.settings.mac.buildFolders == true)
     }
 
     /// One session's page is open in Agents: it has no panes to switch.
@@ -327,6 +338,8 @@ struct PaneRail<Pane: Hashable & CaseIterable>: ViewModifier where Pane.AllCases
     let shown: Pane
     let name: (Pane) -> String
     let model: PanelState
+    /// The panes there are now; Utilities leaves some out.
+    var pages: [Pane] = Pane.allCases
     let select: (Pane) -> Void
     /// The dots' column, in the margin right of the pane.
     static func frame(_ pane: CGRect) -> CGRect {
@@ -335,7 +348,7 @@ struct PaneRail<Pane: Hashable & CaseIterable>: ViewModifier where Pane.AllCases
 
     func body(content: Content) -> some View {
         content
-            .modifier(AutoHidingDots(pages: Pane.allCases, shown: shown, name: name, select: select, inset: -NSpace.l))
+            .modifier(AutoHidingDots(pages: pages, shown: shown, name: name, select: select, inset: -NSpace.l))
             .onGeometryChange(for: CGRect.self) {
                 $0.frame(in: .global)
             } action: {

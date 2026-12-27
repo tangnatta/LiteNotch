@@ -205,6 +205,12 @@ final class OffscreenViewTests: XCTestCase {
                 p.agentsPane = pane
                 draw(NotchRootView(model: p), "busy, agents \(pane)", size: CGSize(width: 700, height: 300))
             }
+            p.selectTab(.mac)
+            p.app?.mac = .sample()
+            for pane in UtilityPane.allCases {
+                p.utilityPane = pane
+                draw(NotchRootView(model: p), "busy, utilities \(pane)", size: CGSize(width: 700, height: 300))
+            }
             p.selectTab(.clipboard)
             for id in [1, 2, 3] {
                 p.clipPreview = id

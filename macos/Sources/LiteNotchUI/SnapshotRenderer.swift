@@ -25,7 +25,7 @@ public enum SnapshotRenderer {
             timerPane: TimerPane = .focus, clipPreview: Int? = nil,
             calendarPage: CalendarPage = .list, topic: WellnessTopic? = nil,
             accessibilityNeeded: Bool = false, notchless: Bool = false, homeEditing: Bool = false,
-            sessionPage: String? = nil, macPage: MacPage = .main
+            sessionPage: String? = nil, macPage: MacPage = .main, utilityPane: UtilityPane = .disk
         ) throws {
             // A pending approval opens the panel whatever `expanded` says;
             // a short canvas would show it cut off.
@@ -35,7 +35,7 @@ public enum SnapshotRenderer {
                 vm, expanded: expanded, tab: tab, section: section, pane: pane, period: period, group: group,
                 timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage, topic: topic,
                 accessibilityNeeded: accessibilityNeeded, notchless: notchless, homeEditing: homeEditing, sessionPage: sessionPage,
-                macPage: macPage, size: size,
+                macPage: macPage, utilityPane: utilityPane, size: size,
                 to: outDir.appendingPathComponent("\(name).png"))
             {
                 written.append(u)
@@ -304,11 +304,14 @@ public enum SnapshotRenderer {
                 }
             }
             if name == "utilities" {
-                // Stand-in readings (`MacStore.sample`): the summary, two of its pages, Island.
+                // Stand-in readings (`MacStore.sample`): every pane, Homebrew's page, Island.
+                var all = vm
+                all.settings.mac.buildFolders = true
                 try add("utilities-expanded-mac", vm, tab: .mac)
-                try add("utilities-expanded-mac-caches", vm, tab: .mac, macPage: .caches)
+                for p in UtilityPane.allCases {
+                    try add("utilities-expanded-mac-\(p.rawValue)", all, tab: .mac, utilityPane: p)
+                }
                 try add("utilities-expanded-mac-brew", vm, tab: .mac, macPage: .brew)
-                try add("utilities-expanded-mac-builds", vm, tab: .mac, macPage: .builds)
                 var island = vm
                 island.settings.appearance.notchStyle = .island
                 try add("island-utilities-expanded-mac", island, tab: .mac)
@@ -585,7 +588,7 @@ public enum SnapshotRenderer {
         timerPane: TimerPane = .focus, clipPreview: Int? = nil,
         calendarPage: CalendarPage = .list, topic: WellnessTopic? = nil, accessibilityNeeded: Bool = false, notchless: Bool = false,
         homeEditing: Bool = false,
-        sessionPage: String? = nil, macPage: MacPage = .main,
+        sessionPage: String? = nil, macPage: MacPage = .main, utilityPane: UtilityPane = .disk,
         nowMs: Int = snapshotNowMs, backdrop: Bool = false,
         zoom: CGFloat = 1, marqueeShift: Int = 0,
         size: CGSize, to url: URL
@@ -607,6 +610,7 @@ public enum SnapshotRenderer {
             audio.start()
             model.audio = audio
             model.primary.macPage = macPage
+            model.primary.utilityPane = utilityPane
         }
         // A view model carries lyrics only while their view is on screen.
         // Set either way: the choice is saved, so a render must not inherit the last one.

@@ -83,7 +83,7 @@ fn wellness(wander: bool) -> Core {
     use litenotch_core::wellness::WellnessDay;
     const MIN: u64 = 60_000;
     let today = litenotch_core::day::day_of(T0, 0);
-    // Minutes of screen time, breaks, refills, app switches, touches,
+    // Minutes of screen time, breaks, drinks (stretches one fewer), app switches, touches,
     // minutes of agent work, the longest run, handed off, ran alone, commits.
     let rows: [[u32; 10]; 14] = [
         [410, 3, 4, 190, 42, 160, 21, 30, 6, 5],
@@ -105,7 +105,8 @@ fn wellness(wander: bool) -> Core {
         let day = WellnessDay {
             screen_ms: u64::from(r[0]) * MIN,
             breaks: r[1],
-            refills: r[2],
+            drinks: r[2],
+            stretches: r[2].saturating_sub(1),
             app_switches: r[3],
             agents: AgentDay {
                 touches: r[4],

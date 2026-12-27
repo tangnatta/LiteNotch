@@ -300,6 +300,35 @@ public enum TimerPane: String, CaseIterable, Equatable {
     var index: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
 
+/// The Utilities tab's sub-pages, one utility each, stepped up and down
+/// like Timer's. A new utility is a case here, its title and its view in
+/// `MacPane.pane`.
+public enum UtilityPane: String, CaseIterable, Equatable {
+    case audio, disk, updates, clean, downloads, builds
+
+    static func title(_ p: UtilityPane) -> String {
+        switch p {
+        case .audio: return "Sound"
+        case .disk: return "Startup disk"
+        case .updates: return "Updates"
+        case .clean: return "Can be cleaned"
+        case .downloads: return "Large downloads"
+        case .builds: return "Build folders"
+        }
+    }
+
+    /// The panes there is something for: Sound only with the audio devices
+    /// read, Build folders only while that setting is on.
+    static func shown(audio: Bool, builds: Bool) -> [UtilityPane] {
+        allCases.filter { ($0 != .audio || audio) && ($0 != .builds || builds) }
+    }
+
+    /// `p`, or the first shown when `p` has gone (its setting turned off).
+    static func current(_ p: UtilityPane, in panes: [UtilityPane]) -> UtilityPane {
+        panes.contains(p) ? p : panes.first ?? .disk
+    }
+}
+
 /// Music's two sub-pages; which one shows is `PanelState.lyricsOpen`.
 public enum MusicPane: CaseIterable, Equatable {
     case cover, lyrics
@@ -687,6 +716,7 @@ public final class PanelState: ObservableObject {
     @Published public var usagePeriod: UsagePeriod = .now
     @Published var usageGroup: UsageGroup = .projects
     @Published public var timerPane: TimerPane = .focus
+    @Published public var utilityPane: UtilityPane = .disk
     /// The clipboard item shown large instead of the list, if any.
     @Published public var clipPreview: Int?
     @Published public var calendarPage: CalendarPage = .list

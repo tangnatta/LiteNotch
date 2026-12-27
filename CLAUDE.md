@@ -1188,6 +1188,15 @@ what was Settings › Day, first in the section: two sections overlapped,
   the same approach Notchy uses (via mediaremote-adapter); it depends on
   private API and may break in a macOS update, in which case nothing shows
   as playing and nothing else is affected.
+  Artwork on resume (`Media::recent_art`): a browser resuming a track
+  after another tab played often sends no artwork again, so the core
+  fills it from the last 8 tracks' artwork (exact title and artist; an
+  empty title neither remembers nor borrows). The first fix remembered one
+  track, and Netflix in between sends its own artwork, which replaced the
+  music's, so the cover was still gone (reported twice, Dec 2026). The
+  helper keeps the 16 newest `art-*` files so a remembered one is still
+  on disk; a file pruned anyway just draws no artwork. Unit-tested; not
+  yet seen in the running app.
   **Seek**: a click, or the end of a drag, on the Music tab's progress bar
   (only there, and only while controllable with a known length) sends
   `media_seek {secs}` once; the core drops anything not finite or outside

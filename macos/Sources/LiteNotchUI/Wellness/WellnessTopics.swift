@@ -4,12 +4,12 @@ import Foundation
 // tested. The numbers are the core's (`ViewModel.wellness`).
 
 public enum WellnessTopic: String, CaseIterable {
-    case screen, wander, breaks, water, decisions, switches
+    case screen, wander, breaks, water, stretch, decisions, switches
     case run, alone, agentTime, output, commits
 
     var isAgents: Bool { [.run, .alone, .agentTime, .output, .commits].contains(self) }
     /// Counts: they fit the half-width card.
-    var isSmall: Bool { [.breaks, .water, .commits].contains(self) }
+    var isSmall: Bool { [.breaks, .water, .stretch, .commits].contains(self) }
     var isBeta: Bool { isAgents && self != .run }
 
     var name: String {
@@ -17,7 +17,8 @@ public enum WellnessTopic: String, CaseIterable {
         case .screen: return "Screen time"
         case .wander: return "Wander"
         case .breaks: return "Breaks"
-        case .water: return "Water and stretch"
+        case .water: return "Water"
+        case .stretch: return "Stretch"
         case .decisions: return "Decisions"
         case .switches: return "App switches"
         case .run: return "Longest agent run"
@@ -34,6 +35,7 @@ public enum WellnessTopic: String, CaseIterable {
         case .wander: return "lightbulb"
         case .breaks: return "figure.walk"
         case .water: return "drop"
+        case .stretch: return "figure.flexibility"
         case .decisions: return "signpost.right"
         case .switches: return "rectangle.2.swap"
         case .run: return "flame"
@@ -48,7 +50,6 @@ public enum WellnessTopic: String, CaseIterable {
     var shortName: String {
         switch self {
         case .run: return "Agent run"
-        case .water: return "Water, stretch"
         default: return name
         }
     }
@@ -58,7 +59,8 @@ public enum WellnessTopic: String, CaseIterable {
         switch self {
         case .screen, .breaks, .decisions, .switches, .commits: return "today"
         case .wander: return "in the tank"
-        case .water: return "refills today"
+        case .water: return "cups today"
+        case .stretch: return "stretches today"
         case .run: return "in one go"
         case .alone: return "of hand-offs today"
         case .agentTime: return "per touch today"
@@ -75,7 +77,8 @@ public enum WellnessTopic: String, CaseIterable {
         case .screen: return "Screen on and unlocked"
         case .wander: return "Drains with screen time, fills while you are away"
         case .breaks: return "Completed breaks"
-        case .water: return "Taps on Drink and Stretch"
+        case .water: return "Taps on Drink"
+        case .stretch: return "Taps on Stretch"
         case .decisions: return "Prompts, approvals, answers and plans"
         case .switches: return "Times another app came to the front"
         case .run: return "Longest work between two messages"
@@ -149,7 +152,8 @@ public enum WellnessPages {
                     WellnessFact(topic: topic, values: [Double(BodyMath.percent($0, nowMs: nowMs))], usual: nil, days: 0)
                 }
             case .breaks: return of(topic, "breaks")
-            case .water: return body?.water != nil || body?.stretch != nil ? of(topic, "refills") : nil
+            case .water: return body?.water != nil ? of(topic, "water") : nil
+            case .stretch: return body?.stretch != nil ? of(topic, "stretch") : nil
             case .decisions: return of(topic, "decisions")
             case .switches: return of(topic, "switches")
             case .run: return of(topic, "agent_run")
@@ -239,8 +243,11 @@ public enum WellnessPages {
         case (.breaks, .down): return ("+{gap} for the set", "Fetching a snack counts. So does staring at a cloud.", .invite)
         case (.breaks, .zero): return ("First one\u{2019}s on us", "Stand up, look far away, come back a legend.", .invite)
         case (.water, .up): return ("Well watered", "Houseplants everywhere are taking notes.", .cheer)
-        case (.water, .usual): return ("Happy houseplant", "Sipping and stretching right on schedule.", .calm)
-        case (.water, _): return ("Sip o\u{2019}clock", "One glass, one stretch. Easy win.", .invite)
+        case (.water, .usual): return ("Happy houseplant", "Sipping right on schedule.", .calm)
+        case (.water, _): return ("Sip o\u{2019}clock", "One glass. Easy win.", .invite)
+        case (.stretch, .up): return ("Bendy legend", "Your spine sends its thanks.", .cheer)
+        case (.stretch, .usual): return ("Loose and limber", "Stretching right on schedule.", .calm)
+        case (.stretch, _): return ("Reach for the sky", "One stretch. Arms up, easy win.", .invite)
         case (.decisions, .up): return ("Brain snack time", "{n} calls today! Batch the next few and treat your brain.", .invite)
         case (.decisions, .usual): return ("Steady captain", "Your usual pace at the wheel.", .calm)
         case (.decisions, _): return ("Light and breezy", "The agents steered, you enjoyed the view.", .cheer)

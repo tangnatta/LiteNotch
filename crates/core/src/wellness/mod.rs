@@ -44,8 +44,11 @@ pub struct WellnessDay {
     pub screen_ms: u64,
     /// Pomodoro breaks completed (not skipped).
     pub breaks: u32,
-    /// Taps on Drink and Stretch.
-    pub refills: u32,
+    /// Taps on Drink. Before Dec 2026 one `refills` counted Drink and
+    /// Stretch together; that key is ignored on load (it cannot be split).
+    pub drinks: u32,
+    /// Taps on Stretch.
+    pub stretches: u32,
     pub app_switches: u32,
     pub agents: AgentDay,
 }
@@ -262,8 +265,12 @@ impl Wellness {
         self.today(now, offset, |d| d.breaks += 1)
     }
 
-    pub fn refill(&mut self, now: u64, offset: i32) -> bool {
-        self.today(now, offset, |d| d.refills += 1)
+    pub fn drink(&mut self, now: u64, offset: i32) -> bool {
+        self.today(now, offset, |d| d.drinks += 1)
+    }
+
+    pub fn stretch(&mut self, now: u64, offset: i32) -> bool {
+        self.today(now, offset, |d| d.stretches += 1)
     }
 
     pub fn app_switch(&mut self, now: u64, offset: i32) -> bool {
@@ -384,10 +391,11 @@ impl Wellness {
 fn series(days: &[WellnessDay]) -> Vec<Series> {
     type Metric = (&'static str, fn(&WellnessDay) -> f64);
     type AgentMetric = (&'static str, fn(&AgentDay) -> Option<f64>);
-    let own: [Metric; 5] = [
+    let own: [Metric; 6] = [
         ("screen", |d| (d.screen_ms / 60_000) as f64),
         ("breaks", |d| d.breaks.into()),
-        ("refills", |d| d.refills.into()),
+        ("water", |d| d.drinks.into()),
+        ("stretch", |d| d.stretches.into()),
         ("switches", |d| d.app_switches.into()),
         ("decisions", |d| d.agents.touches.into()),
     ];

@@ -138,6 +138,7 @@ enum NT {
         case .wander: return levelFull
         case .breaks: hex = 0x66D4CF
         case .water: hex = 0x40C8E0
+        case .stretch: hex = 0xFFB340
         case .decisions: hex = 0xBF5AF2
         case .switches: hex = 0x7D7AFF
         case .run: hex = 0xFF9F0A

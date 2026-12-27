@@ -139,7 +139,7 @@ final class PageKeyTests: XCTestCase {
         XCTAssertEqual(p.calendarPage, .list)
         XCTAssertTrue(p.expanded)
         p.selectTab(.mac)
-        p.macPage = .caches
+        p.macPage = .brew
         p.escapePressed()
         XCTAssertEqual(p.macPage, .main)
         p.selectTab(.clipboard)

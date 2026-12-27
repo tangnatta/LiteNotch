@@ -1,9 +1,10 @@
 import AppKit
 import SwiftUI
 
-// The Utilities tab: summary tiles (sound devices and the startup disk,
-// then macOS updates, Homebrew and what can be cleaned, then Downloads and
-// build folders); each list opens as a page of its own with a back chevron. Shown only while Settings › Utilities › Show Utilities tab is
+// The Utilities tab: one utility per sub-page (`UtilityPane`: sound, the
+// startup disk, updates, what can be cleaned, Downloads, build folders),
+// stepped up and down like Timer's panes; Homebrew's list opens as a page
+// of its own with a back chevron. Shown only while Settings › Utilities › Show Utilities tab is
 // on (`mac.enabled`; the code keeps the old "Mac" names, saved files too).
 
 struct MacTab: View {
@@ -30,7 +31,7 @@ struct MacTab: View {
                         s.mac.buildRoot = path
                         model.send(.setSettings(s))
                     }
-                }, page: $model.macPage)
+                }, page: $model.macPage, pane: model.utilityPane, panes: model.utilityPanes, rail: model)
         } else {
             EmptyState(symbol: "internaldrive", title: "Not available", hint: "")
         }
@@ -52,9 +53,9 @@ struct MacTab: View {
     }
 }
 
-/// A page of the Utilities tab: the summary, or one of its lists.
+/// A page of the Utilities tab: the panes, or Homebrew's list.
 public enum MacPage: Equatable {
-    case main, caches, downloads, builds, brew
+    case main, brew
 }
 
 struct MacPane: View {
@@ -68,19 +69,20 @@ struct MacPane: View {
     var sessions: [String] = []
     var chooseRoot: () -> Void = {}
     @Binding var page: MacPage
+    /// The utility shown on the main page, among `panes`.
+    var pane: UtilityPane = .disk
+    var panes: [UtilityPane] = UtilityPane.allCases
+    /// The panel, for the pane dots and the slide; nil draws the pane alone (tests).
+    var rail: PanelState? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// The summary tiles' heights: two rows of cards and a row of strips fill the tab's 220 pt.
-    static let topHeight: CGFloat = 90
-    static let midHeight: CGFloat = 78
+    /// A list row's height.
     static let stripHeight: CGFloat = 36
 
     var body: some View {
         Group {
             switch page {
-            case .main: NotchScroll { summary }
-            case .caches: subpage("Can be cleaned", total: cleanableTotal) { cleanable }
-            case .downloads: subpage("Large files in Downloads", total: store.bigFiles.reduce(0) { $0 + $1.bytes }) { downloads }
-            case .builds: subpage("Build folders", total: store.builds.reduce(0) { $0 + $1.bytes }) { buildFolders(buildRoot ?? "") }
+            case .main: paned(UtilityPane.current(pane, in: panes))
             case .brew: subpage("Homebrew", total: nil) { homebrew }
             }
         }
@@ -90,32 +92,53 @@ struct MacPane: View {
     private var spots: [CacheSpot] { CacheSpot.all.filter { (store.sizes[$0.id] ?? 0) > 0 } }
     private var cleanableTotal: Int64 { spots.reduce(0) { $0 + (store.sizes[$1.id] ?? 0) } }
 
-    // MARK: Summary
+    // MARK: Panes
 
-    var summary: some View {
-        VStack(alignment: .leading, spacing: NSpace.m) {
-            HStack(spacing: NSpace.m) {
-                if let audio { tile("speaker.wave.2", "Audio", height: Self.topHeight) { AudioRows(devices: audio) } }
-                diskTile
-            }
-            HStack(spacing: NSpace.m) {
-                updatesTile
-                if brew && store.brew != .absent { brewTile }
-                cleanTile
-            }
-            HStack(spacing: NSpace.m) {
-                downloadsStrip
-                if let buildRoot { buildsStrip(buildRoot) }
-            }
+    /// The shown utility, with the pane dots and the slide when in the panel.
+    @ViewBuilder private func paned(_ shown: UtilityPane) -> some View {
+        let page = VStack(alignment: .leading, spacing: NSpace.s) {
+            utility(shown).frame(maxHeight: .infinity)
             if let p = store.problem {
-                Text(verbatim: p).nfont(.caption).foregroundStyle(NT.deny).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: p).nfont(.caption).foregroundStyle(NT.deny).lineLimit(2)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .id(shown)
+        if let rail {
+            page.paneSlide(rail, reduceMotion: reduceMotion)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .clipped()
+                .modifier(
+                    PaneRail(shown: shown, name: UtilityPane.title, model: rail, pages: panes) { to in
+                        rail.showPane(forward: (panes.firstIndex(of: to) ?? 0) > (panes.firstIndex(of: shown) ?? 0)) {
+                            rail.utilityPane = to
+                        }
+                    })
+        } else {
+            page
+        }
+    }
+
+    /// One utility, filling the pane.
+    @ViewBuilder func utility(_ p: UtilityPane) -> some View {
+        switch p {
+        case .audio:
+            if let audio { tile("speaker.wave.2", "Sound", height: .infinity) { AudioRows(devices: audio) } }
+        case .disk: diskTile
+        case .updates:
+            VStack(spacing: NSpace.m) {
+                updatesTile
+                if brew && store.brew != .absent { brewTile }
+            }
+        case .clean: subpage("Can be cleaned", total: cleanableTotal, back: false) { cleanable }
+        case .downloads:
+            subpage("Large files in Downloads", total: store.bigFiles.reduce(0) { $0 + $1.bytes }, back: false) { downloads }
+        case .builds:
+            subpage("Build folders", total: store.builds.reduce(0) { $0 + $1.bytes }, back: false) { buildFolders(buildRoot ?? "") }
+        }
     }
 
     private var diskTile: some View {
-        tile("internaldrive", "Startup disk", height: Self.topHeight) {
+        tile("internaldrive", "Startup disk", height: .infinity) {
             if !store.measuring && store.update != .checking {
                 IconButton(symbol: "arrow.clockwise", label: "Refresh", size: NGlyph.small, frame: 18) {
                     Task { await store.refresh(force: true, brew: brew, battery: battery, builds: buildRoot ?? "") }
@@ -144,7 +167,7 @@ struct MacPane: View {
     }
 
     private var updatesTile: some View {
-        tile("arrow.down.circle", "macOS updates", height: Self.midHeight) {
+        tile("arrow.down.circle", "macOS updates", height: .infinity) {
             figure(updateLine, store.update == .checking || store.update == .failed ? nil : store.checkedAt)
             if store.update == .failed {
                 TextPill(title: "Try again", height: NControl.small) { Task { await store.checkUpdates() } }
@@ -155,49 +178,10 @@ struct MacPane: View {
     }
 
     private var brewTile: some View {
-        tile("mug", "Homebrew", height: Self.midHeight) {
+        tile("mug", "Homebrew", height: .infinity) {
             figure(brewLine, store.brew == .checking ? nil : store.brewCheckedAt)
             if case .outdated(let p) = store.brew, !p.isEmpty {
                 TextPill(title: "Review", height: NControl.small) { page = .brew }
-            }
-        }
-    }
-
-    private var cleanTile: some View {
-        tile("trash", "Can be cleaned", height: Self.midHeight) {
-            if store.measuring && cleanableTotal == 0 {
-                ProgressView().controlSize(.mini)
-            }
-        } content: {
-            figure(cleanableTotal > 0 ? MacText.bytes(cleanableTotal) : "Nothing", nil)
-            TextPill(title: "Review", height: NControl.small) { page = .caches }
-        }
-    }
-
-    private var downloadsStrip: some View {
-        let n = store.bigFiles.count
-        let total = store.bigFiles.reduce(0) { $0 + $1.bytes }
-        return strip(
-            "arrow.down.to.line", "Large downloads",
-            n == 0
-                ? (store.measuring ? "Looking\u{2026}" : "Nothing over \(MacText.bytes(MacText.bigFileMin))")
-                : "\(n) \(n == 1 ? "file" : "files"), \(MacText.bytes(total))"
-        ) {
-            if n > 0 { TextPill(title: "Review", height: NControl.small) { page = .downloads } }
-        }
-    }
-
-    private func buildsStrip(_ root: String) -> some View {
-        let total = store.builds.reduce(0) { $0 + $1.bytes }
-        let place = MacText.visible((root as NSString).abbreviatingWithTildeInPath)
-        return strip(
-            "hammer", "Build folders",
-            root.isEmpty ? "No folder chosen" : store.findingBuilds ? "Looking\u{2026}" : "\(place), \(MacText.bytes(total))"
-        ) {
-            if root.isEmpty || store.builds.isEmpty {
-                TextPill(title: "Choose folder", height: NControl.small) { chooseRoot() }
-            } else {
-                TextPill(title: "Review", height: NControl.small) { page = .builds }
             }
         }
     }
@@ -234,7 +218,7 @@ struct MacPane: View {
         tile(symbol, title, height: height, accessory: { EmptyView() }, content: content)
     }
 
-    /// A summary tile: icon and name on top (something on the right), then its content.
+    /// A tile: icon and name on top (something on the right), then its content.
     private func tile<A: View, C: View>(
         _ symbol: String, _ title: String, height: CGFloat, @ViewBuilder accessory: () -> A, @ViewBuilder content: () -> C
     ) -> some View {
@@ -250,33 +234,18 @@ struct MacPane: View {
             content()
         }
         .padding(.horizontal, NSpace.l).padding(.vertical, NSpace.m)
-        .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
-        .tileBackground(squircle(NB.radiusTile))
-    }
-
-    /// One line of the summary: icon, name over a note, a button.
-    private func strip<B: View>(_ symbol: String, _ title: String, _ note: String, @ViewBuilder button: () -> B) -> some View {
-        HStack(spacing: NSpace.s) {
-            Image(systemName: symbol).glyph(NGlyph.small).foregroundStyle(NT.text2)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: title).nfont(.bodyMedium).foregroundStyle(NT.text1).lineLimit(1)
-                Text(verbatim: note).nfont(.caption).monospacedDigit().foregroundStyle(NT.text2).lineLimit(1).truncationMode(.middle)
-            }
-            Spacer(minLength: NSpace.s)
-            button()
-        }
-        .padding(.horizontal, NSpace.l)
-        .frame(maxWidth: .infinity, minHeight: Self.stripHeight, maxHeight: Self.stripHeight)
+        .frame(maxWidth: .infinity, minHeight: height.isFinite ? height : 0, maxHeight: height, alignment: .topLeading)
         .tileBackground(squircle(NB.radiusTile))
     }
 
     // MARK: Pages
 
     /// A list page: back chevron and title, the total on the right, rows on one tile.
-    private func subpage<C: View>(_ title: String, total: Int64?, @ViewBuilder rows: () -> C) -> some View {
+    /// `back`: a page opened from a pane (Homebrew), not a pane itself.
+    private func subpage<C: View>(_ title: String, total: Int64?, back: Bool = true, @ViewBuilder rows: () -> C) -> some View {
         VStack(alignment: .leading, spacing: NSpace.m) {
             HStack(spacing: NSpace.xs) {
-                BackButton(label: "Back to Utilities") { page = .main }
+                if back { BackButton(label: "Back to Utilities") { page = .main } }
                 Text(verbatim: title).nfont(.title).foregroundStyle(NT.text1).lineLimit(1)
                 Spacer(minLength: NSpace.m)
                 if let total, total > 0 {

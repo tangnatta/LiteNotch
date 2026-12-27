@@ -258,6 +258,20 @@ final class OverflowTests: XCTestCase {
         }
     }
 
+    /// Every Utilities pane and Homebrew's page, with every switch on (Homebrew, battery, build folders).
+    func testEveryUtilitiesPaneFitsThePanel() throws {
+        let (_, p) = try panel("utilities") { OverflowTests.everythingOn(&$0, icons: .sun) }
+        p.app?.mac = .sample()
+        p.app?.audio = AudioDevices(system: StandInAudio(), report: { _ in })
+        XCTAssertEqual(p.utilityPanes, UtilityPane.allCases)
+        for pane in UtilityPane.allCases {
+            p.utilityPane = pane
+            assertFits(MacTab(model: p), "Utilities › \(pane)")
+        }
+        p.macPage = .brew
+        assertFits(MacTab(model: p), "Utilities › Homebrew")
+    }
+
     func testEveryCalendarPageFitsThePanel() throws {
         for name in ["calendar", "calendar-detail", "idle"] {
             let (vm, p) = try panel(name) { $0.settings.calendar.enabled = true }

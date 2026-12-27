@@ -49,8 +49,40 @@ jobs:
       - name: Rust tests
         run: cargo test --locked --workspace
 
+      # One fixed self-signed certificate (secrets SIGNING_P12, base64 of a .p12,
+      # and SIGNING_P12_PASSWORD) so macOS keeps users' permissions across
+      # updates. It goes into a throwaway keychain that the last step deletes.
+      # Without the secrets the release is ad-hoc signed, as before.
+      - name: Signing certificate
+        env:
+          P12: ${{ secrets.SIGNING_P12 }}
+          P12_PASSWORD: ${{ secrets.SIGNING_P12_PASSWORD }}
+        run: |
+          if [ -z "$P12" ]; then echo "::warning::No SIGNING_P12 secret: ad-hoc signing"; exit 0; fi
+          KC="$RUNNER_TEMP/signing.keychain-db"
+          KC_PASS=$(openssl rand -hex 24)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security create-keychain -p "$KC_PASS" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KC_PASS" "$KC"
+          security import "$RUNNER_TEMP/signing.p12" -k "$KC" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "$KC_PASS" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/signing.p12"
+          ID=$(security find-identity -p codesigning "$KC" | awk -F'"' '/"/{print $2; exit}')
+          [ -n "$ID" ] || { echo "no signing identity in SIGNING_P12"; exit 1; }
+          echo "LITENOTCH_SIGN_ID=$ID" >> "$GITHUB_ENV"
+          echo "LITENOTCH_KEYCHAIN=$KC" >> "$GITHUB_ENV"
+
       - name: Build the app
         run: scripts/build-app.sh
+
+      - name: Check the signature
+        if: env.LITENOTCH_SIGN_ID != ''
+        run: |
+          codesign --verify --deep --strict dist/LiteNotch.app
+          # Ad-hoc builds' requirement is a cdhash: a new app to macOS on every release.
+          ! codesign -dr - dist/LiteNotch.app 2>&1 | grep -q 'cdhash' || { echo "still ad-hoc"; exit 1; }
 
       # The shell's test target links the Rust library the build just made.
       - name: Shell tests
@@ -61,6 +93,10 @@ jobs:
 
       - name: Footprint budget
         run: scripts/bench.sh --check
+
+      - name: Remove the signing keychain
+        if: always() && env.LITENOTCH_KEYCHAIN != ''
+        run: security delete-keychain "$LITENOTCH_KEYCHAIN"
 
       - name: Package
         run: |
@@ -120,7 +156,7 @@ jobs:
           ${CHANGES:-See the commit history for this release.}
 
           Install: download the zip, unzip, move LiteNotch to Applications. The app is
-          ad-hoc signed and not notarized, so the first time, allow it under
+          not notarized, so the first time, allow it under
           System Settings > Privacy & Security > Open Anyway.
 
           Homebrew (${CHANNEL}). Newer Homebrew asks you to trust a third-party tap once:

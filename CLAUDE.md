@@ -2371,6 +2371,20 @@ enough. Checked in Chrome at 1512 px and in a 390 px frame; previews sit two to 
   It removes the quarantine flag in `postflight` because the app is not
   notarized; notarization needs a Developer ID certificate.
 - Only Apple silicon is built: every Mac with a notch is Apple silicon.
+- **Signing** (Dec 2026): `build-app.sh` signs with `LITENOTCH_SIGN_ID` (a
+  code-signing identity in the keychain; a self-signed certificate is enough),
+  else ad-hoc. macOS keeps permissions per signing identity: an ad-hoc build's
+  is its cdhash, so every release and every local rebuild asked again for
+  Calendar, Automation, audio capture and Accessibility. The release job imports
+  one fixed self-signed certificate from secrets `SIGNING_P12` (base64 .p12) and
+  `SIGNING_P12_PASSWORD` into a throwaway keychain, checks the signature is no
+  longer cdhash-bound, and deletes the keychain; without the secrets it stays
+  ad-hoc with a warning. The first release signed this way asks users once more;
+  after that, never for an update. Losing the key means one more round for every
+  user; a leaked key lets someone sign an app macOS treats as LiteNotch for those
+  permissions, so it lives only in the secret and the owner's password manager.
+  Use a different certificate for local test builds. Gatekeeper is unchanged
+  (still not notarized; the cask still removes quarantine). Not yet run in CI.
 
 ## End-to-end scenarios
 

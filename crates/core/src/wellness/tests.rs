@@ -24,7 +24,14 @@ fn on() -> Core {
 
 fn front(c: &mut Core, app: &str, now: u64) {
     let bundle_id = Some(app.into());
-    cmd(c, Command::FrontApp { bundle_id }, now);
+    cmd(
+        c,
+        Command::FrontApp {
+            bundle_id,
+            tty: None,
+        },
+        now,
+    );
 }
 
 /// `metric` of today and of yesterday.

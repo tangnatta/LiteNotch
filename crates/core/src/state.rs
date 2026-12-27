@@ -817,6 +817,10 @@ pub enum Command {
     /// the usage gauges of the AI app the user is working in.
     FrontApp {
         bundle_id: Option<String>,
+        /// The device of the tab in front (`ttys003`), when the shell could
+        /// ask the terminal (Terminal, iTerm2, control already allowed).
+        #[serde(default)]
+        tty: Option<String>,
     },
     /// What Anthropic's usage endpoint answered for Claude Code's own login
     /// (the terminal's account): the body, or why there is none. The token
@@ -1335,6 +1339,8 @@ pub struct Core {
     other_copies: (u32, u32),
     /// Bundle id of the frontmost app, from the shell. Not saved.
     front_app: Option<String>,
+    /// The front tab's device, when the shell could tell; memory only.
+    front_tty: Option<String>,
     /// Claude.ai readings by account id. Not saved.
     web_usage: BTreeMap<String, WebReading>,
     /// The desktop app's own status line, if it runs one. Not saved.
@@ -1502,6 +1508,7 @@ impl Core {
             hooks_installed: None,
             other_copies: (0, 0),
             front_app: None,
+            front_tty: None,
             web_usage: BTreeMap::new(),
             desktop_status: None,
             oauth_usage: None,
@@ -2069,7 +2076,7 @@ impl Core {
                     fx.push(Effect::CheckUpdate);
                 }
             }
-            Command::FrontApp { bundle_id } => {
+            Command::FrontApp { bundle_id, tty } => {
                 // Only a plausible bundle id is kept; it never leaves memory.
                 let before = self.front_app.take();
                 self.front_app = bundle_id.filter(|b| {
@@ -2081,6 +2088,7 @@ impl Core {
                 if self.front_app.is_some() && self.front_app != before {
                     self.dirty |= self.wellness.app_switch(now, self.utc_offset_secs);
                 }
+                self.front_tty = tty.filter(|t| crate::agent::valid_tty(t));
             }
             Command::ClaudeOauthUsage { body, error } => {
                 if self.settings.agent.oauth_usage {
@@ -3196,6 +3204,9 @@ impl Core {
             .sessions()
             .iter()
             .filter(|s| s.status != AgentStatus::Ended && s.app.as_deref() == Some(front))
+            // With the front tab known, only a session on that tab counts: a
+            // plain shell tab beside a Claude tab shows the normal notch.
+            .filter(|s| self.front_tty.is_none() || s.tty == self.front_tty)
             .max_by_key(|s| s.last_event_ms);
         // A terminal with no session heard from shows nothing: falling back
         // to Claude put Claude's gauges over every terminal (reported Dec 2026).
@@ -6831,6 +6842,7 @@ mod tests {
             &mut c,
             Command::FrontApp {
                 bundle_id: Some("com.google.antigravity".into()),
+                tty: None,
             },
             now,
         );
@@ -6870,6 +6882,7 @@ mod tests {
             &mut c,
             Command::FrontApp {
                 bundle_id: Some("com.google.GeminiMacOS".into()),
+                tty: None,
             },
             now,
         );
@@ -7031,6 +7044,7 @@ mod tests {
             c,
             Command::FrontApp {
                 bundle_id: Some(app.into()),
+                tty: None,
             },
             T0,
         );
@@ -7259,7 +7273,14 @@ mod tests {
         claude_limits(&mut c);
         front(&mut c, "com.anthropic.claudefordesktop\n");
         assert_eq!(c.view(T0).compact.kind, ActivityKind::Idle);
-        cmd(&mut c, Command::FrontApp { bundle_id: None }, T0);
+        cmd(
+            &mut c,
+            Command::FrontApp {
+                bundle_id: None,
+                tty: None,
+            },
+            T0,
+        );
         assert_eq!(c.gauge_agent(), None);
     }
 
@@ -7326,6 +7347,71 @@ mod tests {
         assert_eq!(finished.action, Some(BannerAction::ReadReply));
         let saved = serde_json::to_string(&c.settings()).unwrap();
         assert!(!saved.contains("done"), "never in saved state");
+    }
+
+    fn front_tab(c: &mut Core, app: &str, tty: Option<&str>) {
+        front(c, app);
+        cmd(
+            c,
+            Command::FrontApp {
+                bundle_id: Some(app.into()),
+                tty: tty.map(Into::into),
+            },
+            T0,
+        );
+    }
+
+    fn tab_session(c: &mut Core, id: &str, tty: &str, at: u64) {
+        c.hook(
+            &json!({"hook_event_name":"UserPromptSubmit","session_id":id,"cwd":"/w",
+                    "litenotch_app":"com.apple.Terminal","litenotch_tty":tty})
+            .to_string(),
+            at,
+        );
+    }
+
+    #[test]
+    fn the_gauges_follow_the_front_tab() {
+        let mut c = core();
+        set(&mut c, |s| s.agent.codex_usage = true);
+        tab_session(&mut c, "s1", "ttys001", T0);
+        tab_session(&mut c, "codex:s2", "ttys002", T0 + 10);
+        let t = "com.apple.Terminal";
+        front_tab(&mut c, t, Some("ttys001"));
+        assert_eq!(c.gauge_agent(), Some(Agent::Claude), "Claude's tab");
+        front_tab(&mut c, t, Some("ttys002"));
+        assert_eq!(c.gauge_agent(), Some(Agent::Codex), "Codex's tab");
+        front_tab(&mut c, t, Some("ttys009"));
+        assert_eq!(c.gauge_agent(), None, "a plain shell tab");
+        front_tab(&mut c, t, None);
+        assert_eq!(
+            c.gauge_agent(),
+            Some(Agent::Codex),
+            "tab unknown: the app's latest session, as before"
+        );
+        front_tab(&mut c, t, Some("ttys001; rm"));
+        assert_eq!(
+            c.gauge_agent(),
+            Some(Agent::Codex),
+            "an invalid device is dropped, so the app rule applies"
+        );
+        front_tab(&mut c, t, Some("ttys001"));
+        c.hook(
+            &json!({"hook_event_name":"SessionEnd","session_id":"s1","cwd":"/w"}).to_string(),
+            T0 + 20,
+        );
+        assert_eq!(c.gauge_agent(), None, "the tab's session ended");
+        // A new session in the tab already in front shows without a re-send.
+        tab_session(&mut c, "s3", "ttys001", T0 + 30);
+        assert_eq!(c.gauge_agent(), Some(Agent::Claude));
+        // Another app in front clears the tab.
+        front(&mut c, "com.mitchellh.ghostty");
+        front(&mut c, t);
+        assert_eq!(
+            c.gauge_agent(),
+            Some(Agent::Claude),
+            "app rule, latest is s3"
+        );
     }
 
     #[test]
@@ -7542,6 +7628,7 @@ mod tests {
             &mut c,
             Command::FrontApp {
                 bundle_id: Some("com.apple.Terminal".into()),
+                tty: None,
             },
             T0,
         );

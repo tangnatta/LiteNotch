@@ -1975,7 +1975,18 @@ what was Settings › Day, first in the section: two sections overlapped,
   with no session heard from there shows none. It used to fall back to
   Claude for a known terminal (`TERMINAL_APPS`, still mirrored in the
   shell for the login reading, checked by `ParityTests`), which put
-  Claude's gauges over every terminal (reported Dec 2026). The closed notch then
+  Claude's gauges over every terminal (reported Dec 2026). In a terminal
+  the gauges also follow the front tab: for Terminal and iTerm2 the shell
+  asks which tab is in front (`AgentAttentionObserver.askFrontTab`, the
+  same script and no-prompt check as `agent_seen`, only while a live
+  session there has a device) and resends `front_app` with its `tty`
+  (`ttys` + 1–4 digits, checked in shell and core); the core then counts
+  only a live session on that tab, so a plain shell tab beside a Claude
+  tab shows the normal notch. Asked again when the app comes forward and
+  when sessions start or end, never on a timer. Where the tab cannot be
+  told (another terminal, control not yet allowed) the app-level rule
+  stays. Switching tabs inside a terminal already in front is not noticed
+  (the same limit as `agent_seen`). The closed notch then
   shows `ActivityKind::Usage` alone: two gauges, the short window left and
   the long one right (`UsageGauge.swift`), a ring with the percentage or a
   bar (`gauge_style`), each marked with its window (`UsageGauge.mark`:
@@ -2740,6 +2751,9 @@ Other vendors' undocumented formats and endpoints (see How it works):
   muting an app, macOS's audio recording question and a denial, a
   Bluetooth switch while muted, the browser helper grouping on real
   processes, the slider against a real device.
+- Usage gauges following the front terminal tab are unit-tested only
+  (core and shell); not yet tried in the running app with real Terminal
+  or iTerm2 tabs.
 - Shortlist from the Notchy comparison, deliberately not built to keep the
   app small: none left. (Listening ports were built in Utilities and the
   file shelf at the owner's request, both Dec 2026; see Shelf above.)

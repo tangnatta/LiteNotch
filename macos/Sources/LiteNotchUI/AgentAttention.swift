@@ -33,6 +33,14 @@ public enum AgentAttention {
         guard let frontTTY else { return sessions }
         return sessions.filter { $0.tty == nil || $0.tty == frontTTY }
     }
+
+    /// Whether to ask `bundleId` which tab is in front for the usage
+    /// gauges: only a terminal that can be asked, and only while one of its
+    /// live sessions has a known device, so nothing is asked for nothing.
+    public static func wantsFrontTab(_ bundleId: String?, in vm: ViewModel?) -> Bool {
+        guard let bundleId, TerminalWindow.frontScript(bundleId: bundleId) != nil, let vm else { return false }
+        return vm.agents.sessions.contains { $0.app == bundleId && $0.status != .ended && $0.tty != nil }
+    }
 }
 
 /// Clears the dot for sessions whose terminal window the user brings forward.
@@ -69,6 +77,7 @@ public final class AgentAttentionObserver {
         ) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             self?.model?.send(.frontApp(bundleId: app?.bundleIdentifier))
+            self?.askFrontTab(app?.bundleIdentifier)
             self?.model?.claudeWeb.appCameForward(app?.bundleIdentifier)
             self?.model?.antigravity.appCameForward(app?.bundleIdentifier)
             self?.cameForward(app?.bundleIdentifier)
@@ -91,6 +100,24 @@ public final class AgentAttentionObserver {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.cameForward(self?.frontmost()) }
             .store(in: &cancellables)
+        // Sessions starting or ending in the terminal already in front: ask
+        // its tab again, so the gauges appear or go without an app switch.
+        model.$view
+            .map { vm in vm?.agents.sessions.filter { $0.status != .ended }.map { "\($0.id) \($0.tty ?? "")" } ?? [] }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.askFrontTab(self?.frontmost()) }
+            .store(in: &cancellables)
+    }
+
+    /// The usage gauges follow the front tab: tell the core its device.
+    /// Without an answer the core keeps the app-level rule.
+    func askFrontTab(_ bundleId: String?) {
+        guard let bundleId, AgentAttention.wantsFrontTab(bundleId, in: model?.view) else { return }
+        frontTTY(bundleId) { [weak self] tty in
+            guard let self, let tty, TerminalWindow.validTTY(tty), self.frontmost() == bundleId else { return }
+            self.model?.send(.frontApp(bundleId: bundleId, tty: tty))
+        }
     }
 
     public func stop() {

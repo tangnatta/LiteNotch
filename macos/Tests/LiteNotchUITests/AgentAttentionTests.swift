@@ -132,6 +132,48 @@ final class AgentAttentionTests: XCTestCase {
         XCTAssertEqual(seen(bridge3), ["x"])
     }
 
+    // MARK: Usage gauges follow the front tab
+
+    private func fronts(_ bridge: MockBridge) -> [String?] {
+        bridge.sentObjects.filter { $0["cmd"] as? String == "front_app" }.map { $0["tty"] as? String }
+    }
+
+    func testTheFrontTabsDeviceIsSentForTheGauges() throws {
+        let (model, bridge) = try make([session("a", .working, tty: "ttys001")], waiting: false)
+        let (o, asked) = observer(model, front: terminal, tty: .some("ttys001"))
+        o.askFrontTab(terminal)
+        XCTAssertEqual(asked(), [terminal])
+        XCTAssertEqual(fronts(bridge), ["ttys001"])
+    }
+
+    func testNothingIsSentWhenTheTabCannotBeToldOrIsNotWanted() throws {
+        let sessions = [session("a", .working, tty: "ttys001"), session("g", .working, app: ghostty, tty: "ttys004")]
+        // No answer, a malformed one, or the app no longer in front.
+        for (front, answer) in [(terminal, nil), (terminal, "ttys1; x"), ("com.other", "ttys001")] as [(String, String?)] {
+            let (model, bridge) = try make(sessions, waiting: false)
+            let (o, _) = observer(model, front: front, tty: .some(answer))
+            o.askFrontTab(terminal)
+            XCTAssertEqual(fronts(bridge), [], "\(front) \(answer ?? "nil")")
+        }
+        // A terminal that cannot be asked, or no live session with a device.
+        let (model, _) = try make(sessions + [session("e", .ended, tty: "ttys002")], waiting: false)
+        let (o, asked) = observer(model, front: ghostty, tty: .some("ttys004"))
+        o.askFrontTab(ghostty)
+        XCTAssertEqual(asked(), [])
+        XCTAssertFalse(AgentAttention.wantsFrontTab(terminal, in: nil))
+        XCTAssertFalse(
+            AgentAttention.wantsFrontTab(
+                terminal,
+                in: model.view.map { vm in
+                    var v = vm
+                    v.agents.sessions = [session("e", .ended, tty: "ttys002"), session("n", .working, tty: nil)]
+                    return v
+                }))
+        XCTAssertEqual(
+            ShellCommand.frontApp(bundleId: terminal, tty: "ttys001").encode(),
+            #"{"bundle_id":"com.apple.Terminal","cmd":"front_app","tty":"ttys001"}"#)
+    }
+
     func testNothingHappensWithoutADotOrForAnUnrelatedApp() throws {
         let (quiet, bridge) = try make([session("a", tty: "ttys001")], waiting: false)
         let (o, asked) = observer(quiet, tty: .some("ttys001"))

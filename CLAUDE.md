@@ -1098,7 +1098,16 @@ what was Settings › Day, first in the section: two sections overlapped,
   recolouring in the same step; everything else is set still. Every line
   is laid out in the `.lyric` font and the others scaled to `.lyricDim`'s
   size (`SyncedLyrics.dimScale`), so nothing reflows. The current line sits
-  30 % down (`target`). A two-finger scroll over the lines moves them by
+  30 % down (`target`). **Intro note** (asked for, Dec 2026): when the
+  first line starts after 0 ms, `LyricsText.withIntro` puts an empty line
+  at 0 ms in front, drawn as a grey ♪ at full size where the current line
+  sits (an empty current line keeps the grey, `color`), so the intro shows
+  the lyrics are working; the first line then glides in as any other.
+  Shell only, no extra wake-up. Intro only: gaps between lines get no note
+  of their own, since the line end is not in the shell (`end_ms` is not
+  sent) and LRC files already mark long gaps with an empty line, drawn the
+  same. Tested (`LyricsTests`) and in an off-screen render; not seen in the
+  running app. A two-finger scroll over the lines moves them by
   hand (`offset(by:)`) until the next line takes them back; `room` tells
   the sub-page swipe whether they can still scroll. Reduce Motion: they
   jump and only the colours cross-fade (0.2 s, `NMotion.fadeSecs`). Before,

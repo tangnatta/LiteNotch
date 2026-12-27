@@ -168,8 +168,11 @@ extension NotchGeometry {
     /// Space between an island wing's content and the capsule's round end.
     public static let islandWingPadding: CGFloat = 7
     /// Height of the island panel's tab bar (it no longer shares a row
-    /// with the notch).
-    public static let islandHeaderHeight: CGFloat = 32
+    /// with the notch), with `islandHeaderTop` of it above the icons.
+    public static let islandHeaderHeight: CGFloat = 32 + islandHeaderTop
+    /// Room above the island panel's tab bar: flush with the top edge the
+    /// icons looked cramped against the rounded corner (Dec 2026).
+    public static let islandHeaderTop: CGFloat = 8
 
     /// Width of one island wing: narrower than the attached ones.
     public static func islandWingWidth(for compact: CompactView) -> CGFloat {
@@ -671,7 +674,7 @@ public struct NotchLayout: Equatable {
         case .expanded:
             return CGSize(
                 width: NotchGeometry.expandedSize.width,
-                height: top(for: .expanded) + NotchGeometry.expandedSize.height)
+                height: top(for: .expanded) + NotchGeometry.expandedSize.height + NotchGeometry.islandHeaderTop)
         }
     }
 

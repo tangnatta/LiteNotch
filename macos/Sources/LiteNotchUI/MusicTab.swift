@@ -149,6 +149,15 @@ enum LyricsText {
         lines.lastIndex { ($0.atMs ?? .max) <= posMs }
     }
 
+    /// Synced lines with a ♪ line (empty text) at 0 ms in front when the first
+    /// line starts later, so the intro shows the lyrics are there, just not yet.
+    /// Intro only: gaps between lines are left alone (LRC files mark long ones
+    /// with an empty line already, which draws the same ♪).
+    static func withIntro(_ lines: [LyricsView.Line]) -> [LyricsView.Line] {
+        guard let first = lines.first?.atMs, first > 0 else { return lines }
+        return [LyricsView.Line(atMs: 0, text: "")] + lines
+    }
+
     /// The song's position at wall time `nowMs`.
     static func position(_ m: MediaView, nowMs: Int) -> Int {
         let p = m.positionMs ?? 0
@@ -219,10 +228,11 @@ struct LyricsPage: View {
     @ViewBuilder private var words: some View {
         let l = vm.lyrics
         if let l, l.state == .synced, !l.lines.isEmpty {
-            TimelineView(ChangeSchedule(timesMs: snapshot ? [] : LyricsText.changeTimes(l.lines, media: media))) { ctx in
+            let lines = LyricsText.withIntro(l.lines)
+            TimelineView(ChangeSchedule(timesMs: snapshot ? [] : LyricsText.changeTimes(lines, media: media))) { ctx in
                 SyncedLyrics(
-                    lines: l.lines, media: media,
-                    current: LyricsText.current(l.lines, posMs: LyricsText.position(media, nowMs: clock.ms(ctx.date))))
+                    lines: lines, media: media,
+                    current: LyricsText.current(lines, posMs: LyricsText.position(media, nowMs: clock.ms(ctx.date))))
             }
         } else if let l, l.state == .plain {
             NotchScroll {
@@ -278,7 +288,7 @@ struct SyncedLyrics: View {
                 ForEach(from..<min(lines.count, from + 8), id: \.self) { i in
                     VText(lines[i].text.isEmpty ? "\u{266A}" : lines[i].text)
                         .nfont(.lyric)
-                        .foregroundStyle(i == current ? NT.text1 : NT.text3)
+                        .foregroundStyle(i == current && !lines[i].text.isEmpty ? NT.text1 : NT.text3)
                         .fixedSize(horizontal: false, vertical: true)
                         .scaleEffect(i == current ? 1 : Self.dimScale, anchor: .leading)
                 }
@@ -495,7 +505,8 @@ final class LyricsStackNSView: NSView {
     /// A current line with word stamps is drawn whole by `WordFillLayer`
     /// (grey and the sung copy from one TextKit layout), so its own text goes clear.
     private static func color(_ i: Int, _ s: Spec) -> CGColor {
-        guard i == s.current else { return s.off }
+        // A ♪ line (empty text) stays grey even when current: nothing is sung yet.
+        guard i == s.current, !s.lines[i].text.isEmpty else { return s.off }
         return s.lines[i].words.isEmpty ? s.on : .clear
     }
 

@@ -44,6 +44,92 @@ final class LyricsTests: XCTestCase {
         XCTAssertNil(LyricsText.current([LyricsView.Line(atMs: nil, text: "plain")], posMs: 5))
     }
 
+    /// Asked for (Dec 2026): before the first line a grey ♪ stands where the
+    /// current line goes, so the user sees the lyrics are working.
+    func testTheIntroShowsANoteUntilTheFirstLine() throws {
+        let intro = LyricsText.withIntro(lines)
+        XCTAssertEqual(intro.count, 4)
+        XCTAssertEqual(intro[0], LyricsView.Line(atMs: 0, text: ""))
+        XCTAssertEqual(LyricsText.current(intro, posMs: 0), 0, "start of the song")
+        XCTAssertEqual(LyricsText.current(intro, posMs: 9_999), 0, "just before the first line")
+        XCTAssertEqual(LyricsText.current(intro, posMs: 10_000), 1, "exactly at it")
+        XCTAssertEqual(LyricsText.current(intro, posMs: 10_001), 1, "after it")
+        // Seeking back into the intro brings the note back.
+        XCTAssertEqual(LyricsText.current(intro, posMs: 3_000), 0)
+
+        // Paused in the intro: no wake-ups, still the note.
+        var m = try XCTUnwrap(fixture("media").media)
+        m.positionMs = 4_000
+        m.positionAtMs = 1_000_000
+        m.playing = false
+        XCTAssertEqual(LyricsText.changeTimes(intro, media: m), [])
+        XCTAssertEqual(LyricsText.current(intro, posMs: LyricsText.position(m, nowMs: 2_000_000)), 0)
+        // Playing: the note adds no wake-up of its own.
+        m.playing = true
+        XCTAssertEqual(LyricsText.changeTimes(intro, media: m), LyricsText.changeTimes(lines, media: m))
+
+        // A first line at 0 ms, plain lyrics and no lines get no note.
+        let atZero = [LyricsView.Line(atMs: 0, text: "go")] + lines
+        XCTAssertEqual(LyricsText.withIntro(atZero), atZero)
+        let plain = [LyricsView.Line(atMs: nil, text: "plain")]
+        XCTAssertEqual(LyricsText.withIntro(plain), plain)
+        XCTAssertEqual(LyricsText.withIntro([]), [])
+
+        // Word-synced songs too; the first line keeps its words.
+        var worded = LyricsView.Line(atMs: 2_000, text: "Never gonna")
+        worded.words = [LyricsView.Word(atMs: 2_000, text: "Never "), LyricsView.Word(atMs: 2_400, text: "gonna")]
+        let w = LyricsText.withIntro([worded])
+        XCTAssertEqual(w.count, 2)
+        XCTAssertEqual(w[1], worded)
+        XCTAssertTrue(w[0].words.isEmpty)
+    }
+
+    func testTheNoteIsDrawnGreyAndFullSizeThenTheFirstLineGlidesIn() throws {
+        let m = try XCTUnwrap(fixture("media").media)
+        var worded = LyricsView.Line(atMs: 2_000, text: "Never gonna")
+        worded.words = [LyricsView.Word(atMs: 2_000, text: "Never "), LyricsView.Word(atMs: 2_400, text: "gonna")]
+        let intro = LyricsText.withIntro([worded, LyricsView.Line(atMs: 6_000, text: "give you up")])
+        let v = LyricsStackNSView(frame: CGRect(x: 0, y: 0, width: 300, height: 180))
+        let white = CGColor(gray: 1, alpha: 1), grey = CGColor(gray: 0.5, alpha: 1)
+        var spec = LyricsStackNSView.Spec(
+            lines: intro, current: 0, media: m, nowMs: 0, reduced: false, on: white, off: grey, fill: white)
+        v.configure(spec)
+        let content = try XCTUnwrap(v.layer?.sublayers?.first)
+        let layers = try XCTUnwrap(content.sublayers as? [CATextLayer])
+        let note = try XCTUnwrap(layers.first { ($0.string as? String) == "\u{266A}" })
+        XCTAssertEqual(note.foregroundColor, grey, "grey like a line still to come")
+        XCTAssertTrue(CATransform3DIsIdentity(note.transform), "where the current line sits")
+        XCTAssertTrue(note.sublayers?.isEmpty ?? true, "no word fill on the note")
+
+        spec.current = 1
+        v.configure(spec)
+        XCTAssertNotNil(content.animation(forKey: "position"), "the first line glides in")
+        XCTAssertEqual(note.transform.m11, SyncedLyrics.dimScale, accuracy: 0.001)
+        let first = try XCTUnwrap(layers.first { ($0.string as? String) == "Never gonna" })
+        XCTAssertTrue(first.sublayers?.first is WordFillLayer)
+    }
+
+    func testTheIntroRendersForTheUser() throws {
+        let model = AppModel(bridge: MockBridge())
+        var vm = try fixture("lyrics")
+        model.apply(vm)
+        var media = try XCTUnwrap(vm.media)
+        media.positionMs = 0
+        media.playing = false
+        let page = LyricsPage(vm: vm, media: media, model: model.primary)
+        let r = ImageRenderer(
+            content: page.frame(width: 560, height: 220).background(Color.black).environment(\.colorScheme, .dark).environment(
+                \.isSnapshot, true))
+        r.scale = 2
+        let img = try XCTUnwrap(r.nsImage)
+        if let dir = ProcessInfo.processInfo.environment["LITENOTCH_LYRIC_PNG"],
+            let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+            let png = rep.representation(using: .png, properties: [:])
+        {
+            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("lyrics-intro.png"))
+        }
+    }
+
     func testOnlyTheNextLinesWakeTheViewAndNothingWhilePaused() throws {
         var m = try XCTUnwrap(fixture("media").media)
         m.positionMs = 15_000

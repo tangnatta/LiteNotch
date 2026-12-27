@@ -993,6 +993,7 @@ struct ExpandedView: View {
                     .padding(.bottom, NPanel.bottomInset)
             } else {
                 TabBar(model: model, ear: ear)
+                    .padding(.top, model.layout.island ? NotchGeometry.islandHeaderTop : 0)
                     .frame(height: headerHeight)
                     .zIndex(1)
                 if let vm {

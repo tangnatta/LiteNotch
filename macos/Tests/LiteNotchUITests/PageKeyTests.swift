@@ -196,6 +196,10 @@ final class PageKeyTests: XCTestCase {
         XCTAssertTrue(p.pageKey(.down))
         XCTAssertEqual(p.listSelection, MixerText.outputRow)
         XCTAssertTrue(p.pageKey(.down))
+        XCTAssertEqual(p.listSelection, MixerText.inputRow)
+        XCTAssertTrue(p.pageKey(.space), "Space mutes the microphone")
+        XCTAssertEqual(fake.micMuted, true)
+        XCTAssertTrue(p.pageKey(.down))
         XCTAssertEqual(p.listSelection, "com.apple.Music")
         XCTAssertTrue(p.pageKey(.space))
         XCTAssertEqual(mixer.muted, ["com.apple.Music"])
@@ -215,7 +219,7 @@ final class PageKeyTests: XCTestCase {
         fake.procs = []
         mixer.read()
         p.utilityPane = .mixer
-        XCTAssertEqual(p.listIDs(), [MixerText.outputRow])
+        XCTAssertEqual(p.listIDs(), [MixerText.outputRow, MixerText.inputRow])
     }
 
     func testUtilitiesKeysAreOffWhileUtilitiesIs() throws {

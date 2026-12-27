@@ -1663,6 +1663,16 @@ what was Settings › Day, first in the section: two sections overlapped,
   closed and nothing muted. No timer, so no bench scenario. Keys on the page:
   ↑ ↓ walk the output and the apps and past either end go to the next page,
   Space mutes or unmutes the selected row (the output when none).
+  **Microphone** (Dec 2026): after the output, a row for the default input
+  device: its name, a slider (input-scope
+  `kAudioHardwareServiceDeviceProperty_VirtualMainVolume`) and a mute
+  (input-scope `kAudioDevicePropertyMute`), Space on it mutes. A device
+  whose volume macOS cannot set (`AudioObjectIsPropertySettable`; some USB
+  and Bluetooth mics) shows no slider and says so; no input device, no
+  row. A refused change says "Could not change the microphone." The
+  default input device, its volume and mute join the same listeners
+  (`watch`), no polling. Unit-tested with the fake; not tried in the
+  running app or with a real mic.
   **Per-app volume** (Dec 2026): a slider per app (`VolumeMixer.setLevel`,
   `levels`, not saved). Below 100 % and not muted (`MixerText.needsScale`)
   the app gets a muted private tap like Mute's, added to a private

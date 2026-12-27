@@ -33,6 +33,24 @@ final class FakeMixer: MixerSystem {
     func setVolume(_ v: Float) { vol = v }
     func outputMuted() -> Bool? { outMuted }
     func setOutputMuted(_ on: Bool) { outMuted = on }
+    var input: AudioObjectID? = 7
+    var micVol: Float? = 0.5
+    var micMuted: Bool? = false
+    var refuseInput = false
+    func inputDevice() -> AudioObjectID? { input }
+    func inputName() -> String? { input.map { "Mic \($0)" } }
+    func inputVolume() -> Float? { input == nil ? nil : micVol }
+    func setInputVolume(_ v: Float) -> Bool {
+        if refuseInput { return false }
+        micVol = v
+        return true
+    }
+    func inputMuted() -> Bool? { input == nil ? nil : micMuted }
+    func setInputMuted(_ on: Bool) -> Bool {
+        if refuseInput { return false }
+        micMuted = on
+        return true
+    }
     /// Scaling taps alive now: their objects and gain (gain-0 mute taps are in `live`).
     var scaled: [AudioObjectID: (objects: [AudioObjectID], gain: Float)] = [:]
     var unscaled: [AudioObjectID] = []
@@ -98,7 +116,7 @@ final class MixerTests: XCTestCase {
         m.show()
         XCTAssertEqual(m.apps.map(\.name), ["Google Chrome", "Music"], "by name; silent Safari left out")
         XCTAssertEqual(m.apps.first?.objects, [2, 3], "the renderer joins Chrome")
-        XCTAssertEqual(m.rowIDs, [MixerText.outputRow, "com.google.Chrome", "com.apple.Music"])
+        XCTAssertEqual(m.rowIDs, [MixerText.outputRow, MixerText.inputRow, "com.google.Chrome", "com.apple.Music"])
         XCTAssertEqual(m.outputName, "Device 1", "the device's name is cleaned")
     }
 
@@ -179,6 +197,65 @@ final class MixerTests: XCTestCase {
         XCTAssertEqual(f.removed.count, 1, "unmuting twice removes nothing more")
         m.setMuted("com.nobody", true)
         XCTAssertEqual(f.made, 1, "an app not listed cannot be muted")
+    }
+
+    func testMicrophoneVolumeSetsAndClamps() {
+        let (f, m) = setup()
+        m.show()
+        XCTAssertEqual(m.inputName, "Mic 7")
+        XCTAssertEqual(m.inputVolume, 0.5)
+        m.setInputVolume(1.7)
+        XCTAssertEqual(f.micVol, 1)
+        m.setInputVolume(-3)
+        XCTAssertEqual(f.micVol, 0)
+        m.setInputVolume(.nan)
+        XCTAssertEqual(m.inputVolume, 0)
+        XCTAssertEqual(m.rowIDs.prefix(2), [MixerText.outputRow, MixerText.inputRow])
+    }
+
+    func testAMicrophoneWithoutVolumeShowsNoSlider() {
+        let (f, m) = setup()
+        f.micVol = nil
+        m.show()
+        XCTAssertEqual(m.inputName, "Mic 7", "the row is still there")
+        XCTAssertNil(m.inputVolume)
+        f.input = nil
+        m.read()
+        XCTAssertNil(m.inputName, "no input device: no row")
+        XCTAssertEqual(m.rowIDs.first, MixerText.outputRow)
+        XCTAssertFalse(m.rowIDs.contains(MixerText.inputRow))
+    }
+
+    func testANewMicrophoneIsFollowed() {
+        let (f, m) = setup()
+        m.show()
+        f.input = 9
+        f.micVol = 0.25
+        f.changed?()
+        XCTAssertEqual(m.inputName, "Mic 9")
+        XCTAssertEqual(m.inputVolume, 0.25)
+    }
+
+    func testMicrophoneMuteToggles() {
+        let (f, m) = setup()
+        m.show()
+        m.toggle(MixerText.inputRow)
+        XCTAssertEqual(f.micMuted, true)
+        XCTAssertTrue(m.inputMuted)
+        m.toggle(MixerText.inputRow)
+        XCTAssertFalse(m.inputMuted)
+        XCTAssertEqual(f.made, 0, "the microphone's mute makes no tap")
+    }
+
+    func testARefusedMicrophoneChangeSaysSo() {
+        let (f, m) = setup()
+        m.show()
+        f.refuseInput = true
+        m.setInputVolume(0.9)
+        XCTAssertEqual(m.inputVolume, 0.5, "unchanged")
+        XCTAssertEqual(m.problem, MixerText.inputFailed)
+        m.toggle(MixerText.inputRow)
+        XCTAssertFalse(m.inputMuted)
     }
 
     /// Reported: Mute did nothing. A bare muted tap mutes only while a device

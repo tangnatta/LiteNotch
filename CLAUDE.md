@@ -2225,7 +2225,17 @@ what was Settings › Day, first in the section: two sections overlapped,
 Its previews are the README's GIFs; `scripts/previews.sh` also writes a
 `<name>-island.gif` of each (Island, no notch), and the page picks one from
 the screen's shape (a notched MacBook is about 0.648 as tall as wide) with a
-Notch / No notch switch that is remembered. An interactive demo
+Notch / No notch switch that is remembered. The previews are drawn in Liquid
+Glass (Dec 2026): `PreviewRenderer` sets the material to glass and
+`SnapshotRenderer.write(liveGlass:)` hosts each frame in a window past the
+edge of the displays and captures it (`WindowShot`, the `CardShots` trick),
+since `ImageRenderer` draws no glass; without macOS 26 they come out Solid.
+The closed notch beside a camera stays black, as in the app. A capture now
+and then catches the glass still settling, so a GIF can come out several MB
+(once 6.6 MB against 0.34 MB); render again when one is over about 1.5 MB.
+Scenes for Wellness, Utilities (stand-in readings) and the Shelf were added
+then; Notes has none (it needs Apple Notes), nor do keyboard and swipes.
+An interactive demo
 (`demo.html`) was built and not published (Dec 2026): it did not work well
 enough. Checked in Chrome at 1512 px and in a 390 px frame; previews sit two to a row (three made the panel text unreadable), and on phones say they enlarge on tap.
 

@@ -607,7 +607,7 @@ public enum SnapshotRenderer {
         homeEditing: Bool = false,
         sessionPage: String? = nil, macPage: MacPage = .main, utilityPane: UtilityPane = .overview,
         shelf: FileShelfStore? = nil, nowMs: Int = snapshotNowMs, backdrop: Bool = false,
-        zoom: CGFloat = 1, marqueeShift: Int = 0,
+        zoom: CGFloat = 1, marqueeShift: Int = 0, liveGlass: Bool = false,
         size: CGSize, to url: URL
     ) throws -> URL? {
         let model = AppModel(bridge: MockBridge())
@@ -660,13 +660,41 @@ public enum SnapshotRenderer {
             .scaleEffect(zoom, anchor: .top)
             .frame(width: size.width, height: size.height, alignment: .top)
             .background(backdrop ? AnyView(PreviewRenderer.backdrop) : AnyView(Color(white: 0.5)))
-        let renderer = ImageRenderer(content: root)
-        renderer.scale = 2
-        guard let cg = renderer.cgImage else { return nil }
+        let cg: CGImage
+        if liveGlass {
+            guard let shot = WindowShot.capture(root, size: size) else { return nil }
+            cg = shot
+        } else {
+            let renderer = ImageRenderer(content: root)
+            renderer.scale = 2
+            guard let shot = renderer.cgImage else { return nil }
+            cg = shot
+        }
         let rep = NSBitmapImageRep(cgImage: cg)
         guard let data = rep.representation(using: .png, properties: [:]) else { return nil }
         try data.write(to: url)
         return url
+    }
+}
+
+/// A view drawn by the window server, so Liquid Glass shows (`ImageRenderer`
+/// never draws it): hosted in a window past the edge of every display and
+/// captured from there. The same trick as the social card's `CardShots`.
+@MainActor
+enum WindowShot {
+    static func capture<V: View>(_ view: V, size: CGSize) -> CGImage? {
+        let win = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        win.ignoresMouseEvents = true
+        win.contentView = NSHostingView(rootView: view)
+        let x = (NSScreen.screens.map(\.frame.maxX).max() ?? 0) + 4000
+        win.setFrameOrigin(CGPoint(x: x, y: 0))
+        win.orderFrontRegardless()
+        defer { win.orderOut(nil) }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        // Gone from the SDK headers, still the one call that captures our own window at once.
+        typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+        return unsafeBitCast(sym, to: Capture.self)(.null, 1 << 3, UInt32(win.windowNumber), 1 | 1 << 3)?.takeRetainedValue()
     }
 }
 

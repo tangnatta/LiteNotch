@@ -26,6 +26,9 @@ public enum PreviewRenderer {
         /// Words a scrolling title moves on per frame (it scrolls in the
         /// app; a still frame would cut it off).
         var scroll = 0
+        var utilityPane: UtilityPane = .overview
+        var topic: WellnessTopic?
+        var shelf: FileShelfStore?
     }
 
     /// A closed notch is a thin strip in a 680 pt wide frame; enlarged it
@@ -61,7 +64,18 @@ public enum PreviewRenderer {
         // Each scene twice: beside a notch, and as the Island on a display
         // without one (`<name>-island`), so the site can show the visitor's
         // own Mac. Appearance already shows both.
-        let base = try scenes(load)
+        // Every shot in Liquid Glass, drawn by the window server
+        // (`WindowShot`); without macOS 26 they fall back to Solid.
+        let glass = GlassSupport.available
+        let base = try scenes(load).map { scene in
+            var s = scene
+            s.shots = s.shots.map { shot in
+                var t = shot
+                if glass { t.vm.settings.appearance.material = .glass }
+                return t
+            }
+            return s
+        }
         let islands = base.filter { $0.name != "appearance" }.map { scene in
             var s = scene
             s.name += "-island"
@@ -89,9 +103,10 @@ public enum PreviewRenderer {
                     _ = try SnapshotRenderer.write(
                         shot.vm, expanded: shot.expanded, tab: shot.tab, section: shot.section,
                         pane: shot.pane, timerPane: shot.timerPane, clipPreview: shot.clipPreview,
-                        calendarPage: shot.calendarPage, notchless: shot.notchless,
+                        calendarPage: shot.calendarPage, topic: shot.topic, notchless: shot.notchless,
+                        utilityPane: shot.utilityPane, shelf: shot.shelf,
                         nowMs: clock, backdrop: true,
-                        zoom: open ? 1 : scene.zoom, marqueeShift: shot.scroll * i,
+                        zoom: open ? 1 : scene.zoom, marqueeShift: shot.scroll * i, liveGlass: glass,
                         size: CGSize(width: 680, height: scene.height), to: url)
                 }
             }
@@ -117,6 +132,12 @@ public enum PreviewRenderer {
         let move = try load("peek-move")
         let quote = try load("peek-quote")
         let limits = try load("usage-gauges")
+        let lyrics = try load("lyrics")
+        let wellness = try load("wellness")
+        let utilities = try load("utilities")
+        let level = try load("peek-level")
+        var shelfOn = idle
+        shelfOn.settings.shelf.enabled = true
         let now = SnapshotRenderer.snapshotNowMs
         // The warning fixture is taken 20 minutes into a 25-minute focus.
         let fiveLeft = now - 90_000 + 20 * 60_000 + 1000
@@ -285,6 +306,29 @@ public enum PreviewRenderer {
                 shots: [
                     Shot(vm: media, secs: 2, expanded: false),
                     Shot(vm: media, secs: 3, tab: .music),
+                    Shot(vm: lyrics, secs: 3, tab: .music),
+                ]),
+            Scene(
+                name: "wellness",
+                shots: [
+                    Shot(vm: wellness, secs: 3, tab: .wellness),
+                    Shot(vm: wellness, secs: 3, tab: .wellness, topic: .alone),
+                ]),
+            // Stand-in readings (`MacStore.sample`): nothing on this Mac is read.
+            Scene(
+                name: "utilities",
+                shots: [
+                    Shot(vm: utilities, secs: 2, tab: .mac),
+                    Shot(vm: utilities, secs: 3, tab: .mac, utilityPane: .mixer),
+                    Shot(vm: utilities, secs: 2, tab: .mac, utilityPane: .ports),
+                    Shot(vm: utilities, secs: 2, tab: .mac, utilityPane: .disk),
+                    Shot(vm: level, secs: 2, expanded: false),
+                ]),
+            Scene(
+                name: "shelf",
+                shots: [
+                    Shot(vm: shelfOn, secs: 2, tab: .shelf, shelf: FileShelfStore(file: nil)),
+                    Shot(vm: shelfOn, secs: 3, tab: .shelf, shelf: .sample(count: 4, pick: 1)),
                 ]),
             // Focus, a meeting agenda and a countdown: the Timer tab's three panes.
             Scene(

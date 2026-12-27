@@ -402,6 +402,9 @@
         0
       ]
     },
+    "mixer": {
+      "apps": []
+    },
     "shelf": {
       "enabled": false
     },

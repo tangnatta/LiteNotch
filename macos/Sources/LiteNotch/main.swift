@@ -74,6 +74,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let mixer = VolumeMixer(system: CoreAudioMixer())
                 let eq = Equalizer(system: CoreAudioEqualizer())
                 mixer.onTaps = { [weak eq] in eq?.exclude($0) }
+                mixer.onSave = { [weak model] apps in
+                    guard var s = model?.view?.settings else { return }
+                    s.mixer.apps = apps
+                    model?.send(.setSettings(s))
+                }
+                if let s = model.view?.settings.mixer.apps { mixer.load(s) }
                 model.mixer = mixer
                 model.equalizer = eq
                 if let s = model.view?.settings.eq { eq.set(s) }

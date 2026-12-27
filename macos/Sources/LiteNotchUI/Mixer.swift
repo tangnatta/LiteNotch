@@ -127,6 +127,9 @@ public enum MixerText {
     /// An app needs the scaling tap only below full level and while not muted
     /// (a mute tap silences it already).
     public static func needsScale(_ level: Float, muted: Bool) -> Bool { !muted && clamp(level) < 1 }
+
+    /// Most apps remembered (`settings.mixer.apps`); the core keeps the same cap.
+    public static let maxSaved = 50
 }
 
 public enum MixerError: Error, Equatable {
@@ -170,6 +173,13 @@ public protocol MixerSystem: AnyObject {
     func unwatch()
 }
 
+/// What the user set for one app; the defaults are 100 %, unmuted.
+public struct AppPref: Equatable {
+    public var level: Float = 1
+    public var muted = false
+    public var isDefault: Bool { level >= 1 && !muted }
+}
+
 @MainActor
 public final class VolumeMixer: ObservableObject {
     @Published public private(set) var apps: [MixerApp] = []
@@ -180,21 +190,30 @@ public final class VolumeMixer: ObservableObject {
     @Published public private(set) var inputName: String?
     @Published public private(set) var inputVolume: Float?
     @Published public private(set) var inputMuted = false
-    /// App ids muted now.
-    @Published public private(set) var muted: Set<String> = []
-    /// Each app's own level, 0...1, for the apps not at 100 %.
-    @Published public private(set) var levels: [String: Float] = [:]
+    /// What each app is set to, by app id (bundle id, or `pid:N` kept for this run only).
+    @Published public private(set) var prefs: [String: AppPref] = [:]
     /// What went wrong last, shown on the page; nil when all is well.
     @Published public private(set) var problem: String?
     /// The last mute was refused: the card says the permission is needed.
     @Published public private(set) var needsPermission = false
     /// The app waiting for the user to read `MixerText.explain` before its first mute.
     @Published public var pendingMute: String?
+    /// Called with the list to save in `settings.mixer.apps` after the user changes an app.
+    public var onSave: (([MixerAppSetting]) -> Void)?
 
+    private struct Tap {
+        var tap: AudioObjectID
+        var objects: [AudioObjectID]
+        var gain: Float
+    }
     private let system: MixerSystem
     private let defaults: UserDefaults
-    private var taps: [String: (tap: AudioObjectID, objects: [AudioObjectID])] = [:]
-    private var scalers: [String: (tap: AudioObjectID, objects: [AudioObjectID])] = [:]
+    /// Gain-0 taps of muted apps; `scalers`, of apps below 100 %.
+    private var taps: [String: Tap] = [:]
+    private var scalers: [String: Tap] = [:]
+    /// App ids by their last change, oldest first: the order they are saved in.
+    private var order: [String] = []
+    private var saved: [MixerAppSetting] = []
     private var viewers = 0
     private var watching = false
     private var device: AudioObjectID?
@@ -208,13 +227,18 @@ public final class VolumeMixer: ObservableObject {
 
     public var explained: Bool { defaults.bool(forKey: Self.explainedKey) }
 
+    /// App ids set to muted.
+    public var muted: Set<String> { Set(prefs.filter { $0.value.muted }.keys) }
+    /// Each app's own level, 0...1, for the apps not at 100 %.
+    public var levels: [String: Float] { prefs.compactMapValues { $0.level < 1 ? $0.level : nil } }
+
     /// The page or its card came on screen.
     public func show() {
         viewers += 1
         read()
     }
 
-    /// It went away; listening stops unless an app is muted.
+    /// It went away; listening stops unless an app is set.
     public func hide() {
         viewers = max(0, viewers - 1)
         updateWatch()
@@ -224,6 +248,20 @@ public final class VolumeMixer: ObservableObject {
 
     public func icon(_ app: MixerApp) -> NSImage? { system.icon(app.pid) }
 
+    /// What was saved (`settings.mixer.apps`), from every view model; acts only on a change.
+    public func load(_ list: [MixerAppSetting]) {
+        guard list != saved else { return }
+        saved = list
+        // This run's `pid:` choices are never saved, so they stay.
+        prefs = prefs.filter { $0.key.hasPrefix("pid:") }
+        order = order.filter { $0.hasPrefix("pid:") }
+        for s in list where !s.bundleId.isEmpty {
+            prefs[s.bundleId] = AppPref(level: MixerText.clamp(Float(s.level) / 100), muted: s.muted)
+            order.append(s.bundleId)
+        }
+        if readOnce { read() }
+    }
+
     func read() {
         let all = MixerText.group(
             system.processes(), own: system.ownPID, identity: system.identity, parent: system.parent, apps: system.runningApps())
@@ -232,27 +270,13 @@ public final class VolumeMixer: ObservableObject {
         let moved = readOnce && now != device
         device = now
         readOnce = true
-        for (id, t) in taps {
-            guard let app = all.first(where: { $0.id == id }) else {
-                // The app quit: its tap goes with it.
-                system.unscale(t.tap)
-                taps[id] = nil
-                continue
-            }
-            if moved || app.objects != t.objects { retap(app) }
+        for id in Set(taps.keys).union(scalers.keys) where !all.contains(where: { $0.id == id }) {
+            // The app quit: its taps go, what it was set to stays.
+            if let t = taps.removeValue(forKey: id) { system.unscale(t.tap) }
+            if let t = scalers.removeValue(forKey: id) { system.unscale(t.tap) }
         }
-        for (id, t) in scalers {
-            guard let app = all.first(where: { $0.id == id }) else {
-                system.unscale(t.tap)
-                scalers[id] = nil
-                levels[id] = nil
-                continue
-            }
-            // A new output: the aggregate device must play to it instead.
-            if moved || app.objects != t.objects { rescale(app) }
-        }
-        muted = Set(taps.keys)
-        apps = all.filter { $0.playing || muted.contains($0.id) || levels[$0.id] != nil }
+        for app in all { reconcile(app, remake: moved) }
+        apps = all.filter { $0.playing || taps[$0.id] != nil || scalers[$0.id] != nil || prefs[$0.id] != nil }
         volume = system.volume().map(MixerText.clamp)
         outputMuted = system.outputMuted() ?? false
         outputName = system.outputName().map(AudioText.clean)
@@ -262,24 +286,43 @@ public final class VolumeMixer: ObservableObject {
         updateWatch()
     }
 
-    private func retap(_ app: MixerApp) {
-        if let old = taps[app.id] { system.unscale(old.tap) }
-        taps[app.id] = nil
-        do {
-            taps[app.id] = (try system.scale(app.objects, gain: 0), app.objects)
-        } catch {
-            fail(app.name, error)
+    /// Makes the app's taps match what it is set to. Nothing runs for an
+    /// app until it plays (or already has a tap); a refused mute is undone.
+    private func reconcile(_ app: MixerApp, remake: Bool = false) {
+        let id = app.id
+        let live = app.playing || taps[id] != nil || scalers[id] != nil
+        var p = prefs[id] ?? AppPref()
+        if let t = taps[id], !(p.muted && live) || remake || t.objects != app.objects {
+            system.unscale(t.tap)
+            taps[id] = nil
         }
-    }
-
-    private func rescale(_ app: MixerApp) {
-        if let old = scalers.removeValue(forKey: app.id) { system.unscale(old.tap) }
-        let level = levels[app.id] ?? 1
-        guard MixerText.needsScale(level, muted: taps[app.id] != nil) else { return }
-        do {
-            scalers[app.id] = (try system.scale(app.objects, gain: MixerText.gain(level)), app.objects)
-        } catch {
-            fail(app.name, error, verb: "change the volume of")
+        if p.muted && live && taps[id] == nil {
+            do {
+                taps[id] = Tap(tap: try system.scale(app.objects, gain: 0), objects: app.objects, gain: 0)
+            } catch {
+                fail(app.name, error)
+                p.muted = false
+                set(id, p, save: true)
+            }
+        }
+        let want = live && MixerText.needsScale(p.level, muted: p.muted)
+        if let s = scalers[id], !want || remake || s.objects != app.objects {
+            system.unscale(s.tap)
+            scalers[id] = nil
+        }
+        guard want else { return }
+        let gain = MixerText.gain(p.level)
+        if let s = scalers[id] {
+            if s.gain != gain {
+                system.setGain(s.tap, gain)
+                scalers[id]?.gain = gain
+            }
+        } else {
+            do {
+                scalers[id] = Tap(tap: try system.scale(app.objects, gain: gain), objects: app.objects, gain: gain)
+            } catch {
+                fail(app.name, error, verb: "change the volume of")
+            }
         }
     }
 
@@ -292,23 +335,44 @@ public final class VolumeMixer: ObservableObject {
         }
     }
 
+    /// Records a choice; saved (bundle ids only, newest last, at most
+    /// `MixerText.maxSaved`) when `save`.
+    private func set(_ id: String, _ p: AppPref, save: Bool) {
+        prefs[id] = p.isDefault ? nil : p
+        order.removeAll { $0 == id }
+        if !p.isDefault { order.append(id) }
+        guard save else { return }
+        let list = order.filter { !$0.hasPrefix("pid:") }.compactMap { id in
+            prefs[id].map { MixerAppSetting(bundleId: id, level: Int(($0.level * 100).rounded()), muted: $0.muted) }
+        }
+        saved = Array(list.suffix(MixerText.maxSaved))
+        onSave?(saved)
+    }
+
+    /// The user changed an app: record, save, apply.
+    private func change(_ id: String, any: Bool = false, _ edit: (inout AppPref) -> Void) {
+        let app = apps.first(where: { $0.id == id })
+        guard app != nil || (any && prefs[id] != nil) else { return }
+        var p = prefs[id] ?? AppPref()
+        edit(&p)
+        problem = nil
+        set(id, p, save: true)
+        if let app { reconcile(app) }
+        if problem == nil { needsPermission = false }
+        updateWatch()
+    }
+
     /// An app's own level, 1 when not set.
-    public func level(_ id: String) -> Float { levels[id] ?? 1 }
+    public func level(_ id: String) -> Float { prefs[id]?.level ?? 1 }
 
     /// Set an app's level; the scaling tap comes and goes with it.
     public func setLevel(_ id: String, _ v: Float) {
-        guard let app = apps.first(where: { $0.id == id }) else { return }
         let l = MixerText.clamp(v)
-        levels[id] = l < 1 ? l : nil
-        if let t = scalers[id], MixerText.needsScale(l, muted: taps[id] != nil) {
-            system.setGain(t.tap, MixerText.gain(l))
-        } else if scalers[id] != nil || MixerText.needsScale(l, muted: taps[id] != nil) {
-            problem = nil
-            rescale(app)
-            if scalers[id] != nil { needsPermission = false }
-        }
-        updateWatch()
+        change(id) { $0.level = l }
     }
+
+    /// Back to 100 %, unmuted; the saved entry goes.
+    public func reset(_ id: String) { change(id, any: true) { $0 = AppPref() } }
 
     /// Told the processes with a mixer tap whenever that set changes (the equalizer leaves them out).
     public var onTaps: (([AudioObjectID]) -> Void)? {
@@ -322,7 +386,8 @@ public final class VolumeMixer: ObservableObject {
             lastTapped = tapped
             onTaps?(lastTapped)
         }
-        let want = viewers > 0 || !taps.isEmpty || !scalers.isEmpty
+        // Something set: listen, so the app is caught when it starts playing.
+        let want = viewers > 0 || !taps.isEmpty || !scalers.isEmpty || !prefs.isEmpty
         guard want != watching else { return }
         watching = want
         if want {
@@ -351,19 +416,8 @@ public final class VolumeMixer: ObservableObject {
     }
 
     public func setMuted(_ id: String, _ on: Bool) {
-        if on {
-            guard taps[id] == nil, let app = apps.first(where: { $0.id == id }) else { return }
-            problem = nil
-            retap(app)
-            if taps[id] != nil { needsPermission = false }
-            // Muted, the scaling tap has nothing to do.
-            if taps[id] != nil, let s = scalers.removeValue(forKey: id) { system.unscale(s.tap) }
-        } else {
-            guard let t = taps.removeValue(forKey: id) else { return }
-            system.unscale(t.tap)
-            if let app = apps.first(where: { $0.id == id }) { rescale(app) }
-        }
-        read()
+        guard (prefs[id]?.muted ?? false) != on else { return }
+        change(id) { $0.muted = on }
     }
 
     public func setVolume(_ v: Float) {
@@ -397,20 +451,21 @@ public final class VolumeMixer: ObservableObject {
         for t in scalers.values { system.unscale(t.tap) }
         taps = [:]
         scalers = [:]
-        muted = []
         viewers = 0
+        prefs = [:]
         updateWatch()
     }
 
-    /// The rows ↑ ↓ walk: the output, then each app.
+    /// The rows ↑ ↓ walk: the output, the microphone, then each app.
     public var rowIDs: [String] { [MixerText.outputRow] + (inputName == nil ? [] : [MixerText.inputRow]) + apps.map(\.id) }
 
     /// The overview card's figure and line.
     public var summary: (String, String) {
         if needsPermission { return ("\u{2013}", "Permission needed") }
         let playing = apps.filter(\.playing).count
+        let mutedNow = apps.filter { muted.contains($0.id) }.count
         let value = outputMuted ? "Muted" : volume.map(MixerText.percent) ?? "\u{2013}"
-        switch (playing, muted.count) {
+        switch (playing, mutedNow) {
         case (0, 0): return (value, "Nothing playing")
         case (_, 0): return (value, playing == 1 ? "1 app playing" : "\(playing) apps playing")
         case (_, let m): return (value, m == 1 ? "1 app muted" : "\(m) apps muted")
@@ -797,6 +852,12 @@ struct MixerRows: View {
                 .accessibilityLabel(Text(verbatim: "\(app.name) volume"))
             Text(verbatim: MixerText.percent(level)).nfont(.caption).monospacedDigit().foregroundStyle(NT.text2)
                 .frame(width: 32, alignment: .trailing)
+            if mixer.prefs[app.id] != nil {
+                IconButton(symbol: "arrow.counterclockwise", label: "Reset \(app.name)", size: NGlyph.small, frame: 22) {
+                    mixer.reset(app.id)
+                }
+                .help("Back to 100 %, unmuted, and forget it")
+            }
         }
         .frame(minHeight: MacPane.stripHeight)
         .keySelected(selected == app.id)

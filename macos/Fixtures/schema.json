@@ -521,6 +521,7 @@
       14400
     ]
   },
+  "mixer_max_apps": 50,
   "sounds": [
     "Basso",
     "Blow",

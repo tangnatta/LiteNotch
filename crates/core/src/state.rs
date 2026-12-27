@@ -283,6 +283,7 @@ pub struct Settings {
     pub notes: NotesConfig,
     pub mac: MacConfig,
     pub eq: EqConfig,
+    pub mixer: MixerConfig,
     pub shelf: ShelfConfig,
     pub keyboard: KeyboardConfig,
     pub tab_bar: TabBarConfig,
@@ -373,6 +374,79 @@ impl EqConfig {
         for b in &mut self.bands {
             *b = (*b).clamp(-EQ_MAX_DB, EQ_MAX_DB);
         }
+        self
+    }
+}
+
+/// Most apps the volume mixer remembers; the oldest change goes first.
+pub const MIXER_MAX_APPS: usize = 50;
+
+/// One app's own sound in the volume mixer, kept across its quitting and
+/// LiteNotch restarting. Keyed by bundle id, never pid.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MixerApp {
+    pub bundle_id: String,
+    /// 0…100 %.
+    pub level: u8,
+    pub muted: bool,
+    /// None: the system EQ (Utilities › Equalizer). `custom` is not a choice here.
+    pub eq: Option<EqPreset>,
+}
+
+impl Default for MixerApp {
+    fn default() -> Self {
+        Self {
+            bundle_id: String::new(),
+            level: 100,
+            muted: false,
+            eq: None,
+        }
+    }
+}
+
+/// Utilities › Volume mixer: what each app was set to. The shell taps;
+/// the core keeps the list valid.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MixerConfig {
+    /// Oldest change first. A corrupt entry is dropped, not the whole list.
+    #[serde(deserialize_with = "lenient_apps")]
+    pub apps: Vec<MixerApp>,
+}
+
+fn lenient_apps<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<MixerApp>, D::Error> {
+    let raw = Vec::<serde_json::Value>::deserialize(d).unwrap_or_default();
+    Ok(raw
+        .into_iter()
+        .filter_map(|v| serde_json::from_value(v).ok())
+        .collect())
+}
+
+impl MixerConfig {
+    /// Valid bundle ids only, one entry each (the latest), none left at the
+    /// defaults, at most `MIXER_MAX_APPS` (the newest).
+    fn normalized(mut self) -> Self {
+        let mut kept: Vec<MixerApp> = Vec::new();
+        for mut a in self.apps.drain(..).rev() {
+            a.level = a.level.min(100);
+            if a.eq == Some(EqPreset::Custom) {
+                a.eq = None;
+            }
+            let id = &a.bundle_id;
+            let valid = !id.is_empty()
+                && id.len() <= 255
+                && id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'));
+            let default = a.level == 100 && !a.muted && a.eq.is_none();
+            if valid && !default && !kept.iter().any(|k| k.bundle_id == a.bundle_id) {
+                kept.push(a);
+            }
+        }
+        kept.truncate(MIXER_MAX_APPS);
+        kept.reverse();
+        self.apps = kept;
         self
     }
 }
@@ -1520,6 +1594,7 @@ impl Core {
             peek: settings.peek.clone().sanitized(),
             mac: settings.mac.clone().normalized(),
             eq: settings.eq.clone().normalized(),
+            mixer: settings.mixer.clone().normalized(),
             keyboard: settings.keyboard.clone().normalized(),
             tab_bar: settings.tab_bar.clone().normalized(),
             home: settings.home.clone().normalized(settings.day.home_card),
@@ -2375,6 +2450,7 @@ impl Core {
         settings.body = settings.body.normalized();
         settings.mac = settings.mac.normalized();
         settings.eq = settings.eq.normalized();
+        settings.mixer = settings.mixer.normalized();
         settings.keyboard = settings.keyboard.normalized();
         settings.tab_bar = settings.tab_bar.normalized();
         settings.home = settings.home.normalized(settings.day.home_card);
@@ -3474,6 +3550,95 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
+    fn app(id: &str, level: u8) -> MixerApp {
+        MixerApp {
+            bundle_id: id.into(),
+            level,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn mixer_apps_are_clamped_deduplicated_and_validated() {
+        let m = MixerConfig {
+            apps: vec![
+                app("com.a", 200),
+                app("", 10),
+                app("pid:12", 10),
+                app("com.b", 100),
+                MixerApp {
+                    eq: Some(EqPreset::Custom),
+                    ..app("com.c", 100)
+                },
+                app("com.a", 40),
+                MixerApp {
+                    muted: true,
+                    eq: Some(EqPreset::Vocal),
+                    ..app("com.d", 100)
+                },
+            ],
+        }
+        .normalized();
+        assert_eq!(
+            m.apps,
+            vec![
+                app("com.a", 40),
+                MixerApp {
+                    muted: true,
+                    eq: Some(EqPreset::Vocal),
+                    ..app("com.d", 100)
+                },
+            ],
+            "the latest of a duplicate kept; no bundle id, a pid key and defaults dropped"
+        );
+    }
+
+    #[test]
+    fn mixer_keeps_the_newest_fifty() {
+        let apps = (0..60).map(|i| app(&format!("com.app{i}"), 50)).collect();
+        let m = MixerConfig { apps }.normalized();
+        assert_eq!(m.apps.len(), MIXER_MAX_APPS);
+        assert_eq!(m.apps[0].bundle_id, "com.app10", "the oldest went");
+        assert_eq!(m.apps[49].bundle_id, "com.app59");
+    }
+
+    #[test]
+    fn mixer_drops_only_a_corrupt_entry() {
+        let m: MixerConfig = serde_json::from_str(
+            r#"{"apps":[{"bundle_id":"com.a","level":"loud"},{"bundle_id":"com.b","level":30,"eq":"bass_boost"},7]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            m.apps,
+            vec![MixerApp {
+                eq: Some(EqPreset::BassBoost),
+                ..app("com.b", 30)
+            }]
+        );
+        let bad: MixerConfig = serde_json::from_str(r#"{"apps":"nope"}"#).unwrap();
+        assert!(bad.apps.is_empty());
+        let c = Core::default();
+        assert!(c.settings().mixer.apps.is_empty(), "nothing by default");
+    }
+
+    #[test]
+    fn mixer_apps_survive_a_restart() {
+        let mut c = Core::default();
+        let mut s = c.settings().clone();
+        s.mixer.apps = vec![app("com.spotify.client", 30)];
+        c.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            0,
+        );
+        let back = Core::new(c.persisted());
+        assert_eq!(
+            back.settings().mixer.apps,
+            vec![app("com.spotify.client", 30)]
+        );
+    }
+
     #[test]
     fn eq_defaults_off_flat_and_ten_zero_bands() {
         let c = Core::default();

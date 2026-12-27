@@ -269,7 +269,8 @@ final class CommandTests: XCTestCase {
             Set(inner.allKeys as! [String]),
             [
                 "general", "appearance", "pomodoro", "clipboard", "media", "notify", "caffeine", "agent", "analytics",
-                "calendar", "notch", "peek", "sound", "day", "body", "notes", "mac", "eq", "keyboard", "tab_bar", "home", "wellness",
+                "calendar", "notch", "peek", "sound", "day", "body", "notes", "mac", "eq", "mixer", "keyboard", "tab_bar", "home",
+                "wellness",
                 "shelf",
             ])
         XCTAssertEqual((inner["general"] as! NSDictionary)["all_screens"] as? Bool, false)

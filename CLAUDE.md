@@ -1663,6 +1663,19 @@ what was Settings › Day, first in the section: two sections overlapped,
   closed and nothing muted. No timer, so no bench scenario. Keys on the page:
   ↑ ↓ walk the output and the apps and past either end go to the next page,
   Space mutes or unmutes the selected row (the output when none).
+  **Remembered per app** (Dec 2026): level and mute are kept by bundle id
+  in `settings.mixer.apps` (`MixerConfig`: oldest change first, at most 50,
+  the oldest dropped; a corrupt entry is dropped alone, `lenient_apps`; no
+  bundle id, a `pid:` key or the defaults are not kept). Apps without a
+  bundle id are set for the run only. `VolumeMixer.prefs` is the choice,
+  `reconcile` makes the taps match it: nothing runs for an app until it
+  plays (or already has a tap), then its taps are made with whatever pid
+  it has now. They survive the app quitting, the player stopping and a
+  restart (`load` from every view model, acting only on a change; `onSave`
+  sends the list). While anything is set the listeners stay on (property
+  listeners, no polling) so an app is caught when it starts playing. A row's
+  Reset (↺, only on a set app) goes back to 100 %, unmuted, and drops the
+  entry. A saved mute that macOS refuses is undone and saved so.
   **Microphone** (Dec 2026): after the output, a row for the default input
   device: its name, a slider (input-scope
   `kAudioHardwareServiceDeviceProperty_VirtualMainVolume`) and a mute

@@ -795,6 +795,7 @@ public struct Settings: Codable, Equatable {
     public var notes: NotesConfig = .default
     public var mac: MacConfig = .default
     public var eq: EqConfig = .default
+    public var mixer: MixerSettings = .default
     public var shelf: ShelfConfig = .default
     public var keyboard: KeyboardConfig = .default
     public var tabBar: TabBarConfig = .default
@@ -811,6 +812,20 @@ public struct MacConfig: Codable, Equatable {
     public var buildRoot: String
     public static let `default` = MacConfig(
         enabled: false, brew: false, batteryHealth: false, buildFolders: false, buildRoot: "")
+}
+
+/// What the volume mixer remembers per app (`settings.mixer`; the core
+/// validates and caps it).
+public struct MixerSettings: Codable, Equatable {
+    public var apps: [MixerAppSetting]
+    public static let `default` = MixerSettings(apps: [])
+}
+
+public struct MixerAppSetting: Codable, Equatable {
+    public var bundleId: String
+    /// 0...100 %.
+    public var level: Int
+    public var muted: Bool
 }
 
 /// Keys in the open panel (`settings.keyboard`; the core repairs what is sent).
@@ -911,6 +926,7 @@ extension Settings {
         notes = (try? c.decodeIfPresent(NotesConfig.self, forKey: .notes)) ?? .default
         mac = (try? c.decodeIfPresent(MacConfig.self, forKey: .mac)) ?? .default
         eq = (try? c.decodeIfPresent(EqConfig.self, forKey: .eq)) ?? .default
+        mixer = (try? c.decodeIfPresent(MixerSettings.self, forKey: .mixer)) ?? .default
         shelf = (try? c.decodeIfPresent(ShelfConfig.self, forKey: .shelf)) ?? .default
         keyboard = (try? c.decodeIfPresent(KeyboardConfig.self, forKey: .keyboard)) ?? .default
         tabBar = (try? c.decodeIfPresent(TabBarConfig.self, forKey: .tabBar)) ?? .default

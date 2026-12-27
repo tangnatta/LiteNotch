@@ -130,6 +130,7 @@ pub fn schema() -> Value {
         "limits": limits(),
         "sounds": SOUNDS,
         "eq": eq(),
+        "mixer_max_apps": crate::state::MIXER_MAX_APPS,
         "terminal_apps": crate::state::TERMINAL_APPS,
         "brew_command": BREW_COMMAND,
         "brew_command_beta": BREW_COMMAND_BETA,

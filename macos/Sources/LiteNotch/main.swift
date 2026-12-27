@@ -71,7 +71,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     reportMic: { [weak model] in model?.send(.micInUse($0)) })
                 model.audio = audio
                 audio.start()
-                model.mixer = VolumeMixer(system: CoreAudioMixer())
+                let mixer = VolumeMixer(system: CoreAudioMixer())
+                let eq = Equalizer(system: CoreAudioEqualizer())
+                mixer.onTaps = { [weak eq] in eq?.exclude($0) }
+                mixer.onSave = { [weak model] apps in
+                    guard var s = model?.view?.settings else { return }
+                    s.mixer.apps = apps
+                    model?.send(.setSettings(s))
+                }
+                if let s = model.view?.settings.mixer.apps { mixer.load(s) }
+                model.mixer = mixer
+                model.equalizer = eq
+                if let s = model.view?.settings.eq { eq.set(s) }
             }
             camera.start()
         }
@@ -111,6 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             model.audio?.stop()
             model.mixer?.stop()
+            model.equalizer?.stop()
         }
         clipboardPopup.stop()
         panelHotKey.stop()
@@ -362,6 +374,16 @@ private let viewCallback: @convention(c) (UnsafePointer<CChar>?, UnsafeMutableRa
     autoreleasepool { model.receive(viewJSON: Data(bytes: json, count: strlen(json))) }
 }
 
+// No field here takes a password or an address; without this AppKit starts the
+// AutoFill service (~23 MB) the first time any text field gets the keys.
+// Key names as AppKit has them on macOS 27 (the earlier "…HeuristicControllerEnabled" does not exist).
+UserDefaults.standard.register(defaults: [
+    "NSAutoFillHeuristicsEnabled": false,
+    "NSAutoFillPanelEnabled": false,
+    "NSAutoFillSystemInsertMenuEnabled": false,
+    "NSEnableTextInputContextBasedAutoFill": false,
+    "NSCreditCardAutoFillEnabled": false,
+])
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate

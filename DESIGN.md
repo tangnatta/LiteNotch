@@ -81,6 +81,13 @@ unknown time empty. A page passes a topic, never a colour. A takeaway is a
 never red; in a list it is a 6 pt dot, green or amber. Green there is not
 Allow; it is never on a button.
 
+`EQGraph` (`Equalizer.swift`, Dec 2026): ten points on a curve, ±12 dB, 112 pt
+tall, for any band editor. A `Canvas` redrawn only when the bands change (no
+animation): grid in `hairline`, the 0 dB line in `text3`, the curve and the
+selected point in the accent, the others `text1`; the dB shows above a
+point only while it is dragged. Drag picks the nearest point; ← → and ↑ ↓
+come from `PageKeys`.
+
 ## States
 
 The pill, icon, round, segmented, toggle and decision buttons share

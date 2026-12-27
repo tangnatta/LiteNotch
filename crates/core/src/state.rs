@@ -282,6 +282,8 @@ pub struct Settings {
     pub body: BodyConfig,
     pub notes: NotesConfig,
     pub mac: MacConfig,
+    pub eq: EqConfig,
+    pub mixer: MixerConfig,
     pub shelf: ShelfConfig,
     pub keyboard: KeyboardConfig,
     pub tab_bar: TabBarConfig,
@@ -321,6 +323,10 @@ impl MacConfig {
         self
     }
 }
+
+pub use crate::eq::{
+    EqConfig, EqUserPreset, MixerApp, MixerConfig, EQ_BANDS, EQ_MAX_DB, MIXER_MAX_APPS,
+};
 
 /// Keys in the open panel (Settings › Keyboard). The shell reads them;
 /// the core only keeps them valid.
@@ -1043,6 +1049,8 @@ pub enum Effect {
     /// `Input::AgentActivity`.
     ReadActivity {
         session_id: String,
+        /// Also the conversation history (the session's page is open).
+        history: bool,
     },
 }
 
@@ -1458,12 +1466,15 @@ impl Core {
             mins if settings.body == BodyConfig::default() => BodyConfig::from_move(mins),
             _ => settings.body.clone().normalized(),
         };
+        let (eq, mixer) = crate::eq::normalized(settings.eq.clone(), settings.mixer.clone());
         let settings = Settings {
             notch: settings.notch.clone().normalized(),
             sound: settings.sound.clone().normalized(),
             day: settings.day.clone().normalized(),
             peek: settings.peek.clone().sanitized(),
             mac: settings.mac.clone().normalized(),
+            eq,
+            mixer,
             keyboard: settings.keyboard.clone().normalized(),
             tab_bar: settings.tab_bar.clone().normalized(),
             home: settings.home.clone().normalized(settings.day.home_card),
@@ -1639,7 +1650,12 @@ impl Core {
                 session_id,
                 activity,
             } => match activity {
-                Some(a) if self.agents.sessions().iter().any(|s| s.id == session_id) => {
+                Some(mut a) if self.agents.sessions().iter().any(|s| s.id == session_id) => {
+                    // A read that finished after its page closed keeps no history.
+                    if self.activity_open.as_deref() != Some(session_id.as_str()) {
+                        a.history.clear();
+                        a.history_cut = false;
+                    }
                     self.activity.insert(session_id, a);
                 }
                 _ => {
@@ -1814,6 +1830,7 @@ impl Core {
         {
             fx.push(Effect::ReadActivity {
                 session_id: event.session_id.clone(),
+                history: true,
             });
         }
         if !self.settings.agent.enabled {
@@ -2187,11 +2204,21 @@ impl Core {
                     if self.agents.sessions().iter().any(|s| s.id == session_id)
                         && crate::agent::activity::valid_session_id(&session_id)
                     {
-                        fx.push(Effect::ReadActivity { session_id });
+                        let history = self.activity_open.as_ref() == Some(&session_id);
+                        fx.push(Effect::ReadActivity {
+                            session_id,
+                            history,
+                        });
                     }
                 }
             }
-            Command::AgentActivityClose => self.activity_open = None,
+            Command::AgentActivityClose => {
+                self.activity_open = None;
+                for a in self.activity.values_mut() {
+                    a.history.clear();
+                    a.history_cut = false;
+                }
+            }
             Command::AgentSeen { session_id } => {
                 if self.agents.sessions().iter().any(|s| s.id == session_id) {
                     self.notify
@@ -2318,6 +2345,10 @@ impl Core {
         settings.day = settings.day.normalized();
         settings.body = settings.body.normalized();
         settings.mac = settings.mac.normalized();
+        (settings.eq, settings.mixer) = crate::eq::normalized(
+            std::mem::take(&mut settings.eq),
+            std::mem::take(&mut settings.mixer),
+        );
         settings.keyboard = settings.keyboard.normalized();
         settings.tab_bar = settings.tab_bar.normalized();
         settings.home = settings.home.normalized(settings.day.home_card);
@@ -3417,6 +3448,113 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
+    fn app(id: &str, level: u8) -> MixerApp {
+        MixerApp {
+            bundle_id: id.into(),
+            level,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn mixer_apps_survive_a_restart() {
+        let mut c = Core::default();
+        let mut s = c.settings().clone();
+        s.mixer.apps = vec![app("com.spotify.client", 30)];
+        c.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            0,
+        );
+        let back = Core::new(c.persisted());
+        assert_eq!(
+            back.settings().mixer.apps,
+            vec![app("com.spotify.client", 30)]
+        );
+    }
+
+    #[test]
+    fn eq_defaults_off_with_no_presets() {
+        let c = Core::default();
+        assert_eq!(c.settings().eq, EqConfig::default());
+        assert_eq!(c.settings().eq.all, None);
+    }
+
+    #[test]
+    fn eq_library_round_trips_and_is_kept_valid() {
+        let mut c = Core::default();
+        let mut s = c.settings().clone();
+        s.eq = EqConfig {
+            all: Some("u-1".into()),
+            presets: vec![EqUserPreset {
+                id: "u-1".into(),
+                name: "Mine".into(),
+                bands: vec![40, -40, 3],
+            }],
+            ..Default::default()
+        };
+        s.mixer.apps = vec![MixerApp {
+            eq: "u-1".into(),
+            ..app("com.a", 100)
+        }];
+        c.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s.clone()),
+            }),
+            0,
+        );
+        assert_eq!(
+            c.settings().eq.presets[0].bands,
+            vec![12, -12, 3, 0, 0, 0, 0, 0, 0, 0]
+        );
+        let back = Core::new(c.persisted());
+        assert_eq!(back.settings().eq, c.settings().eq, "survives a restart");
+        assert_eq!(back.settings().mixer.apps[0].eq, "u-1");
+        // Deleting the preset: both choices fall back.
+        s.eq.presets.clear();
+        c.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            0,
+        );
+        assert_eq!(c.settings().eq.all, None);
+        assert!(
+            c.settings().mixer.apps.is_empty(),
+            "same as all apps at 100 %: not kept"
+        );
+    }
+
+    #[test]
+    fn old_eq_settings_migrate_on_load() {
+        let old: Settings = serde_json::from_str(
+            r#"{"eq":{"enabled":true,"preset":"custom","bands":[2,2,2,2,2,2,2,2,2,2]},
+                "mixer":{"apps":[{"bundle_id":"com.spotify.client","eq":"custom","bands":[1,1,1,1,1,1,1,1,1,1]}]}}"#,
+        )
+        .unwrap();
+        let c = Core::new(Persisted {
+            settings: old,
+            ..Default::default()
+        });
+        let eq = &c.settings().eq;
+        assert_eq!(
+            eq.presets
+                .iter()
+                .map(|p| p.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Custom", "Spotify"]
+        );
+        assert_eq!(eq.all.as_deref(), Some("m1"));
+        assert_eq!(c.settings().mixer.apps[0].eq, "m2");
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        let c = Core::new(Persisted {
+            settings: old,
+            ..Default::default()
+        });
+        assert_eq!(c.settings().eq, EqConfig::default(), "no eq at all");
+    }
+
     use super::*;
     use serde_json::json;
 
@@ -7359,6 +7497,11 @@ mod tests {
         };
         let read = |id: &str| Effect::ReadActivity {
             session_id: id.into(),
+            history: false,
+        };
+        let page = |id: &str| Effect::ReadActivity {
+            session_id: id.into(),
+            history: true,
         };
         hook(&mut c, "s1", "UserPromptSubmit");
         hook(&mut c, "codex:s2", "UserPromptSubmit");
@@ -7381,9 +7524,14 @@ mod tests {
             }),
             T0,
         );
-        assert!(hook(&mut c, "s1", "UserPromptSubmit").contains(&read("s1")));
+        assert!(hook(&mut c, "s1", "UserPromptSubmit").contains(&page("s1")));
         let a = Activity {
             reply: Some("done".into()),
+            history: vec![crate::agent::activity::Turn {
+                role: crate::agent::activity::Role::User,
+                text: "secret".into(),
+            }],
+            history_cut: true,
             ..Activity::default()
         };
         c.apply(
@@ -7404,7 +7552,28 @@ mod tests {
         assert_eq!(v.agents.activity.get("s1"), Some(&a));
         assert_eq!(v.agents.activity.len(), 1, "unknown sessions are not kept");
         c.apply(Input::Command(Command::AgentActivityClose), T0);
+        let closed = c.view(T0).agents.activity.get("s1").cloned().unwrap();
+        assert!(
+            closed.history.is_empty() && !closed.history_cut,
+            "history only while open"
+        );
+        assert_eq!(closed.reply.as_deref(), Some("done"));
+        assert!(!serde_json::to_string(&c.view(T0))
+            .unwrap()
+            .contains("secret"));
+        c.apply(
+            Input::AgentActivity {
+                session_id: "s1".into(),
+                activity: Some(a.clone()),
+            },
+            T0,
+        );
+        assert!(
+            c.view(T0).agents.activity["s1"].history.is_empty(),
+            "a read that lands after closing keeps none"
+        );
         assert!(!hook(&mut c, "s1", "Stop").contains(&read("s1")));
+        assert!(!hook(&mut c, "s1", "Stop").contains(&page("s1")));
         let finished = c.view(T0).inbox.banner.unwrap();
         assert_eq!(finished.action, Some(BannerAction::ReadReply));
         let saved = serde_json::to_string(&c.settings()).unwrap();

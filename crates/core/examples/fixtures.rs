@@ -346,6 +346,27 @@ fn main() {
     activity(&mut c);
     out.push(("agent-activity", c));
 
+    // The session page open on s2, its conversation read.
+    let mut c = populated();
+    c.apply(
+        Input::Command(Command::AgentActivity {
+            session_id: Some("s2".into()),
+        }),
+        T0,
+    );
+    c.apply(
+        Input::AgentActivity {
+            session_id: "s2".into(),
+            activity: Some(litenotch_core::agent::activity::parse_history(
+                include_str!("../tests/fixtures/transcripts/claude-session.jsonl"),
+                true,
+                T0,
+            )),
+        },
+        T0,
+    );
+    out.push(("agent-history", c));
+
     let mut c = populated();
     c.apply(Input::Command(Command::PomodoroToggle), T0);
     c.apply(Input::Command(Command::PomodoroToggle), T0 + 10);

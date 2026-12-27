@@ -58,6 +58,14 @@ final class OverflowTests: XCTestCase {
         vm.settings.calendar.enabled = true
         vm.settings.notes.enabled = true
         vm.settings.mac.enabled = true
+        // A full library of long names.
+        vm.settings.eq = EqConfig(
+            all: "p0",
+            presets: (0..<SettingsLimits.eqMaxPresets).map {
+                EqUserPreset(
+                    id: "p\($0)", name: "\($0) " + String(repeating: "W", count: SettingsLimits.eqNameMax - 4),
+                    bands: EqPreset.loudness.gains)
+            })
         vm.settings.shelf.enabled = true
         vm.settings.mac.brew = true
         vm.settings.mac.batteryHealth = true
@@ -253,6 +261,19 @@ final class OverflowTests: XCTestCase {
         }
     }
 
+    func testTheHistoryPageFitsThePanel() throws {
+        let (vm, p) = try panel("agent-history") {
+            // As much as the core lets through: 200 messages, long ones.
+            let long = String(repeating: "word ", count: 1600)
+            $0.agents.activity?["s2"]?.history = (0..<200).map {
+                HistoryTurn(role: [.user, .agent, .tool][$0 % 3], text: $0 % 3 == 2 ? "Bash \u{00B7} " + long : long)
+            }
+        }
+        p.agentsPane = .sessions
+        p.sessionPage = "s2"
+        assertFits(AgentsTab(vm: vm, model: p), "Session page with its history")
+    }
+
     func testTheWellnessPagesFitThePanel() throws {
         let (vm, p) = try panel("wellness-wander")
         assertFits(WellnessTab(vm: vm, model: p), "Overview")
@@ -268,11 +289,26 @@ final class OverflowTests: XCTestCase {
         p.app?.mac = .sample()
         p.app?.audio = AudioDevices(system: StandInAudio(), report: { _ in })
         p.app?.mixer = VolumeMixer(system: StandInMixer(), defaults: MixerTests.defaults())
+        p.app?.equalizer = Equalizer(system: StandInEqualizer())
         XCTAssertEqual(p.utilityPanes, UtilityPane.allCases)
         for pane in UtilityPane.allCases {
             p.utilityPane = pane
             assertFits(MacTab(model: p), "Utilities › \(pane)")
         }
+        // The Equalizer on a long-named preset, on a built-in being edited, and with Delete armed; the mixer with every app on one.
+        p.utilityPane = .eq
+        p.eqSelect("p99")
+        assertFits(MacTab(model: p), "Utilities › Equalizer, a long name")
+        p.eqDelete()
+        assertFits(MacTab(model: p), "Utilities › Equalizer, Delete armed")
+        p.eqSelect("bass_boost")
+        p.eqSetBand(0, 12)
+        assertFits(MacTab(model: p), "Utilities › Equalizer, Save as new preset")
+        p.eqSelect("p0")
+        p.app?.mixer?.read()
+        for app in p.app?.mixer?.apps ?? [] { p.app?.mixer?.setEQ(app.id, "p99") }
+        p.utilityPane = .mixer
+        assertFits(MacTab(model: p), "Utilities › Volume mixer, apps on a long-named preset")
         p.macPage = .brew
         assertFits(MacTab(model: p), "Utilities › Homebrew")
         // Nothing read yet, and every reading failed.

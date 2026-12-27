@@ -374,6 +374,14 @@
       "build_folders": true,
       "build_root": "/Users/me/code"
     },
+    "eq": {
+      "all": null,
+      "match_loudness": true,
+      "presets": []
+    },
+    "mixer": {
+      "apps": []
+    },
     "shelf": {
       "enabled": false
     },

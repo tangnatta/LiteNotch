@@ -1,0 +1,12 @@
+{"type":"summary","summary":"Made-up earlier session","leafUuid":"00000000-0000-0000-0000-000000000001"}
+{"type":"user","isCompactSummary":true,"timestamp":"2026-12-24T09:59:00Z","message":{"role":"user","content":"This session is being continued from a previous conversation. Summary: invented."}}
+{"type":"user","timestamp":"2026-12-24T10:00:00Z","message":{"role":"user","content":"Add a greeting function to demo.rs"}}
+{"type":"user","isMeta":true,"timestamp":"2026-12-24T10:00:00Z","message":{"role":"user","content":"Caveat: meta line"}}
+{"type":"user","timestamp":"2026-12-24T10:00:00Z","message":{"role":"user","content":"<command-name>/clear</command-name>"}}
+{"type":"assistant","timestamp":"2026-12-24T10:00:01Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"secret plan, never shown","signature":"x"},{"type":"text","text":"I'll read the file first."}]}}
+{"type":"assistant","timestamp":"2026-12-24T10:00:02Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/tmp/example/demo.rs"}}]}}
+{"type":"user","timestamp":"2026-12-24T10:00:03Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"fn main() {}"}]}}
+{"type":"assistant","timestamp":"2026-12-24T10:00:04Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"cargo test\necho done"}}]}}
+not json at all
+{"type":"assistant","timestamp":"2026-12-24T10:00:05Z","message":{"role":"assistant","content":[{"type":"text","text":"Done. Use it like this:\n\n```rust\ngreet(\"Ada\");\n```"}]}}
+{"type":"user","timestamp":"2026-12-24T10:01:00Z","message":{"role":"user","content":[{"type":"text","text":"Thanks \u202Eevil\u0007 text"}]}}

@@ -144,7 +144,8 @@ final class NotchPanel: NSPanel {
     /// list before the key view loop, Return opens its row before pressing.
     static func reachesPage(_ key: NavKey) -> Bool {
         switch key {
-        case .focus, .press, .pass: return true
+        // ← → too: only the Equalizer uses them; elsewhere they change tab as before.
+        case .focus, .press, .pass, .arrow: return true
         default: return false
         }
     }

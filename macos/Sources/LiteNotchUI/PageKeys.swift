@@ -9,7 +9,7 @@ import SwiftUI
 
 /// A key a page may use.
 public enum PageKey: Equatable {
-    case up, down, enter, space, delete, help
+    case up, down, left, right, enter, space, delete, help
     /// "/" (empty) or a letter or digit typed outside a field: search for it.
     case type(String)
 }
@@ -25,6 +25,8 @@ public enum PageAction: Equatable {
     case playPause, focusToggle, timerToggle, drink
     /// Utilities › Volume mixer: mute or unmute the selected row.
     case mute
+    /// Utilities › Equalizer: the next point (← →), the point by 1 dB (↑ ↓).
+    case eqPoint(Int), eqNudge(Int)
     /// Utilities: the sidebar's next (1) or previous (-1) page.
     case pane(Int)
     case search(String)
@@ -40,6 +42,8 @@ enum PageKeys {
         switch keyCode {
         case kVK_UpArrow where !shift: return .up
         case kVK_DownArrow where !shift: return .down
+        case kVK_LeftArrow where !shift: return .left
+        case kVK_RightArrow where !shift: return .right
         case kVK_Return where !shift, kVK_ANSI_KeypadEnter where !shift: return .enter
         case kVK_Space where !shift: return .space
         case kVK_Delete where !shift, kVK_ForwardDelete where !shift: return .delete
@@ -64,6 +68,8 @@ enum PageKeys {
         var utilities = false
         /// The volume mixer's page: ↑ ↓ walk its rows, then on to the next page.
         var mixer = false
+        /// The Equalizer's page: ← → pick a point, ↑ ↓ move it.
+        var eq = false
         /// A page with a sidebar and no list (Settings, Wellness, Agents › Usage): ↑ ↓ walk the sidebar.
         var sidebar = false
 
@@ -85,6 +91,10 @@ enum PageKeys {
     static func action(_ key: PageKey, _ c: Context) -> PageAction? {
         switch key {
         case .help: return .help
+        case .left: return c.eq ? .eqPoint(-1) : nil
+        case .right: return c.eq ? .eqPoint(1) : nil
+        case .up where c.eq: return .eqNudge(1)
+        case .down where c.eq: return .eqNudge(-1)
         case .up: return c.list || c.mixer ? .select(-1) : c.utilities || c.sidebar ? .pane(-1) : nil
         case .down: return c.list || c.mixer ? .select(1) : c.utilities || c.sidebar ? .pane(1) : nil
         case .enter: return c.list ? .open : nil
@@ -114,7 +124,10 @@ enum PageKeys {
             ]
             page.append(("Return", open[c.tab] ?? "Open"))
         }
-        if c.mixer {
+        if c.eq {
+            page.append(("\u{2190} \u{2192}", "Pick a point"))
+            page.append(("\u{2191} \u{2193}", "Move it 1 dB"))
+        } else if c.mixer {
             page.append(("\u{2191} \u{2193}", "Move through the apps"))
         } else if c.utilities {
             page.append(("\u{2191} \u{2193}", "Other utilities"))
@@ -133,7 +146,7 @@ enum PageKeys {
         return page + [
             ("Tab \u{21E7}Tab", "Move between controls"),
             ("Space Return", "Press the control"),
-            ("\u{2190} \u{2192}", "Other tabs"),
+            ("\u{2190} \u{2192}", c.eq ? "Other tabs, from a control" : "Other tabs"),
             ("Esc", c.deeper ? "Back" : "Close"),
         ]
     }
@@ -164,6 +177,8 @@ extension PanelState {
             utilities: tab == .mac && macPage == .main && view?.settings.mac.enabled == true,
             mixer: tab == .mac && macPage == .main && view?.settings.mac.enabled == true
                 && UtilityPane.current(utilityPane, in: utilityPanes) == .mixer,
+            eq: tab == .mac && macPage == .main && view?.settings.mac.enabled == true
+                && UtilityPane.current(utilityPane, in: utilityPanes) == .eq && MainActor.assumeIsolated { app?.equalizer != nil },
             sidebar: tab == .settings || tab == .wellness || (tab == .agents && agentsPane == .usage))
     }
 
@@ -260,6 +275,8 @@ extension PanelState {
             let id = selection.flatMap { listIDs().contains($0) ? $0 : nil } ?? MixerText.outputRow
             MainActor.assumeIsolated { mixer.toggle(id) }
         case .pane(let d): return stepSubPage(forward: d > 0)
+        case .eqPoint(let d): eqPick(d)
+        case .eqNudge(let d): eqNudge(d)
         case .search(let s):
             searchRequest = SearchRequest(serial: (searchRequest?.serial ?? 0) + 1, text: s)
             requestKeyboard(true)

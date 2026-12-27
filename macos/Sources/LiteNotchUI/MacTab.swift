@@ -23,7 +23,8 @@ struct MacTab: View {
             }
         } else if let store = model.app?.mac {
             MacPane(
-                store: store, audio: model.app?.audio, mixer: model.app?.mixer, brew: model.view?.settings.mac.brew == true,
+                store: store, audio: model.app?.audio, mixer: model.app?.mixer, equalizer: model.app?.equalizer,
+                brew: model.view?.settings.mac.brew == true,
                 battery: model.view?.settings.mac.batteryHealth == true,
                 buildRoot: model.view?.settings.mac.buildFolders == true ? model.view?.settings.mac.buildRoot : nil,
                 sessions: (model.view?.agents.sessions ?? []).filter { $0.status != .ended }.map(\.cwd),
@@ -65,6 +66,7 @@ struct MacPane: View {
     @ObservedObject var store: MacStore
     var audio: AudioDevices? = nil
     var mixer: VolumeMixer? = nil
+    var equalizer: Equalizer? = nil
     var brew = false
     var battery = false
     /// nil: build folders are off. Empty: no folder chosen yet.
@@ -173,7 +175,8 @@ struct MacPane: View {
 
     /// A card per utility, four to a row (`NPanel.smallCardWidth`), two rows.
     private var overview: some View {
-        let cards = panes.filter { $0 != .overview }
+        // Eight cards fill two rows; the equalizer has none.
+        let cards = panes.filter { $0 != .overview && $0 != .eq }
         return VStack(spacing: NPanel.leadCardGap) {
             ForEach(0..<2, id: \.self) { r in
                 HStack(spacing: NPanel.leadCardGap) {
@@ -226,7 +229,7 @@ struct MacPane: View {
     func summary(_ p: UtilityPane) -> (String, String) {
         let dash = "\u{2013}"
         switch p {
-        case .overview: return ("", "")
+        case .overview, .eq: return ("", "")
         case .mixer: return mixer?.summary ?? (dash, "Not available")
         case .audio:
             return (audio.flatMap { $0.name($0.output) }.map(MacText.visible) ?? dash, "Output")
@@ -274,7 +277,20 @@ struct MacPane: View {
             if let audio { subpage("Sound", total: nil, back: false) { AudioRows(devices: audio) } }
         case .mixer:
             if let mixer {
-                subpage("Volume mixer", total: nil, back: false) { MixerRows(mixer: mixer, selected: rail?.listSelection) }
+                subpage("Volume mixer", total: nil, back: false) {
+                    MixerRows(
+                        mixer: mixer, selected: rail?.listSelection,
+                        openEQ: rail.flatMap { r in r.utilityPanes.contains(.eq) ? { r.openEQ(preset: $0) } : nil })
+                }
+            }
+        case .eq:
+            if let equalizer, let rail {
+                subpage(
+                    "Equalizer", total: nil, back: false,
+                    onBack: rail.eqFromMixer ? { rail.showPane(forward: false) { rail.utilityPane = .mixer } } : nil
+                ) {
+                    EqualizerRows(equalizer: equalizer, model: rail)
+                }
             }
         case .disk: subpage("Startup disk", total: nil, back: false, accessory: diskRefresh) { diskRows }
         case .updates: subpage("Updates", total: nil, back: false) { updateRows }
@@ -356,16 +372,20 @@ struct MacPane: View {
 
     /// A list page: back chevron and title, the total on the right, rows on one tile.
     /// `back`: a page opened from a pane (Homebrew), not a pane itself.
-    private func subpage<C: View>(_ title: String, total: Int64?, back: Bool = true, @ViewBuilder rows: () -> C) -> some View {
-        subpage(title, total: total, back: back, accessory: EmptyView(), rows: rows)
+    private func subpage<C: View>(
+        _ title: String, total: Int64?, back: Bool = true, onBack: (() -> Void)? = nil, @ViewBuilder rows: () -> C
+    ) -> some View {
+        subpage(title, total: total, back: back, onBack: onBack, accessory: EmptyView(), rows: rows)
     }
 
     private func subpage<A: View, C: View>(
-        _ title: String, total: Int64?, back: Bool = true, accessory: A, @ViewBuilder rows: () -> C
+        _ title: String, total: Int64?, back: Bool = true, onBack: (() -> Void)? = nil, accessory: A,
+        @ViewBuilder rows: () -> C
     ) -> some View {
         VStack(alignment: .leading, spacing: NSpace.m) {
             HStack(spacing: NSpace.xs) {
                 if back { BackButton(label: "Back to Utilities") { page = .main } }
+                if let onBack { BackButton(label: "Back to Volume mixer", action: onBack) }
                 Text(verbatim: title).nfont(.title).foregroundStyle(NT.text1).lineLimit(1)
                 Spacer(minLength: NSpace.m)
                 if let total, total > 0 {

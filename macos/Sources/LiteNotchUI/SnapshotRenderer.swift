@@ -292,6 +292,9 @@ public enum SnapshotRenderer {
                 try add("agent-activity-page-reply", vm, tab: .agents, sessionPage: "s2")
                 try add("agent-activity-page-codex", vm, tab: .agents, sessionPage: "codex:c1")
             }
+            if name == "agent-history" {
+                try add("agent-history-page", vm, tab: .agents, sessionPage: "s2")
+            }
             if name == "wellness" {
                 // Home's Wellness tile, small, wide and strip, in both styles.
                 var island = vm
@@ -628,6 +631,7 @@ public enum SnapshotRenderer {
             audio.start()
             model.audio = audio
             model.mixer = VolumeMixer(system: StandInMixer(), defaults: UserDefaults(suiteName: "litenotch.snapshot") ?? .standard)
+            model.equalizer = Equalizer(system: StandInEqualizer())
             model.primary.macPage = macPage
             model.primary.utilityPane = utilityPane
         }

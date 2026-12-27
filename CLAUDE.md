@@ -1027,8 +1027,26 @@ what was Settings › Day, first in the section: two sections overlapped,
   chars, `reply_cut`). In memory only (`Core::activity`, the view model's
   `agents.activity`), never saved or in `litenotch status`. No timer and
   no new hooks: without `PreToolUse` the step is as of the last read.
-  Codex and Antigravity sessions show "Activity isn't available for
-  this agent" (their log formats are unverified for this). The finished
+  **Conversation history** on the page: the user's prompts and the
+  agent's text replies, oldest first and opening at the bottom
+  (`HistoryView`), tool calls as one dimmed line each (`Bash · cargo
+  test`), with Copy as Markdown (`## You` / `## Claude`, the text and
+  code fences as they were, tool calls left out;
+  `SessionActivityText.markdown`), so the context can go into a new
+  session. It rides on the same read: `Effect::ReadActivity { history }`
+  is true only for the open page, the runtime then reads a 1 MB tail
+  (`HISTORY_TAIL_BYTES`) instead of 256 KB, and
+  `activity::parse_history` keeps at most 200 messages (`MAX_HISTORY`)
+  and 200 000 chars (`MAX_HISTORY_CHARS`, the newest kept,
+  `history_cut` says "latest part"), 8000 chars a message, skips lines
+  over 256 KB, thinking, tool results, `isMeta`, `isSidechain`,
+  compaction summaries (`isCompactSummary`, `type: summary`) and
+  slash-command echoes, and sanitizes everything. Parsed in Rust with the
+  rest of the transcript reading. `history` is in the view model only
+  while the page is open: `agent_activity_close` clears it and a read
+  landing after that keeps none. The transcript format is internal to
+  Claude Code and may change. Codex and Antigravity pages say "History
+  not available for <agent>" (their log formats are unverified for this). The finished
   notice's banner offers Read reply (`BannerAction::ReadReply`), which
   opens the page. Not built: the branch in the header (`platform::git`
   is not on this branch). Checked with unit tests, `OverflowTests` and
@@ -1638,8 +1656,14 @@ what was Settings › Day, first in the section: two sections overlapped,
   under that name). LiteNotch's own processes are left out; names are
   cleaned like device names. Mute per app is a private process tap
   (`CATapDescription(stereoMixdownOfProcesses:)`, `muteBehavior = .muted`,
-  macOS 14.2+) over every process of the app, made only while it is muted
-  and never read, so no audio is processed for anyone; removed on unmute,
+  macOS 14.2+) over every process of the app, made only while it is
+  muted. It is read by per-app volume's aggregate device at gain 0
+  (`scale(objects, gain: 0)`): at first the tap was made and never read,
+  and Mute did nothing (reported Dec 2026; a muted tap silences its
+  processes only while a running device reads it, which is why per-app
+  volume worked). Confirmed only so far as the real device starts at gain 0
+  without an error (`MixerE2ETests`); that the app falls silent was not
+  heard. Removed on unmute,
   on LiteNotch's quit (`VolumeMixer.stop`; a private tap dies with its
   process anyway), and when the app's processes are gone. It is remade when
   the app gains or loses a process (a new helper) and when the default
@@ -1657,6 +1681,117 @@ what was Settings › Day, first in the section: two sections overlapped,
   closed and nothing muted. No timer, so no bench scenario. Keys on the page:
   ↑ ↓ walk the output and the apps and past either end go to the next page,
   Space mutes or unmutes the selected row (the output when none).
+  **Remembered per app** (Dec 2026): level and mute are kept by bundle id
+  in `settings.mixer.apps` (`MixerConfig`: oldest change first, at most 50,
+  the oldest dropped; a corrupt entry is dropped alone, `lenient_apps`; no
+  bundle id, a `pid:` key or the defaults are not kept). Apps without a
+  bundle id are set for the run only. `VolumeMixer.prefs` is the choice,
+  `reconcile` makes the taps match it: nothing runs for an app until it
+  plays (or already has a tap), then its taps are made with whatever pid
+  it has now. They survive the app quitting, the player stopping and a
+  restart (`load` from every view model, acting only on a change; `onSave`
+  sends the list). While anything is set the listeners stay on (property
+  listeners, no polling) so an app is caught when it starts playing. A row's
+  Reset (↺, only on a set app) goes back to 100 %, unmuted, and drops the
+  entry. A saved mute that macOS refuses is undone and saved so.
+  **EQ presets and per-app EQ** (Dec 2026; replaced an "Applies to"
+  picker with per-app Custom bands, which the user found confusing):
+  Utilities › Equalizer is a preset library. Five built-ins (Flat, Bass
+  boost, Vocal, Treble boost, Loudness; ids fixed, `EqPreset`, read-only)
+  and the user's own (`settings.eq.presets`: id, name, 10 bands; New,
+  Rename, Duplicate, Delete in two steps, `PanelState.eqDelete`). At the
+  top **All apps**: Off or one preset (`eq.all`, nil = Off). Below it the
+  library is a menu, not a list, with the graph under it (`EQGraph`):
+  220 pt cannot hold a list beside a graph tall enough to drag, and a menu
+  holds 100 long names without growing. Dragging a built-in keeps an
+  unsaved edit (`PanelState.eqDraft`) and offers "Save as new preset"
+  ("Bass boost copy"); the built-in never changes. Editing one of the
+  user's sends it at once. Keys: ← → pick a point, ↑ ↓ move it 1 dB
+  (`PageKeys` `.eqPoint`/`.eqNudge`, only on that page; elsewhere ← →
+  still change tab, so `.arrow` now reaches `PageKeys` first). Each
+  mixer row has a menu: Same as all apps (default), Off, any preset but
+  Flat (the same sound as Off), and Edit "<preset>" (`openEQ(preset:)`,
+  slides to the page with it shown and a Back to the mixer,
+  `eqFromMixer`). The mixer's rows: microphone, then speaker, then apps.
+  **Core** (`core::eq`): ids are `[A-Za-z0-9_-]`, at most 40, never a
+  built-in, `same`, `off` or `custom` (the shell makes `u-` + 20 hex);
+  bands made 10 and clamped; names: control characters to spaces,
+  sanitized, trimmed, at most 40, unique (case ignored, " 2" added); at
+  most 100 presets (the first kept). A choice naming an unknown preset
+  falls back: Off for All apps, Same for an app (then the app entry, at
+  defaults, is dropped). **Migration** of the earlier settings: `eq.enabled`
+  + `preset` become All apps = that preset (off stays off); Custom bands
+  (or a preset this build never knew) become a preset "Custom"; an app's
+  Custom bands a preset named after its bundle id (`com.spotify.client`
+  → "Spotify", deduplicated "Spotify 2"); an app's `flat` becomes `off`;
+  null becomes `same`. The old fields are read once and never written.
+  **Audio**: `VolumeMixer.setLibrary` from every view model; each app's
+  path takes the bands of what it resolves to (`bands(_:)`: all apps'
+  for Same, none for Off, else the preset's), and a library change
+  reloads every path (no remake). Off needs no tap: its processes are only
+  left out of the global tap. A preset needs a per-app tap even at 100 %
+  (`needsScale(ownEQ:)`), so the global tap never takes it twice. All apps
+  Off and every app on Same or Off at 100 %, unmuted: nothing runs.
+  **Up to 120 %, one slider column** (Dec 2026, the user's asks): an app's
+  slider runs 0–120 % with a tick at 100 % (`MixerText.levelMax`; the core
+  keeps `MIXER_MAX_LEVEL` = 120, a saved 150 loads as 120). The level →
+  gain mapping is unchanged (squared: 1.44, about +3 dB at the top). 100 %
+  still makes no tap; any other level does. The speaker and microphone
+  stay 0–100 % (hardware volumes), drawn on the first 100/120 of the same
+  column so 20 % sits at the same x on every row. Every row has the same
+  slider width (`MixerText.sliderWidth`) and the same trailing room (EQ
+  menu and Reset, kept empty where absent), so a long name is cut instead
+  of narrowing its slider (`testEverySliderSitsInTheSameColumn`, a hosted
+  window, `SliderFrames`).
+  **Protection chain** (Dec 2026, `lneq.c`), in every LiteNotch path (the
+  global EQ, each app's: gain ≠ 100 %, a preset, mute): EQ → gain and
+  pre-gain → look-ahead true-peak limiter → soft clipper. Limiter:
+  feed-forward, gain computed in dB (Giannoulis, Massberg & Reiss, JAES
+  2012), ceiling −1 dBTP (EBU R 128, AES TD1008), 1.5 ms look-ahead in a
+  preallocated ring (512 frames × 16 channels covers 192 kHz), linked (one
+  gain for all channels); the target's sliding minimum over the look-ahead,
+  an exponential ~100 ms release, then a box average over the look-ahead,
+  so full reduction is reached exactly when the peak plays. Output is
+  delayed by `lneq_latency` (look-ahead + 5; 77 frames, 1.6 ms, at 48 kHz).
+  True peak per ITU-R BS.1770-5 Annex 2: 4× by a 49-tap Blackman-windowed
+  sinc in 3 phases of 12 (designed once in `lneq_new`; phase 0 is the
+  sample), detection only. Blocks whose sample peak is under −6 dBFS skip
+  the oversampling (an inter-sample over is about 3 dB above the sample
+  peak at worst for real signals, a sine at fs/4; 5 dB of margin). Then
+  `lneq_soft_clip` as the backstop: unity for |x| ≤ 0.9, above it 0.9 +
+  0.1·tanh((|x|−0.9)/0.1), bounded by 1, monotonic, NaN and inf to 0;
+  in tests it never acts on the limiter's output (`lneq_clip_count`).
+  Always on, whatever Match loudness says: it is speaker protection, and
+  macOS itself only hard-clips at the device (MacBook speaker protection
+  is Apple's own, out of the app's reach). Realtime: no allocation, lock
+  or runtime call; the state is reset on the audio thread when a new rate
+  arrives (`lneq_set_rate`, picked up at the next buffer); FTZ set for each
+  buffer and put back (left on, it changed SwiftUI layout in a test calling the IOProc on the main thread); bands at 0 dB are skipped. Channels past 16 get the gain and
+  clipper undelayed (shortcut, in the code). Cost (`LimiterTests
+  .testWhatTheChainCosts`, release build, 48 kHz stereo, 512-frame blocks,
+  Bass boost; "EQ only" still runs the delay line): before the
+  optimizations EQ 56 ns/frame (0.27 % of a core), + true peak 78–80
+  (0.38 %); after (identity bands skipped, quiet blocks not oversampled)
+  EQ 25 ns/frame (0.12 %), + sample-peak limiter 26–27, + true peak 26
+  quiet and 49 loud (0.23 %). vDSP was not needed. `EqualizerE2ETests` /
+  `MixerE2ETests` (Dec 2026, one run, debug build, a quiet `afplay`, the
+  whole test process): the global EQ 2.62 % without the limiter, 2.70 %
+  with it; one app at 120 % with Bass boost 1.93 %; scaled to 50 % 1.07 %.
+  **Silent apps** (Dec 2026): every app with a Core Audio process object is
+  listed (`VolumeMixer.apps`), not only those playing, so Spotify can be set
+  before Play. Playing, tapped or set apps sit above a "Show all (N silent)"
+  fold (`shown`, `folded`, `showAll`, not saved), the rest below it, so the
+  list stays short in the 220 pt panel; ↑ ↓ walk only the rows shown.
+  **Microphone** (Dec 2026): after the output, a row for the default input
+  device: its name, a slider (input-scope
+  `kAudioHardwareServiceDeviceProperty_VirtualMainVolume`) and a mute
+  (input-scope `kAudioDevicePropertyMute`), Space on it mutes. A device
+  whose volume macOS cannot set (`AudioObjectIsPropertySettable`; some USB
+  and Bluetooth mics) shows no slider and says so; no input device, no
+  row. A refused change says "Could not change the microphone." The
+  default input device, its volume and mute join the same listeners
+  (`watch`), no polling. Unit-tested with the fake; not tried in the
+  running app or with a real mic.
   **Per-app volume** (Dec 2026): a slider per app (`VolumeMixer.setLevel`,
   `levels`, not saved). Below 100 % and not muted (`MixerText.needsScale`)
   the app gets a muted private tap like Mute's, added to a private
@@ -1679,6 +1814,47 @@ what was Settings › Day, first in the section: two sections overlapped,
   through `CoreAudioMixer`: Dec 2026, the test process's CPU 0.01 % before,
   1.42 % while scaled (debug build, so an upper bound). Not checked: that
   the sound really got quieter (no tap-free reading of the output).
+  **Equalizer** (`Equalizer.swift`, `settings.eq`, Dec 2026): Utilities ›
+  Equalizer, All apps Off by default; ten bands (32 Hz–16 kHz) of ±12 dB
+  in whole dB (see EQ presets above; `schema.json` `eq` holds the measured
+  limits). Audio: while All apps is on a preset with a band away from 0 dB
+  (`EqLibrary.allBands`), one muted private global tap
+  (`stereoGlobalTapButExcludeProcesses`) into a private aggregate on the
+  output, whose IOProc is C (`macos/Sources/CAudioEQ/lneq.c`): ten RBJ
+  peaking biquads (Q 1.41, transposed direct form II) per channel, state
+  for 16 channels, after a static pre-gain (below), then the app's gain,
+  then the limiter. **Pre-gain, "Match loudness"** (`eq.match_loudness`,
+  on by default, a switch on the page): on, each preset is matched to
+  Flat's loudness per ITU-R BS.1770-5 (Annex 1 K-weighting, its published
+  48 kHz stage-1 shelf and stage-2 high-pass): pink noise (equal weight
+  per point of a 400-point log grid, 20 Hz–20 kHz) through the preset's
+  biquads, evaluated analytically, against the same without them;
+  compensation −(L_eq − L_flat), clamped to −12…+6 dB
+  (`EQMath.compensationDB`). Computed once per preset and rate, off the
+  audio thread, so it cannot pump and costs nothing per sample; flowEQ
+  meters BS.1770 loudness live before and after its EQ instead, which we
+  chose not to do. Ten +6 dB bands give −7.2 dB (the overlapping peaks
+  ripple above 6). Off: minus the largest boost, 0 with none (eqMac's
+  "Peak Limiter"). Either way the soft clipper below still runs last,
+  unconditionally: it is speaker protection, not a sound choice.
+  Coefficients are computed in Swift (`EQMath.coefficients`) and
+  handed over with `lneq_load`: two slots and an atomic index, no lock,
+  allocation or runtime call on the audio thread (two loads within one
+  buffer could rewrite the slot in use: one click at worst, a shortcut in
+  the code). A new default output remakes it; a sample-rate change reloads
+  the coefficients (listeners only while it runs). Off or flat: nothing
+  exists. **With the mixer**: the EQ tap leaves out LiteNotch's own process
+  (else it would tap its own output; no own process object, no start) and
+  every process the mixer has a tap on (`VolumeMixer.onTaps`, restarting
+  the EQ when that set changes). Tapping those again would play a scaled
+  app twice and a muted one aloud. Instead an app with a tap of its own
+  plays the system EQ in that tap (see Per-app EQ); a muted one is silent
+  anyway. The Overview has no card for it (eight fill it). Refused,
+  the page says why with the mixer's Open button. `EqualizerE2ETests`
+  (skipped unless `LITENOTCH_EQ_E2E=1`): Dec 2026, a quiet `afplay`, the
+  test process's CPU 0.00 % before, 1.58–1.91 % with Loudness on (debug build,
+  48 kHz). Not checked: that the sound really changes (nothing reads the
+  output past the tap); not tried in the running app.
   **Listening ports** (`Ports.swift`): the TCP ports in LISTEN state of the
   user's own processes (lsof run unprivileged sees no others), with name,
   pid, port and whether only this Mac can reach it. `/usr/sbin/lsof -nP
@@ -2311,6 +2487,20 @@ agents, so it rarely needs redrawing.
   It removes the quarantine flag in `postflight` because the app is not
   notarized; notarization needs a Developer ID certificate.
 - Only Apple silicon is built: every Mac with a notch is Apple silicon.
+- **Signing** (Dec 2026): `build-app.sh` signs with `LITENOTCH_SIGN_ID` (a
+  code-signing identity in the keychain; a self-signed certificate is enough),
+  else ad-hoc. macOS keeps permissions per signing identity: an ad-hoc build's
+  is its cdhash, so every release and every local rebuild asked again for
+  Calendar, Automation, audio capture and Accessibility. The release job imports
+  one fixed self-signed certificate from secrets `SIGNING_P12` (base64 .p12) and
+  `SIGNING_P12_PASSWORD` into a throwaway keychain, checks the signature is no
+  longer cdhash-bound, and deletes the keychain; without the secrets it stays
+  ad-hoc with a warning. The first release signed this way asks users once more;
+  after that, never for an update. Losing the key means one more round for every
+  user; a leaked key lets someone sign an app macOS treats as LiteNotch for those
+  permissions, so it lives only in the secret and the owner's password manager.
+  Use a different certificate for local test builds. Gatekeeper is unchanged
+  (still not notarized; the cask still removes quarantine). Not yet run in CI.
 
 ## End-to-end scenarios
 
@@ -2372,6 +2562,17 @@ command after changing the core.
 6. Rows behind a switch: turn the switch on in `OverflowTests.everythingOn`.
 7. User-facing: describe it in `docs/guide.md`.
 8. Note it in this file, with what was and was not checked in the running app.
+
+- **AutoFill is off** (`NSAutoFillHeuristicsEnabled`, `…PanelEnabled`,
+  `…SystemInsertMenuEnabled`, `NSEnableTextInputContextBasedAutoFill`,
+  `NSCreditCardAutoFillEnabled` registered false in `main.swift`, Dec 2026; the
+  first try used `NSAutoFillHeuristicControllerEnabled`, a name AppKit does not
+  read, so the service still appeared — names taken from AppKit's own strings): no LiteNotch field takes a password or address, and
+  AppKit otherwise started the system AutoFill service (~23 MB, shown as
+  "AutoFill (LiteNotch)") the first time a field got the keys. Undocumented
+  defaults; not yet confirmed in Activity Monitor that it stops the
+  service, and no test can show it. AirDrop and Share's services start only on their
+  buttons (`ShelfShare`), and macOS keeps them a while after.
 
 ## Rules that are easy to break
 
@@ -2771,6 +2972,11 @@ Other vendors' undocumented formats and endpoints (see How it works):
 
 ## Not done yet
 
+- A session page's conversation history and its Copy as Markdown are
+  unit-tested with made-up transcripts (`crates/core/tests/fixtures/
+  transcripts`) and drawn off-screen (`agent-history` fixture); not yet
+  tried in the running app or against a real Claude Code transcript.
+
 - Before a public release (security review, Nov 2026): downsample now-playing artwork and bound pasteboard text
   before converting it, Developer ID signing + notarization (then drop the
   cask's quarantine removal). (`cargo deny check` runs in CI and weekly and
@@ -2859,6 +3065,18 @@ Other vendors' undocumented formats and endpoints (see How it works):
   processes, the slider against a real device, and per-app volume's
   aggregate device and IOProc (whether the sound really gets quieter, a
   multi-channel output, a Bluetooth switch while scaled).
+- The EQ preset library, the graph editor and per-app presets:
+  unit-tested and drawn off-screen only (Dec 2026); not tried in the
+  running app (dragging, the menus, Rename's field), and Off was not heard
+  to bypass all apps' EQ.
+- Mixer up to 120 %, Match loudness and the limiter: unit-tested on
+  synthetic signals and measured once through real Core Audio (CPU only);
+  nobody has listened to them, nor seen the slider's 100 % tick, in the
+  running app.
+- Equalizer: unit-tested (the math, the C filter on a sine, the controller
+  against a fake) and run once through the real Core Audio path in
+  `EqualizerE2ETests`; not tried in the running app, and nobody has
+  listened to whether the sound changes.
 - Usage gauges following the front terminal tab are unit-tested only
   (core and shell); not yet tried in the running app with real Terminal
   or iTerm2 tabs.

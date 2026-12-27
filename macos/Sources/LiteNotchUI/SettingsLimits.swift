@@ -26,4 +26,10 @@ enum SettingsLimits {
     static let dayMinSpan = 30
     static let dayStart = 0...(24 * 60 - dayMinSpan)
     static let dayEnd = dayMinSpan...(24 * 60)
+    /// Utilities › Equalizer: each band's gain in dB, and how many bands.
+    static let eqDB = -12...12
+    static let eqBands = 10
+    /// The user's presets: how many, the longest name.
+    static let eqMaxPresets = 100
+    static let eqNameMax = 40
 }

@@ -105,11 +105,43 @@ fn limits() -> Value {
     Value::Object(out)
 }
 
+/// The equalizer's limits as the core keeps them: band count and dB range
+/// (measured by saving a user preset far outside it), the preset cap, the
+/// longest name and id, and the built-in ids.
+fn eq() -> Value {
+    let mut core = Core::default();
+    let mut s = core.settings().clone();
+    s.eq.presets = vec![crate::eq::EqUserPreset {
+        id: "probe".into(),
+        name: "x".repeat(1000),
+        bands: vec![-1000, 1000],
+    }];
+    core.apply(
+        Input::Command(Command::SetSettings {
+            settings: Box::new(s),
+        }),
+        0,
+    );
+    let p = core.settings().eq.presets.first().cloned();
+    let b = p.as_ref().map(|p| p.bands.clone()).unwrap_or_default();
+    json!({
+        "bands": b.len(),
+        "db": b.get(..2).unwrap_or_default(),
+        "max_presets": crate::eq::EQ_MAX_PRESETS,
+        "name_max": p.map(|p| p.name.chars().count()).unwrap_or(0),
+        "id_max": crate::eq::EQ_ID_MAX,
+        "builtins": crate::eq::EQ_BUILTINS,
+    })
+}
+
 /// The whole schema.
 pub fn schema() -> Value {
     json!({
         "limits": limits(),
         "sounds": SOUNDS,
+        "eq": eq(),
+        "mixer_max_apps": crate::state::MIXER_MAX_APPS,
+        "mixer_max_level": crate::eq::MIXER_MAX_LEVEL,
         "terminal_apps": crate::state::TERMINAL_APPS,
         "brew_command": BREW_COMMAND,
         "brew_command_beta": BREW_COMMAND_BETA,
@@ -170,6 +202,9 @@ mod tests {
         assert_eq!(l["caffeine.lid_limit_hours"], json!([1, 24]));
         assert_eq!(l["body.water_mins"], json!([5, 180]));
         assert_eq!(l["body.stretch_mins"], json!([5, 180]));
+        assert_eq!(s["eq"]["bands"], json!(10));
+        assert_eq!(s["eq"]["db"], json!([-12, 12]));
+        assert_eq!(s["eq"]["name_max"], json!(40));
         assert_eq!(s["sounds"].as_array().map(Vec::len), Some(SOUNDS.len()));
         // A probe that could not be saved would leave both ends equal.
         for (path, range) in l.as_object().into_iter().flatten() {

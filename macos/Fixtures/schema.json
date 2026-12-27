@@ -197,6 +197,23 @@
       "failed"
     ]
   },
+  "eq": {
+    "bands": 10,
+    "builtins": [
+      "flat",
+      "bass_boost",
+      "vocal",
+      "treble_boost",
+      "loudness"
+    ],
+    "db": [
+      -12,
+      12
+    ],
+    "id_max": 40,
+    "max_presets": 100,
+    "name_max": 40
+  },
   "home": {
     "default": [
       {
@@ -506,6 +523,8 @@
       14400
     ]
   },
+  "mixer_max_apps": 50,
+  "mixer_max_level": 120,
   "sounds": [
     "Basso",
     "Blow",

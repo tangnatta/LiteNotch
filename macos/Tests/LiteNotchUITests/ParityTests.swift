@@ -152,6 +152,19 @@ final class ParityTests: XCTestCase {
         try choices([0, SettingsLimits.stretchMins], "body.stretch_mins")
     }
 
+    func testTheEqualizerLimitsAreTheCores() throws {
+        let eq = try XCTUnwrap(try json("schema")["eq"] as? [String: Any])
+        XCTAssertEqual(eq["bands"] as? Int, SettingsLimits.eqBands)
+        XCTAssertEqual(EQMath.bands.count, SettingsLimits.eqBands)
+        XCTAssertEqual(eq["db"] as? [Int], [SettingsLimits.eqDB.lowerBound, SettingsLimits.eqDB.upperBound])
+        XCTAssertEqual(eq["max_presets"] as? Int, SettingsLimits.eqMaxPresets)
+        XCTAssertEqual(eq["name_max"] as? Int, SettingsLimits.eqNameMax)
+        XCTAssertEqual(eq["builtins"] as? [String], EqPreset.allCases.map(\.rawValue))
+        XCTAssertEqual(try json("schema")["mixer_max_level"] as? Int, Int(MixerText.levelMax * 100), "an app's level cap")
+        let id = EqLibrary.newID()
+        XCTAssertLessThanOrEqual(id.count, try XCTUnwrap(eq["id_max"] as? Int), "the shell's ids pass the core's check")
+    }
+
     func testTheOfficeHoursSpanIsTheCores() throws {
         let start = try XCTUnwrap(try json("idle")["settings"] as? [String: Any])["day"] as? [String: Any]
         let startMin = try XCTUnwrap(start?["start_min"] as? Int)
@@ -226,10 +239,13 @@ final class ParityTests: XCTestCase {
         "agent.session_keep_secs": "timing of the session list, no control",
         "agent.auto_allow_tools": "no editor yet; allowing tools unseen stays a file-only choice",
         "analytics.share": "uploading is not implemented",
+        "mixer.apps": "set on each app's row in Utilities › Volume mixer, not in Settings",
+        "eq.all": "set at the top of Utilities › Equalizer, not in Settings",
+        "eq.presets": "the preset library in Utilities › Equalizer, not in Settings",
     ]
 
     func testEverySettingHasAControlOrAStatedReason() throws {
-        let src = try ["SettingsTab", "NotchPriority", "AgentSettings"].map {
+        let src = try ["SettingsTab", "NotchPriority", "AgentSettings", "Equalizer"].map {
             try String(
                 contentsOf: URL(fileURLWithPath: #filePath)
                     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

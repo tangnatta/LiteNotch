@@ -794,6 +794,8 @@ public struct Settings: Codable, Equatable {
     public var body: BodyConfig = .default
     public var notes: NotesConfig = .default
     public var mac: MacConfig = .default
+    public var eq: EqConfig = .default
+    public var mixer: MixerSettings = .default
     public var shelf: ShelfConfig = .default
     public var keyboard: KeyboardConfig = .default
     public var tabBar: TabBarConfig = .default
@@ -810,6 +812,22 @@ public struct MacConfig: Codable, Equatable {
     public var buildRoot: String
     public static let `default` = MacConfig(
         enabled: false, brew: false, batteryHealth: false, buildFolders: false, buildRoot: "")
+}
+
+/// What the volume mixer remembers per app (`settings.mixer`; the core
+/// validates and caps it).
+public struct MixerSettings: Codable, Equatable {
+    public var apps: [MixerAppSetting]
+    public static let `default` = MixerSettings(apps: [])
+}
+
+public struct MixerAppSetting: Codable, Equatable {
+    public var bundleId: String
+    /// 0...100 %.
+    public var level: Int
+    public var muted: Bool
+    /// `same` (all apps' choice), `off`, or a preset id (`EqLibrary`).
+    public var eq: String = EqLibrary.same
 }
 
 /// Keys in the open panel (`settings.keyboard`; the core repairs what is sent).
@@ -909,6 +927,8 @@ extension Settings {
         body = (try? c.decodeIfPresent(BodyConfig.self, forKey: .body)) ?? .default
         notes = (try? c.decodeIfPresent(NotesConfig.self, forKey: .notes)) ?? .default
         mac = (try? c.decodeIfPresent(MacConfig.self, forKey: .mac)) ?? .default
+        eq = (try? c.decodeIfPresent(EqConfig.self, forKey: .eq)) ?? .default
+        mixer = (try? c.decodeIfPresent(MixerSettings.self, forKey: .mixer)) ?? .default
         shelf = (try? c.decodeIfPresent(ShelfConfig.self, forKey: .shelf)) ?? .default
         keyboard = (try? c.decodeIfPresent(KeyboardConfig.self, forKey: .keyboard)) ?? .default
         tabBar = (try? c.decodeIfPresent(TabBarConfig.self, forKey: .tabBar)) ?? .default
@@ -1313,6 +1333,21 @@ public struct SessionActivity: Codable, Equatable {
     public var replyPrevious: Bool? = nil
     public var lastMs: Int?
     public var readMs: Int
+    /// The conversation, oldest first; only while the session's page is open.
+    public var history: [HistoryTurn]? = nil
+    /// Older messages were left out.
+    public var historyCut: Bool? = nil
+}
+
+/// One message of a session's conversation, already sanitized by the core.
+public struct HistoryTurn: Codable, Equatable {
+    public enum Role: String, LenientEnum {
+        case user, agent, tool, unknown
+        static var unknownCase: Role { .unknown }
+        public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
+    }
+    public var role: Role
+    public var text: String
 }
 
 /// One of the other agents Settings can connect.

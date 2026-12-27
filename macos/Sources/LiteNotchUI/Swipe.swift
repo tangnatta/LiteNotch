@@ -249,12 +249,23 @@ extension PanelState {
     /// The Utilities panes shown now (`UtilityPane.shown`).
     var utilityPanes: [UtilityPane] {
         UtilityPane.shown(
-            audio: app?.audio != nil, builds: view?.settings.mac.buildFolders == true, mixer: app?.mixer != nil)
+            audio: app?.audio != nil, builds: view?.settings.mac.buildFolders == true, mixer: app?.mixer != nil,
+            eq: app?.equalizer != nil)
     }
 
     /// One session's page is open in Agents: it has no panes to switch.
     var sessionDrilledIn: Bool {
         agentsPane == .sessions && (view?.agents.sessions.contains { $0.id == sessionPage } ?? false)
+    }
+
+    /// A mixer row's Edit: Utilities › Equalizer on that preset, with a Back to the mixer.
+    @MainActor public func openEQ(preset id: String) {
+        guard utilityPanes.contains(.eq) else { return }
+        eqSelect(id)
+        let panes = utilityPanes
+        let from = UtilityPane.current(utilityPane, in: panes)
+        showPane(forward: (panes.firstIndex(of: .eq) ?? 0) > (panes.firstIndex(of: from) ?? 0)) { self.utilityPane = .eq }
+        eqFromMixer = true
     }
 
     /// Changes pane with a slide the way the swipe went, like `showStack`.

@@ -11,9 +11,12 @@ import SwiftUI
 // processes under the browser). An app is muted with a process tap whose
 // mute behaviour is `muted` (macOS 14.2+): it exists only while that app is
 // muted, so nothing processes audio for the others, and it is private to
-// LiteNotch, so it goes when LiteNotch does. Changes come from property
+// LiteNotch, so it goes when LiteNotch does. An app's own volume below
+// 100 % is the same muted tap fed through a private aggregate device whose
+// IOProc plays it to the output at a gain (`CoreAudioMixer.scale`); at 100 %
+// or muted there is none, so nothing runs. Changes come from property
 // listeners, held only while the page or its card is on screen or a tap
-// exists; never a timer. Per-app volume was not built (CLAUDE.md).
+// exists; never a timer.
 
 /// A Core Audio client process.
 public struct AudioProcess: Equatable, Sendable {
@@ -108,6 +111,17 @@ public enum MixerText {
     public static func clamp(_ v: Float) -> Float { v.isFinite ? min(max(v, 0), 1) : 0 }
 
     public static func percent(_ v: Float) -> String { "\(Int((clamp(v) * 100).rounded()))%" }
+
+    /// A slider level to an amplitude gain: squared, so the slider's middle
+    /// sounds about half as loud rather than barely quieter.
+    public static func gain(_ level: Float) -> Float {
+        let l = clamp(level)
+        return l * l
+    }
+
+    /// An app needs the scaling tap only below full level and while not muted
+    /// (a mute tap silences it already).
+    public static func needsScale(_ level: Float, muted: Bool) -> Bool { !muted && clamp(level) < 1 }
 }
 
 public enum MixerError: Error, Equatable {
@@ -134,6 +148,11 @@ public protocol MixerSystem: AnyObject {
     /// A tap that silences these processes; its id.
     func mute(_ objects: [AudioObjectID]) throws -> AudioObjectID
     func unmute(_ tap: AudioObjectID)
+    /// A tap that silences these processes and plays them again to the
+    /// output at `gain`; its id.
+    func scale(_ objects: [AudioObjectID], gain: Float) throws -> AudioObjectID
+    func setGain(_ tap: AudioObjectID, _ gain: Float)
+    func unscale(_ tap: AudioObjectID)
     /// Calls `changed` on the main queue when processes, the output or its volume change.
     func watch(_ changed: @escaping () -> Void)
     func unwatch()
@@ -147,6 +166,8 @@ public final class VolumeMixer: ObservableObject {
     @Published public private(set) var outputName: String?
     /// App ids muted now.
     @Published public private(set) var muted: Set<String> = []
+    /// Each app's own level, 0...1, for the apps not at 100 %.
+    @Published public private(set) var levels: [String: Float] = [:]
     /// What went wrong last, shown on the page; nil when all is well.
     @Published public private(set) var problem: String?
     /// The last mute was refused: the card says the permission is needed.
@@ -157,6 +178,7 @@ public final class VolumeMixer: ObservableObject {
     private let system: MixerSystem
     private let defaults: UserDefaults
     private var taps: [String: (tap: AudioObjectID, objects: [AudioObjectID])] = [:]
+    private var scalers: [String: (tap: AudioObjectID, objects: [AudioObjectID])] = [:]
     private var viewers = 0
     private var watching = false
     private var device: AudioObjectID?
@@ -203,8 +225,18 @@ public final class VolumeMixer: ObservableObject {
             }
             if moved || app.objects != t.objects { retap(app) }
         }
+        for (id, t) in scalers {
+            guard let app = all.first(where: { $0.id == id }) else {
+                system.unscale(t.tap)
+                scalers[id] = nil
+                levels[id] = nil
+                continue
+            }
+            // A new output: the aggregate device must play to it instead.
+            if moved || app.objects != t.objects { rescale(app) }
+        }
         muted = Set(taps.keys)
-        apps = all.filter { $0.playing || muted.contains($0.id) }
+        apps = all.filter { $0.playing || muted.contains($0.id) || levels[$0.id] != nil }
         volume = system.volume().map(MixerText.clamp)
         outputMuted = system.outputMuted() ?? false
         outputName = system.outputName().map(AudioText.clean)
@@ -221,17 +253,46 @@ public final class VolumeMixer: ObservableObject {
         }
     }
 
-    private func fail(_ name: String, _ error: Error) {
+    private func rescale(_ app: MixerApp) {
+        if let old = scalers.removeValue(forKey: app.id) { system.unscale(old.tap) }
+        let level = levels[app.id] ?? 1
+        guard MixerText.needsScale(level, muted: taps[app.id] != nil) else { return }
+        do {
+            scalers[app.id] = (try system.scale(app.objects, gain: MixerText.gain(level)), app.objects)
+        } catch {
+            fail(app.name, error, verb: "change the volume of")
+        }
+    }
+
+    private func fail(_ name: String, _ error: Error, verb: String = "mute") {
         if case MixerError.unsupported = error {
             problem = MixerText.tooOld
         } else {
             needsPermission = true
-            problem = "Could not mute \(name). " + MixerText.denied
+            problem = "Could not \(verb) \(name). " + MixerText.denied
         }
     }
 
+    /// An app's own level, 1 when not set.
+    public func level(_ id: String) -> Float { levels[id] ?? 1 }
+
+    /// Set an app's level; the scaling tap comes and goes with it.
+    public func setLevel(_ id: String, _ v: Float) {
+        guard let app = apps.first(where: { $0.id == id }) else { return }
+        let l = MixerText.clamp(v)
+        levels[id] = l < 1 ? l : nil
+        if let t = scalers[id], MixerText.needsScale(l, muted: taps[id] != nil) {
+            system.setGain(t.tap, MixerText.gain(l))
+        } else if scalers[id] != nil || MixerText.needsScale(l, muted: taps[id] != nil) {
+            problem = nil
+            rescale(app)
+            if scalers[id] != nil { needsPermission = false }
+        }
+        updateWatch()
+    }
+
     private func updateWatch() {
-        let want = viewers > 0 || !taps.isEmpty
+        let want = viewers > 0 || !taps.isEmpty || !scalers.isEmpty
         guard want != watching else { return }
         watching = want
         if want {
@@ -264,9 +325,12 @@ public final class VolumeMixer: ObservableObject {
             problem = nil
             retap(app)
             if taps[id] != nil { needsPermission = false }
+            // Muted, the scaling tap has nothing to do.
+            if taps[id] != nil, let s = scalers.removeValue(forKey: id) { system.unscale(s.tap) }
         } else {
             guard let t = taps.removeValue(forKey: id) else { return }
             system.unmute(t.tap)
+            if let app = apps.first(where: { $0.id == id }) { rescale(app) }
         }
         read()
     }
@@ -285,7 +349,9 @@ public final class VolumeMixer: ObservableObject {
     /// LiteNotch quits: every tap goes, the listeners too.
     public func stop() {
         for t in taps.values { system.unmute(t.tap) }
+        for t in scalers.values { system.unscale(t.tap) }
         taps = [:]
+        scalers = [:]
         muted = []
         viewers = 0
         updateWatch()
@@ -423,6 +489,97 @@ public final class CoreAudioMixer: MixerSystem {
         if #available(macOS 14.2, *) { AudioHardwareDestroyProcessTap(tap) }
     }
 
+    /// A scaling tap's parts, by tap id.
+    private struct Scaler {
+        var aggregate: AudioObjectID
+        var proc: AudioDeviceIOProcID
+        /// Written on the main thread, read by the IOProc: a plain aligned Float.
+        var gain: UnsafeMutablePointer<Float>
+    }
+    private var scalers: [AudioObjectID: Scaler] = [:]
+
+    /// Realtime: no allocation, lock or runtime call. Copies the tap's input
+    /// buffers to the output buffers times the gain, silence where there is none.
+    private static let scaleProc: AudioDeviceIOProc = { _, _, input, _, output, _, client in
+        guard let client else { return noErr }
+        let g = client.assumingMemoryBound(to: Float.self).pointee
+        let ins = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
+        let outs = UnsafeMutableAudioBufferListPointer(output)
+        // shortcut: buffers are paired in order as Float32; a device whose layout differs from the tap's stereo mix plays it unmatched.
+        for i in 0..<outs.count {
+            guard let o = outs[i].mData else { continue }
+            let on = Int(outs[i].mDataByteSize) / MemoryLayout<Float>.size
+            let dst = o.assumingMemoryBound(to: Float.self)
+            var n = 0
+            if i < ins.count, let src = ins[i].mData?.assumingMemoryBound(to: Float.self) {
+                n = min(on, Int(ins[i].mDataByteSize) / MemoryLayout<Float>.size)
+                for k in 0..<n { dst[k] = src[k] * g }
+            }
+            if n < on { (dst + n).update(repeating: 0, count: on - n) }
+        }
+        return noErr
+    }
+
+    public func scale(_ objects: [AudioObjectID], gain: Float) throws -> AudioObjectID {
+        guard #available(macOS 14.2, *) else { throw MixerError.unsupported }
+        guard let out = outputDevice(), let outUID = Self.string(out, Self.address(kAudioDevicePropertyDeviceUID)) else {
+            throw MixerError.refused(kAudioHardwareBadDeviceError)
+        }
+        let d = CATapDescription(stereoMixdownOfProcesses: objects)
+        d.muteBehavior = .muted
+        d.isPrivate = true
+        d.name = "LiteNotch volume"
+        var tap = AudioObjectID(kAudioObjectUnknown)
+        var status = AudioHardwareCreateProcessTap(d, &tap)
+        guard status == noErr, tap != kAudioObjectUnknown else { throw MixerError.refused(status) }
+        let desc: [String: Any] = [
+            kAudioAggregateDeviceNameKey: "LiteNotch volume",
+            kAudioAggregateDeviceUIDKey: "dev.litenotch.volume.\(UUID().uuidString)",
+            kAudioAggregateDeviceMainSubDeviceKey: outUID,
+            kAudioAggregateDeviceIsPrivateKey: true,
+            kAudioAggregateDeviceIsStackedKey: false,
+            kAudioAggregateDeviceTapAutoStartKey: true,
+            kAudioAggregateDeviceSubDeviceListKey: [[kAudioSubDeviceUIDKey: outUID]],
+            kAudioAggregateDeviceTapListKey: [
+                [kAudioSubTapUIDKey: d.uuid.uuidString, kAudioSubTapDriftCompensationKey: true]
+            ],
+        ]
+        var agg = AudioObjectID(kAudioObjectUnknown)
+        status = AudioHardwareCreateAggregateDevice(desc as CFDictionary, &agg)
+        guard status == noErr, agg != kAudioObjectUnknown else {
+            AudioHardwareDestroyProcessTap(tap)
+            throw MixerError.refused(status)
+        }
+        let g = UnsafeMutablePointer<Float>.allocate(capacity: 1)
+        g.initialize(to: MixerText.clamp(gain))
+        var proc: AudioDeviceIOProcID?
+        status = AudioDeviceCreateIOProcID(agg, Self.scaleProc, g, &proc)
+        if status == noErr, let proc {
+            status = AudioDeviceStart(agg, proc)
+            if status == noErr {
+                scalers[tap] = Scaler(aggregate: agg, proc: proc, gain: g)
+                return tap
+            }
+            AudioDeviceDestroyIOProcID(agg, proc)
+        }
+        AudioHardwareDestroyAggregateDevice(agg)
+        AudioHardwareDestroyProcessTap(tap)
+        g.deallocate()
+        throw MixerError.refused(status)
+    }
+
+    public func setGain(_ tap: AudioObjectID, _ gain: Float) { scalers[tap]?.gain.pointee = MixerText.clamp(gain) }
+
+    public func unscale(_ tap: AudioObjectID) {
+        guard let s = scalers.removeValue(forKey: tap) else { return }
+        // Stop returns once the IOProc is no longer running, so the gain can go after it.
+        AudioDeviceStop(s.aggregate, s.proc)
+        AudioDeviceDestroyIOProcID(s.aggregate, s.proc)
+        AudioHardwareDestroyAggregateDevice(s.aggregate)
+        unmute(tap)
+        s.gain.deallocate()
+    }
+
     private func listen(
         _ id: AudioObjectID, _ addr: AudioObjectPropertyAddress,
         into list: inout [(AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)],
@@ -528,7 +685,12 @@ struct MixerRows: View {
             .frame(width: 20, height: 20).accessibilityHidden(true)
             VText(app.name).nfont(.body).foregroundStyle(on ? NT.text3 : NT.text1).lineLimit(1)
             Spacer(minLength: NSpace.m)
-            Text(verbatim: on ? "Muted" : "Playing").nfont(.caption).foregroundStyle(NT.text3)
+            let level = mixer.level(app.id)
+            Slider(value: Binding(get: { Double(level) }, set: { mixer.setLevel(app.id, Float($0)) }), in: 0...1)
+                .controlSize(.mini).tint(NT.accent).disabled(on)
+                .accessibilityLabel(Text(verbatim: "\(app.name) volume"))
+            Text(verbatim: MixerText.percent(level)).nfont(.caption).monospacedDigit().foregroundStyle(NT.text2)
+                .frame(width: 32, alignment: .trailing)
         }
         .frame(minHeight: MacPane.stripHeight)
         .keySelected(selected == app.id)
@@ -599,6 +761,9 @@ final class StandInMixer: MixerSystem {
         return nextTap
     }
     func unmute(_ tap: AudioObjectID) {}
+    func scale(_ objects: [AudioObjectID], gain: Float) throws -> AudioObjectID { try mute(objects) }
+    func setGain(_ tap: AudioObjectID, _ gain: Float) {}
+    func unscale(_ tap: AudioObjectID) {}
     func watch(_ changed: @escaping () -> Void) {}
     func unwatch() {}
 }

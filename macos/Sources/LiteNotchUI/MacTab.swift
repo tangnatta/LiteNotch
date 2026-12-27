@@ -271,17 +271,13 @@ struct MacPane: View {
         case .overview: overview
         case .ports: subpage("Listening ports", total: nil, back: false, accessory: portsRefresh) { portRows }
         case .audio:
-            if let audio { tile("speaker.wave.2", "Sound", height: .infinity) { AudioRows(devices: audio) } }
+            if let audio { subpage("Sound", total: nil, back: false) { AudioRows(devices: audio) } }
         case .mixer:
             if let mixer {
                 subpage("Volume mixer", total: nil, back: false) { MixerRows(mixer: mixer, selected: rail?.listSelection) }
             }
-        case .disk: diskTile
-        case .updates:
-            VStack(spacing: NSpace.m) {
-                updatesTile
-                if brew && store.brew != .absent { brewTile }
-            }
+        case .disk: subpage("Startup disk", total: nil, back: false, accessory: diskRefresh) { diskRows }
+        case .updates: subpage("Updates", total: nil, back: false) { updateRows }
         case .clean: subpage("Can be cleaned", total: cleanableTotal, back: false) { cleanable }
         case .downloads:
             subpage("Large files in Downloads", total: store.bigFiles.reduce(0) { $0 + $1.bytes }, back: false) { downloads }
@@ -290,55 +286,52 @@ struct MacPane: View {
         }
     }
 
-    private var diskTile: some View {
-        tile("internaldrive", "Startup disk", height: .infinity) {
-            if !store.measuring && store.update != .checking {
-                IconButton(symbol: "arrow.clockwise", label: "Refresh", size: NGlyph.small, frame: 18) {
-                    Task { await store.refresh(force: true, brew: brew, battery: battery, builds: buildRoot ?? "") }
-                }
-            } else {
-                Spinner(size: .mini)
+    @ViewBuilder private var diskRefresh: some View {
+        if !store.measuring && store.update != .checking {
+            IconButton(symbol: "arrow.clockwise", label: "Refresh", size: NGlyph.small, frame: 18) {
+                Task { await store.refresh(force: true, brew: brew, battery: battery, builds: buildRoot ?? "") }
             }
-        } content: {
-            VStack(alignment: .leading, spacing: NSpace.xs) {
-                HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
-                    Text(verbatim: store.disk.map { "\(MacText.bytes($0.free)) free" } ?? "\u{2013}").nfont(.title).monospacedDigit()
-                        .foregroundStyle(NT.text1)
-                    if let d = store.disk {
-                        Text(verbatim: "of \(MacText.bytes(d.total))").nfont(.caption).monospacedDigit().foregroundStyle(NT.text2)
-                    }
-                }
-                if let d = store.disk, d.total > 0 {
-                    ProgressBar(value: 1 - Double(d.free) / Double(d.total), tint: d.free < d.total / 10 ? NT.accentText : NT.text1)
-                }
-                if battery, let b = store.battery {
-                    Text(verbatim: MacText.battery(b)).nfont(.caption).monospacedDigit().foregroundStyle(NT.text2).lineLimit(1)
-                }
-            }
-            .accessibilityElement(children: .combine)
+        } else {
+            Spinner(size: .mini)
         }
     }
 
-    private var updatesTile: some View {
-        tile("arrow.down.circle", "macOS updates", height: .infinity) {
-            figure(
-                updateLine, store.update == .checking || store.update == .failed ? nil : store.checkedAt,
-                loading: [.unknown, .checking].contains(store.update))
+    @ViewBuilder private var diskRows: some View {
+        row(store.disk.map { "\(MacText.bytes($0.free)) free" } ?? "\u{2013}", store.disk.map { "of \(MacText.bytes($0.total))" }, nil) {
+            if let d = store.disk, d.total > 0 {
+                ProgressBar(value: 1 - Double(d.free) / Double(d.total), tint: d.free < d.total / 10 ? NT.accentText : NT.text1)
+            }
+        }
+        if battery, let b = store.battery {
+            Hairline()
+            row(MacText.battery(b), nil, nil) {}
+        }
+    }
+
+    @ViewBuilder private var updateRows: some View {
+        row("macOS", checkedHint(updateLine, store.update == .checking || store.update == .failed ? nil : store.checkedAt), nil) {
+            if [.unknown, .checking].contains(store.update) { Spinner(size: .mini) }
             if store.update == .failed {
                 TextPill(title: "Try again", height: NControl.small) { Task { await store.checkUpdates() } }
             } else {
                 TextPill(title: "Software Update", height: NControl.small) { NSWorkspace.shared.open(MacText.softwareUpdateURL) }
             }
         }
-    }
-
-    private var brewTile: some View {
-        tile("mug", "Homebrew", height: .infinity) {
-            figure(brewLine, store.brew == .checking ? nil : store.brewCheckedAt, loading: store.brew == .checking)
-            if case .outdated(let p) = store.brew, !p.isEmpty {
-                TextPill(title: "Review", height: NControl.small) { page = .brew }
+        if brew && store.brew != .absent {
+            Hairline()
+            row("Homebrew", checkedHint(brewLine, store.brew == .checking ? nil : store.brewCheckedAt), nil) {
+                if store.brew == .checking { Spinner(size: .mini) }
+                if case .outdated(let p) = store.brew, !p.isEmpty {
+                    TextPill(title: "Review", height: NControl.small) { page = .brew }
+                }
             }
         }
+    }
+
+    /// A status line and, when known, when it was read.
+    private func checkedHint(_ text: String, _ at: Date?) -> String {
+        guard let at else { return text }
+        return "\(text), \(MacText.checked(at, now: Date(ms: clock.ms())))"
     }
 
     private var updateLine: String {
@@ -357,41 +350,6 @@ struct MacPane: View {
         case .failed: return "Could not check"
         case .outdated(let p): return p.isEmpty ? "Up to date" : "\(p.count) \(p.count == 1 ? "upgrade" : "upgrades")"
         }
-    }
-
-    /// A tile's main line and, when known, when it was read.
-    private func figure(_ text: String, _ at: Date?, loading: Bool = false) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
-            if loading { Spinner(size: .mini) }
-            Text(verbatim: text).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
-            if let at {
-                Text(verbatim: MacText.checked(at, now: Date(ms: clock.ms()))).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
-            }
-        }
-    }
-
-    private func tile<C: View>(_ symbol: String, _ title: String, height: CGFloat, @ViewBuilder content: () -> C) -> some View {
-        tile(symbol, title, height: height, accessory: { EmptyView() }, content: content)
-    }
-
-    /// A tile: icon and name on top (something on the right), then its content.
-    private func tile<A: View, C: View>(
-        _ symbol: String, _ title: String, height: CGFloat, @ViewBuilder accessory: () -> A, @ViewBuilder content: () -> C
-    ) -> some View {
-        VStack(alignment: .leading, spacing: NSpace.xs) {
-            HStack(spacing: NSpace.s) {
-                Image(systemName: symbol).glyph(NGlyph.small).foregroundStyle(NT.text2)
-                Text(verbatim: title).nfont(.bodyMedium).foregroundStyle(NT.text2).lineLimit(1)
-                Spacer(minLength: 0)
-                accessory()
-            }
-            .frame(height: 18)
-            Spacer(minLength: 0)
-            content()
-        }
-        .padding(.horizontal, NSpace.l).padding(.vertical, NSpace.m)
-        .frame(maxWidth: .infinity, minHeight: height.isFinite ? height : 0, maxHeight: height, alignment: .topLeading)
-        .tileBackground(squircle(NB.radiusTile))
     }
 
     // MARK: Pages

@@ -2528,11 +2528,14 @@ command after changing the core.
 7. User-facing: describe it in `docs/guide.md`.
 8. Note it in this file, with what was and was not checked in the running app.
 
-- **AutoFill is off** (`NSAutoFillHeuristicControllerEnabled` registered false in
-  `main.swift`, Dec 2026): no LiteNotch field takes a password or address, and
+- **AutoFill is off** (`NSAutoFillHeuristicsEnabled`, `…PanelEnabled`,
+  `…SystemInsertMenuEnabled`, `NSEnableTextInputContextBasedAutoFill`,
+  `NSCreditCardAutoFillEnabled` registered false in `main.swift`, Dec 2026; the
+  first try used `NSAutoFillHeuristicControllerEnabled`, a name AppKit does not
+  read, so the service still appeared — names taken from AppKit's own strings): no LiteNotch field takes a password or address, and
   AppKit otherwise started the system AutoFill service (~23 MB, shown as
   "AutoFill (LiteNotch)") the first time a field got the keys. Undocumented
-  default; not yet confirmed in Activity Monitor that it stops the
+  defaults; not yet confirmed in Activity Monitor that it stops the
   service, and no test can show it. AirDrop and Share's services start only on their
   buttons (`ShelfShare`), and macOS keeps them a while after.
 

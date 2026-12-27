@@ -376,7 +376,14 @@ private let viewCallback: @convention(c) (UnsafePointer<CChar>?, UnsafeMutableRa
 
 // No field here takes a password or an address; without this AppKit starts the
 // AutoFill service (~23 MB) the first time any text field gets the keys.
-UserDefaults.standard.register(defaults: ["NSAutoFillHeuristicControllerEnabled": false])
+// Key names as AppKit has them on macOS 27 (the earlier "…HeuristicControllerEnabled" does not exist).
+UserDefaults.standard.register(defaults: [
+    "NSAutoFillHeuristicsEnabled": false,
+    "NSAutoFillPanelEnabled": false,
+    "NSAutoFillSystemInsertMenuEnabled": false,
+    "NSEnableTextInputContextBasedAutoFill": false,
+    "NSCreditCardAutoFillEnabled": false,
+])
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate

@@ -2870,6 +2870,17 @@ and equally on the docs branch before phase 5 was merged (so not phase 5):
 above), `notesbrowse` CPU 16.8–17.7 % (≤ 15) and `calendarpanel` memory
 44–45 MB (≤ 40; 38.8 MB side by side). Not fixed; the budgets are left as
 they are.
+Review-fix run (28 Dec 2026, the screen locked, so every window occluded):
+alone `notestyping` 48.4 MB, `notesbrowse` 17.8 %, `calendarpanel` 45.0 MB,
+and also `glass` 42.1 MB, `glassisland` 41.7 MB, `settingsbrowse` 61.8 MB
+(≤ 60), which were in budget in the release check with the screen on; not
+repeated with the screen on. A `sample` of `notesbrowse` (8 s): the main
+thread's own work is mostly case-insensitive string search
+(`CFStringFindWithOptionsAndLocale`, `__CFStringFoldCharacterClusterAtIndex`,
+`characterAtIndex`, `Substring.index`) and text layout; the release binary
+has no Swift symbols, so the caller was not named. Next step: the same
+sample on a build with symbols, looking for a per-keystroke search over the
+whole note. Not fixed; budgets unchanged.
 
 A feature was removed for cost: bars that followed the music through a
 Core Audio tap cost about 3 % CPU and 7 MB while playing, against 0 % for

@@ -40,6 +40,9 @@ public enum PeekKind: String, LenientEnum, CaseIterable {
     case sound
     /// The Mac got warm or hot; `compact.value` says which.
     case thermal
+    /// Volume or brightness changed; `compact.title` is Volume, Muted or
+    /// Brightness, `compact.value` the level (`48%`).
+    case level
     case unknown
     static var unknownCase: PeekKind { .unknown }
     public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
@@ -47,7 +50,7 @@ public enum PeekKind: String, LenientEnum, CaseIterable {
     /// A wellbeing peek: a face or symbol and a short line.
     public var isNudge: Bool {
         self == .eyeBreak || self == .move || self == .quote || self == .stillWorking || self == .battery || self == .sound
-            || self == .thermal
+            || self == .thermal || self == .level
     }
 }
 
@@ -179,11 +182,13 @@ public struct PeekConfig: Codable, Equatable {
     public var thermal: Bool = false
     /// No wellbeing nudges while a calendar event is on.
     public var quietInMeetings: Bool = false
+    /// Volume and brightness keys show their level in the notch.
+    public var levelHud: Bool = false
 
     public static let `default` = PeekConfig(trackChange: true, timeWarningSecs: 300)
 
     enum CodingKeys: String, CodingKey {
-        case trackChange, timeWarningSecs, eyeBreakMins, breakQuote, stillWorking, battery, soundOutput, thermal, quietInMeetings
+        case trackChange, timeWarningSecs, eyeBreakMins, breakQuote, stillWorking, battery, soundOutput, thermal, quietInMeetings, levelHud
     }
 }
 
@@ -200,6 +205,7 @@ extension PeekConfig {
         soundOutput = (try? c.decodeIfPresent(Bool.self, forKey: .soundOutput)) ?? false
         thermal = (try? c.decodeIfPresent(Bool.self, forKey: .thermal)) ?? false
         quietInMeetings = (try? c.decodeIfPresent(Bool.self, forKey: .quietInMeetings)) ?? false
+        levelHud = (try? c.decodeIfPresent(Bool.self, forKey: .levelHud)) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -213,6 +219,7 @@ extension PeekConfig {
         try c.encode(soundOutput, forKey: .soundOutput)
         try c.encode(thermal, forKey: .thermal)
         try c.encode(quietInMeetings, forKey: .quietInMeetings)
+        try c.encode(levelHud, forKey: .levelHud)
     }
 }
 

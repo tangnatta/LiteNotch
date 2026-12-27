@@ -346,7 +346,8 @@
       "battery": false,
       "sound_output": false,
       "thermal": true,
-      "quiet_in_meetings": false
+      "quiet_in_meetings": false,
+      "level_hud": false
     },
     "day": {
       "enabled": false,

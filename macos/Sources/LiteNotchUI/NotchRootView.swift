@@ -414,6 +414,11 @@ struct ClosedActivityView: View {
         case .nudge:
             if compact.peek == .eyeBreak {
                 BlinkingFace()
+            } else if compact.peek == .level {
+                Image(systemName: LevelText.symbol(title: compact.title, value: compact.value))
+                    .font(.system(size: NGlyph.wing, weight: .semibold))
+                    .foregroundStyle(NT.accentText)
+                    .frame(width: NotchGeometry.levelIcon, alignment: .leading)
             } else {
                 Image(systemName: Self.nudgeSymbol(compact))
                     .font(.system(size: NGlyph.wing, weight: .semibold))
@@ -433,6 +438,8 @@ struct ClosedActivityView: View {
             MarqueeText(text: compact.value)
         case .eyeBreak:
             MarqueeText(text: compact.value, tint: NT.accentText)
+        case .level:
+            LevelValue(compact: compact)
         case .timeWarning where compact.endsAtMs != nil:
             EverySecond { now in
                 let left = Format.countdown(seconds: Format.secondsLeft(until: compact.endsAtMs ?? 0, nowMs: now))

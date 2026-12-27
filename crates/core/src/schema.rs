@@ -20,8 +20,8 @@ use crate::home::{TileKind, TileSize};
 use crate::notify::Priority;
 use crate::pomodoro::{Phase, RunState};
 use crate::state::{
-    ActivityKind, BarPage, BarToggle, ClosedNotch, Command, Core, Input, Material, NotchStyle,
-    PeekKind, Settings, Shrink, Tab, ThemeChoice, SOUNDS,
+    ActivityKind, BarPage, BarToggle, ClosedNotch, Command, Core, Input, LevelKind, Material,
+    NotchStyle, PeekKind, Settings, Shrink, Tab, ThemeChoice, SOUNDS,
 };
 use crate::update::{Channel, UpdateStatus, BREW_COMMAND, BREW_COMMAND_BETA};
 
@@ -146,7 +146,8 @@ pub fn schema() -> Value {
                 Event, Clipboard, Notification, Awake, Disk, Wellness, Water, Stretch, EyeBreak, List, Unknown),
             "tile_size": variants!(TileSize: Small, Wide, Big, Strip, Unknown),
             "attendee_status": variants!(AttendeeStatus: Accepted, Declined, Tentative, Pending, Unknown),
-            "peek_kind": variants!(PeekKind: TrackChanged, TimeWarning, EyeBreak, Move, Quote, StillWorking, Battery, Sound, Thermal),
+            "peek_kind": variants!(PeekKind: TrackChanged, TimeWarning, EyeBreak, Move, Quote, StillWorking, Battery, Sound, Thermal, Level),
+            "level_kind": variants!(LevelKind: Volume, Brightness),
             "activity_kind": variants!(ActivityKind: Idle, Approval, Banner, Pomodoro, Media, Caffeine, Agent,
                 Meeting, Timer, Calendar, Nudge, Day, Body, Usage, Mic, Camera, Unknown),
         },

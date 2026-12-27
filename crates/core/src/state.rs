@@ -36,8 +36,8 @@ use std::collections::BTreeMap;
 mod presentation;
 use presentation::Peek;
 pub use presentation::{
-    PeekConfig, PeekKind, ThermalLevel, BREAK_LINES, EYE_LINES, EYE_MS, NUDGE_MS, PEEK_MS,
-    STRETCH_LINES, WATER_LINES,
+    LevelKind, PeekConfig, PeekKind, ThermalLevel, BREAK_LINES, EYE_LINES, EYE_MS, NUDGE_MS,
+    PEEK_MS, STRETCH_LINES, WATER_LINES,
 };
 
 /// Version of the persisted file layout.
@@ -880,6 +880,15 @@ pub enum Command {
     /// first one is the baseline.
     Thermal {
         level: ThermalLevel,
+    },
+    /// Volume or brightness is now `pct` (0..=100): the shell applied a
+    /// volume or brightness key, or CoreAudio said the volume changed.
+    /// Shown as a level peek while `peek.level_hud` is on.
+    Level {
+        kind: LevelKind,
+        pct: u8,
+        #[serde(default)]
+        muted: bool,
     },
     /// Whether any input device is running, on CoreAudio's change notice.
     MicInUse {
@@ -2184,6 +2193,7 @@ impl Core {
             }
             Command::AudioOutput { name } => self.audio_output(&name, now),
             Command::Thermal { level } => self.thermal(level, now),
+            Command::Level { kind, pct, muted } => self.level(kind, pct, muted, now),
             Command::MicInUse { on } => self.mic_in_use = on,
             Command::CameraInUse { on } => self.camera_in_use = on,
             Command::BodyDrink => {

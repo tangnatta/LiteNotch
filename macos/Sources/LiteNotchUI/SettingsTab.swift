@@ -626,6 +626,21 @@ struct SettingsTab: View {
             toggle(
                 "Briefly show when the Mac is hot", $draft.peek.thermal,
                 caption: "When macOS reports it running warm or hot.")
+            toggle(
+                "Volume and brightness in the notch", $draft.peek.levelHud,
+                caption: "In place of macOS\u{2019}s own overlay. Taking the keys needs Accessibility.")
+            if draft.peek.levelHud && model.levelHudNeedsAccess {
+                warningRow("Allow LiteNotch to take the volume and brightness keys in System Settings") {
+                    TextPill(title: "Open Settings", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
+                        model.app?.onOpenAccessibilitySettings()
+                    }
+                    .help("Opens Privacy & Security \u{203A} Accessibility")
+                }
+                row("Already allowed it?", tint: NT.text2) {
+                    TextPill(title: "Reset and ask again", tint: NT.text1, height: NControl.small) { model.app?.onResetAccessibility() }
+                        .help("macOS forgets the permission when LiteNotch is updated")
+                }
+            }
         }
     }
 

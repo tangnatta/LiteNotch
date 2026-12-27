@@ -5,7 +5,7 @@ use litenotch_core::caffeine::AwakeMode;
 use litenotch_core::clipboard::{ClipCapture, ClipKind};
 use litenotch_core::media::NowPlaying;
 use litenotch_core::notify::{NotificationInput, Priority};
-use litenotch_core::state::{Command, Core, Input, ThermalLevel, ViewModel, PEEK_MS};
+use litenotch_core::state::{Command, Core, Input, LevelKind, ThermalLevel, ViewModel, PEEK_MS};
 use litenotch_core::usage::{local_day_start_ms, UsageAgent, UsageRecord};
 use serde_json::json;
 
@@ -868,6 +868,25 @@ fn main() {
         T0 + 60_000,
     );
     views.push(("peek-sound", a.view(T0 + 60_020)));
+
+    // Volume and brightness keys: the widest level, muted, and brightness.
+    for (name, kind, pct, muted) in [
+        ("peek-level", LevelKind::Volume, 100, false),
+        ("peek-level-muted", LevelKind::Volume, 40, true),
+        ("peek-level-brightness", LevelKind::Brightness, 7, false),
+    ] {
+        let mut l = Core::default();
+        let mut s = l.settings().clone();
+        s.peek.level_hud = true;
+        l.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            T0,
+        );
+        l.apply(Input::Command(Command::Level { kind, pct, muted }), T0);
+        views.push((name, l.view(T0 + 20)));
+    }
 
     // A microphone in use, alone and beside a countdown.
     let mut m = Core::default();

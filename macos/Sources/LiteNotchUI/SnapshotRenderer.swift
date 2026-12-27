@@ -612,6 +612,7 @@ public enum SnapshotRenderer {
             let audio = AudioDevices(system: StandInAudio(), report: { _ in })
             audio.start()
             model.audio = audio
+            model.mixer = VolumeMixer(system: StandInMixer(), defaults: UserDefaults(suiteName: "litenotch.snapshot") ?? .standard)
             model.primary.macPage = macPage
             model.primary.utilityPane = utilityPane
         }

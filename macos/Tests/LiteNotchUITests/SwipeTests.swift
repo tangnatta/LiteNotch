@@ -261,7 +261,8 @@ final class CardSwipeTests: XCTestCase {
     }
 
     func testUtilityPanesFollowWhatThereIsToShow() {
-        XCTAssertEqual(UtilityPane.shown(audio: true, builds: true), UtilityPane.allCases)
+        XCTAssertEqual(UtilityPane.shown(audio: true, builds: true, mixer: true), UtilityPane.allCases)
+        XCTAssertFalse(UtilityPane.shown(audio: true, builds: true).contains(.mixer), "no mixer, no page")
         XCTAssertEqual(UtilityPane.shown(audio: false, builds: false), [.overview, .disk, .updates, .clean, .downloads, .ports])
         XCTAssertEqual(UtilityPane.shown(audio: false, builds: true).first, .overview, "Overview always leads")
         XCTAssertEqual(UtilityPane.shown(audio: true, builds: false)[1], .audio, "sound right after Overview")

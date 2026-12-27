@@ -23,6 +23,8 @@ public enum PageAction: Equatable {
     /// ⌫ on the selected row: arms, then deletes on the second press.
     case delete
     case playPause, focusToggle, timerToggle, drink
+    /// Utilities › Volume mixer: mute or unmute the selected row.
+    case mute
     /// Utilities: the sidebar's next (1) or previous (-1) page.
     case pane(Int)
     case search(String)
@@ -60,6 +62,8 @@ enum PageKeys {
         var calendarList = true
         /// Utilities is on and shows its pages (not Homebrew's list): ↑ ↓ walk its sidebar.
         var utilities = false
+        /// The volume mixer's page: ↑ ↓ walk its rows, then on to the next page.
+        var mixer = false
 
         /// A page whose rows ↑ ↓ walk.
         var list: Bool {
@@ -79,8 +83,8 @@ enum PageKeys {
     static func action(_ key: PageKey, _ c: Context) -> PageAction? {
         switch key {
         case .help: return .help
-        case .up: return c.list ? .select(-1) : c.utilities ? .pane(-1) : nil
-        case .down: return c.list ? .select(1) : c.utilities ? .pane(1) : nil
+        case .up: return c.list || c.mixer ? .select(-1) : c.utilities ? .pane(-1) : nil
+        case .down: return c.list || c.mixer ? .select(1) : c.utilities ? .pane(1) : nil
         case .enter: return c.list ? .open : nil
         case .delete: return c.deletes ? .delete : nil
         case .type(let s): return c.searches ? .search(s) : nil
@@ -90,6 +94,7 @@ enum PageKeys {
             case .timer where c.timerPane == .focus: return .focusToggle
             case .timer where c.timerPane == .countdown: return .timerToggle
             case .wellness: return .drink
+            case .mac where c.mixer: return .mute
             default: return nil
             }
         }
@@ -107,13 +112,17 @@ enum PageKeys {
             ]
             page.append(("Return", open[c.tab] ?? "Open"))
         }
-        if c.utilities { page.append(("\u{2191} \u{2193}", "Other utilities")) }
+        if c.mixer {
+            page.append(("\u{2191} \u{2193}", "Move through the apps"))
+        } else if c.utilities {
+            page.append(("\u{2191} \u{2193}", "Other utilities"))
+        }
         if c.deletes { page.append(("\u{232B} \u{232B}", "Delete")) }
         if c.searches { page.append(("/ or a letter", "Search")) }
         if let a = action(.space, c) {
             let what: [PageAction: String] = [
                 .playPause: "Play or pause", .focusToggle: "Start or pause focus", .timerToggle: "Start or pause",
-                .drink: "Drink a cup",
+                .drink: "Drink a cup", .mute: "Mute or unmute",
             ]
             page.append(("Space", what[a] ?? ""))
         }
@@ -148,7 +157,9 @@ extension PanelState {
         }
         return PageKeys.Context(
             tab: tab, timerPane: timerPane, agentsPane: agentsPane, deeper: deeper, calendarList: calendarPage == .list,
-            utilities: tab == .mac && macPage == .main && view?.settings.mac.enabled == true)
+            utilities: tab == .mac && macPage == .main && view?.settings.mac.enabled == true,
+            mixer: tab == .mac && macPage == .main && view?.settings.mac.enabled == true
+                && UtilityPane.current(utilityPane, in: utilityPanes) == .mixer)
     }
 
     /// The rows ↑ ↓ walk on this page, as ids, in the order shown.
@@ -163,6 +174,7 @@ extension PanelState {
             return events.filter { $0.endMs > nowMs && !$0.allDay }.sorted { $0.startMs < $1.startMs }.map(\.key)
         // shortcut: the whole list even while a search is typed; filter here if that matters.
         case .notes: return MainActor.assumeIsolated { app?.notes?.notes.map(\.id) ?? [] }
+        case .mac where pageContext.mixer: return MainActor.assumeIsolated { app?.mixer?.rowIDs ?? [] }
         default: return []
         }
     }
@@ -199,6 +211,14 @@ extension PanelState {
         case .help: keysHelp.toggle()
         case .select(let d):
             let ids = listIDs()
+            if tab == .mac {
+                // Past the mixer's first or last row: the sidebar's next page.
+                let i = selection.flatMap { ids.firstIndex(of: $0) }
+                if ids.isEmpty || (d < 0 && i == 0) || (d > 0 && i == ids.count - 1) {
+                    selection = nil
+                    return stepSubPage(forward: d > 0)
+                }
+            }
             guard !ids.isEmpty else { return false }
             selection = Self.step(ids, from: selection, by: d)
         case .open:
@@ -224,6 +244,10 @@ extension PanelState {
         case .focusToggle: send(.pomodoroToggle)
         case .timerToggle: send(.timerToggle)
         case .drink: send(.bodyDrink)
+        case .mute:
+            guard let mixer = MainActor.assumeIsolated({ app?.mixer }) else { return false }
+            let id = selection.flatMap { listIDs().contains($0) ? $0 : nil } ?? MixerText.outputRow
+            MainActor.assumeIsolated { mixer.toggle(id) }
         case .pane(let d): return stepSubPage(forward: d > 0)
         case .search(let s):
             searchRequest = SearchRequest(serial: (searchRequest?.serial ?? 0) + 1, text: s)

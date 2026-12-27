@@ -3,7 +3,7 @@ import SwiftUI
 
 // The Utilities tab: an Overview of cards, one per utility, like Wellness';
 // a card opens its utility's page, with a sidebar of every page on the left
-// (`UtilityPane`: sound, the startup disk, updates, what can be cleaned,
+// (`UtilityPane`: sound, the volume mixer, the startup disk, updates, what can be cleaned,
 // Downloads, build folders, listening ports). Swipes and ⌥↑ ⌥↓ (↑ ↓ too)
 // step the sidebar's order; Esc goes back to Overview. Homebrew's list opens
 // as a page of its own with a back chevron. Shown only while Settings › Utilities › Show Utilities tab is
@@ -23,7 +23,7 @@ struct MacTab: View {
             }
         } else if let store = model.app?.mac {
             MacPane(
-                store: store, audio: model.app?.audio, brew: model.view?.settings.mac.brew == true,
+                store: store, audio: model.app?.audio, mixer: model.app?.mixer, brew: model.view?.settings.mac.brew == true,
                 battery: model.view?.settings.mac.batteryHealth == true,
                 buildRoot: model.view?.settings.mac.buildFolders == true ? model.view?.settings.mac.buildRoot : nil,
                 sessions: (model.view?.agents.sessions ?? []).filter { $0.status != .ended }.map(\.cwd),
@@ -64,6 +64,7 @@ struct MacPane: View {
     @Environment(\.clock) private var clock
     @ObservedObject var store: MacStore
     var audio: AudioDevices? = nil
+    var mixer: VolumeMixer? = nil
     var brew = false
     var battery = false
     /// nil: build folders are off. Empty: no folder chosen yet.
@@ -188,9 +189,18 @@ struct MacPane: View {
         .task { await store.readPorts() }
     }
 
-    func card(_ p: UtilityPane) -> some View {
-        let (value, line) = summary(p)
-        return Button {
+    @ViewBuilder func card(_ p: UtilityPane) -> some View {
+        if p == .mixer, let mixer {
+            // Its own view, so the card follows the mixer; it listens while shown.
+            MixerSummary(mixer: mixer) { cardBody(p, $0, $1) }
+        } else {
+            let (value, line) = summary(p)
+            cardBody(p, value, line)
+        }
+    }
+
+    private func cardBody(_ p: UtilityPane, _ value: String, _ line: String) -> some View {
+        Button {
             go(p)
         } label: {
             VStack(alignment: .leading, spacing: NSpace.xxs) {
@@ -216,6 +226,7 @@ struct MacPane: View {
         let dash = "\u{2013}"
         switch p {
         case .overview: return ("", "")
+        case .mixer: return mixer?.summary ?? (dash, "Not available")
         case .audio:
             return (audio.flatMap { $0.name($0.output) }.map(MacText.visible) ?? dash, "Output")
         case .disk:
@@ -260,6 +271,10 @@ struct MacPane: View {
         case .ports: subpage("Listening ports", total: nil, back: false, accessory: portsRefresh) { portRows }
         case .audio:
             if let audio { tile("speaker.wave.2", "Sound", height: .infinity) { AudioRows(devices: audio) } }
+        case .mixer:
+            if let mixer {
+                subpage("Volume mixer", total: nil, back: false) { MixerRows(mixer: mixer, selected: rail?.listSelection) }
+            }
         case .disk: diskTile
         case .updates:
             VStack(spacing: NSpace.m) {
@@ -544,5 +559,18 @@ struct MacPane: View {
         }
         .frame(minHeight: Self.stripHeight)
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// The mixer card's figure and line, kept up to date, listening while shown.
+private struct MixerSummary<Label: View>: View {
+    @ObservedObject var mixer: VolumeMixer
+    let label: (String, String) -> Label
+
+    var body: some View {
+        let (value, line) = mixer.summary
+        label(value, line)
+            .onAppear { mixer.show() }
+            .onDisappear { mixer.hide() }
     }
 }

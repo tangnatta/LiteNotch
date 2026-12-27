@@ -1,0 +1,360 @@
+import AppKit
+import CoreAudio
+import SwiftUI
+import XCTest
+
+@testable import LiteNotchUI
+
+/// Records every tap made and removed; never touches real audio.
+final class FakeMixer: MixerSystem {
+    var procs: [AudioProcess] = []
+    var ids: [pid_t: AppIdentity] = [:]
+    var parents: [pid_t: pid_t] = [:]
+    var own: pid_t = 999
+    var device: AudioObjectID? = 1
+    var vol: Float? = 0.5
+    var outMuted: Bool? = false
+    var refuse: MixerError?
+    var live: [AudioObjectID: [AudioObjectID]] = [:]
+    var made = 0
+    var removed: [AudioObjectID] = []
+    var changed: (() -> Void)?
+    private var next: AudioObjectID = 100
+
+    var ownPID: pid_t { own }
+    func processes() -> [AudioProcess] { procs }
+    func identity(_ pid: pid_t) -> AppIdentity? { ids[pid] }
+    func parent(_ pid: pid_t) -> pid_t? { parents[pid] }
+    func runningApps() -> [AppIdentity] { ids.values.filter(\.regular) }
+    func icon(_ pid: pid_t) -> NSImage? { nil }
+    func outputDevice() -> AudioObjectID? { device }
+    func outputName() -> String? { device.map { "Device \($0)\u{7}" } }
+    func volume() -> Float? { vol }
+    func setVolume(_ v: Float) { vol = v }
+    func outputMuted() -> Bool? { outMuted }
+    func setOutputMuted(_ on: Bool) { outMuted = on }
+    func mute(_ objects: [AudioObjectID]) throws -> AudioObjectID {
+        if let refuse { throw refuse }
+        next += 1
+        made += 1
+        live[next] = objects
+        return next
+    }
+    func unmute(_ tap: AudioObjectID) {
+        removed.append(tap)
+        live[tap] = nil
+    }
+    func watch(_ changed: @escaping () -> Void) { self.changed = changed }
+    func unwatch() { changed = nil }
+
+    func app(_ pid: pid_t, _ bundle: String, _ name: String, regular: Bool = true) {
+        ids[pid] = AppIdentity(pid: pid, bundleID: bundle, name: name, regular: regular)
+    }
+}
+
+@MainActor
+final class MixerTests: XCTestCase {
+    static func defaults(explained: Bool = true) -> UserDefaults {
+        let d = UserDefaults(suiteName: "litenotch.mixer.tests.\(UUID().uuidString)")!
+        d.set(explained, forKey: VolumeMixer.explainedKey)
+        return d
+    }
+
+    /// Music playing, Chrome with a renderer helper playing, Safari silent.
+    private func setup(explained: Bool = true) -> (FakeMixer, VolumeMixer) {
+        let f = FakeMixer()
+        f.app(10, "com.apple.Music", "Music")
+        f.app(20, "com.google.Chrome", "Google Chrome")
+        f.app(21, "com.google.Chrome.helper.Renderer", "Google Chrome Helper (Renderer)", regular: false)
+        f.app(30, "com.apple.Safari", "Safari")
+        f.procs = [
+            AudioProcess(object: 1, pid: 10, bundleID: "com.apple.Music", playing: true),
+            AudioProcess(object: 2, pid: 20, bundleID: "com.google.Chrome", playing: false),
+            AudioProcess(object: 3, pid: 21, bundleID: "com.google.Chrome.helper.Renderer", playing: true),
+            AudioProcess(object: 4, pid: 30, bundleID: "com.apple.Safari", playing: false),
+        ]
+        return (f, VolumeMixer(system: f, defaults: Self.defaults(explained: explained)))
+    }
+
+    func testListsAppsPlayingWithHelpersUnderTheirApp() {
+        let (_, m) = setup()
+        m.show()
+        XCTAssertEqual(m.apps.map(\.name), ["Google Chrome", "Music"], "by name; silent Safari left out")
+        XCTAssertEqual(m.apps.first?.objects, [2, 3], "the renderer joins Chrome")
+        XCTAssertEqual(m.rowIDs, [MixerText.outputRow, "com.google.Chrome", "com.apple.Music"])
+        XCTAssertEqual(m.outputName, "Device 1", "the device's name is cleaned")
+    }
+
+    func testOwnerRules() {
+        let f = FakeMixer()
+        f.app(50, "com.example.Editor", "Editor")
+        f.parents = [61: 60, 60: 50]
+        // A helper with no bundle id, two levels below the app: the parents find it.
+        let viaParent = AudioProcess(object: 1, pid: 61, bundleID: "", playing: true)
+        // A daemon nobody owns: shown alone under its bundle id.
+        let alone = AudioProcess(object: 2, pid: 70, bundleID: "com.apple.WebKit.GPU", playing: true)
+        // No bundle, no name: a numbered process.
+        let bare = AudioProcess(object: 3, pid: 80, bundleID: "", playing: true)
+        // LiteNotch itself, and a helper of LiteNotch's.
+        f.app(999, "dev.litenotch.app", "LiteNotch")
+        let me = AudioProcess(object: 4, pid: 999, bundleID: "dev.litenotch.app", playing: true)
+        let myHelper = AudioProcess(object: 5, pid: 998, bundleID: "dev.litenotch.app.helper", playing: true)
+        let g = MixerText.group(
+            [viaParent, alone, bare, me, myHelper], own: 999, identity: f.identity, parent: f.parent, apps: f.runningApps())
+        XCTAssertEqual(Set(g.map(\.name)), ["com.apple.WebKit.GPU", "Editor", "Process 80"])
+        XCTAssertFalse(g.contains { $0.objects.contains(4) || $0.objects.contains(5) }, "LiteNotch's own sound is never listed")
+        XCTAssertEqual(g.first { $0.name == "Process 80" }?.id, "pid:80")
+        // A parent loop stops.
+        f.parents = [90: 91, 91: 90]
+        XCTAssertEqual(
+            MixerText.group(
+                [AudioProcess(object: 9, pid: 90, bundleID: "", playing: true)], own: 1, identity: f.identity,
+                parent: f.parent, apps: []
+            ).count, 1)
+    }
+
+    func testNamesAreCleaned() {
+        XCTAssertEqual(MixerText.clean("Evil\u{202E}App\n\tX"), "Evil\u{FFFD}App X")
+        XCTAssertEqual(MixerText.clean("   "), "Unnamed app")
+        XCTAssertEqual(MixerText.clean(String(repeating: "a", count: 200)).count, 60)
+    }
+
+    func testVolumeClamps() {
+        let (f, m) = setup()
+        m.show()
+        m.setVolume(1.7)
+        XCTAssertEqual(f.vol, 1)
+        m.setVolume(-3)
+        XCTAssertEqual(f.vol, 0)
+        m.setVolume(.nan)
+        XCTAssertEqual(f.vol, 0)
+        XCTAssertEqual(MixerText.percent(0.625), "63%")
+        f.vol = nil
+        m.read()
+        XCTAssertNil(m.volume, "a device without volume shows no slider")
+        f.vol = 4
+        m.read()
+        XCTAssertEqual(m.volume, 1)
+    }
+
+    func testOutputMute() {
+        let (f, m) = setup()
+        m.show()
+        m.toggle(MixerText.outputRow)
+        XCTAssertEqual(f.outMuted, true)
+        XCTAssertEqual(m.summary.0, "Muted")
+        m.toggle(MixerText.outputRow)
+        XCTAssertEqual(f.outMuted, false)
+        XCTAssertEqual(f.made, 0, "the output's mute makes no tap")
+    }
+
+    func testMuteMakesOneTapAndUnmuteRemovesIt() {
+        let (f, m) = setup()
+        m.show()
+        m.toggle("com.google.Chrome")
+        XCTAssertEqual(m.muted, ["com.google.Chrome"])
+        XCTAssertEqual(Array(f.live.values), [[2, 3]], "every Chrome process in one tap")
+        m.setMuted("com.google.Chrome", true)
+        XCTAssertEqual(f.made, 1, "muting twice makes no second tap")
+        m.toggle("com.google.Chrome")
+        XCTAssertTrue(f.live.isEmpty)
+        m.setMuted("com.google.Chrome", false)
+        XCTAssertEqual(f.removed.count, 1, "unmuting twice removes nothing more")
+        m.setMuted("com.nobody", true)
+        XCTAssertEqual(f.made, 1, "an app not listed cannot be muted")
+    }
+
+    func testAMutedAppStaysListedWhenSilentAndItsTapGoesWhenItQuits() {
+        let (f, m) = setup()
+        m.show()
+        m.toggle("com.apple.Music")
+        f.procs[0].playing = false
+        f.changed?()
+        XCTAssertTrue(m.apps.contains { $0.id == "com.apple.Music" }, "muted and silent: still there to unmute")
+        // Music quits while muted, with the page closed.
+        m.hide()
+        XCTAssertTrue(m.listening, "a tap keeps the listener on")
+        f.procs.removeFirst()
+        f.changed?()
+        XCTAssertTrue(f.live.isEmpty, "the tap went with the app")
+        XCTAssertTrue(m.muted.isEmpty)
+        XCTAssertFalse(m.listening, "nothing on screen, nothing muted: no listener")
+    }
+
+    func testANewHelperOfAMutedAppIsMutedToo() {
+        let (f, m) = setup()
+        m.show()
+        m.toggle("com.google.Chrome")
+        f.app(22, "com.google.Chrome.helper", "Google Chrome Helper", regular: false)
+        f.procs.append(AudioProcess(object: 7, pid: 22, bundleID: "com.google.Chrome.helper", playing: true))
+        f.changed?()
+        XCTAssertEqual(Array(f.live.values), [[2, 3, 7]])
+        XCTAssertEqual(f.removed.count, 1, "the old tap replaced")
+        f.changed?()
+        XCTAssertEqual(f.made, 2, "nothing changed: the tap stays")
+    }
+
+    func testOutputChangeWhileMutedRemakesTheTap() {
+        let (f, m) = setup()
+        m.show()
+        m.toggle("com.apple.Music")
+        f.device = 2  // AirPods connected
+        f.changed?()
+        XCTAssertEqual(f.made, 2)
+        XCTAssertEqual(f.live.count, 1, "one tap, on the new output")
+        XCTAssertEqual(m.muted, ["com.apple.Music"])
+        // No output at all, then back.
+        f.device = nil
+        f.changed?()
+        XCTAssertEqual(m.muted, ["com.apple.Music"])
+        XCTAssertNil(m.outputName, "no output, no name")
+        // The remake refused: shown as not muted, nothing left behind.
+        f.device = 3
+        f.refuse = .refused(-50)
+        f.changed?()
+        XCTAssertTrue(m.muted.isEmpty)
+        XCTAssertTrue(f.live.isEmpty)
+        XCTAssertNotNil(m.problem)
+    }
+
+    func testRefusedMuteSaysWhyAndTheCardAsksForPermission() {
+        let (f, m) = setup()
+        m.show()
+        f.refuse = .refused(560_492_391)
+        m.toggle("com.apple.Music")
+        XCTAssertTrue(m.muted.isEmpty)
+        XCTAssertTrue(m.needsPermission)
+        XCTAssertEqual(m.summary.1, "Permission needed")
+        XCTAssertTrue(m.problem?.contains("Music") == true)
+        // Allowed later: the next mute works and the warning goes.
+        f.refuse = nil
+        m.toggle("com.apple.Music")
+        XCTAssertEqual(m.muted, ["com.apple.Music"])
+        XCTAssertNil(m.problem)
+        XCTAssertFalse(m.needsPermission)
+        // An old macOS: said plainly, no permission talk.
+        f.refuse = .unsupported
+        m.toggle("com.google.Chrome")
+        XCTAssertEqual(m.problem, MixerText.tooOld)
+    }
+
+    func testTheFirstMuteExplainsFirst() {
+        let (f, m) = setup(explained: false)
+        m.show()
+        m.toggle("com.apple.Music")
+        XCTAssertEqual(m.pendingMute, "com.apple.Music")
+        XCTAssertEqual(f.made, 0, "nothing asked of macOS before the explanation")
+        m.pendingMute = nil  // Cancel
+        XCTAssertFalse(m.explained)
+        m.toggle("com.apple.Music")
+        m.confirmMute()
+        XCTAssertEqual(f.made, 1)
+        XCTAssertTrue(m.explained)
+        m.toggle("com.apple.Music")
+        m.toggle("com.apple.Music")
+        XCTAssertNil(m.pendingMute, "explained once only")
+        XCTAssertEqual(f.made, 2)
+    }
+
+    func testListensOnlyWhileShownAndStopRemovesEveryTap() {
+        let (f, m) = setup()
+        XCTAssertFalse(m.listening)
+        m.show()
+        m.show()  // the card and the page at once
+        m.hide()
+        XCTAssertTrue(m.listening)
+        m.hide()
+        m.hide()
+        XCTAssertFalse(m.listening)
+        XCTAssertNil(f.changed)
+        m.show()
+        m.toggle("com.apple.Music")
+        m.toggle("com.google.Chrome")
+        m.stop()
+        XCTAssertTrue(f.live.isEmpty, "quitting removes every tap")
+        XCTAssertFalse(m.listening)
+    }
+
+    func testCardStates() {
+        let (f, m) = setup()
+        m.show()
+        XCTAssertEqual(m.summary.0, "50%")
+        XCTAssertEqual(m.summary.1, "2 apps playing")
+        m.toggle("com.apple.Music")
+        XCTAssertEqual(m.summary.1, "1 app muted")
+        m.toggle("com.apple.Music")
+        f.procs = [f.procs[0]]
+        m.read()
+        XCTAssertEqual(m.summary.1, "1 app playing")
+        f.procs = []
+        m.read()
+        XCTAssertEqual(m.summary.1, "Nothing playing")
+        f.vol = nil
+        m.read()
+        XCTAssertEqual(m.summary.0, "\u{2013}")
+        let pane = MacPane(store: MacStore(probe: FakeMacProbe()), page: .constant(.main))
+        XCTAssertEqual(pane.summary(.mixer).1, "Not available")
+    }
+
+    /// Every sidebar title fits the sidebar in its bold (selected) weight; "Large downloads" did not.
+    func testSidebarTitlesFit() {
+        let font = NSFont.systemFont(ofSize: NType.emphasis.size, weight: .semibold)
+        let room = NPanel.topicListWidth - NSpace.s - 2 * NSpace.m - 16 - NSpace.s
+        for p in UtilityPane.allCases {
+            let w = (UtilityPane.title(p) as NSString).size(withAttributes: [.font: font]).width
+            XCTAssertLessThanOrEqual(w, room, UtilityPane.title(p))
+        }
+    }
+
+    /// The page in each state, drawn off-screen, within the panel's 220 pt;
+    /// PNGs to `LITENOTCH_SHOT_DIR` when set.
+    func testThePageAndCardDrawInEveryState() throws {
+        let store = MacStore(probe: FakeMacProbe())
+        var states: [(String, VolumeMixer)] = []
+        let (_, playing) = setup()
+        states.append(("playing", playing))
+        let (fn, nothing) = setup()
+        fn.procs = []
+        states.append(("nothing", nothing))
+        let (fd, denied) = setup()
+        fd.refuse = .refused(-1)
+        denied.show()
+        denied.toggle("com.apple.Music")
+        states.append(("denied", denied))
+        let (_, explain) = setup(explained: false)
+        explain.show()
+        explain.toggle("com.apple.Music")
+        states.append(("explain", explain))
+        let (fm, many) = setup()
+        for i in 0..<8 {
+            let pid = pid_t(200 + i)
+            fm.app(pid, "com.example.app\(i)", "App \(i)")
+            fm.procs.append(AudioProcess(object: AudioObjectID(50 + i), pid: pid, bundleID: "com.example.app\(i)", playing: true))
+        }
+        many.show()
+        many.toggle("com.example.app1")
+        states.append(("many-muted", many))
+        for (name, m) in states {
+            m.read()
+            // ImageRenderer leaves the page's scroll view blank, so the rows are drawn alone too.
+            let rows = AnyView(
+                MixerRows(mixer: m, selected: "com.apple.Music").padding(.horizontal, NSpace.l).tileBackground(squircle(NB.radiusTile)))
+            for (p, body) in [("rows", rows), ("page", nil), ("overview", nil)] as [(String, AnyView?)] {
+                let pane: UtilityPane = p == "overview" ? .overview : .mixer
+                let view = (body ?? AnyView(MacPane(store: store, mixer: m, page: .constant(.main), pane: pane)))
+                    .frame(width: p == "rows" ? 446 : 598, height: 220, alignment: .top).padding(NSpace.l).background(Color.black)
+                    .environment(\.colorScheme, .dark)
+                let host = NSHostingController(rootView: view.frame(width: 622))
+                XCTAssertLessThanOrEqual(host.sizeThatFits(in: CGSize(width: 622, height: 244)).height, 244, name)
+                let image = ImageRenderer(content: view)
+                image.scale = 2
+                XCTAssertNotNil(image.nsImage, name)
+                if let dir = ProcessInfo.processInfo.environment["LITENOTCH_SHOT_DIR"], let tiff = image.nsImage?.tiffRepresentation,
+                    let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+                {
+                    try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("mixer-\(p)-\(name).png"))
+                }
+            }
+        }
+    }
+}

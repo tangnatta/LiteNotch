@@ -374,6 +374,25 @@
       "build_folders": true,
       "build_root": "/Users/me/code"
     },
+    "eq": {
+      "enabled": false,
+      "preset": "flat",
+      "bands": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "mixer": {
+      "apps": []
+    },
     "shelf": {
       "enabled": false
     },

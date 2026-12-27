@@ -75,6 +75,14 @@
       "sun",
       "tree"
     ],
+    "eq_preset": [
+      "flat",
+      "bass_boost",
+      "vocal",
+      "treble_boost",
+      "loudness",
+      "custom"
+    ],
     "gauge_colors": [
       "accent",
       "usage"
@@ -195,6 +203,13 @@
       "up_to_date",
       "available",
       "failed"
+    ]
+  },
+  "eq": {
+    "bands": 10,
+    "db": [
+      -12,
+      12
     ]
   },
   "home": {
@@ -506,6 +521,7 @@
       14400
     ]
   },
+  "mixer_max_apps": 50,
   "sounds": [
     "Basso",
     "Blow",

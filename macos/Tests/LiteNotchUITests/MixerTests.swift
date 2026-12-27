@@ -33,31 +33,52 @@ final class FakeMixer: MixerSystem {
     func setVolume(_ v: Float) { vol = v }
     func outputMuted() -> Bool? { outMuted }
     func setOutputMuted(_ on: Bool) { outMuted = on }
-    func mute(_ objects: [AudioObjectID]) throws -> AudioObjectID {
-        if let refuse { throw refuse }
-        next += 1
-        made += 1
-        live[next] = objects
-        return next
+    var input: AudioObjectID? = 7
+    var micVol: Float? = 0.5
+    var micMuted: Bool? = false
+    var refuseInput = false
+    func inputDevice() -> AudioObjectID? { input }
+    func inputName() -> String? { input.map { "Mic \($0)" } }
+    func inputVolume() -> Float? { input == nil ? nil : micVol }
+    func setInputVolume(_ v: Float) -> Bool {
+        if refuseInput { return false }
+        micVol = v
+        return true
     }
-    func unmute(_ tap: AudioObjectID) {
-        removed.append(tap)
-        live[tap] = nil
+    func inputMuted() -> Bool? { input == nil ? nil : micMuted }
+    func setInputMuted(_ on: Bool) -> Bool {
+        if refuseInput { return false }
+        micMuted = on
+        return true
     }
-    /// Scaling taps alive now: their objects and gain.
-    var scaled: [AudioObjectID: (objects: [AudioObjectID], gain: Float)] = [:]
+    /// Scaling taps alive now: their objects and gain (gain-0 mute taps are in `live`).
+    var scaled: [AudioObjectID: (objects: [AudioObjectID], gain: Float, eq: [Int]?)] = [:]
     var unscaled: [AudioObjectID] = []
     var refuseScale: MixerError?
-    func scale(_ objects: [AudioObjectID], gain: Float) throws -> AudioObjectID {
-        if let refuseScale { throw refuseScale }
+    /// Every tap started, with the gain its device plays at.
+    var started: [Float] = []
+    func scale(_ objects: [AudioObjectID], gain: Float, eq: [Int]?) throws -> AudioObjectID {
+        if gain == 0, let refuse { throw refuse }
+        if gain > 0, let refuseScale { throw refuseScale }
         next += 1
-        scaled[next] = (objects, gain)
+        started.append(gain)
+        if gain == 0 {
+            made += 1
+            live[next] = objects
+        } else {
+            scaled[next] = (objects, gain, eq)
+        }
         return next
     }
     func setGain(_ tap: AudioObjectID, _ gain: Float) { scaled[tap]?.gain = gain }
+    func setEQ(_ tap: AudioObjectID, _ eq: [Int]?) { scaled[tap]?.eq = eq }
     func unscale(_ tap: AudioObjectID) {
-        unscaled.append(tap)
-        scaled[tap] = nil
+        if live.removeValue(forKey: tap) != nil {
+            removed.append(tap)
+        } else {
+            unscaled.append(tap)
+            scaled[tap] = nil
+        }
     }
     func watch(_ changed: @escaping () -> Void) { self.changed = changed }
     func unwatch() { changed = nil }
@@ -94,9 +115,11 @@ final class MixerTests: XCTestCase {
     func testListsAppsPlayingWithHelpersUnderTheirApp() {
         let (_, m) = setup()
         m.show()
-        XCTAssertEqual(m.apps.map(\.name), ["Google Chrome", "Music"], "by name; silent Safari left out")
+        XCTAssertEqual(m.shown.map(\.name), ["Google Chrome", "Music"], "by name; silent Safari behind the fold")
+        XCTAssertEqual(m.apps.map(\.name), ["Google Chrome", "Music", "Safari"], "every app with a process, playing first")
+        XCTAssertEqual(m.folded, 1)
         XCTAssertEqual(m.apps.first?.objects, [2, 3], "the renderer joins Chrome")
-        XCTAssertEqual(m.rowIDs, [MixerText.outputRow, "com.google.Chrome", "com.apple.Music"])
+        XCTAssertEqual(m.rowIDs, [MixerText.outputRow, MixerText.inputRow, "com.google.Chrome", "com.apple.Music"])
         XCTAssertEqual(m.outputName, "Device 1", "the device's name is cleaned")
     }
 
@@ -179,6 +202,242 @@ final class MixerTests: XCTestCase {
         XCTAssertEqual(f.made, 1, "an app not listed cannot be muted")
     }
 
+    func testMicrophoneVolumeSetsAndClamps() {
+        let (f, m) = setup()
+        m.show()
+        XCTAssertEqual(m.inputName, "Mic 7")
+        XCTAssertEqual(m.inputVolume, 0.5)
+        m.setInputVolume(1.7)
+        XCTAssertEqual(f.micVol, 1)
+        m.setInputVolume(-3)
+        XCTAssertEqual(f.micVol, 0)
+        m.setInputVolume(.nan)
+        XCTAssertEqual(m.inputVolume, 0)
+        XCTAssertEqual(m.rowIDs.prefix(2), [MixerText.outputRow, MixerText.inputRow])
+    }
+
+    func testAMicrophoneWithoutVolumeShowsNoSlider() {
+        let (f, m) = setup()
+        f.micVol = nil
+        m.show()
+        XCTAssertEqual(m.inputName, "Mic 7", "the row is still there")
+        XCTAssertNil(m.inputVolume)
+        f.input = nil
+        m.read()
+        XCTAssertNil(m.inputName, "no input device: no row")
+        XCTAssertEqual(m.rowIDs.first, MixerText.outputRow)
+        XCTAssertFalse(m.rowIDs.contains(MixerText.inputRow))
+    }
+
+    func testANewMicrophoneIsFollowed() {
+        let (f, m) = setup()
+        m.show()
+        f.input = 9
+        f.micVol = 0.25
+        f.changed?()
+        XCTAssertEqual(m.inputName, "Mic 9")
+        XCTAssertEqual(m.inputVolume, 0.25)
+    }
+
+    func testMicrophoneMuteToggles() {
+        let (f, m) = setup()
+        m.show()
+        m.toggle(MixerText.inputRow)
+        XCTAssertEqual(f.micMuted, true)
+        XCTAssertTrue(m.inputMuted)
+        m.toggle(MixerText.inputRow)
+        XCTAssertFalse(m.inputMuted)
+        XCTAssertEqual(f.made, 0, "the microphone's mute makes no tap")
+    }
+
+    func testARefusedMicrophoneChangeSaysSo() {
+        let (f, m) = setup()
+        m.show()
+        f.refuseInput = true
+        m.setInputVolume(0.9)
+        XCTAssertEqual(m.inputVolume, 0.5, "unchanged")
+        XCTAssertEqual(m.problem, MixerText.inputFailed)
+        m.toggle(MixerText.inputRow)
+        XCTAssertFalse(m.inputMuted)
+    }
+
+    func testSilentAppsAreBehindShowAllAndCanBeSet() {
+        let (f, m) = setup()
+        m.show()
+        XCTAssertFalse(m.rowIDs.contains("com.apple.Safari"))
+        m.showAll = true
+        XCTAssertEqual(m.shown.map(\.id), ["com.google.Chrome", "com.apple.Music", "com.apple.Safari"], "playing ones stay on top")
+        XCTAssertTrue(m.rowIDs.contains("com.apple.Safari"))
+        m.setLevel("com.apple.Safari", 0.5)
+        XCTAssertTrue(f.scaled.isEmpty, "silent: set, nothing runs")
+        m.showAll = false
+        XCTAssertTrue(m.shown.contains { $0.id == "com.apple.Safari" }, "a set app stays above the fold")
+        f.procs = f.procs.map {
+            var p = $0
+            p.playing = false
+            return p
+        }
+        m.read()
+        XCTAssertEqual(m.shown.map(\.id), ["com.apple.Safari"])
+        XCTAssertEqual(m.folded, 2)
+        f.procs = []
+        m.read()
+        XCTAssertEqual(m.folded, 0, "no processes, no fold")
+    }
+
+    // MARK: Per-app EQ
+
+    func testAnAppsOwnEQRunsInItsOwnTapAndIsSaved() {
+        let (f, m) = setup()
+        var saved: [MixerAppSetting] = []
+        m.onSave = { saved = $0 }
+        m.show()
+        XCTAssertTrue(f.scaled.isEmpty, "nothing set: nothing runs")
+        m.setEQ("com.apple.Music", .bassBoost)
+        XCTAssertEqual(f.scaled.values.first?.eq, EqPreset.bassBoost.gains)
+        XCTAssertEqual(f.scaled.values.first?.gain, 1, "full level, own EQ")
+        XCTAssertEqual(saved, [MixerAppSetting(bundleId: "com.apple.Music", level: 100, muted: false, eq: .bassBoost)])
+        m.setEQ("com.apple.Music", .vocal)
+        XCTAssertEqual(f.scaled.count, 1, "a new preset reloads, never remakes")
+        XCTAssertEqual(f.scaled.values.first?.eq, EqPreset.vocal.gains)
+        m.setEQ("com.apple.Music", .custom)
+        XCTAssertTrue(f.scaled.isEmpty, "Custom is no choice here: back to the system EQ, nothing runs")
+        XCTAssertEqual(saved, [])
+    }
+
+    func testOwnEQWithTheSystemEQ() {
+        let (f, m) = setup()
+        var excluded: [AudioObjectID] = []
+        m.onTaps = { excluded = $0 }
+        m.show()
+        let system = EqPreset.trebleBoost.gains!
+        m.setGlobalEQ(system)
+        XCTAssertTrue(f.scaled.isEmpty, "apps on the system EQ go through the global tap only")
+        m.setLevel("com.apple.Music", 0.5)
+        XCTAssertEqual(f.scaled.values.first?.eq, system, "a scaled app plays the system EQ in its own path")
+        XCTAssertEqual(excluded, [1], "and the global tap leaves it out: never twice")
+        m.setEQ("com.google.Chrome", .flat)
+        let chrome = f.scaled.values.first { $0.objects == [2, 3] }
+        XCTAssertEqual(chrome?.eq, EqPreset.flat.gains, "its own Flat beats the system EQ")
+        XCTAssertEqual(excluded, [1, 2, 3])
+        m.setGlobalEQ(nil)
+        XCTAssertNil(f.scaled.values.first { $0.objects == [1] }?.eq, "system EQ off follows")
+        XCTAssertEqual(f.scaled.values.first { $0.objects == [2, 3] }?.eq, EqPreset.flat.gains)
+    }
+
+    func testOwnEQWithMute() {
+        let (f, m) = setup()
+        m.show()
+        m.setEQ("com.apple.Music", .loudness)
+        m.toggle("com.apple.Music")
+        XCTAssertTrue(f.scaled.isEmpty, "muted: only the gain-0 tap")
+        XCTAssertEqual(f.live.count, 1)
+        m.toggle("com.apple.Music")
+        XCTAssertEqual(f.scaled.values.first?.eq, EqPreset.loudness.gains, "unmuted with its EQ")
+        m.reset("com.apple.Music")
+        XCTAssertTrue(f.scaled.isEmpty && f.live.isEmpty)
+        XCTAssertNil(m.prefs["com.apple.Music"])
+    }
+
+    // MARK: Remembered per app
+
+    func testChoicesAreSavedByBundleIDNewestLast() {
+        let (f, m) = setup()
+        var saved: [[MixerAppSetting]] = []
+        m.onSave = { saved.append($0) }
+        f.app(40, "", "Helper", regular: true)
+        f.procs.append(AudioProcess(object: 9, pid: 40, bundleID: "", playing: true))
+        m.show()
+        m.setLevel("com.apple.Music", 0.5)
+        m.toggle("com.google.Chrome")
+        m.setLevel("com.apple.Music", 0.4)
+        XCTAssertEqual(
+            saved.last,
+            [
+                MixerAppSetting(bundleId: "com.google.Chrome", level: 100, muted: true),
+                MixerAppSetting(bundleId: "com.apple.Music", level: 40, muted: false),
+            ])
+        m.setLevel("pid:40", 0.5)
+        XCTAssertEqual(m.level("pid:40"), 0.5, "no bundle id: set for this run")
+        XCTAssertFalse(saved.last!.contains { $0.bundleId.hasPrefix("pid:") }, "never saved")
+        m.reset("com.apple.Music")
+        XCTAssertEqual(saved.last?.map(\.bundleId), ["com.google.Chrome"], "Reset forgets it")
+        XCTAssertEqual(m.level("com.apple.Music"), 1)
+        XCTAssertTrue(f.scaled.values.allSatisfy { $0.objects != [1] }, "and its tap goes")
+    }
+
+    func testASavedChoiceIsAppliedWhenTheAppPlaysWithANewPid() {
+        let (f, m) = setup()
+        f.procs = []
+        m.load([MixerAppSetting(bundleId: "com.apple.Music", level: 50, muted: false)])
+        m.show()
+        XCTAssertTrue(f.scaled.isEmpty, "not running: nothing runs")
+        XCTAssertTrue(m.listening, "listening for it")
+        // Relaunched with a new pid, silent first.
+        f.app(77, "com.apple.Music", "Music")
+        f.procs = [AudioProcess(object: 31, pid: 77, bundleID: "com.apple.Music", playing: false)]
+        f.changed?()
+        XCTAssertTrue(f.scaled.isEmpty, "silent: still nothing runs")
+        XCTAssertEqual(m.apps.map(\.id), ["com.apple.Music"], "listed, so it can be changed before it plays")
+        f.procs[0].playing = true
+        f.changed?()
+        XCTAssertEqual(f.scaled.values.first?.objects, [31])
+        XCTAssertEqual(f.scaled.values.first?.gain, 0.25)
+        m.load([MixerAppSetting(bundleId: "com.apple.Music", level: 50, muted: false)])
+        XCTAssertEqual(f.scaled.count, 1, "the same list again changes nothing")
+    }
+
+    func testASilentAppSetBeforeItPlays() {
+        let (f, m) = setup()
+        m.load([MixerAppSetting(bundleId: "com.apple.Safari", level: 100, muted: true)])
+        m.show()
+        XCTAssertTrue(m.apps.contains { $0.id == "com.apple.Safari" })
+        XCTAssertEqual(f.made, 0, "silent: no tap yet")
+        f.procs[3].playing = true
+        f.changed?()
+        XCTAssertEqual(f.live.values.first, [4], "muted the moment it plays")
+    }
+
+    func testAnUnknownSavedAppDoesNothingAndTheListIsCapped() {
+        let (f, m) = setup()
+        var saved: [MixerAppSetting] = []
+        m.onSave = { saved = $0 }
+        m.load(
+            (0..<MixerText.maxSaved).map { MixerAppSetting(bundleId: "com.example.app\($0)", level: 30, muted: false) }
+                + [MixerAppSetting(bundleId: "", level: 10, muted: true)])
+        m.show()
+        XCTAssertTrue(f.scaled.isEmpty && f.live.isEmpty, "none of them is running")
+        XCTAssertEqual(m.prefs.count, MixerText.maxSaved, "an empty id is skipped")
+        m.setLevel("com.apple.Music", 0.5)
+        XCTAssertEqual(saved.count, MixerText.maxSaved)
+        XCTAssertEqual(saved.first?.bundleId, "com.example.app1", "the oldest dropped")
+        XCTAssertEqual(saved.last?.bundleId, "com.apple.Music")
+    }
+
+    func testARefusedSavedMuteIsUndone() {
+        let (f, m) = setup()
+        var saved: [MixerAppSetting] = []
+        m.onSave = { saved = $0 }
+        f.refuse = .refused(-1)
+        m.load([MixerAppSetting(bundleId: "com.apple.Music", level: 100, muted: true)])
+        m.show()
+        XCTAssertTrue(m.muted.isEmpty)
+        XCTAssertNotNil(m.problem)
+        XCTAssertEqual(saved, [], "unmuted, so nothing left to save")
+    }
+
+    /// Reported: Mute did nothing. A bare muted tap mutes only while a device
+    /// reads it, so a mute must start a device playing the tap at gain 0.
+    func testMuteStartsADeviceAtGainZero() {
+        let (f, m) = setup()
+        m.show()
+        XCTAssertTrue(f.started.isEmpty, "nothing muted or scaled: nothing runs")
+        m.toggle("com.google.Chrome")
+        XCTAssertEqual(f.started, [0], "the mute tap is played, silent")
+        m.toggle("com.google.Chrome")
+        XCTAssertTrue(f.live.isEmpty && f.scaled.isEmpty, "unmuted: nothing runs")
+    }
+
     func testAMutedAppStaysListedWhenSilentAndItsTapGoesWhenItQuits() {
         let (f, m) = setup()
         m.show()
@@ -192,8 +451,10 @@ final class MixerTests: XCTestCase {
         f.procs.removeFirst()
         f.changed?()
         XCTAssertTrue(f.live.isEmpty, "the tap went with the app")
-        XCTAssertTrue(m.muted.isEmpty)
-        XCTAssertFalse(m.listening, "nothing on screen, nothing muted: no listener")
+        XCTAssertEqual(m.muted, ["com.apple.Music"], "remembered for its next launch")
+        XCTAssertTrue(m.listening, "something set: listening, to catch it playing again")
+        m.reset("com.apple.Music")
+        XCTAssertFalse(m.listening, "nothing on screen, nothing set: no listener")
     }
 
     func testANewHelperOfAMutedAppIsMutedToo() {
@@ -369,7 +630,7 @@ final class MixerTests: XCTestCase {
         f.changed?()
         XCTAssertTrue(f.scaled.isEmpty)
         XCTAssertEqual(f.unscaled.count, 1)
-        XCTAssertNil(m.levels["com.apple.Music"])
+        XCTAssertEqual(m.levels["com.apple.Music"], 0.5, "remembered")
         XCTAssertFalse(m.apps.contains { $0.id == "com.apple.Music" })
     }
 
@@ -388,7 +649,7 @@ final class MixerTests: XCTestCase {
             var p = $0; p.playing = false; return p
         }
         f.changed?()
-        XCTAssertEqual(m.apps.map(\.id), ["com.apple.Music"])
+        XCTAssertEqual(m.shown.map(\.id), ["com.apple.Music"])
     }
 
     func testRefusedScaleSaysWhyAndKeepsListening() {

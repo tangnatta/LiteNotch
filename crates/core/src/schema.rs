@@ -20,8 +20,8 @@ use crate::home::{TileKind, TileSize};
 use crate::notify::Priority;
 use crate::pomodoro::{Phase, RunState};
 use crate::state::{
-    ActivityKind, BarPage, BarToggle, ClosedNotch, Command, Core, Input, LevelKind, Material,
-    NotchStyle, PeekKind, Settings, Shrink, Tab, ThemeChoice, SOUNDS,
+    ActivityKind, BarPage, BarToggle, ClosedNotch, Command, Core, EqPreset, Input, LevelKind,
+    Material, NotchStyle, PeekKind, Settings, Shrink, Tab, ThemeChoice, SOUNDS,
 };
 use crate::update::{Channel, UpdateStatus, BREW_COMMAND, BREW_COMMAND_BETA};
 
@@ -105,11 +105,32 @@ fn limits() -> Value {
     Value::Object(out)
 }
 
+/// The equalizer's band count and the dB range the core keeps, measured by
+/// saving bands far outside it.
+fn eq() -> Value {
+    let mut core = Core::default();
+    let mut ends = Vec::new();
+    for v in [-1000, 1000] {
+        let mut s = core.settings().clone();
+        s.eq.bands = vec![v; 1];
+        core.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            0,
+        );
+        ends.push(core.settings().eq.bands.first().copied().unwrap_or(0));
+    }
+    json!({ "bands": core.settings().eq.bands.len(), "db": ends })
+}
+
 /// The whole schema.
 pub fn schema() -> Value {
     json!({
         "limits": limits(),
         "sounds": SOUNDS,
+        "eq": eq(),
+        "mixer_max_apps": crate::state::MIXER_MAX_APPS,
         "terminal_apps": crate::state::TERMINAL_APPS,
         "brew_command": BREW_COMMAND,
         "brew_command_beta": BREW_COMMAND_BETA,
@@ -147,6 +168,7 @@ pub fn schema() -> Value {
             "tile_size": variants!(TileSize: Small, Wide, Big, Strip, Unknown),
             "attendee_status": variants!(AttendeeStatus: Accepted, Declined, Tentative, Pending, Unknown),
             "peek_kind": variants!(PeekKind: TrackChanged, TimeWarning, EyeBreak, Move, Quote, StillWorking, Battery, Sound, Thermal, Level),
+            "eq_preset": variants!(EqPreset: Flat, BassBoost, Vocal, TrebleBoost, Loudness, Custom),
             "level_kind": variants!(LevelKind: Volume, Brightness),
             "activity_kind": variants!(ActivityKind: Idle, Approval, Banner, Pomodoro, Media, Caffeine, Agent,
                 Meeting, Timer, Calendar, Nudge, Day, Body, Usage, Mic, Camera, Unknown),
@@ -170,6 +192,7 @@ mod tests {
         assert_eq!(l["caffeine.lid_limit_hours"], json!([1, 24]));
         assert_eq!(l["body.water_mins"], json!([5, 180]));
         assert_eq!(l["body.stretch_mins"], json!([5, 180]));
+        assert_eq!(s["eq"], json!({"bands": 10, "db": [-12, 12]}));
         assert_eq!(s["sounds"].as_array().map(Vec::len), Some(SOUNDS.len()));
         // A probe that could not be saved would leave both ends equal.
         for (path, range) in l.as_object().into_iter().flatten() {

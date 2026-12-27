@@ -1656,8 +1656,14 @@ what was Settings › Day, first in the section: two sections overlapped,
   under that name). LiteNotch's own processes are left out; names are
   cleaned like device names. Mute per app is a private process tap
   (`CATapDescription(stereoMixdownOfProcesses:)`, `muteBehavior = .muted`,
-  macOS 14.2+) over every process of the app, made only while it is muted
-  and never read, so no audio is processed for anyone; removed on unmute,
+  macOS 14.2+) over every process of the app, made only while it is
+  muted. It is read by per-app volume's aggregate device at gain 0
+  (`scale(objects, gain: 0)`): at first the tap was made and never read,
+  and Mute did nothing (reported Dec 2026; a muted tap silences its
+  processes only while a running device reads it, which is why per-app
+  volume worked). Confirmed only so far as the real device starts at gain 0
+  without an error (`MixerE2ETests`); that the app falls silent was not
+  heard. Removed on unmute,
   on LiteNotch's quit (`VolumeMixer.stop`; a private tap dies with its
   process anyway), and when the app's processes are gone. It is remade when
   the app gains or loses a process (a new helper) and when the default
@@ -1675,6 +1681,47 @@ what was Settings › Day, first in the section: two sections overlapped,
   closed and nothing muted. No timer, so no bench scenario. Keys on the page:
   ↑ ↓ walk the output and the apps and past either end go to the next page,
   Space mutes or unmutes the selected row (the output when none).
+  **Remembered per app** (Dec 2026): level and mute are kept by bundle id
+  in `settings.mixer.apps` (`MixerConfig`: oldest change first, at most 50,
+  the oldest dropped; a corrupt entry is dropped alone, `lenient_apps`; no
+  bundle id, a `pid:` key or the defaults are not kept). Apps without a
+  bundle id are set for the run only. `VolumeMixer.prefs` is the choice,
+  `reconcile` makes the taps match it: nothing runs for an app until it
+  plays (or already has a tap), then its taps are made with whatever pid
+  it has now. They survive the app quitting, the player stopping and a
+  restart (`load` from every view model, acting only on a change; `onSave`
+  sends the list). While anything is set the listeners stay on (property
+  listeners, no polling) so an app is caught when it starts playing. A row's
+  Reset (↺, only on a set app) goes back to 100 %, unmuted, and drops the
+  entry. A saved mute that macOS refuses is undone and saved so.
+  **Per-app EQ** (Dec 2026): each app row has an EQ menu (System EQ, the
+  default, or a preset; Custom is not offered), saved with the app
+  (`MixerApp.eq`). An app with its own EQ gets the per-app tap even at
+  100 % (`MixerText.needsScale(ownEQ:)`), so the global tap leaves it out
+  and it is never processed twice; an app with a tap and System EQ plays
+  the global bands in its own path (`VolumeMixer.setGlobalEQ`, from each
+  view model). The per-app IOProc is now C too (`lneq_mix_ioproc`: the
+  filter, skipped when flat, then the gain, `lneq_set_gain`); muted wins
+  (gain-0 tap only). Nothing set: nothing runs. The per-app path reads the
+  sample rate when the tap is made or its EQ changes, not on a rate change
+  (shortcut, in the code). `MixerE2ETests` Dec 2026, debug build, a quiet
+  `afplay`: scaled to 50 % 0.12 % (the C IOProc; the Swift one measured
+  1.42–2.57 %), at 100 % with its own Loudness EQ 1.45 %. Not heard.
+  **Silent apps** (Dec 2026): every app with a Core Audio process object is
+  listed (`VolumeMixer.apps`), not only those playing, so Spotify can be set
+  before Play. Playing, tapped or set apps sit above a "Show all (N silent)"
+  fold (`shown`, `folded`, `showAll`, not saved), the rest below it, so the
+  list stays short in the 220 pt panel; ↑ ↓ walk only the rows shown.
+  **Microphone** (Dec 2026): after the output, a row for the default input
+  device: its name, a slider (input-scope
+  `kAudioHardwareServiceDeviceProperty_VirtualMainVolume`) and a mute
+  (input-scope `kAudioDevicePropertyMute`), Space on it mutes. A device
+  whose volume macOS cannot set (`AudioObjectIsPropertySettable`; some USB
+  and Bluetooth mics) shows no slider and says so; no input device, no
+  row. A refused change says "Could not change the microphone." The
+  default input device, its volume and mute join the same listeners
+  (`watch`), no polling. Unit-tested with the fake; not tried in the
+  running app or with a real mic.
   **Per-app volume** (Dec 2026): a slider per app (`VolumeMixer.setLevel`,
   `levels`, not saved). Below 100 % and not muted (`MixerText.needsScale`)
   the app gets a muted private tap like Mute's, added to a private
@@ -1697,6 +1744,36 @@ what was Settings › Day, first in the section: two sections overlapped,
   through `CoreAudioMixer`: Dec 2026, the test process's CPU 0.01 % before,
   1.42 % while scaled (debug build, so an upper bound). Not checked: that
   the sound really got quieter (no tap-free reading of the output).
+  **Equalizer** (`Equalizer.swift`, `settings.eq`, Dec 2026): Utilities ›
+  Equalizer, off by default: a switch, five presets (Flat, Bass, Vocal,
+  Treble, Loudness; the tables are the shell's `EqPreset.gains`, moving a
+  band makes it Custom), ten bands (32 Hz–16 kHz) of ±12 dB in whole dB, and
+  Reset (Flat). The core keeps it valid (`EqConfig::normalized`: exactly 10
+  bands, clamped; an unknown preset loads as Custom with its bands kept;
+  `schema.json` `eq` holds the measured range). Audio: while on with a band
+  away from 0 dB (`EQMath.needsTap`), one muted private global tap
+  (`stereoGlobalTapButExcludeProcesses`) into a private aggregate on the
+  output, whose IOProc is C (`macos/Sources/CAudioEQ/lneq.c`): ten RBJ
+  peaking biquads (Q 1.41, transposed direct form II) per channel, state
+  for 16 channels, after a pre-gain of minus the largest boost so nothing
+  clips. Coefficients are computed in Swift (`EQMath.coefficients`) and
+  handed over with `lneq_load`: two slots and an atomic index, no lock,
+  allocation or runtime call on the audio thread (two loads within one
+  buffer could rewrite the slot in use: one click at worst, a shortcut in
+  the code). A new default output remakes it; a sample-rate change reloads
+  the coefficients (listeners only while it runs). Off or flat: nothing
+  exists. **With the mixer**: the EQ tap leaves out LiteNotch's own process
+  (else it would tap its own output; no own process object, no start) and
+  every process the mixer has a tap on (`VolumeMixer.onTaps`, restarting
+  the EQ when that set changes). Tapping those again would play a scaled
+  app twice and a muted one aloud. Instead an app with a tap of its own
+  plays the system EQ in that tap (see Per-app EQ); a muted one is silent
+  anyway. The Overview has no card for it (eight fill it). Refused,
+  the page says why with the mixer's Open button. `EqualizerE2ETests`
+  (skipped unless `LITENOTCH_EQ_E2E=1`): Dec 2026, a quiet `afplay`, the
+  test process's CPU 0.00 % before, 1.58–1.91 % with Loudness on (debug build,
+  48 kHz). Not checked: that the sound really changes (nothing reads the
+  output past the tap); not tried in the running app.
   **Listening ports** (`Ports.swift`): the TCP ports in LISTEN state of the
   user's own processes (lsof run unprivileged sees no others), with name,
   pid, port and whether only this Mac can reach it. `/usr/sbin/lsof -nP
@@ -2855,6 +2932,10 @@ Other vendors' undocumented formats and endpoints (see How it works):
   processes, the slider against a real device, and per-app volume's
   aggregate device and IOProc (whether the sound really gets quieter, a
   multi-channel output, a Bluetooth switch while scaled).
+- Equalizer: unit-tested (the math, the C filter on a sine, the controller
+  against a fake) and run once through the real Core Audio path in
+  `EqualizerE2ETests`; not tried in the running app, and nobody has
+  listened to whether the sound changes.
 - Usage gauges following the front terminal tab are unit-tested only
   (core and shell); not yet tried in the running app with real Terminal
   or iTerm2 tabs.

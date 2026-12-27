@@ -64,6 +64,7 @@ final class ParityTests: XCTestCase {
         try check("update_channel", UpdateChannel.self)
         try check("peek_kind", PeekKind.self)
         try check("activity_kind", ActivityKind.self)
+        try check("eq_preset", EqPreset.self)
     }
 
     func testHomeTilesAreTheCores() throws {
@@ -152,6 +153,14 @@ final class ParityTests: XCTestCase {
         try choices([0, SettingsLimits.stretchMins], "body.stretch_mins")
     }
 
+    func testTheEqualizerBandsAreTheCores() throws {
+        let eq = try XCTUnwrap(try json("schema")["eq"] as? [String: Any])
+        XCTAssertEqual(eq["bands"] as? Int, SettingsLimits.eqBands)
+        XCTAssertEqual(EQMath.bands.count, SettingsLimits.eqBands)
+        XCTAssertEqual(eq["db"] as? [Int], [SettingsLimits.eqDB.lowerBound, SettingsLimits.eqDB.upperBound])
+        XCTAssertEqual(EqConfig.default.bands.count, SettingsLimits.eqBands)
+    }
+
     func testTheOfficeHoursSpanIsTheCores() throws {
         let start = try XCTUnwrap(try json("idle")["settings"] as? [String: Any])["day"] as? [String: Any]
         let startMin = try XCTUnwrap(start?["start_min"] as? Int)
@@ -226,10 +235,11 @@ final class ParityTests: XCTestCase {
         "agent.session_keep_secs": "timing of the session list, no control",
         "agent.auto_allow_tools": "no editor yet; allowing tools unseen stays a file-only choice",
         "analytics.share": "uploading is not implemented",
+        "mixer.apps": "set on each app's row in Utilities › Volume mixer, not in Settings",
     ]
 
     func testEverySettingHasAControlOrAStatedReason() throws {
-        let src = try ["SettingsTab", "NotchPriority", "AgentSettings"].map {
+        let src = try ["SettingsTab", "NotchPriority", "AgentSettings", "Equalizer"].map {
             try String(
                 contentsOf: URL(fileURLWithPath: #filePath)
                     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

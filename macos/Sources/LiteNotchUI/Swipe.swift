@@ -249,7 +249,8 @@ extension PanelState {
     /// The Utilities panes shown now (`UtilityPane.shown`).
     var utilityPanes: [UtilityPane] {
         UtilityPane.shown(
-            audio: app?.audio != nil, builds: view?.settings.mac.buildFolders == true, mixer: app?.mixer != nil)
+            audio: app?.audio != nil, builds: view?.settings.mac.buildFolders == true, mixer: app?.mixer != nil,
+            eq: app?.equalizer != nil)
     }
 
     /// One session's page is open in Agents: it has no panes to switch.

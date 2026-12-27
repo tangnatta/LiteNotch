@@ -133,7 +133,7 @@ struct LevelValue: View {
             }
             .frame(width: NotchGeometry.levelBar, height: NotchGeometry.levelBarHeight)
             // One short move per change, nothing that runs on.
-            .animation(.easeOut(duration: 0.12), value: pct)
+            .animation(NMotion.fast, value: pct)
             Text(verbatim: compact.value)
                 .font(NType.emphasis.font).monospacedDigit()
                 .foregroundStyle(muted ? NT.text2 : NT.text1)

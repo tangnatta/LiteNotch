@@ -416,7 +416,7 @@ struct ClosedActivityView: View {
                 BlinkingFace()
             } else if compact.peek == .level {
                 Image(systemName: LevelText.symbol(title: compact.title, value: compact.value))
-                    .font(.system(size: NGlyph.wing, weight: .semibold))
+                    .glyph(NGlyph.wing, .semibold)
                     .foregroundStyle(NT.accentText)
                     .frame(width: NotchGeometry.levelIcon, alignment: .leading)
             } else {

@@ -279,7 +279,7 @@ final class CommandTests: XCTestCase {
                 "eye_break_mins": 0, "break_quote": true,
                 "still_working": true, "battery": false, "sound_output": false,
                 "quiet_in_meetings": false,
-                "thermal": false,
+                "thermal": false, "level_hud": false,
             ])
         XCTAssertEqual(
             inner["appearance"] as? NSDictionary,

@@ -63,7 +63,7 @@ enum SettingsSearch {
                 "Show two at once", "Dot when an agent is waiting", "Count the waiting agents", "Countdown ring", "Order",
                 "Preview", "Microphone in use", "Camera in use", "Briefly show a new song", "Briefly show a new speaker",
                 "Briefly show battery changes",
-                "Briefly show when the Mac is hot",
+                "Briefly show when the Mac is hot", "Volume and brightness in the notch", "Already allowed it?",
             ]
         case .agents:
             return [
@@ -149,6 +149,7 @@ enum SettingsSearch {
         "Briefly show a new speaker": "Its name, as when AirPods connect.",
         "Briefly show battery changes": "Charger in or out, and 20% and 10% left.",
         "Briefly show when the Mac is hot": "When macOS reports it running warm or hot.",
+        "Volume and brightness in the notch": "In place of macOS\u{2019}s own overlay. Taking the keys needs Accessibility.",
         "Show Utilities tab": "Sound devices, free space, caches, downloads and macOS updates.",
         "Battery health": "Capacity and charge cycles, under the disk.",
         "macOS updates": "Checked when the tab opens. Software Update installs them.",

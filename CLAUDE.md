@@ -509,6 +509,42 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (small studies on boredom and creativity, some not replicated); short
   breaks do help energy and fatigue. 120 and 25 minutes are a first guess to
   tune. Blind spot: away from the Mac but on the phone fills it too.
+- **Volume and brightness in the notch** (`peek.level_hud`, off by
+  default, Settings › Notch › Brief notes; Dec 2026, "everything on centre
+  stage"). `LevelHUD.swift`: with Accessibility, a session `CGEventTap` on
+  `NX_SYSDEFINED` only (`SessionKeyTap`) sees the special keys
+  (`MediaKeys.decode`: subtype 8, `data1` key in bits 16-31, state 0xA/0xB,
+  repeat bit) and swallows only sound up/down/mute and brightness up/down,
+  key down and key up both, after applying the change itself
+  (`LevelStep`: 16 steps, Shift-Option 64; up or down unmutes, reaching 0
+  mutes, a held mute does not toggle again). Volume is the default output
+  device's `VirtualMainVolume` and mute (`LevelSystem.swift`, CoreAudio);
+  brightness the built-in display's through DisplayServices (see Private and
+  undocumented APIs). Anything it cannot do goes to macOS untouched, so its
+  own overlay shows: no permission, no tap, no device or no settable volume,
+  no built-in display or symbol, a failed write, Option alone (opens Sound
+  or Displays settings), Command or Control held, the setting off. When the
+  system disables the tap (timeout, user input) it is turned on again.
+  The shell sends `level {kind, pct, muted}` (shell-only: the socket has no
+  such request, tested); the core shows `PeekKind::Level`
+  (`ActivityKind::Nudge`, title Volume / Muted / Brightness, value `48%`)
+  until `LEVEL_MS` (1.5 s) after the last change, so held keys keep it up
+  and its end is a deadline, not a poll. It shows at once over any other
+  peek, which comes back after it; peeks arriving meanwhile wait; approvals
+  and banners still win; focus does not hold it. Volume changed elsewhere
+  (Control Centre, other apps) arrives through CoreAudio listeners on the
+  default device's volume and mute, re-registered when the default device
+  changes (a new device alone is not shown). Brightness changed elsewhere
+  is not shown: no notification for it exists without polling. The closed
+  notch draws the symbol (speaker with 0-3 waves, muted, sun) on the left
+  and a 48 pt bar plus `100%`-wide percent on the right
+  (`NotchGeometry.levelWidth`, the same size at every level so the shape
+  does not twitch), the fill animating `NMotion.fast` per change (none with Reduce motion), nothing running
+  on. Not taking the keys costs nothing; idle cost is one event tap that
+  wakes only on special keys, so no bench scenario. Permission flow: the
+  prompt once when turned on, the Open Settings / Reset and ask again rows
+  in Settings › Notch, looked at again when the panel opens (no timer).
+  Never in a benchmark run.
 - **Sound** (`settings.sound`, on by default, "Glass"): one of the 14
   system alert sounds when the countdown timer, a focus session or a break
   ends (not on skip, reset or pause). The core emits `Effect::PlaySound`
@@ -2376,6 +2412,11 @@ Apple private or undocumented:
   its banner subroles and identifiers) in `SystemNotificationObserver.swift`.
   Breaks: other apps' banners stop appearing. Never yet run against the real
   one (see Not done yet).
+- **DisplayServices** (`/System/Library/PrivateFrameworks/DisplayServices.framework`,
+  `DisplayServicesGetBrightness` / `DisplayServicesSetBrightness`, `dlopen` +
+  `dlsym`) in `LevelSystem.swift`, built-in display only. Breaks: the
+  brightness keys go back to macOS's own overlay. Check: turn on Volume and
+  brightness in the notch and press the brightness keys.
 - **`x-apple.systempreferences:` URLs** in `Bridge.swift`. Breaks: the
   "Open System Settings" buttons open the wrong pane or nothing.
 
@@ -2468,6 +2509,14 @@ Other vendors' undocumented formats and endpoints (see How it works):
   only once ever needs a launchd daemon via SMAppService, which needs a
   Developer ID; it would replace the prompt and the helper.
 
+- Volume and brightness in the notch: unit-tested with fakes (keys
+  decoded, step maths, permission, a tap that fails, writes that fail, the
+  real tap's event path fed synthetic events) and sample sheets of the four
+  layouts. Not yet tried in the running app: the real tap taking the keys,
+  CoreAudio and DisplayServices actually changing the level, the listener
+  on a Control Centre change, the tap being disabled and re-enabled by the
+  system, the Accessibility prompt, and keyboards whose brightness keys
+  arrive as F-keys or through a vendor driver.
 - Two activities in the closed notch, the waiting dot, the Pause focus
   button and Settings › Notch are covered by unit tests and snapshots
   only; none has been used in the running app.

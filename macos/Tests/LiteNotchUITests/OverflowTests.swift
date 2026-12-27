@@ -272,6 +272,15 @@ final class OverflowTests: XCTestCase {
         }
         p.macPage = .brew
         assertFits(MacTab(model: p), "Utilities › Homebrew")
+        // Nothing read yet, and every reading failed.
+        p.macPage = .main
+        let probe = FakeMacProbe()
+        probe.portsAnswer = .failed
+        p.app?.mac = MacStore(probe: probe)
+        for pane in UtilityPane.allCases {
+            p.utilityPane = pane
+            assertFits(MacTab(model: p), "Utilities › \(pane), nothing read")
+        }
     }
 
     func testEveryCalendarPageFitsThePanel() throws {

@@ -175,6 +175,7 @@ extension PanelState {
     /// ends. Over the dots it always turns; elsewhere only once the list
     /// there cannot scroll that way (at its end, or it fits).
     private func paneSwipe(forward: Bool, from start: CGPoint?, room: SwipeTracker.Room) {
+        if tab == .mac, let start, utilitySidebarFrame.contains(start) { return }
         let overRail = start.map { PaneRail<TimerPane>.frame(paneFrame).contains($0) } ?? false
         if !overRail && (forward ? room.forward : room.back) { return }
         stepSubPage(forward: forward)

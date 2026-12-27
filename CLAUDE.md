@@ -395,7 +395,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   text field is up. Direction follows the system's natural scrolling.
   **Sub-pages** (Dec 2026, user's wish): a tab with panes (Timer: Focus |
   Meeting | Timer; Agents: Sessions | Usage; Wellness: Overview | All
-  numbers; Utilities: one pane per utility, `UtilityPane`) changes pane by `PanelState.stepSubPage`, the one owner,
+  numbers; Utilities: Overview then one page per utility in its sidebar's order, `UtilityPane`; ↑ ↓ too there) changes pane by `PanelState.stepSubPage`, the one owner,
   stopping at the ends; reached by an up/down swipe and by ⌥↑ / ⌥↓
   (`NotchPanel.NavKey.page`, not in a text field or under an approval).
   Plain ← → stay tabs and plain ↑ ↓ controls, so swipe and keys never
@@ -1501,15 +1501,38 @@ what was Settings › Day, first in the section: two sections overlapped,
   disk, Updates, Clean up; Dec 2026, the one list was cramped), each with
   its own controls, the projects folder for build folders included
   (`MacTab.chooseBuildRoot`, shared with the tab's strip).
-  Layout (Dec 2026, the user's wish, like Wellness): one utility per
-  sub-page (`UtilityPane`: Sound, Startup disk, Updates with Homebrew,
-  Can be cleaned, Large downloads, Build folders), stepped up and down
-  like Timer's panes (`PanelState.stepSubPage`, `PaneRail` dots with only
-  the panes shown, `paneSlide`), stopping at the ends. Sound shows only
-  with the devices read, Build folders only while its setting is on
-  (`UtilityPane.shown`); a pane turned off while shown gives way to the
-  first (`UtilityPane.current`). A new utility is a case of `UtilityPane`
-  and a view in `MacPane.utility`. The lists are panes themselves (title,
+  Layout (Dec 2026, the user's wish, like Wellness and Settings): the tab
+  opens on **Overview**, a card per utility (four to a row, two rows,
+  Wellness' `wellnessCard` and `CardPress`; the figure and the line under it
+  are `MacPane.summary`, a dash or an ellipsis while nothing is read); a
+  card opens its utility. A utility's page has a **sidebar** on the left
+  (`SidebarRow`, shared with Wellness › All numbers, `NPanel.topicListWidth`):
+  Overview first (an up arrow), then every utility shown. Swipes, ⌥↑ ⌥↓ and
+  plain ↑ ↓ (`PageAction.pane`, only on Utilities' own pages) step that
+  order (`PanelState.stepSubPage`), stopping at the ends; a swipe that
+  began over the sidebar only scrolls it (`utilitySidebarFrame`). Esc goes
+  back to Overview (`BackStep.utilityOverview`), and closing the panel
+  starts over there. Between two utilities the page slides (`paneSlide`);
+  to and from Overview it moves like Wellness'. The `PaneRail` dots are
+  gone from this tab. Sound shows only with the devices read, Build
+  folders only while its setting is on (`UtilityPane.shown`); a page turned
+  off while shown gives way to Overview (`UtilityPane.current`).
+  **Adding a utility** (the Volume mixer is next): a case of `UtilityPane`
+  with its title and symbol, its page in `MacPane.utility`, its card's
+  figure in `MacPane.summary`; the sidebar, the overview, the keys and the
+  swipes follow. Eight cards fill the overview (seven today).
+  **Listening ports** (`Ports.swift`): the TCP ports in LISTEN state of the
+  user's own processes (lsof run unprivileged sees no others), with name,
+  pid, port and whether only this Mac can reach it. `/usr/sbin/lsof -nP
+  -iTCP -sTCP:LISTEN -F pcn`, fixed path and arguments, off the main
+  thread, 5 s cap (`SystemMacProbe.output`); about 30 ms here, so libproc
+  was not needed. Exit 1 with no output means nothing listens, not a
+  failure. `PortsText.parse` is pure: v4 and v6 on one port are one row
+  (local only if both are), names made visible (`MacText.visible`) and cut
+  to 60, at most 200 rows. Read only when the overview or the page shows
+  and on its Refresh button, never more than every 3 s
+  (`MacStore.readPorts`), no timer, so no bench scenario. Nothing kills a
+  process. The lists are pages themselves (title,
   total on the right, 36 pt rows on one tile); only Homebrew's list is a
   page of its own (`MacPage.brew`, back chevron, Esc). Before, summary
   tiles filled the 220 pt and each list opened as a page. Fixture `utilities` turns every part on; its
@@ -2530,4 +2553,4 @@ Other vendors' undocumented formats and endpoints (see How it works):
   Claude Code profiles (`CLAUDE_CONFIG_DIR`, treated as one account), and
   the info buttons in the real panel.
 - Shortlist from the Notchy comparison, deliberately not built to keep the
-  app small: file shelf, listening ports.
+  app small: file shelf. (Listening ports were built in Utilities, Dec 2026.)

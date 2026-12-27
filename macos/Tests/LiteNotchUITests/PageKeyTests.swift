@@ -124,6 +124,54 @@ final class PageKeyTests: XCTestCase {
         XCTAssertFalse(p.keysHelp)
     }
 
+    /// Utilities: ↑ ↓ walk the sidebar's pages, Esc goes back to Overview, then closes.
+    func testUtilitiesKeysWalkTheSidebarAndEscGoesToOverview() throws {
+        let (_, p) = try panel("idle") {
+            $0.settings.mac.enabled = true
+            $0.settings.mac.buildFolders = false
+        }
+        p.selectTab(.mac)
+        XCTAssertEqual(p.utilityPane, .overview)
+        XCTAssertEqual(p.backStep, .close)
+        XCTAssertTrue(p.pageKey(.down))
+        XCTAssertEqual(p.utilityPane, .disk)
+        XCTAssertEqual(p.backStep, .utilityOverview)
+        XCTAssertTrue(PageKeys.help(p.pageContext).contains { $0.what == "Other utilities" })
+        XCTAssertEqual(PageKeys.help(p.pageContext).last?.what, "Back")
+        XCTAssertTrue(p.pageKey(.up))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))  // a change of direction slides a turn later
+        XCTAssertEqual(p.utilityPane, .overview)
+        XCTAssertFalse(p.pageKey(.up), "nothing above Overview")
+        p.utilityPane = .ports
+        XCTAssertFalse(p.pageKey(.down), "nothing below the last")
+        XCTAssertNil(PageKeys.action(.enter, p.pageContext), "Return is the focused control's")
+        XCTAssertNil(PageKeys.action(.space, p.pageContext))
+        p.escapePressed()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(p.utilityPane, .overview)
+        XCTAssertTrue(p.expanded)
+        // Homebrew's list: Esc to the page first, and ↑ ↓ do nothing there.
+        p.utilityPane = .updates
+        p.macPage = .brew
+        XCTAssertNil(PageKeys.action(.down, p.pageContext))
+        p.escapePressed()
+        XCTAssertEqual(p.macPage, .main)
+        XCTAssertEqual(p.utilityPane, .updates)
+        p.escapePressed()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(p.utilityPane, .overview)
+        p.escapePressed()
+        XCTAssertFalse(p.expanded)
+    }
+
+    func testUtilitiesKeysAreOffWhileUtilitiesIs() throws {
+        let (_, p) = try panel("idle") { $0.settings.mac.enabled = false }
+        p.selectTab(.mac)
+        XCTAssertNil(PageKeys.action(.down, p.pageContext))
+        p.utilityPane = .disk
+        XCTAssertEqual(p.backStep, .close, "no Overview to go back to while off")
+    }
+
     /// Esc goes back one level at a time before it closes.
     func testEscapeGoesBackBeforeClosing() throws {
         let (_, p) = try panel("calendar-detail")

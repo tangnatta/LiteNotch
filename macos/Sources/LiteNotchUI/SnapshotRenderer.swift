@@ -25,7 +25,7 @@ public enum SnapshotRenderer {
             timerPane: TimerPane = .focus, clipPreview: Int? = nil,
             calendarPage: CalendarPage = .list, topic: WellnessTopic? = nil,
             accessibilityNeeded: Bool = false, notchless: Bool = false, homeEditing: Bool = false,
-            sessionPage: String? = nil, macPage: MacPage = .main, utilityPane: UtilityPane = .disk
+            sessionPage: String? = nil, macPage: MacPage = .main, utilityPane: UtilityPane = .overview
         ) throws {
             // A pending approval opens the panel whatever `expanded` says;
             // a short canvas would show it cut off.
@@ -314,7 +314,10 @@ public enum SnapshotRenderer {
                 try add("utilities-expanded-mac-brew", vm, tab: .mac, macPage: .brew)
                 var island = vm
                 island.settings.appearance.notchStyle = .island
+                island.settings.mac.buildFolders = true
                 try add("island-utilities-expanded-mac", island, tab: .mac)
+                try add("island-utilities-expanded-mac-ports", island, tab: .mac, utilityPane: .ports)
+                try add("island-utilities-expanded-mac-clean", island, tab: .mac, utilityPane: .clean)
             }
             if name == "media" {
                 // Home's tiles: a preset, edit mode, in the four layouts.
@@ -588,7 +591,7 @@ public enum SnapshotRenderer {
         timerPane: TimerPane = .focus, clipPreview: Int? = nil,
         calendarPage: CalendarPage = .list, topic: WellnessTopic? = nil, accessibilityNeeded: Bool = false, notchless: Bool = false,
         homeEditing: Bool = false,
-        sessionPage: String? = nil, macPage: MacPage = .main, utilityPane: UtilityPane = .disk,
+        sessionPage: String? = nil, macPage: MacPage = .main, utilityPane: UtilityPane = .overview,
         nowMs: Int = snapshotNowMs, backdrop: Bool = false,
         zoom: CGFloat = 1, marqueeShift: Int = 0,
         size: CGSize, to url: URL

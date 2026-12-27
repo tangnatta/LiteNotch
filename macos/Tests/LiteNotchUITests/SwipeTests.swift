@@ -262,15 +262,17 @@ final class CardSwipeTests: XCTestCase {
 
     func testUtilityPanesFollowWhatThereIsToShow() {
         XCTAssertEqual(UtilityPane.shown(audio: true, builds: true), UtilityPane.allCases)
-        XCTAssertEqual(UtilityPane.shown(audio: false, builds: false), [.disk, .updates, .clean, .downloads])
-        XCTAssertEqual(UtilityPane.shown(audio: false, builds: true).first, .disk, "no sound devices read")
-        XCTAssertEqual(UtilityPane.current(.builds, in: [.disk, .updates]), .disk, "a pane turned off gives way to the first")
-        XCTAssertEqual(UtilityPane.current(.updates, in: [.disk, .updates]), .updates)
-        XCTAssertEqual(UtilityPane.current(.audio, in: []), .disk, "nothing shown at all")
+        XCTAssertEqual(UtilityPane.shown(audio: false, builds: false), [.overview, .disk, .updates, .clean, .downloads, .ports])
+        XCTAssertEqual(UtilityPane.shown(audio: false, builds: true).first, .overview, "Overview always leads")
+        XCTAssertEqual(UtilityPane.shown(audio: true, builds: false)[1], .audio, "sound right after Overview")
+        XCTAssertEqual(UtilityPane.current(.builds, in: [.overview, .disk]), .overview, "a page turned off gives way to Overview")
+        XCTAssertEqual(UtilityPane.current(.updates, in: [.overview, .updates]), .updates)
+        XCTAssertEqual(UtilityPane.current(.audio, in: []), .overview, "nothing shown at all")
         XCTAssertEqual(Set(UtilityPane.allCases.map(UtilityPane.title)).count, UtilityPane.allCases.count, "each named apart")
+        XCTAssertEqual(Set(UtilityPane.allCases.map(\.symbol)).count, UtilityPane.allCases.count, "each drawn apart")
     }
 
-    /// Utilities is one pane per utility, stepped like Timer's: stops at both ends.
+    /// Utilities steps Overview, then each utility in the sidebar's order; stops at both ends.
     @MainActor func testUpAndDownStepUtilitiesAndStopAtTheEnds() throws {
         let p = try panel()
         var v = try XCTUnwrap(p.view)
@@ -278,39 +280,56 @@ final class CardSwipeTests: XCTestCase {
         v.settings.mac.buildFolders = false
         p.app?.apply(v)
         p.selectTab(.mac)
-        XCTAssertEqual(p.utilityPanes, [.disk, .updates, .clean, .downloads], "no audio, no build folders")
-        p.utilityPane = .disk
-        XCTAssertFalse(p.stepSubPage(forward: false), "the first stops")
-        XCTAssertEqual(p.utilityPane, .disk)
+        XCTAssertEqual(p.utilityPanes, [.overview, .disk, .updates, .clean, .downloads, .ports], "no audio, no build folders")
+        XCTAssertEqual(p.utilityPane, .overview, "opens on Overview")
+        XCTAssertFalse(p.stepSubPage(forward: false), "nothing above Overview")
         p.swiped(down, from: nil)
-        XCTAssertEqual(p.utilityPane, .updates)
+        XCTAssertEqual(p.utilityPane, .disk)
         p.pagePressed(1)
         p.pagePressed(1)
-        XCTAssertEqual(p.utilityPane, .downloads)
+        XCTAssertEqual(p.utilityPane, .clean)
+        p.utilityPane = .ports
         XCTAssertFalse(p.stepSubPage(forward: true), "the last stops, no wrap")
         p.swiped(up, from: nil)
         settle()
-        XCTAssertEqual(p.utilityPane, .clean)
+        XCTAssertEqual(p.utilityPane, .downloads)
         XCTAssertFalse(p.paneForward)
-        // Build folders turned on: one more below Downloads.
+        // Build folders turned on: between Downloads and ports.
         v.settings.mac.buildFolders = true
         p.app?.apply(v)
-        p.utilityPane = .downloads
         XCTAssertTrue(p.stepSubPage(forward: true))
         settle()
         XCTAssertEqual(p.utilityPane, .builds)
-        // Turned off again while shown: the step starts from the first.
+        // Turned off again while shown: the step starts from Overview.
         v.settings.mac.buildFolders = false
         p.app?.apply(v)
         XCTAssertTrue(p.stepSubPage(forward: true))
-        XCTAssertEqual(p.utilityPane, .updates)
-        // Sound devices read: Sound comes first.
+        XCTAssertEqual(p.utilityPane, .disk)
+        // Sound devices read: Sound comes right after Overview.
         p.app?.audio = AudioDevices(system: StandInAudio(), report: { _ in })
-        XCTAssertEqual(p.utilityPanes.first, .audio)
+        XCTAssertEqual(p.utilityPanes[1], .audio)
         p.utilityPane = .disk
         p.pagePressed(-1)
         settle()
         XCTAssertEqual(p.utilityPane, .audio)
+        // Closing the panel starts over on Overview.
+        p.close()
+        XCTAssertEqual(p.utilityPane, .overview)
+    }
+
+    /// A swipe that began over the sidebar only scrolls it.
+    @MainActor func testASwipeOverTheUtilitiesSidebarOnlyScrolls() throws {
+        let p = try panel()
+        var v = try XCTUnwrap(p.view)
+        v.settings.mac.enabled = true
+        p.app?.apply(v)
+        p.selectTab(.mac)
+        p.utilityPane = .disk
+        p.utilitySidebarFrame = CGRect(x: 0, y: 0, width: 146, height: 200)
+        p.swiped(down, from: CGPoint(x: 20, y: 20))
+        XCTAssertEqual(p.utilityPane, .disk)
+        p.swiped(down, from: CGPoint(x: 300, y: 20))
+        XCTAssertEqual(p.utilityPane, .updates, "beside it, it steps")
     }
 
     /// A change of direction slides a run-loop turn later (`PanelState.showPane`).

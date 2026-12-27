@@ -1,10 +1,12 @@
 import AppKit
 import SwiftUI
 
-// The Utilities tab: one utility per sub-page (`UtilityPane`: sound, the
-// startup disk, updates, what can be cleaned, Downloads, build folders),
-// stepped up and down like Timer's panes; Homebrew's list opens as a page
-// of its own with a back chevron. Shown only while Settings › Utilities › Show Utilities tab is
+// The Utilities tab: an Overview of cards, one per utility, like Wellness';
+// a card opens its utility's page, with a sidebar of every page on the left
+// (`UtilityPane`: sound, the startup disk, updates, what can be cleaned,
+// Downloads, build folders, listening ports). Swipes and ⌥↑ ⌥↓ (↑ ↓ too)
+// step the sidebar's order; Esc goes back to Overview. Homebrew's list opens
+// as a page of its own with a back chevron. Shown only while Settings › Utilities › Show Utilities tab is
 // on (`mac.enabled`; the code keeps the old "Mac" names, saved files too).
 
 struct MacTab: View {
@@ -69,10 +71,10 @@ struct MacPane: View {
     var sessions: [String] = []
     var chooseRoot: () -> Void = {}
     @Binding var page: MacPage
-    /// The utility shown on the main page, among `panes`.
-    var pane: UtilityPane = .disk
+    /// The page shown, among `panes`.
+    var pane: UtilityPane = .overview
     var panes: [UtilityPane] = UtilityPane.allCases
-    /// The panel, for the pane dots and the slide; nil draws the pane alone (tests).
+    /// The panel, for the sidebar's clicks and the slide; nil draws without (tests).
     var rail: PanelState? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -92,10 +94,26 @@ struct MacPane: View {
     private var spots: [CacheSpot] { CacheSpot.all.filter { (store.sizes[$0.id] ?? 0) > 0 } }
     private var cleanableTotal: Int64 { spots.reduce(0) { $0 + (store.sizes[$1.id] ?? 0) } }
 
-    // MARK: Panes
+    // MARK: Pages
 
-    /// The shown utility, with the pane dots and the slide when in the panel.
+    /// Overview alone, or the sidebar beside one utility.
     @ViewBuilder private func paned(_ shown: UtilityPane) -> some View {
+        if shown == .overview {
+            overview.transition(.offset(y: -Self.slide).combined(with: .opacity))
+        } else {
+            HStack(spacing: 0) {
+                sidebar(shown).frame(width: NPanel.topicListWidth)
+                Rectangle().fill(NT.hairline).frame(width: 1).accessibilityHidden(true)
+                detail(shown).padding(.leading, NSpace.l)
+            }
+            .transition(.offset(y: Self.slide).combined(with: .opacity))
+        }
+    }
+
+    /// How far Overview and the pages travel as they swap, as in Wellness.
+    private static let slide: CGFloat = 40
+
+    @ViewBuilder private func detail(_ shown: UtilityPane) -> some View {
         let page = VStack(alignment: .leading, spacing: NSpace.s) {
             utility(shown).frame(maxHeight: .infinity)
             if let p = store.problem {
@@ -107,20 +125,139 @@ struct MacPane: View {
             page.paneSlide(rail, reduceMotion: reduceMotion)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .clipped()
-                .modifier(
-                    PaneRail(shown: shown, name: UtilityPane.title, model: rail, pages: panes) { to in
-                        rail.showPane(forward: (panes.firstIndex(of: to) ?? 0) > (panes.firstIndex(of: shown) ?? 0)) {
-                            rail.utilityPane = to
-                        }
-                    })
         } else {
             page
+        }
+    }
+
+    private func go(_ to: UtilityPane) {
+        guard let rail else { return }
+        let from = UtilityPane.current(pane, in: panes)
+        let forward = (panes.firstIndex(of: to) ?? 0) > (panes.firstIndex(of: from) ?? 0)
+        if from == .overview || to == .overview {
+            withAnimation(NMotion.base) { rail.utilityPane = to }
+        } else {
+            rail.showPane(forward: forward) { rail.utilityPane = to }
+        }
+    }
+
+    private func sidebar(_ on: UtilityPane) -> some View {
+        ScrollViewReader { proxy in
+            NotchScroll {
+                VStack(alignment: .leading, spacing: NSpace.xxs) {
+                    ForEach(panes, id: \.self) { p in
+                        SidebarRow(
+                            title: UtilityPane.title(p), on: p == on,
+                            icon: Image(systemName: p == .overview ? "arrow.up" : p.symbol).glyph(
+                                p == .overview ? NGlyph.tiny : NGlyph.small)
+                        ) { go(p) }
+                        .id(p)
+                    }
+                }
+            }
+            .onAppear { proxy.scrollTo(on) }
+            .onChange(of: on) { _, p in proxy.scrollTo(p) }
+        }
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+        .clipped()
+        .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .global)
+        } action: {
+            rail?.utilitySidebarFrame = $0
+        }
+        .padding(.trailing, NSpace.s)
+    }
+
+    // MARK: Overview
+
+    /// A card per utility, four to a row (`NPanel.smallCardWidth`), two rows.
+    private var overview: some View {
+        let cards = panes.filter { $0 != .overview }
+        return VStack(spacing: NPanel.leadCardGap) {
+            ForEach(0..<2, id: \.self) { r in
+                HStack(spacing: NPanel.leadCardGap) {
+                    ForEach(Array(cards.dropFirst(r * 4).prefix(4)), id: \.self) { card($0) }
+                    // Keep the width of the cards in a short last row.
+                    ForEach(0..<max(0, 4 - cards.dropFirst(r * 4).prefix(4).count), id: \.self) { _ in
+                        Color.clear.frame(maxWidth: .infinity)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .task { await store.readPorts() }
+    }
+
+    func card(_ p: UtilityPane) -> some View {
+        let (value, line) = summary(p)
+        return Button {
+            go(p)
+        } label: {
+            VStack(alignment: .leading, spacing: NSpace.xxs) {
+                HStack(spacing: NSpace.xs) {
+                    Image(systemName: p.symbol).glyph(NGlyph.small).accessibilityHidden(true)
+                    Text(verbatim: UtilityPane.title(p)).nfont(.bodyMedium).lineLimit(1).minimumScaleFactor(0.85)
+                }
+                .foregroundStyle(NT.text2)
+                Spacer(minLength: 0)
+                Text(verbatim: value).nfont(.display).foregroundStyle(NT.text1).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                Text(verbatim: line).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1).truncationMode(.middle)
+            }
+            .padding(NSpace.l)
+            .wellnessCard()
+        }
+        .buttonStyle(CardPress())
+        .accessibilityElement(children: .combine)
+    }
+
+    /// A card's big figure and the line under it.
+    func summary(_ p: UtilityPane) -> (String, String) {
+        let dash = "\u{2013}"
+        switch p {
+        case .overview: return ("", "")
+        case .audio:
+            return (audio.flatMap { $0.name($0.output) }.map(MacText.visible) ?? dash, "Output")
+        case .disk:
+            guard let d = store.disk else { return (store.measuring ? "\u{2026}" : dash, "free") }
+            return (MacText.bytes(d.free), "free of \(MacText.bytes(d.total))")
+        case .updates:
+            switch store.update {
+            case .unknown, .checking: return ("\u{2026}", "Checking")
+            case .upToDate: return ("0", "Up to date")
+            case .available(let t): return ("\(t.count)", t.first ?? "")
+            case .failed: return (dash, "Could not check")
+            }
+        case .clean:
+            if spots.isEmpty { return (store.measuring ? "\u{2026}" : "0 B", store.measuring ? "Measuring" : "Nothing to clean") }
+            return (MacText.bytes(cleanableTotal), "in \(spots.count) \(spots.count == 1 ? "place" : "places")")
+        case .downloads:
+            let n = store.bigFiles.count
+            if n == 0 { return (store.measuring ? "\u{2026}" : "0", "over \(MacText.bytes(MacText.bigFileMin))") }
+            return ("\(n)", MacText.bytes(store.bigFiles.reduce(0) { $0 + $1.bytes }))
+        case .builds:
+            if (buildRoot ?? "").isEmpty { return (dash, "No folder chosen") }
+            if store.builds.isEmpty { return (store.findingBuilds ? "\u{2026}" : "0 B", store.findingBuilds ? "Looking" : "None found") }
+            return (
+                MacText.bytes(store.builds.reduce(0) { $0 + $1.bytes }),
+                "in \(store.builds.count) \(store.builds.count == 1 ? "folder" : "folders")"
+            )
+        case .ports:
+            switch store.ports {
+            case .unknown: return ("\u{2026}", "Reading")
+            case .failed: return (dash, "Could not read")
+            case .listed(let l):
+                let open = l.filter { !$0.local }.count
+                return ("\(l.count)", open == 0 ? "this Mac only" : "\(open) on the network")
+            }
         }
     }
 
     /// One utility, filling the pane.
     @ViewBuilder func utility(_ p: UtilityPane) -> some View {
         switch p {
+        case .overview: overview
+        case .ports: subpage("Listening ports", total: nil, back: false, accessory: portsRefresh) { portRows }
         case .audio:
             if let audio { tile("speaker.wave.2", "Sound", height: .infinity) { AudioRows(devices: audio) } }
         case .disk: diskTile
@@ -243,6 +380,12 @@ struct MacPane: View {
     /// A list page: back chevron and title, the total on the right, rows on one tile.
     /// `back`: a page opened from a pane (Homebrew), not a pane itself.
     private func subpage<C: View>(_ title: String, total: Int64?, back: Bool = true, @ViewBuilder rows: () -> C) -> some View {
+        subpage(title, total: total, back: back, accessory: EmptyView(), rows: rows)
+    }
+
+    private func subpage<A: View, C: View>(
+        _ title: String, total: Int64?, back: Bool = true, accessory: A, @ViewBuilder rows: () -> C
+    ) -> some View {
         VStack(alignment: .leading, spacing: NSpace.m) {
             HStack(spacing: NSpace.xs) {
                 if back { BackButton(label: "Back to Utilities") { page = .main } }
@@ -251,6 +394,7 @@ struct MacPane: View {
                 if let total, total > 0 {
                     Text(verbatim: MacText.bytes(total)).nfont(.caption).monospacedDigit().foregroundStyle(NT.text2)
                 }
+                accessory
             }
             .frame(height: NControl.regular)
             NotchScroll {
@@ -348,6 +492,36 @@ struct MacPane: View {
             }
             if p.count > MacText.brewRows { Hairline(); note("And \(p.count - MacText.brewRows) more.") }
         }
+    }
+
+    @ViewBuilder private var portsRefresh: some View {
+        if store.readingPorts {
+            ProgressView().controlSize(.mini)
+        } else {
+            IconButton(symbol: "arrow.clockwise", label: "Refresh", size: NGlyph.small, frame: 18) {
+                Task { await store.readPorts() }
+            }
+        }
+    }
+
+    /// Read when shown and on Refresh (at most every `PortsText.minSecs`); never killed from here.
+    @ViewBuilder private var portRows: some View {
+        Group {
+            switch store.ports {
+            case .unknown: note("Reading\u{2026}")
+            case .failed: note("Could not read the ports. Try Refresh.")
+            case .listed(let l) where l.isEmpty: note("Nothing of yours is listening.")
+            case .listed(let l):
+                ForEach(l) { port in
+                    if port != l.first { Hairline() }
+                    row(port.name, port.local ? "This Mac only" : "Open to the network", nil) {
+                        Text(verbatim: "pid \(port.pid)").nfont(.caption).monospacedDigit().foregroundStyle(NT.text3)
+                        Text(verbatim: ":\(port.port)").nfont(.bodyMedium).monospacedDigit().foregroundStyle(NT.text1)
+                    }
+                }
+            }
+        }
+        .task { await store.readPorts() }
     }
 
     private func note(_ text: String) -> some View {

@@ -102,6 +102,8 @@ public protocol MacProbe: Sendable {
     func brewOutdated() async -> BrewState
     func trash(_ url: URL) throws
     func isRunning(_ bundleId: String) -> Bool
+    /// The TCP ports in LISTEN state (`PortsText`).
+    func listeningPorts() async -> PortsState
 }
 
 public enum MacText {
@@ -245,6 +247,9 @@ public final class MacStore: ObservableObject {
     @Published public private(set) var measuring = false
     /// The last thing that could not be moved, in plain words.
     @Published public private(set) var problem: String?
+    @Published public private(set) var ports: PortsState = .unknown
+    @Published public private(set) var readingPorts = false
+    private var portsAt: Date?
 
     let probe: MacProbe
     private var measuredAt: Date?
@@ -272,6 +277,11 @@ public final class MacStore: ObservableObject {
             BigFile(url: home.appendingPathComponent("code/site/node_modules"), bytes: 500_000_000),
         ]
         s.update = .upToDate
+        s.ports = .listed([
+            ListeningPort(pid: 4120, name: "node", port: 3000, local: true),
+            ListeningPort(pid: 812, name: "postgres", port: 5432, local: true),
+            ListeningPort(pid: 985, name: "ControlCenter", port: 7000, local: false),
+        ])
         s.brew = .outdated([
             BrewPackage(name: "node", installed: "24.1.0", current: "24.2.0"),
             BrewPackage(name: "ripgrep", installed: "14.1.1", current: "15.0.0"),
@@ -341,6 +351,16 @@ public final class MacStore: ObservableObject {
         brew = .checking
         brew = await probe.brewOutdated()
         brewCheckedAt = now
+    }
+
+    /// Listening ports, when the page or its card shows: at most every
+    /// `PortsText.minSecs`, and not twice at once.
+    public func readPorts(force: Bool = false, now: Date = Date()) async {
+        guard !readingPorts, force || portsAt.map({ now.timeIntervalSince($0) >= PortsText.minSecs }) ?? true else { return }
+        portsAt = now
+        readingPorts = true
+        ports = await probe.listeningPorts()
+        readingPorts = false
     }
 
     /// The update check alone: a failed check is tried again without
@@ -613,6 +633,20 @@ public struct SystemMacProbe: MacProbe {
         if !done { killpg(p.processIdentifier, SIGKILL) }
         p.waitUntilExit()
         return done ? data : nil
+    }
+
+    public func listeningPorts() async -> PortsState {
+        await Task.detached(priority: .utility) { () -> PortsState in
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: PortsText.lsof)
+            p.arguments = PortsText.arguments
+            let out = Pipe()
+            p.standardOutput = out
+            p.standardError = FileHandle.nullDevice
+            // lsof exits 1 when nothing listens, so only a hang or no start fails.
+            guard let data = Self.output(of: p, out, seconds: 5, cap: 512_000) else { return .failed }
+            return .listed(PortsText.parse(String(decoding: data, as: UTF8.self)))
+        }.value
     }
 
     public func trash(_ url: URL) throws { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }

@@ -14,6 +14,8 @@ final class FakeMacProbe: MacProbe, @unchecked Sendable {
     var brewAnswer: BrewState = .absent
     var brewCalls = 0
     var batteryAnswer: BatteryHealth?
+    var portsAnswer: PortsState = .listed([])
+    var portsCalls = 0
     private let real = SystemMacProbe()
 
     init() {
@@ -42,6 +44,10 @@ final class FakeMacProbe: MacProbe, @unchecked Sendable {
         try FileManager.default.removeItem(at: url)
     }
     func isRunning(_ bundleId: String) -> Bool { running.contains(bundleId) }
+    func listeningPorts() async -> PortsState {
+        portsCalls += 1
+        return portsAnswer
+    }
 
     @discardableResult
     func file(_ path: String, bytes: Int) -> URL {
@@ -411,7 +417,7 @@ final class MacTests: XCTestCase {
         probe.file("code/site/node_modules/x", bytes: 100)
         let code = probe.home.appendingPathComponent("code").path
         await store.refresh(brew: true, battery: true, builds: code)
-        let panes = UtilityPane.allCases.map {
+        let panes = UtilityPane.allCases.filter { $0 != .audio }.map {
             MacPane(
                 store: store, brew: true, battery: true, buildRoot: code, sessions: [code + "/site"], page: .constant(.main), pane: $0)
         }
@@ -430,7 +436,7 @@ final class MacTests: XCTestCase {
         {
             try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("mac-tab.png"))
         }
-        for (p, shown) in zip(UtilityPane.allCases, panes) {
+        for (p, shown) in zip(UtilityPane.allCases.filter { $0 != .audio }, panes) {
             let host = NSHostingController(rootView: shown.frame(width: 540))
             XCTAssertLessThanOrEqual(host.sizeThatFits(in: CGSize(width: 540, height: 220)).height, 220, "\(p)")
         }

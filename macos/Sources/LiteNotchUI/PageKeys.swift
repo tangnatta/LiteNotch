@@ -23,6 +23,8 @@ public enum PageAction: Equatable {
     /// ⌫ on the selected row: arms, then deletes on the second press.
     case delete
     case playPause, focusToggle, timerToggle, drink
+    /// Utilities: the sidebar's next (1) or previous (-1) page.
+    case pane(Int)
     case search(String)
     case help
 }
@@ -56,6 +58,8 @@ enum PageKeys {
         /// its list keys are off, Esc goes back first.
         var deeper = false
         var calendarList = true
+        /// Utilities is on and shows its pages (not Homebrew's list): ↑ ↓ walk its sidebar.
+        var utilities = false
 
         /// A page whose rows ↑ ↓ walk.
         var list: Bool {
@@ -75,8 +79,8 @@ enum PageKeys {
     static func action(_ key: PageKey, _ c: Context) -> PageAction? {
         switch key {
         case .help: return .help
-        case .up: return c.list ? .select(-1) : nil
-        case .down: return c.list ? .select(1) : nil
+        case .up: return c.list ? .select(-1) : c.utilities ? .pane(-1) : nil
+        case .down: return c.list ? .select(1) : c.utilities ? .pane(1) : nil
         case .enter: return c.list ? .open : nil
         case .delete: return c.deletes ? .delete : nil
         case .type(let s): return c.searches ? .search(s) : nil
@@ -103,6 +107,7 @@ enum PageKeys {
             ]
             page.append(("Return", open[c.tab] ?? "Open"))
         }
+        if c.utilities { page.append(("\u{2191} \u{2193}", "Other utilities")) }
         if c.deletes { page.append(("\u{232B} \u{232B}", "Delete")) }
         if c.searches { page.append(("/ or a letter", "Search")) }
         if let a = action(.space, c) {
@@ -137,12 +142,13 @@ extension PanelState {
         case .agents: deeper = sessionPage != nil
         case .calendar: deeper = calendarPage != .list
         case .notes: deeper = noteOpen
-        case .mac: deeper = macPage != .main
+        case .mac: deeper = macPage != .main || utilityPane != .overview
         case .wellness: deeper = wellnessNumbers
         default: deeper = false
         }
         return PageKeys.Context(
-            tab: tab, timerPane: timerPane, agentsPane: agentsPane, deeper: deeper, calendarList: calendarPage == .list)
+            tab: tab, timerPane: timerPane, agentsPane: agentsPane, deeper: deeper, calendarList: calendarPage == .list,
+            utilities: tab == .mac && macPage == .main && view?.settings.mac.enabled == true)
     }
 
     /// The rows ↑ ↓ walk on this page, as ids, in the order shown.
@@ -218,6 +224,7 @@ extension PanelState {
         case .focusToggle: send(.pomodoroToggle)
         case .timerToggle: send(.timerToggle)
         case .drink: send(.bodyDrink)
+        case .pane(let d): return stepSubPage(forward: d > 0)
         case .search(let s):
             searchRequest = SearchRequest(serial: (searchRequest?.serial ?? 0) + 1, text: s)
             requestKeyboard(true)
@@ -253,7 +260,7 @@ extension PanelState {
 
     /// What Esc does next, most inward first; `.close` last.
     enum BackStep: Equatable {
-        case help, homeEdit, lyrics, disarm, preview, session, calendar(CalendarPage), note, macPage, numbers, popover
+        case help, homeEdit, lyrics, disarm, preview, session, calendar(CalendarPage), note, macPage, utilityOverview, numbers, popover
         case close
     }
 
@@ -272,6 +279,7 @@ extension PanelState {
             }
         case .notes where noteOpen: return .note
         case .mac where macPage != .main: return .macPage
+        case .mac where utilityPane != .overview && view?.settings.mac.enabled == true: return .utilityOverview
         case .wellness where wellnessNumbers: return .numbers
         default: break
         }

@@ -300,32 +300,48 @@ public enum TimerPane: String, CaseIterable, Equatable {
     var index: Int { Self.allCases.firstIndex(of: self) ?? 0 }
 }
 
-/// The Utilities tab's sub-pages, one utility each, stepped up and down
-/// like Timer's. A new utility is a case here, its title and its view in
-/// `MacPane.pane`.
+/// The Utilities tab's pages: Overview (a card per utility), then one page
+/// per utility, listed in the sidebar in this order. A new utility (a volume
+/// mixer, say) is a case here, its title and symbol below, its page in
+/// `MacPane.utility` and its card in `MacPane.card`; nothing else.
 public enum UtilityPane: String, CaseIterable, Equatable {
-    case audio, disk, updates, clean, downloads, builds
+    case overview, audio, disk, updates, clean, downloads, builds, ports
 
     static func title(_ p: UtilityPane) -> String {
         switch p {
+        case .overview: return "Overview"
         case .audio: return "Sound"
         case .disk: return "Startup disk"
         case .updates: return "Updates"
         case .clean: return "Can be cleaned"
         case .downloads: return "Large downloads"
         case .builds: return "Build folders"
+        case .ports: return "Listening ports"
         }
     }
 
-    /// The panes there is something for: Sound only with the audio devices
+    var symbol: String {
+        switch self {
+        case .overview: return "square.grid.2x2"
+        case .audio: return "speaker.wave.2"
+        case .disk: return "internaldrive"
+        case .updates: return "arrow.down.circle"
+        case .clean: return "sparkles"
+        case .downloads: return "arrow.down.doc"
+        case .builds: return "hammer"
+        case .ports: return "network"
+        }
+    }
+
+    /// The pages there is something for: Sound only with the audio devices
     /// read, Build folders only while that setting is on.
     static func shown(audio: Bool, builds: Bool) -> [UtilityPane] {
         allCases.filter { ($0 != .audio || audio) && ($0 != .builds || builds) }
     }
 
-    /// `p`, or the first shown when `p` has gone (its setting turned off).
+    /// `p`, or Overview when `p` has gone (its setting turned off).
     static func current(_ p: UtilityPane, in panes: [UtilityPane]) -> UtilityPane {
-        panes.contains(p) ? p : panes.first ?? .disk
+        panes.contains(p) ? p : .overview
     }
 }
 
@@ -716,7 +732,9 @@ public final class PanelState: ObservableObject {
     @Published public var usagePeriod: UsagePeriod = .now
     @Published var usageGroup: UsageGroup = .projects
     @Published public var timerPane: TimerPane = .focus
-    @Published public var utilityPane: UtilityPane = .disk
+    @Published public var utilityPane: UtilityPane = .overview
+    /// Utilities' sidebar on screen: a swipe there only scrolls it.
+    var utilitySidebarFrame: CGRect = .null
     /// The clipboard item shown large instead of the list, if any.
     @Published public var clipPreview: Int?
     @Published public var calendarPage: CalendarPage = .list
@@ -1223,6 +1241,7 @@ public final class PanelState: ObservableObject {
         case .calendar(let page): calendarPage = page
         case .note: if let store = app?.notes { Task { await store.close() } }
         case .macPage: macPage = .main
+        case .utilityOverview: showPane(forward: false) { self.utilityPane = .overview }
         case .numbers: wellnessNumbers = false
         case .popover:
             moreOpen = false
@@ -1379,6 +1398,7 @@ public final class PanelState: ObservableObject {
             hoverOpenedAt = nil
             homeStackHeld = [:]
             macPage = .main
+            utilityPane = .overview
             keysHelp = false
             deleteArmed = nil
             endHomeEdit()

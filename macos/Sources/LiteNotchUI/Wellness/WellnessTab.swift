@@ -242,29 +242,8 @@ private struct AllNumbers: View {
         .frame(maxHeight: .infinity, alignment: .top)
     }
 
-    /// `tone` puts a dot at the end: green going well, amber worth a look.
     private func row(_ title: String, on: Bool, icon: some View, tone: Takeaway.Tone? = nil, _ go: @escaping () -> Void) -> some View {
-        Button(action: go) {
-            HStack(spacing: NSpace.s) {
-                icon.frame(width: 16).foregroundStyle(NT.text2).accessibilityHidden(true)
-                Text(verbatim: title).nfont(on ? .emphasis : .body).lineLimit(1)
-                Spacer(minLength: 0)
-                if let tone, tone != .calm {
-                    // Filled or a ring, so the two differ without colour.
-                    Circle().strokeBorder(tone == .cheer ? NT.allow : NT.warning, lineWidth: tone == .cheer ? 3 : 1.5)
-                        .frame(width: 6, height: 6)
-                        .accessibilityLabel(Text(verbatim: tone == .cheer ? "Going well" : "Worth a look"))
-                }
-            }
-            .foregroundStyle(on ? NT.text1 : NT.text2)
-            .padding(.horizontal, NSpace.m)
-            .frame(height: NControl.regular)
-            .background(on ? NT.fillHi : Color.clear, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
-            .contentShape(Rectangle())
-            .rowHover(inset: 0)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
+        SidebarRow(title: title, on: on, icon: icon, tone: tone, go: go)
     }
 
     private func detail(_ f: WellnessFact) -> some View {
@@ -344,9 +323,43 @@ private struct TakeawayTag: View {
     }
 }
 
+/// A row of a page's sidebar (Wellness › All numbers, Utilities).
+/// `tone` puts a dot at the end: green going well, amber worth a look.
+struct SidebarRow<Icon: View>: View {
+    let title: String
+    let on: Bool
+    let icon: Icon
+    var tone: Takeaway.Tone? = nil
+    let go: () -> Void
+
+    var body: some View {
+        Button(action: go) {
+            HStack(spacing: NSpace.s) {
+                icon.frame(width: 16).foregroundStyle(NT.text2).accessibilityHidden(true)
+                Text(verbatim: title).nfont(on ? .emphasis : .body).lineLimit(1)
+                Spacer(minLength: 0)
+                if let tone, tone != .calm {
+                    // Filled or a ring, so the two differ without colour.
+                    Circle().strokeBorder(tone == .cheer ? NT.allow : NT.warning, lineWidth: tone == .cheer ? 3 : 1.5)
+                        .frame(width: 6, height: 6)
+                        .accessibilityLabel(Text(verbatim: tone == .cheer ? "Going well" : "Worth a look"))
+                }
+            }
+            .foregroundStyle(on ? NT.text1 : NT.text2)
+            .padding(.horizontal, NSpace.m)
+            .frame(height: NControl.regular)
+            .background(on ? NT.fillHi : Color.clear, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+            .contentShape(Rectangle())
+            .rowHover(inset: 0)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
 extension View {
-    /// A full-size card, cut by its corners.
-    fileprivate func wellnessCard() -> some View {
+    /// A full-size card, cut by its corners (Wellness and Utilities overviews).
+    func wellnessCard() -> some View {
         frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(NT.fill)
             .clipShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
@@ -356,7 +369,7 @@ extension View {
 
 /// A whole card as a button: it leans towards the pointer, and gives a
 /// little when pressed.
-private struct CardPress: ButtonStyle {
+struct CardPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         Press(label: configuration.label, pressed: configuration.isPressed)
     }

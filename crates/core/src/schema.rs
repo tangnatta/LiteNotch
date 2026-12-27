@@ -124,6 +124,32 @@ fn eq() -> Value {
     json!({ "bands": core.settings().eq.bands.len(), "db": ends })
 }
 
+/// One app's custom EQ as the core keeps it: the dB range, measured the same way.
+fn mixer_eq() -> Value {
+    let mut core = Core::default();
+    let mut s = core.settings().clone();
+    s.mixer.apps = vec![crate::state::MixerApp {
+        bundle_id: "com.example".into(),
+        eq: Some(EqPreset::Custom),
+        bands: Some(vec![-1000, 1000, 0, 0, 0, 0, 0, 0, 0, 0]),
+        ..Default::default()
+    }];
+    core.apply(
+        Input::Command(Command::SetSettings {
+            settings: Box::new(s),
+        }),
+        0,
+    );
+    let b = core
+        .settings()
+        .mixer
+        .apps
+        .first()
+        .and_then(|a| a.bands.clone())
+        .unwrap_or_default();
+    json!({ "bands": b.len(), "db": b.get(..2).unwrap_or_default() })
+}
+
 /// The whole schema.
 pub fn schema() -> Value {
     json!({
@@ -131,6 +157,7 @@ pub fn schema() -> Value {
         "sounds": SOUNDS,
         "eq": eq(),
         "mixer_max_apps": crate::state::MIXER_MAX_APPS,
+        "mixer_eq": mixer_eq(),
         "terminal_apps": crate::state::TERMINAL_APPS,
         "brew_command": BREW_COMMAND,
         "brew_command_beta": BREW_COMMAND_BETA,

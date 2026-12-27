@@ -184,9 +184,16 @@ public protocol MixerSystem: AnyObject {
 public struct AppPref: Equatable {
     public var level: Float = 1
     public var muted = false
-    /// nil: the system EQ. A preset: the app's own, in its own tap path.
+    /// nil: same as all apps (the system EQ). `.flat`: off for this app,
+    /// left out of the system EQ. Another preset or `.custom` (`bands`): its own, in its own tap path.
     public var eq: EqPreset?
+    /// dB per band for `.custom`.
+    public var bands: [Int]?
     public var isDefault: Bool { level >= 1 && !muted && eq == nil }
+    /// An EQ that needs a tap of its own: a preset with a band away from 0, or custom.
+    var ownEQ: Bool { eq != nil && eq != .flat }
+    /// The bands its own path plays; nil when it follows the system EQ.
+    var ownBands: [Int]? { eq == .custom ? bands : eq?.gains }
 }
 
 @MainActor
@@ -269,8 +276,10 @@ public final class VolumeMixer: ObservableObject {
         prefs = prefs.filter { $0.key.hasPrefix("pid:") }
         order = order.filter { $0.hasPrefix("pid:") }
         for s in list where !s.bundleId.isEmpty {
+            let custom = s.eq == .custom && s.bands?.count == SettingsLimits.eqBands
             prefs[s.bundleId] = AppPref(
-                level: MixerText.clamp(Float(s.level) / 100), muted: s.muted, eq: s.eq == .custom ? nil : s.eq)
+                level: MixerText.clamp(Float(s.level) / 100), muted: s.muted, eq: s.eq == .custom && !custom ? nil : s.eq,
+                bands: custom ? s.bands : nil)
             order.append(s.bundleId)
         }
         if readOnce { read() }
@@ -319,14 +328,14 @@ public final class VolumeMixer: ObservableObject {
                 set(id, p, save: true)
             }
         }
-        let want = live && MixerText.needsScale(p.level, muted: p.muted, ownEQ: p.eq != nil)
+        let want = live && MixerText.needsScale(p.level, muted: p.muted, ownEQ: p.ownEQ)
         if let s = scalers[id], !want || remake || s.objects != app.objects {
             system.unscale(s.tap)
             scalers[id] = nil
         }
         guard want else { return }
         let gain = MixerText.gain(p.level)
-        let eq = p.eq?.gains ?? globalEQ
+        let eq = p.eq == nil ? globalEQ : p.ownBands
         if let s = scalers[id] {
             if s.gain != gain {
                 system.setGain(s.tap, gain)
@@ -362,7 +371,11 @@ public final class VolumeMixer: ObservableObject {
         if !p.isDefault { order.append(id) }
         guard save else { return }
         let list = order.filter { !$0.hasPrefix("pid:") }.compactMap { id in
-            prefs[id].map { MixerAppSetting(bundleId: id, level: Int(($0.level * 100).rounded()), muted: $0.muted, eq: $0.eq) }
+            prefs[id].map {
+                MixerAppSetting(
+                    bundleId: id, level: Int(($0.level * 100).rounded()), muted: $0.muted, eq: $0.eq,
+                    bands: $0.eq == .custom ? $0.bands : nil)
+            }
         }
         saved = Array(list.suffix(MixerText.maxSaved))
         onSave?(saved)
@@ -390,8 +403,32 @@ public final class VolumeMixer: ObservableObject {
         change(id) { $0.level = l }
     }
 
-    /// An app's own EQ; nil goes back to the system EQ.
-    public func setEQ(_ id: String, _ preset: EqPreset?) { change(id) { $0.eq = preset == .custom ? nil : preset } }
+    /// An app's own EQ: nil follows the system EQ, `.flat` is off for this
+    /// app, `.custom` keeps the bands it has (or starts flat).
+    public func setEQ(_ id: String, _ preset: EqPreset?) {
+        change(id, any: true) {
+            if preset == .custom {
+                $0.bands = $0.ownBands ?? Array(repeating: 0, count: SettingsLimits.eqBands)
+            } else {
+                $0.bands = nil
+            }
+            $0.eq = preset
+        }
+    }
+
+    /// One band of an app's own EQ moved: Custom, starting from the preset it was on.
+    public func moveBand(_ id: String, _ i: Int, to v: Int) {
+        guard i >= 0, i < SettingsLimits.eqBands else { return }
+        change(id, any: true) {
+            var b = $0.ownBands ?? Array(repeating: 0, count: SettingsLimits.eqBands)
+            b[i] = min(max(v, EQMath.range.lowerBound), EQMath.range.upperBound)
+            $0.eq = .custom
+            $0.bands = b
+        }
+    }
+
+    /// The app the Equalizer page shows; nil is all apps. Set from a row's EQ label.
+    @Published public var eqScope: String?
 
     /// The system EQ's bands while it runs (Utilities › Equalizer), else nil.
     /// Apps with a tap of their own play it in that tap; the global tap leaves them out.
@@ -410,7 +447,12 @@ public final class VolumeMixer: ObservableObject {
     public var onTaps: (([AudioObjectID]) -> Void)? {
         didSet { onTaps?(tapped) }
     }
-    private var tapped: [AudioObjectID] { (taps.values.flatMap(\.objects) + scalers.values.flatMap(\.objects)).sorted() }
+    /// Tapped processes, and those of apps with the EQ off for them: the
+    /// system EQ's global tap leaves both out, so "off" needs no tap of its own.
+    private var tapped: [AudioObjectID] {
+        let off = apps.filter { prefs[$0.id]?.eq == .flat }.flatMap(\.objects)
+        return Array(Set(taps.values.flatMap(\.objects) + scalers.values.flatMap(\.objects) + off)).sorted()
+    }
     private var lastTapped: [AudioObjectID] = []
 
     private func updateWatch() {
@@ -801,6 +843,8 @@ public final class CoreAudioMixer: MixerSystem {
 struct MixerRows: View {
     @ObservedObject var mixer: VolumeMixer
     var selected: String?
+    /// Opens the Equalizer page on an app; nil when there is no equalizer.
+    var openEQ: ((String) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -901,12 +945,12 @@ struct MixerRows: View {
                 .accessibilityLabel(Text(verbatim: "\(app.name) volume"))
             Text(verbatim: MixerText.percent(level)).nfont(.caption).monospacedDigit().foregroundStyle(NT.text2)
                 .frame(width: 32, alignment: .trailing)
-            eqMenu(app)
+            eqLabel(app)
             if mixer.prefs[app.id] != nil {
                 IconButton(symbol: "arrow.counterclockwise", label: "Reset \(app.name)", size: NGlyph.small, frame: 22) {
                     mixer.reset(app.id)
                 }
-                .help("Back to 100 %, unmuted, and forget it")
+                .help("Back to 100 %, unmuted, the system EQ, and forget it")
             }
         }
         .frame(minHeight: MacPane.stripHeight)
@@ -914,21 +958,16 @@ struct MixerRows: View {
         .accessibilityElement(children: .contain)
     }
 
-    /// "System EQ" or one of the presets; the app's own plays in its own tap.
-    private func eqMenu(_ app: MixerApp) -> some View {
+    /// The app's EQ choice; a click opens Utilities › Equalizer on this app.
+    private func eqLabel(_ app: MixerApp) -> some View {
         let own = mixer.prefs[app.id]?.eq
-        return Menu {
-            Button("System EQ") { mixer.setEQ(app.id, nil) }
-            ForEach(EqPreset.allCases.filter { $0 != .custom }, id: \.self) { p in
-                Button(p.title) { mixer.setEQ(app.id, p) }
-            }
-        } label: {
-            Image(systemName: "slider.horizontal.3").glyph(NGlyph.small)
-                .foregroundStyle(own == nil ? NT.text2 : NT.accentText)
+        let title = EqualizerText.choice(own)
+        return TextPill(title: title, tint: own == nil ? NT.text2 : NT.accentText, height: NControl.small) {
+            openEQ?(app.id)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .help(own.map { "EQ: \($0.title)" } ?? "EQ: System")
-        .accessibilityLabel(Text(verbatim: "\(app.name) EQ, \(own?.title ?? "System")"))
+        .disabled(openEQ == nil)
+        .help("EQ: \(title)")
+        .accessibilityLabel(Text(verbatim: "\(app.name) EQ, \(title)"))
     }
 
     private func muteButton(_ id: String, on: Bool, name: String) -> some View {

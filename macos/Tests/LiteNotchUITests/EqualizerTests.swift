@@ -217,6 +217,59 @@ final class EqualizerTests: XCTestCase {
         XCTAssertNil(e.problem, "off clears it")
     }
 
+    // MARK: Scope
+
+    private func scopedMixer() -> (FakeMixer, VolumeMixer) {
+        let f = FakeMixer()
+        f.app(10, "com.apple.Music", "Music")
+        f.procs = [AudioProcess(object: 1, pid: 10, bundleID: "com.apple.Music", playing: true)]
+        let m = VolumeMixer(system: f, defaults: MixerTests.defaults())
+        m.show()
+        return (f, m)
+    }
+
+    func testTheScopeIsAllAppsUnlessAListedAppIsChosen() {
+        let (_, m) = scopedMixer()
+        XCTAssertNil(EqualizerRows.scoped(m), "all apps by default")
+        m.eqScope = "com.apple.Music"
+        XCTAssertEqual(EqualizerRows.scoped(m)?.name, "Music")
+        m.eqScope = "com.gone.app"
+        XCTAssertNil(EqualizerRows.scoped(m), "an app no longer listed shows all apps")
+    }
+
+    func testResetIsPerScope() {
+        let (_, m) = scopedMixer()
+        var sent: EqConfig?
+        let all = EqualizerRows.choose(.bassBoost, in: on([]))
+        m.setEQ("com.apple.Music", .vocal)
+        m.setLevel("com.apple.Music", 0.5)
+        m.eqScope = "com.apple.Music"
+        // The app's Reset: back to all apps', the level kept, the system EQ untouched.
+        m.setEQ("com.apple.Music", nil)
+        XCTAssertNil(m.prefs["com.apple.Music"]?.eq)
+        XCTAssertEqual(m.level("com.apple.Music"), 0.5)
+        XCTAssertNil(sent)
+        // All apps' Reset: flat, the switch kept.
+        let flat = EqualizerRows.choose(.flat, in: all)
+        sent = flat
+        XCTAssertEqual(sent?.bands, Array(repeating: 0, count: 10))
+        XCTAssertTrue(sent?.enabled == true)
+        for scheme in [ColorScheme.dark, .light] {
+            for scope in [nil, "com.apple.Music"] {
+                m.eqScope = scope
+                let image = ImageRenderer(content: EqualizerReset(eq: all, send: { _ in }, mixer: m).environment(\.colorScheme, scheme))
+                XCTAssertNotNil(image.nsImage)
+            }
+        }
+    }
+
+    func testThePageHasNoMixerNoteAndTheMixerNoEQSwitch() {
+        let (_, m) = scopedMixer()
+        let rows = MixerRows(mixer: m, selected: nil)
+        XCTAssertNil(rows.openEQ, "no equalizer wired: the label does nothing")
+        XCTAssertFalse(Mirror(reflecting: rows).children.contains { $0.label == "equalizer" }, "the mixer page holds no equalizer switch")
+    }
+
     // MARK: Drawn
 
     func testThePageDrawsInBothSchemes() throws {
@@ -230,6 +283,26 @@ final class EqualizerTests: XCTestCase {
             ("bass", Equalizer(system: f), EqualizerRows.choose(.bassBoost, in: on([]))),
             ("failed", failing, on([1, 0, 0, 0, 0, 0, 0, 0, 0, 0])),
         ]
+        let (_, mixer) = scopedMixer()
+        let scoped: [(String, EqPreset?)] = [("app-same", nil), ("app-off", .flat), ("app-bass", .bassBoost), ("app-custom", .custom)]
+        for (name, preset) in [("all-scope", EqPreset?.none)] + scoped {
+            mixer.eqScope = name == "all-scope" ? nil : "com.apple.Music"
+            mixer.setEQ("com.apple.Music", preset)
+            for scheme in [ColorScheme.dark, .light] {
+                let view = EqualizerRows(equalizer: Equalizer(system: f), eq: on([]), send: { _ in }, mixer: mixer)
+                    .padding(.horizontal, NSpace.l).tileBackground(squircle(NB.radiusTile))
+                    .frame(width: 446).padding(NSpace.l).background(scheme == .dark ? Color.black : Color.white)
+                    .environment(\.colorScheme, scheme)
+                let image = ImageRenderer(content: view)
+                image.scale = 2
+                XCTAssertNotNil(image.nsImage, name)
+                if let dir = ProcessInfo.processInfo.environment["LITENOTCH_SHOT_DIR"], let tiff = image.nsImage?.tiffRepresentation,
+                    let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+                {
+                    try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("eq-\(name)-\(scheme).png"))
+                }
+            }
+        }
         for (name, e, c) in states {
             for scheme in [ColorScheme.dark, .light] {
                 let view = EqualizerRows(equalizer: e, eq: c, send: { _ in }).padding(.horizontal, NSpace.l)

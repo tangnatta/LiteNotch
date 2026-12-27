@@ -222,6 +222,26 @@ final class PageKeyTests: XCTestCase {
         XCTAssertEqual(p.listIDs(), [MixerText.outputRow, MixerText.inputRow])
     }
 
+    /// A mixer row's EQ label opens the Equalizer page on that app; none without an equalizer.
+    func testTheMixerEQLabelOpensTheEqualizerOnThatApp() throws {
+        let (_, p) = try panel("idle") { $0.settings.mac.enabled = true }
+        let fake = FakeMixer()
+        fake.app(10, "com.apple.Music", "Music")
+        fake.procs = [AudioProcess(object: 1, pid: 10, bundleID: "com.apple.Music", playing: true)]
+        let mixer = VolumeMixer(system: fake, defaults: MixerTests.defaults())
+        p.app?.mixer = mixer
+        p.selectTab(.mac)
+        p.utilityPane = .mixer
+        p.openEQ(for: "com.apple.Music")
+        XCTAssertEqual(p.utilityPane, .mixer, "no equalizer: nothing happens")
+        XCTAssertNil(mixer.eqScope)
+        p.app?.equalizer = Equalizer(system: StandInEqualizer())
+        p.openEQ(for: "com.apple.Music")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(p.utilityPane, .eq)
+        XCTAssertEqual(mixer.eqScope, "com.apple.Music")
+    }
+
     func testUtilitiesKeysAreOffWhileUtilitiesIs() throws {
         let (_, p) = try panel("idle") { $0.settings.mac.enabled = false }
         p.selectTab(.mac)

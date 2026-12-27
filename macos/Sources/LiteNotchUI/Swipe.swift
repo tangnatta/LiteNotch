@@ -258,6 +258,15 @@ extension PanelState {
         agentsPane == .sessions && (view?.agents.sessions.contains { $0.id == sessionPage } ?? false)
     }
 
+    /// A mixer row's EQ label: Utilities › Equalizer, applying to that app.
+    @MainActor public func openEQ(for id: String) {
+        guard let mixer = app?.mixer, utilityPanes.contains(.eq) else { return }
+        mixer.eqScope = id
+        let panes = utilityPanes
+        let from = UtilityPane.current(utilityPane, in: panes)
+        showPane(forward: (panes.firstIndex(of: .eq) ?? 0) > (panes.firstIndex(of: from) ?? 0)) { self.utilityPane = .eq }
+    }
+
     /// Changes pane with a slide the way the swipe went, like `showStack`.
     public func showPane(forward: Bool, _ change: @escaping () -> Void) {
         let slide = { withAnimation(NMotion.fast, change) }

@@ -207,7 +207,18 @@ public final class Equalizer: ObservableObject {
 public enum EqualizerText {
     public static let failed = "Could not start the equalizer. " + MixerText.denied
     public static let tooOld = "The equalizer needs macOS 14.2 or later."
-    public static let mixerNote = "Apps set in the mixer play it in their own path."
+    public static let allApps = "All apps"
+    public static let same = "Same as all apps"
+    public static let off = "Off for this app"
+
+    /// An app's choice in a word: its mixer row's label.
+    public static func choice(_ eq: EqPreset?) -> String {
+        switch eq {
+        case nil: return allApps
+        case .flat: return "Off"
+        case let p?: return p.title
+        }
+    }
 }
 
 /// Core Audio itself.
@@ -323,41 +334,121 @@ public final class CoreAudioEqualizer: EqualizerSystem {
     }
 }
 
-/// The Equalizer page: the switch, the presets, a row per band.
+/// The Equalizer page: what it applies to (all apps or one), then for all
+/// apps the switch, the presets and a row per band; for one app its choice
+/// and, for its own EQ, the bands.
 struct EqualizerRows: View {
     @ObservedObject var equalizer: Equalizer
     let eq: EqConfig
     let send: (EqConfig) -> Void
+    /// The volume mixer, for the per-app scope; nil shows all apps only.
+    var mixer: VolumeMixer? = nil
 
     var body: some View {
+        if let mixer {
+            ScopedRows(mixer: mixer, rows: self)
+        } else {
+            rows(nil)
+        }
+    }
+
+    /// The app shown, if the scope names one still in the list.
+    static func scoped(_ m: VolumeMixer) -> MixerApp? {
+        m.eqScope.flatMap { id in m.apps.first { $0.id == id } }
+    }
+
+    @ViewBuilder func rows(_ mixer: VolumeMixer?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if let p = equalizer.problem { problem(p) }
-            HStack(spacing: NSpace.m) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(verbatim: "Equalizer").nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
-                    Text(verbatim: EqualizerText.mixerNote).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
-                }
-                Spacer(minLength: NSpace.m)
-                NotchToggle(
-                    isOn: Binding(
-                        get: { eq.enabled },
-                        set: {
-                            var c = eq
-                            c.enabled = $0
-                            send(c)
-                        }), label: "Equalizer")
+            if let mixer {
+                scopeRow(mixer)
+                Hairline()
             }
-            .frame(minHeight: MacPane.stripHeight)
+            if let mixer, let app = Self.scoped(mixer) {
+                appRows(mixer, app)
+            } else {
+                allRows
+            }
+        }
+    }
+
+    private func scopeRow(_ mixer: VolumeMixer) -> some View {
+        let app = Self.scoped(mixer)
+        let m = mixer
+        let listed = m.apps
+        return HStack(spacing: NSpace.m) {
+            Text(verbatim: "Applies to").nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
+            Spacer(minLength: NSpace.m)
+            Menu {
+                Button(EqualizerText.allApps) { mixer.eqScope = nil }
+                ForEach(listed) { a in Button(a.name) { mixer.eqScope = a.id } }
+            } label: {
+                menuLabel(app?.name ?? EqualizerText.allApps)
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel(Text(verbatim: "Applies to \(app?.name ?? EqualizerText.allApps)"))
+        }
+        .frame(minHeight: MacPane.stripHeight)
+    }
+
+    private func menuLabel(_ title: String) -> some View {
+        HStack(spacing: NSpace.xs) {
+            Text(verbatim: title).nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
+            Image(systemName: "chevron.up.chevron.down").glyph(NGlyph.small).foregroundStyle(NT.text3)
+        }
+    }
+
+    @ViewBuilder private var allRows: some View {
+        HStack(spacing: NSpace.m) {
+            Text(verbatim: "Equalizer").nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
+            Spacer(minLength: NSpace.m)
+            NotchToggle(
+                isOn: Binding(
+                    get: { eq.enabled },
+                    set: {
+                        var c = eq
+                        c.enabled = $0
+                        send(c)
+                    }), label: "Equalizer")
+        }
+        .frame(minHeight: MacPane.stripHeight)
+        Hairline()
+        SegmentedPill(
+            options: EqPreset.allCases.filter { $0 != .custom }.map { ($0, $0.title) },
+            selection: Binding(get: { eq.preset }, set: { send(Self.choose($0, in: eq)) }),
+            label: "Preset", height: NControl.small
+        )
+        .frame(minHeight: MacPane.stripHeight)
+        ForEach(Array(EQMath.bands.enumerated()), id: \.offset) { i, f in
             Hairline()
-            SegmentedPill(
-                options: EqPreset.allCases.filter { $0 != .custom }.map { ($0, $0.title) },
-                selection: Binding(get: { eq.preset }, set: { send(Self.choose($0, in: eq)) }),
-                label: "Preset", height: NControl.small
-            )
-            .frame(minHeight: MacPane.stripHeight)
+            band(i, f, value: eq.bands.indices.contains(i) ? eq.bands[i] : 0) { send(Self.move(i, to: $0, in: eq)) }
+        }
+    }
+
+    /// One app: same as all apps, off, a preset or custom; the bands for its own.
+    @ViewBuilder private func appRows(_ mixer: VolumeMixer, _ app: MixerApp) -> some View {
+        let pref = mixer.prefs[app.id]
+        let own = pref?.eq
+        HStack(spacing: NSpace.m) {
+            Text(verbatim: "EQ").nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
+            Spacer(minLength: NSpace.m)
+            Menu {
+                Button(EqualizerText.same) { mixer.setEQ(app.id, nil) }
+                Button(EqualizerText.off) { mixer.setEQ(app.id, .flat) }
+                ForEach(EqPreset.allCases.filter { $0 != .flat }, id: \.self) { p in
+                    Button(p.title) { mixer.setEQ(app.id, p) }
+                }
+            } label: {
+                menuLabel(own == nil ? EqualizerText.same : own == .flat ? EqualizerText.off : own?.title ?? "")
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel(Text(verbatim: "\(app.name) EQ, \(EqualizerText.choice(own))"))
+        }
+        .frame(minHeight: MacPane.stripHeight)
+        if let bands = pref?.ownBands {
             ForEach(Array(EQMath.bands.enumerated()), id: \.offset) { i, f in
                 Hairline()
-                band(i, f)
+                band(i, f, value: bands.indices.contains(i) ? bands[i] : 0) { mixer.moveBand(app.id, i, to: $0) }
             }
         }
     }
@@ -379,13 +470,12 @@ struct EqualizerRows: View {
         return c
     }
 
-    private func band(_ i: Int, _ f: Double) -> some View {
-        let v = eq.bands.indices.contains(i) ? eq.bands[i] : 0
-        return HStack(spacing: NSpace.m) {
+    private func band(_ i: Int, _ f: Double, value v: Int, set: @escaping (Int) -> Void) -> some View {
+        HStack(spacing: NSpace.m) {
             Text(verbatim: EQMath.label(f)).nfont(.body).foregroundStyle(NT.text1).monospacedDigit()
                 .frame(width: 52, alignment: .leading)
             Slider(
-                value: Binding(get: { Double(v) }, set: { send(Self.move(i, to: Int($0.rounded()), in: eq)) }),
+                value: Binding(get: { Double(v) }, set: { set(Int($0.rounded())) }),
                 in: Double(EQMath.range.lowerBound)...Double(EQMath.range.upperBound), step: 1
             )
             .controlSize(.mini).tint(NT.accent)
@@ -406,6 +496,51 @@ struct EqualizerRows: View {
             }
         }
         .padding(.vertical, NSpace.m)
+    }
+}
+
+/// Observes the mixer, so the page follows the scope and the app's choice.
+private struct ScopedRows: View {
+    @ObservedObject var mixer: VolumeMixer
+    let rows: EqualizerRows
+    var body: some View {
+        rows.rows(mixer)
+            .onAppear { mixer.show() }
+            .onDisappear { mixer.hide() }
+    }
+}
+
+/// The page's Reset: the shown scope only (all apps flat; one app back to all apps').
+struct EqualizerReset: View {
+    let eq: EqConfig
+    let send: (EqConfig) -> Void
+    var mixer: VolumeMixer? = nil
+
+    var body: some View {
+        if let mixer {
+            Scoped(mixer: mixer, eq: eq, send: send)
+        } else {
+            Self.all(eq, send)
+        }
+    }
+
+    static func all(_ eq: EqConfig, _ send: @escaping (EqConfig) -> Void) -> some View {
+        TextPill(title: "Reset", height: NControl.small) { send(EqualizerRows.choose(.flat, in: eq)) }
+            .disabled(eq.bands.allSatisfy { $0 == 0 })
+    }
+
+    private struct Scoped: View {
+        @ObservedObject var mixer: VolumeMixer
+        let eq: EqConfig
+        let send: (EqConfig) -> Void
+        var body: some View {
+            if let app = EqualizerRows.scoped(mixer) {
+                TextPill(title: "Reset", height: NControl.small) { mixer.setEQ(app.id, nil) }
+                    .disabled(mixer.prefs[app.id]?.eq == nil)
+            } else {
+                EqualizerReset.all(eq, send)
+            }
+        }
     }
 }
 

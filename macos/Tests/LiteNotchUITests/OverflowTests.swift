@@ -288,6 +288,17 @@ final class OverflowTests: XCTestCase {
             p.utilityPane = pane
             assertFits(MacTab(model: p), "Utilities › \(pane)")
         }
+        // The Equalizer on one app with its own bands.
+        p.app?.mixer?.read()
+        if let mixer = p.app?.mixer, let app = mixer.apps.first {
+            mixer.eqScope = app.id
+            mixer.setEQ(app.id, .custom)
+            p.utilityPane = .eq
+            assertFits(MacTab(model: p), "Utilities › Equalizer on \(app.name)")
+            mixer.eqScope = nil
+        } else {
+            XCTFail("the stand-in mixer lists apps")
+        }
         p.macPage = .brew
         assertFits(MacTab(model: p), "Utilities › Homebrew")
         // Nothing read yet, and every reading failed.

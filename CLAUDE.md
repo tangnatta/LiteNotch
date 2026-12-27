@@ -1694,11 +1694,26 @@ what was Settings › Day, first in the section: two sections overlapped,
   listeners, no polling) so an app is caught when it starts playing. A row's
   Reset (↺, only on a set app) goes back to 100 %, unmuted, and drops the
   entry. A saved mute that macOS refuses is undone and saved so.
-  **Per-app EQ** (Dec 2026): each app row has an EQ menu (System EQ, the
-  default, or a preset; Custom is not offered), saved with the app
-  (`MixerApp.eq`). An app with its own EQ gets the per-app tap even at
-  100 % (`MixerText.needsScale(ownEQ:)`), so the global tap leaves it out
-  and it is never processed twice; an app with a tap and System EQ plays
+  **Per-app EQ** (Dec 2026): one place to edit EQ. Utilities › Equalizer
+  starts with "Applies to" (`VolumeMixer.eqScope`, not saved): All apps (the
+  system EQ: its switch, presets, bands) or any app in the mixer's list. For
+  one app: Same as all apps (default, `eq` nil), Off for this app (`.flat`),
+  a preset, or Custom with its own ten bands (`AppPref.bands`, saved as
+  `settings.mixer.apps[].bands`; the core clamps each to ±12 dB and drops a
+  custom EQ without exactly 10 bands, `MixerConfig::normalized`). Moving a
+  band on a preset makes it Custom from that preset's bands
+  (`VolumeMixer.moveBand`). Reset (`EqualizerReset`) is the shown scope's
+  only: all apps flat, or the app back to Same as all apps. The mixer page
+  has no EQ switch any more (the user found two On switches confusing):
+  each row has a label ("All apps", "Off", "Bass", "Custom") that opens the
+  Equalizer on that app (`PanelState.openEQ(for:)`). **Off for this app**
+  needs no tap: the global tap is `stereoGlobalTapButExcludeProcesses`, so
+  the app's processes are only added to its exclude list (`tapped`, via
+  `onTaps`) and play untouched; only volume or mute make a tap, at the
+  flat bands (filter skipped). An app with its own preset or Custom gets
+  the per-app tap even at 100 % (`MixerText.needsScale(ownEQ:)`), so the
+  global tap leaves it out
+  and it is never processed twice; an app with a tap and Same as all apps plays
   the global bands in its own path (`VolumeMixer.setGlobalEQ`, from each
   view model). The per-app IOProc is now C too (`lneq_mix_ioproc`: the
   filter, skipped when flat, then the gain, `lneq_set_gain`); muted wins
@@ -2946,6 +2961,9 @@ Other vendors' undocumented formats and endpoints (see How it works):
   processes, the slider against a real device, and per-app volume's
   aggregate device and IOProc (whether the sound really gets quieter, a
   multi-channel output, a Bluetooth switch while scaled).
+- Per-app EQ scope, Custom bands and Off for this app: unit-tested and
+  drawn off-screen only (Dec 2026); not tried in the running app, and Off
+  was not heard to bypass the system EQ.
 - Equalizer: unit-tested (the math, the C filter on a sine, the controller
   against a fake) and run once through the real Core Audio path in
   `EqualizerE2ETests`; not tried in the running app, and nobody has

@@ -284,12 +284,16 @@ struct MacPane: View {
             if let audio { subpage("Sound", total: nil, back: false) { AudioRows(devices: audio) } }
         case .mixer:
             if let mixer {
-                subpage("Volume mixer", total: nil, back: false) { MixerRows(mixer: mixer, selected: rail?.listSelection) }
+                subpage("Volume mixer", total: nil, back: false) {
+                    MixerRows(
+                        mixer: mixer, selected: rail?.listSelection,
+                        openEQ: rail.flatMap { r in r.utilityPanes.contains(.eq) ? { r.openEQ(for: $0) } : nil })
+                }
             }
         case .eq:
             if let equalizer {
                 subpage("Equalizer", total: nil, back: false, accessory: eqReset) {
-                    EqualizerRows(equalizer: equalizer, eq: eq, send: sendEq)
+                    EqualizerRows(equalizer: equalizer, eq: eq, send: sendEq, mixer: mixer)
                 }
             }
         case .disk: subpage("Startup disk", total: nil, back: false, accessory: diskRefresh) { diskRows }
@@ -302,10 +306,7 @@ struct MacPane: View {
         }
     }
 
-    private var eqReset: some View {
-        TextPill(title: "Reset", height: NControl.small) { sendEq(EqualizerRows.choose(.flat, in: eq)) }
-            .disabled(eq.bands.allSatisfy { $0 == 0 })
-    }
+    private var eqReset: some View { EqualizerReset(eq: eq, send: sendEq, mixer: mixer) }
 
     @ViewBuilder private var diskRefresh: some View {
         if !store.measuring && store.update != .checking {

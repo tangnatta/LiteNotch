@@ -301,7 +301,10 @@ final class MixerTests: XCTestCase {
         XCTAssertEqual(f.scaled.count, 1, "a new preset reloads, never remakes")
         XCTAssertEqual(f.scaled.values.first?.eq, EqPreset.vocal.gains)
         m.setEQ("com.apple.Music", .custom)
-        XCTAssertTrue(f.scaled.isEmpty, "Custom is no choice here: back to the system EQ, nothing runs")
+        XCTAssertEqual(f.scaled.values.first?.eq, EqPreset.vocal.gains, "Custom starts from the preset it was on")
+        XCTAssertEqual(saved.first?.bands, EqPreset.vocal.gains)
+        m.setEQ("com.apple.Music", nil)
+        XCTAssertTrue(f.scaled.isEmpty, "same as all apps at 100 %: nothing runs")
         XCTAssertEqual(saved, [])
     }
 
@@ -317,12 +320,72 @@ final class MixerTests: XCTestCase {
         XCTAssertEqual(f.scaled.values.first?.eq, system, "a scaled app plays the system EQ in its own path")
         XCTAssertEqual(excluded, [1], "and the global tap leaves it out: never twice")
         m.setEQ("com.google.Chrome", .flat)
-        let chrome = f.scaled.values.first { $0.objects == [2, 3] }
-        XCTAssertEqual(chrome?.eq, EqPreset.flat.gains, "its own Flat beats the system EQ")
-        XCTAssertEqual(excluded, [1, 2, 3])
+        XCTAssertNil(f.scaled.values.first { $0.objects == [2, 3] }, "Off at 100 %, unmuted: no tap of its own")
+        XCTAssertEqual(excluded, [1, 2, 3], "but the global tap leaves it out")
         m.setGlobalEQ(nil)
         XCTAssertNil(f.scaled.values.first { $0.objects == [1] }?.eq, "system EQ off follows")
-        XCTAssertEqual(f.scaled.values.first { $0.objects == [2, 3] }?.eq, EqPreset.flat.gains)
+        m.setLevel("com.google.Chrome", 0.5)
+        XCTAssertEqual(f.scaled.values.first { $0.objects == [2, 3] }?.eq, EqPreset.flat.gains, "Off and scaled: the gain, no filter")
+        m.setEQ("com.google.Chrome", nil)
+        XCTAssertEqual(excluded, [1, 2, 3], "still scaled, so still left out")
+        m.setLevel("com.google.Chrome", 1)
+        XCTAssertEqual(excluded, [1])
+    }
+
+    func testCustomBandsPerApp() {
+        let (f, m) = setup()
+        var saved: [MixerAppSetting] = []
+        m.onSave = { saved = $0 }
+        m.show()
+        m.setEQ("com.apple.Music", .bassBoost)
+        m.moveBand("com.apple.Music", 9, to: 40)
+        var want = EqPreset.bassBoost.gains!
+        want[9] = 12
+        XCTAssertEqual(m.prefs["com.apple.Music"]?.eq, .custom, "moving a band on a preset makes it Custom")
+        XCTAssertEqual(f.scaled.values.first?.eq, want, "from the preset's bands, clamped, through the same path")
+        XCTAssertEqual(f.scaled.count, 1, "reloaded, not remade")
+        XCTAssertEqual(saved, [MixerAppSetting(bundleId: "com.apple.Music", level: 100, muted: false, eq: .custom, bands: want)])
+        m.moveBand("com.apple.Music", 10, to: 3)
+        m.moveBand("com.apple.Music", -1, to: 3)
+        XCTAssertEqual(m.prefs["com.apple.Music"]?.bands, want, "no such band")
+        m.setLevel("com.apple.Music", 0.5)
+        XCTAssertEqual(f.scaled.values.first?.gain, MixerText.gain(0.5))
+        XCTAssertEqual(f.scaled.values.first?.eq, want, "custom with volume")
+        m.toggle("com.apple.Music")
+        XCTAssertTrue(f.scaled.isEmpty, "custom with mute: only the gain-0 tap")
+        m.toggle("com.apple.Music")
+        XCTAssertEqual(f.scaled.values.first?.eq, want, "back with its bands")
+    }
+
+    func testSavedCustomBandsLoad() {
+        let (f, m) = setup()
+        m.load([
+            MixerAppSetting(bundleId: "com.apple.Music", level: 100, muted: false, eq: .custom, bands: [3, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+            MixerAppSetting(bundleId: "com.google.Chrome", level: 100, muted: false, eq: .custom, bands: [1, 2]),
+        ])
+        m.show()
+        XCTAssertEqual(f.scaled.values.first { $0.objects == [1] }?.eq, [3, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+        XCTAssertNil(m.prefs["com.google.Chrome"]?.eq, "a wrong band count follows all apps")
+    }
+
+    func testSameAsAllAppsFollowsTheSystemEQ() {
+        let (f, m) = setup()
+        m.show()
+        m.setLevel("com.apple.Music", 0.5)
+        m.setGlobalEQ(EqPreset.vocal.gains)
+        XCTAssertEqual(f.scaled.values.first?.eq, EqPreset.vocal.gains)
+        m.setGlobalEQ(EqPreset.loudness.gains)
+        XCTAssertEqual(f.scaled.values.first?.eq, EqPreset.loudness.gains, "a system EQ change follows")
+        m.setEQ("com.apple.Music", .bassBoost)
+        m.setGlobalEQ(EqPreset.vocal.gains)
+        XCTAssertEqual(f.scaled.values.first?.eq, EqPreset.bassBoost.gains, "its own does not")
+    }
+
+    func testEQLabels() {
+        XCTAssertEqual(EqualizerText.choice(nil), "All apps")
+        XCTAssertEqual(EqualizerText.choice(.flat), "Off")
+        XCTAssertEqual(EqualizerText.choice(.bassBoost), "Bass")
+        XCTAssertEqual(EqualizerText.choice(.custom), "Custom")
     }
 
     func testOwnEQWithMute() {

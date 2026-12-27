@@ -521,6 +521,13 @@
       14400
     ]
   },
+  "mixer_eq": {
+    "bands": 10,
+    "db": [
+      -12,
+      12
+    ]
+  },
   "mixer_max_apps": 50,
   "sounds": [
     "Basso",

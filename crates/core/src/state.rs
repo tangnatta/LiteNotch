@@ -390,8 +390,12 @@ pub struct MixerApp {
     /// 0…100 %.
     pub level: u8,
     pub muted: bool,
-    /// None: the system EQ (Utilities › Equalizer). `custom` is not a choice here.
+    /// None: the system EQ (Utilities › Equalizer). `flat`: off for this
+    /// app (left out of the system EQ). `custom`: its own `bands`.
     pub eq: Option<EqPreset>,
+    /// dB per band for `custom`, exactly `EQ_BANDS`, each clamped; otherwise none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bands: Option<Vec<i32>>,
 }
 
 impl Default for MixerApp {
@@ -401,6 +405,7 @@ impl Default for MixerApp {
             level: 100,
             muted: false,
             eq: None,
+            bands: None,
         }
     }
 }
@@ -430,7 +435,16 @@ impl MixerConfig {
         let mut kept: Vec<MixerApp> = Vec::new();
         for mut a in self.apps.drain(..).rev() {
             a.level = a.level.min(100);
-            if a.eq == Some(EqPreset::Custom) {
+            // Custom keeps its bands only with exactly `EQ_BANDS`; else back to the system EQ.
+            a.bands = match (a.eq, a.bands.take()) {
+                (Some(EqPreset::Custom), Some(b)) if b.len() == EQ_BANDS => Some(
+                    b.into_iter()
+                        .map(|v| v.clamp(-EQ_MAX_DB, EQ_MAX_DB))
+                        .collect(),
+                ),
+                _ => None,
+            };
+            if a.eq == Some(EqPreset::Custom) && a.bands.is_none() {
                 a.eq = None;
             }
             let id = &a.bundle_id;
@@ -3608,6 +3622,67 @@ mod tests {
                 },
             ],
             "the latest of a duplicate kept; no bundle id, a pid key and defaults dropped"
+        );
+    }
+
+    #[test]
+    fn mixer_custom_bands_are_clamped_or_dropped() {
+        let custom = |id: &str, bands: Vec<i32>| MixerApp {
+            eq: Some(EqPreset::Custom),
+            bands: Some(bands),
+            ..app(id, 100)
+        };
+        let m = MixerConfig {
+            apps: vec![
+                custom("com.a", vec![40, -40, 3, 0, 0, 0, 0, 0, 0, 12]),
+                custom("com.b", vec![1, 2, 3]),
+                MixerApp {
+                    level: 50,
+                    ..custom("com.c", vec![1; 11])
+                },
+                MixerApp {
+                    bands: Some(vec![5; 10]),
+                    ..app("com.d", 40)
+                },
+                MixerApp {
+                    eq: Some(EqPreset::Flat),
+                    ..app("com.e", 100)
+                },
+            ],
+        }
+        .normalized();
+        assert_eq!(
+            m.apps,
+            vec![
+                custom("com.a", vec![12, -12, 3, 0, 0, 0, 0, 0, 0, 12]),
+                app("com.c", 50),
+                app("com.d", 40),
+                MixerApp {
+                    eq: Some(EqPreset::Flat),
+                    ..app("com.e", 100)
+                },
+            ],
+            "clamped; a wrong count drops the custom EQ (and a then-default entry); bands without custom go; off for this app is kept"
+        );
+        let bad: MixerConfig = serde_json::from_str(
+            r#"{"apps":[{"bundle_id":"com.a","eq":"custom","bands":"loud"},{"bundle_id":"com.b","eq":"custom","bands":[1,2,3,4,5,6,7,8,9,10]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(bad.apps.len(), 1, "a corrupt entry goes alone");
+        let mut c = Core::default();
+        let mut s = c.settings().clone();
+        s.mixer = bad;
+        c.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            0,
+        );
+        let back = Core::new(c.persisted());
+        assert_eq!(
+            back.settings().mixer.apps,
+            vec![custom("com.b", (1..=10).collect())],
+            "survives a restart"
         );
     }
 

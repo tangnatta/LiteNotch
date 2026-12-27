@@ -159,6 +159,9 @@ final class ParityTests: XCTestCase {
         XCTAssertEqual(EQMath.bands.count, SettingsLimits.eqBands)
         XCTAssertEqual(eq["db"] as? [Int], [SettingsLimits.eqDB.lowerBound, SettingsLimits.eqDB.upperBound])
         XCTAssertEqual(EqConfig.default.bands.count, SettingsLimits.eqBands)
+        let app = try XCTUnwrap(try json("schema")["mixer_eq"] as? [String: Any])
+        XCTAssertEqual(app["bands"] as? Int, SettingsLimits.eqBands, "an app's custom bands")
+        XCTAssertEqual(app["db"] as? [Int], [SettingsLimits.eqDB.lowerBound, SettingsLimits.eqDB.upperBound])
     }
 
     func testTheOfficeHoursSpanIsTheCores() throws {

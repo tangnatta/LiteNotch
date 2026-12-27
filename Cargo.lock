@@ -100,6 +100,7 @@ name = "litenotch-platform"
 version = "0.2.14-beta"
 dependencies = [
  "core-foundation",
+ "libc",
  "objc2",
  "objc2-foundation",
  "serde_json",

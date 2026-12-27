@@ -206,10 +206,12 @@ impl LidGuard {
         // afterwards. A marker left by an earlier run knows the value from
         // before that run's helper; the flag now may be its leftover.
         let restore_to = *ORIGINAL.get_or_init(|| {
-            marker_dir
-                .and_then(|d| read_marker(d).ok().flatten())
-                .map(|m| m.previous)
-                .unwrap_or_else(|| crate::battery::sleep_disabled().unwrap_or(false))
+            original(
+                crate::battery::sleep_disabled().unwrap_or(false),
+                marker_dir
+                    .and_then(|d| read_marker(d).ok().flatten())
+                    .as_ref(),
+            )
         });
         let marker = marker_dir.map(|d| d.join(MARKER_FILE));
         if let Some(dir) = marker_dir {
@@ -370,6 +372,13 @@ fn read_marker(dir: &Path) -> Result<Option<Marker>, ()> {
     }
 }
 
+/// The flag's value to restore: the flag now, lowered by an earlier run's
+/// marker (the flag may be that run's leftover) but never raised by one, so
+/// a forged `previous 1` cannot keep the Mac from sleeping afterwards.
+fn original(flag: bool, marker: Option<&Marker>) -> bool {
+    flag && marker.is_none_or(|m| m.previous)
+}
+
 /// What a launch finds about a marker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stale {
@@ -385,8 +394,16 @@ pub enum Stale {
 }
 
 /// Looks at the marker in `dir` once. `flag` is `pmset -g`'s
-/// SleepDisabled; `alive` says whether the marker's process still runs.
-pub fn check_stale_in(dir: &Path, flag: Option<bool>, alive: impl Fn(u32) -> bool) -> Stale {
+/// SleepDisabled; `boot_ms` when the Mac last started (`kern.boottime`);
+/// `alive(pid, set_at_ms)` whether the marker's process still runs and
+/// started before the marker. A marker from before the boot belongs to no
+/// running process, whatever now has its pid.
+pub fn check_stale_in(
+    dir: &Path,
+    flag: Option<bool>,
+    boot_ms: Option<u64>,
+    alive: impl Fn(u32, u64) -> bool,
+) -> Stale {
     let path = dir.join(MARKER_FILE);
     let marker = match read_marker(dir) {
         Ok(None) => return Stale::Nothing,
@@ -397,7 +414,8 @@ pub fn check_stale_in(dir: &Path, flag: Option<bool>, alive: impl Fn(u32) -> boo
             return Stale::Cleared;
         }
     };
-    if alive(marker.pid) {
+    let before_boot = boot_ms.is_some_and(|b| marker.set_at_ms < b);
+    if !before_boot && alive(marker.pid, marker.set_at_ms) {
         return Stale::Nothing;
     }
     match flag {
@@ -412,14 +430,29 @@ pub fn check_stale_in(dir: &Path, flag: Option<bool>, alive: impl Fn(u32) -> boo
 
 /// The launch check on the real flag and processes.
 pub fn check_stale(dir: &Path) -> Stale {
-    check_stale_in(dir, crate::battery::sleep_disabled(), process_alive)
+    check_stale_in(
+        dir,
+        crate::battery::sleep_disabled(),
+        boot_ms(),
+        |pid, set_at| process_alive(pid) && started_ms(pid).is_none_or(|s| s <= set_at),
+    )
+}
+
+/// Whether `restore_sleep` should ask: only for a leak, and an unreadable
+/// flag is a failure, never "restored".
+fn restore_wanted(flag: Option<bool>, stale: Stale) -> Result<bool, LidError> {
+    match (flag, stale) {
+        (None, _) => Err(LidError::NotApplied),
+        (_, Stale::Leaked) => Ok(true),
+        _ => Ok(false),
+    }
 }
 
 /// Sets SleepDisabled back to 0 with an administrator prompt, then removes
 /// the marker. Only when `check_stale` still says `Leaked`; the command run
 /// as root is fixed text, so a tampered marker can at most cause the prompt.
 pub fn restore_sleep(dir: &Path) -> Result<(), LidError> {
-    if check_stale(dir) != Stale::Leaked {
+    if !restore_wanted(crate::battery::sleep_disabled(), check_stale(dir))? {
         return Ok(());
     }
     let script = format!(
@@ -448,6 +481,58 @@ fn process_alive(pid: u32) -> bool {
     pid > 0
         && (unsafe { kill(pid, 0) } == 0
             || std::io::Error::last_os_error().raw_os_error() == Some(1))
+}
+
+/// When the Mac last started, from `kern.boottime`.
+#[cfg(target_os = "macos")]
+fn boot_ms() -> Option<u64> {
+    let mut tv = libc::timeval {
+        tv_sec: 0,
+        tv_usec: 0,
+    };
+    let mut size = std::mem::size_of::<libc::timeval>();
+    // SAFETY: `tv` is a writable `timeval` and `size` is its size.
+    let ok = unsafe {
+        libc::sysctlbyname(
+            c"kern.boottime".as_ptr(),
+            (&mut tv as *mut libc::timeval).cast(),
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    } == 0;
+    let secs = u64::try_from(tv.tv_sec).ok()?;
+    (ok && secs > 0).then(|| secs * 1000 + u64::try_from(tv.tv_usec).unwrap_or(0) / 1000)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn boot_ms() -> Option<u64> {
+    None
+}
+
+/// When process `pid` started, in ms since the epoch.
+#[cfg(target_os = "macos")]
+fn started_ms(pid: u32) -> Option<u64> {
+    let pid = i32::try_from(pid).ok()?;
+    let size = i32::try_from(std::mem::size_of::<libc::proc_bsdinfo>()).ok()?;
+    // SAFETY: an all-zero `proc_bsdinfo` is a valid value of this plain C struct.
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    // SAFETY: the buffer is a `proc_bsdinfo` and `size` is its size.
+    let n = unsafe {
+        libc::proc_pidinfo(
+            pid,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            (&mut info as *mut libc::proc_bsdinfo).cast(),
+            size,
+        )
+    };
+    (n == size).then(|| info.pbi_start_tvsec * 1000 + info.pbi_start_tvusec / 1000)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn started_ms(_pid: u32) -> Option<u64> {
+    None
 }
 
 fn now_ms() -> u64 {
@@ -963,7 +1048,8 @@ mod tests {
         dir
     }
 
-    const DEAD: fn(u32) -> bool = |_| false;
+    const DEAD: fn(u32, u64) -> bool = |_, _| false;
+    const ALIVE: fn(u32, u64) -> bool = |_, _| true;
 
     fn ours(previous: bool) -> Marker {
         Marker {
@@ -998,10 +1084,10 @@ mod tests {
     fn a_stale_marker_with_sleep_still_disabled_offers_the_restore() {
         let dir = marker_dir("leaked");
         write_marker(&dir, &ours(false)).unwrap();
-        assert_eq!(check_stale_in(&dir, Some(true), DEAD), Stale::Leaked);
+        assert_eq!(check_stale_in(&dir, Some(true), None, DEAD), Stale::Leaked);
         assert!(dir.join(MARKER_FILE).exists(), "kept until restored");
         assert_eq!(
-            check_stale_in(&dir, Some(true), DEAD),
+            check_stale_in(&dir, Some(true), None, DEAD),
             Stale::Leaked,
             "asked again next launch"
         );
@@ -1009,22 +1095,95 @@ mod tests {
     }
 
     #[test]
+    fn a_marker_from_before_the_boot_is_leaked_whoever_has_its_pid_now() {
+        let dir = marker_dir("reboot");
+        write_marker(&dir, &ours(false)).unwrap();
+        let boot = ours(false).set_at_ms + 1;
+        assert_eq!(
+            check_stale_in(&dir, Some(true), Some(boot), ALIVE),
+            Stale::Leaked
+        );
+        // Set after the boot by a process still running: left alone.
+        assert_eq!(
+            check_stale_in(&dir, Some(true), Some(boot - 2), ALIVE),
+            Stale::Nothing
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_reused_pid_started_after_the_marker_is_not_its_owner() {
+        let dir = marker_dir("reused");
+        write_marker(
+            &dir,
+            &Marker {
+                pid: std::process::id(),
+                set_at_ms: 1_000,
+                ..ours(false)
+            },
+        )
+        .unwrap();
+        let real = |pid, set_at| process_alive(pid) && started_ms(pid).is_none_or(|s| s <= set_at);
+        assert_eq!(check_stale_in(&dir, Some(true), None, real), Stale::Leaked);
+        assert!(boot_ms().is_some_and(|b| b > 1_000 && b <= now_ms()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_forged_marker_never_raises_the_value_to_restore() {
+        assert!(!original(false, Some(&ours(true))), "flag at 0: restore 0");
+        assert!(
+            !original(true, Some(&ours(false))),
+            "an earlier run's leftover"
+        );
+        assert!(original(true, Some(&ours(true))));
+        assert!(original(true, None));
+        assert!(!original(false, None));
+    }
+
+    #[test]
+    fn an_unreadable_flag_is_never_reported_as_restored() {
+        assert!(matches!(
+            restore_wanted(None, Stale::Nothing),
+            Err(LidError::NotApplied)
+        ));
+        assert!(matches!(
+            restore_wanted(None, Stale::Leaked),
+            Err(LidError::NotApplied)
+        ));
+        assert!(matches!(
+            restore_wanted(Some(true), Stale::Leaked),
+            Ok(true)
+        ));
+        assert!(matches!(
+            restore_wanted(Some(false), Stale::Cleared),
+            Ok(false)
+        ));
+    }
+
+    #[test]
     fn a_stale_marker_with_sleep_back_is_cleared_silently() {
         let dir = marker_dir("back");
         write_marker(&dir, &ours(false)).unwrap();
-        assert_eq!(check_stale_in(&dir, Some(false), DEAD), Stale::Cleared);
+        assert_eq!(
+            check_stale_in(&dir, Some(false), None, DEAD),
+            Stale::Cleared
+        );
         assert!(!dir.join(MARKER_FILE).exists());
-        assert_eq!(check_stale_in(&dir, Some(false), DEAD), Stale::Nothing);
+        assert_eq!(
+            check_stale_in(&dir, Some(false), None, DEAD),
+            Stale::Nothing
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn without_a_marker_a_disabled_sleep_is_someone_elses() {
         let dir = marker_dir("none");
-        assert_eq!(check_stale_in(&dir, Some(true), DEAD), Stale::Nothing);
+        assert_eq!(check_stale_in(&dir, Some(true), None, DEAD), Stale::Nothing);
         // Set before LiteNotch: never offered, the marker goes.
         write_marker(&dir, &ours(true)).unwrap();
-        assert_eq!(check_stale_in(&dir, Some(true), DEAD), Stale::Cleared);
+        assert_eq!(check_stale_in(&dir, Some(true), None, DEAD), Stale::Cleared);
         assert!(!dir.join(MARKER_FILE).exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1035,7 +1194,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         for junk in [&b"previous 0\n"[..], b"\xff\xfe", &[b'1'; 4096]] {
             std::fs::write(dir.join(MARKER_FILE), junk).unwrap();
-            assert_eq!(check_stale_in(&dir, Some(true), DEAD), Stale::Cleared);
+            assert_eq!(check_stale_in(&dir, Some(true), None, DEAD), Stale::Cleared);
             assert!(!dir.join(MARKER_FILE).exists());
         }
         let _ = std::fs::remove_dir_all(&dir);
@@ -1053,11 +1212,14 @@ mod tests {
         )
         .unwrap();
         for flag in [Some(true), Some(false), None] {
-            assert_eq!(check_stale_in(&dir, flag, process_alive), Stale::Nothing);
+            assert_eq!(
+                check_stale_in(&dir, flag, None, |p, _| process_alive(p)),
+                Stale::Nothing
+            );
         }
         assert!(dir.join(MARKER_FILE).exists());
         // An unreadable flag decides nothing either.
-        assert_eq!(check_stale_in(&dir, None, DEAD), Stale::Nothing);
+        assert_eq!(check_stale_in(&dir, None, None, DEAD), Stale::Nothing);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1088,7 +1250,7 @@ mod tests {
             .unwrap();
         fx.stays(&["on"]);
         let flag = fx.log().last().map(|l| l == "on");
-        assert_eq!(check_stale_in(&data, flag, DEAD), Stale::Leaked);
+        assert_eq!(check_stale_in(&data, flag, None, DEAD), Stale::Leaked);
     }
 
     #[test]

@@ -95,6 +95,63 @@ final class EqualizerTests: XCTestCase {
         XCTAssertEqual(EqLibrary.allBands(on([0, 0, 0, 0, 0, 0, 0, 0, 0, -1])), [0, 0, 0, 0, 0, 0, 0, 0, 0, -1])
     }
 
+    // MARK: Loudness
+
+    func testKWeightingFollowsBS1770() {
+        XCTAssertEqual(EQMath.kWeightDB(1000), 0, accuracy: 0.7, "about 0 dB at 1 kHz")
+        XCTAssertEqual(EQMath.kWeightDB(10000), 4, accuracy: 0.8, "the +4 dB shelf")
+        XCTAssertEqual(EQMath.kWeightDB(100), -0.7, accuracy: 0.8)
+        XCTAssertLessThan(EQMath.kWeightDB(20), -5, "rolled off below ~100 Hz")
+    }
+
+    func testLoudnessCompensation() {
+        let flat = Array(repeating: 0, count: 10)
+        XCTAssertEqual(EQMath.compensationDB(flat), 0, "Flat: exactly 0, matched")
+        XCTAssertEqual(EQMath.preGainDB(flat), 0, "and not")
+        let up6 = Array(repeating: 6, count: 10)
+        // About −6: the ten overlapping peaks add a little ripple between centres (−7.2 measured).
+        XCTAssertEqual(EQMath.compensationDB(up6), -6, accuracy: 1.5)
+        XCTAssertEqual(EQMath.preGainDB(up6), -6)
+        var low = flat
+        low[0] = 6
+        var mid = flat
+        mid[5] = 6
+        XCTAssertLessThan(EQMath.compensationDB(low), 0)
+        XCTAssertLessThan(abs(EQMath.compensationDB(low)), abs(EQMath.compensationDB(mid)), "K-weighting discounts the lows")
+        var last = Double.infinity
+        for v in -12...12 {
+            var g = flat
+            g[5] = v
+            let c = EQMath.compensationDB(g)
+            XCTAssertLessThanOrEqual(c, last + 1e-9, "monotonic at \(v)")
+            last = c
+        }
+        XCTAssertEqual(EQMath.compensationDB(Array(repeating: -12, count: 10)), 6, "clamped at +6")
+        XCTAssertEqual(EQMath.compensationDB(Array(repeating: 12, count: 10)), -12, "clamped at −12")
+        let on = EQMath.coefficients(up6, rate: 48000, match: true)
+        XCTAssertEqual(Double(on[50]), pow(10, EQMath.compensationDB(up6) / 20), accuracy: 1e-6)
+    }
+
+    func testTheSwitchRoundTripsAndDefaultsOn() throws {
+        let old = try JSONDecoder().decode(EqConfig.self, from: Data(#"{"all":null,"presets":[]}"#.utf8))
+        XCTAssertTrue(old.matchLoudness, "an old file matches loudness")
+        var c = EqConfig.default
+        c.matchLoudness = false
+        XCTAssertEqual(try JSONDecoder().decode(EqConfig.self, from: JSONEncoder().encode(c)), c)
+        let f = FakeEqualizer()
+        let e = Equalizer(system: f)
+        e.set(all(.bassBoost))
+        XCTAssertEqual(f.loads.last, EQMath.coefficients(EqPreset.bassBoost.gains, rate: 48000, match: true))
+        var off = all(.bassBoost)
+        off.matchLoudness = false
+        e.set(off)
+        XCTAssertEqual(f.loads.last, EQMath.coefficients(EqPreset.bassBoost.gains, rate: 48000, match: false), "the switch reloads")
+        let fm = FakeMixer()
+        let m = VolumeMixer(system: fm, defaults: MixerTests.defaults())
+        m.setLibrary(off)
+        XCTAssertFalse(fm.match, "the mixer's paths follow")
+    }
+
     // MARK: Library
 
     func testCreatingRenamingAndDuplicatingKeepNamesUniqueAndCapped() throws {
@@ -183,7 +240,7 @@ final class EqualizerTests: XCTestCase {
         let e = Equalizer(system: f)
         e.set(all(.bassBoost))
         XCTAssertEqual(f.starts.count, 1)
-        XCTAssertEqual(f.loads.last, EQMath.coefficients(EqPreset.bassBoost.gains, rate: 48000))
+        XCTAssertEqual(f.loads.last, EQMath.coefficients(EqPreset.bassBoost.gains, rate: 48000, match: true))
         XCTAssertNotNil(f.changed, "listens while running")
         e.set(all(.vocal))
         XCTAssertEqual(f.starts.count, 1, "a new preset only reloads")
@@ -202,7 +259,7 @@ final class EqualizerTests: XCTestCase {
         f.changed?()
         XCTAssertEqual(f.starts.count, 1)
         XCTAssertEqual(e.rate, 44100)
-        XCTAssertEqual(f.loads.last, EQMath.coefficients([3, 0, 0, 0, 0, 0, 0, 0, 0, 0], rate: 44100))
+        XCTAssertEqual(f.loads.last, EQMath.coefficients([3, 0, 0, 0, 0, 0, 0, 0, 0, 0], rate: 44100, match: true))
         f.device = 2
         f.changed?()
         XCTAssertEqual(f.starts.count, 2, "a new output: remade")

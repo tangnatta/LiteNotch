@@ -19,13 +19,30 @@ import SwiftUI
 public struct EqConfig: Codable, Equatable {
     public var all: String?
     public var presets: [EqUserPreset]
+    /// Each preset matched to Flat's loudness (default), else lowered by its largest boost.
+    public var matchLoudness = true
     public static let `default` = EqConfig(all: nil, presets: [])
+    enum CodingKeys: String, CodingKey { case all, presets, matchLoudness }
+
+    public init(all: String?, presets: [EqUserPreset], matchLoudness: Bool = true) {
+        self.all = all
+        self.presets = presets
+        self.matchLoudness = matchLoudness
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        all = try c.decodeIfPresent(String.self, forKey: .all)
+        presets = try c.decodeIfPresent([EqUserPreset].self, forKey: .presets) ?? []
+        matchLoudness = try c.decodeIfPresent(Bool.self, forKey: .matchLoudness) ?? true
+    }
 
     /// `all` is written as null when off, as the core writes it.
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(all, forKey: .all)
         try c.encode(presets, forKey: .presets)
+        try c.encode(matchLoudness, forKey: .matchLoudness)
     }
 }
 
@@ -192,20 +209,58 @@ public enum EQMath {
             a1: -2 * cos(w) / a0, a2: (1 - alpha / a) / a0)
     }
 
-    /// Lowers everything by the largest boost, so a full-scale signal cannot clip.
+    /// Match loudness off: lower everything by the largest boost (eqMac's
+    /// "Peak Limiter"), 0 when no band boosts.
     public static func preGainDB(_ gains: [Int]) -> Double { -Double(max(0, gains.max() ?? 0)) }
+
+    /// ITU-R BS.1770-5 Annex 1 K-weighting, its published 48 kHz coefficients:
+    /// stage 1 a high shelf (+4 dB above ~2 kHz), stage 2 a high-pass (RLB).
+    static let kShelf = Biquad(
+        b0: 1.53512485958697, b1: -2.69169618940638, b2: 1.19839281085285, a1: -1.69065929318241, a2: 0.73248077421585)
+    static let kHighPass = Biquad(b0: 1, b1: -2, b2: 1, a1: -1.99004745483398, a2: 0.99007225036621)
+
+    /// The K-weighting's gain in dB at `freq`.
+    public static func kWeightDB(_ freq: Double) -> Double {
+        kShelf.responseDB(freq, rate: 48000) + kHighPass.responseDB(freq, rate: 48000)
+    }
+
+    /// 400 points, log-spaced from 20 Hz to 20 kHz. Pink noise has equal
+    /// energy per octave, so on a log grid every point weighs the same.
+    static let grid: [Double] = (0..<400).map { 20 * pow(1000, Double($0) / 399) }
+    static let kWeights: [Double] = grid.map { pow(10, kWeightDB($0) / 10) }
+
+    /// Match loudness on: −(L_eq − L_flat), the BS.1770 loudness of pink
+    /// noise through the preset (its biquads' magnitude, analytically)
+    /// against the same without it, clamped to −12…+6 dB. Static: computed
+    /// once per preset and rate, off the audio thread. flowEQ meters
+    /// BS.1770 loudness live before and after its EQ instead; we chose the
+    /// static form to avoid pumping and a per-sample metering cost.
+    public static func compensationDB(_ gains: [Int], rate: Double = 48000) -> Double {
+        let g = bands.indices.map { i in i < gains.count ? clamp(gains[i]) : 0 }
+        guard g.contains(where: { $0 != 0 }) else { return 0 }
+        let filters = bands.indices.map { peaking(Double(g[$0]), freq: bands[$0], rate: rate) }
+        var eq = 0.0
+        var flat = 0.0
+        for (f, w) in zip(grid, kWeights) {
+            let db = f < rate / 2 ? filters.reduce(0) { $0 + $1.responseDB(f, rate: rate) } : 0
+            eq += w * pow(10, db / 10)
+            flat += w
+        }
+        return min(max(-10 * log10(eq / flat), -12), 6)
+    }
 
     public static func clamp(_ v: Int) -> Int { min(max(v, range.lowerBound), range.upperBound) }
 
-    /// What `lneq_load` takes: b0 b1 b2 a1 a2 per band, then the linear pre-gain.
-    public static func coefficients(_ gains: [Int], rate: Double) -> [Float] {
+    /// What `lneq_load` takes: b0 b1 b2 a1 a2 per band, then the linear
+    /// pre-gain: loudness matching, or minus the largest boost.
+    public static func coefficients(_ gains: [Int], rate: Double, match: Bool = false) -> [Float] {
         let g = bands.indices.map { i in i < gains.count ? clamp(gains[i]) : 0 }
         var out: [Float] = []
         for (i, f) in bands.enumerated() {
             let b = peaking(Double(g[i]), freq: f, rate: rate)
             out += [b.b0, b.b1, b.b2, b.a1, b.a2].map { Float($0) }
         }
-        return out + [Float(pow(10, preGainDB(g) / 20))]
+        return out + [Float(pow(10, (match ? compensationDB(g, rate: rate) : preGainDB(g)) / 20))]
     }
 
     public static func label(_ freq: Double) -> String { freq >= 1000 ? "\(Int(freq / 1000)) kHz" : "\(Int(freq)) Hz" }
@@ -236,6 +291,7 @@ public final class Equalizer: ObservableObject {
     private let system: EqualizerSystem
     /// The bands all apps play; nil is off (`EqLibrary.allBands`).
     private var config: [Int]?
+    private var match = true
     private var excluded: [AudioObjectID] = []
     private var device: AudioObjectID?
     public private(set) var rate: Double = 0
@@ -245,8 +301,9 @@ public final class Equalizer: ObservableObject {
     /// The saved settings (every view model; acts only on a change).
     public func set(_ c: EqConfig) {
         let b = EqLibrary.allBands(c)
-        guard b != config else { return }
+        guard b != config || c.matchLoudness != match else { return }
         config = b
+        match = c.matchLoudness
         update()
     }
 
@@ -288,7 +345,7 @@ public final class Equalizer: ObservableObject {
         } else if let r = system.sampleRate() {
             rate = r
         }
-        system.load(EQMath.coefficients(bands, rate: rate))
+        system.load(EQMath.coefficients(bands, rate: rate, match: match))
     }
 
     private func halt() {
@@ -569,6 +626,12 @@ extension PanelState {
         eqDisarm()
     }
 
+    public func eqSetMatch(_ on: Bool) {
+        guard var s = view?.settings else { return }
+        s.eq.matchLoudness = on
+        send(.setSettings(s))
+    }
+
     /// All apps: nil is Off.
     public func eqSetAll(_ id: String?) {
         var c = eqConfig
@@ -674,6 +737,14 @@ struct EqualizerRows: View {
                 .accessibilityLabel(Text(verbatim: "All apps EQ, \(EqLibrary.name(c.all, in: c) ?? EqualizerText.off)"))
             }
             .frame(minHeight: MacPane.stripHeight)
+            Hairline()
+            HStack(spacing: NSpace.m) {
+                Text(verbatim: "Match loudness").nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
+                Spacer(minLength: NSpace.m)
+                NotchToggle(isOn: Binding(get: { c.matchLoudness }, set: { model.eqSetMatch($0) }), label: "Match loudness")
+            }
+            .frame(minHeight: MacPane.stripHeight)
+            .help("On: every preset plays as loud as Flat. Off: lowered by its largest boost.")
             Hairline()
             HStack(spacing: NSpace.s) {
                 if let text = renaming {

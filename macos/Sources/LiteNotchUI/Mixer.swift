@@ -188,6 +188,8 @@ public protocol MixerSystem: AnyObject {
     func scale(_ objects: [AudioObjectID], gain: Float, eq: [Int]?) throws -> AudioObjectID
     func setGain(_ tap: AudioObjectID, _ gain: Float)
     func setEQ(_ tap: AudioObjectID, _ eq: [Int]?)
+    /// Loudness matching on or off for every tap's EQ (`eq.match_loudness`).
+    func setMatch(_ on: Bool)
     func unscale(_ tap: AudioObjectID)
     /// Calls `changed` on the main queue when processes, the output or its volume change.
     func watch(_ changed: @escaping () -> Void)
@@ -419,6 +421,7 @@ public final class VolumeMixer: ObservableObject {
 
     public func setLibrary(_ c: EqConfig) {
         guard c != library else { return }
+        if c.matchLoudness != library.matchLoudness { system.setMatch(c.matchLoudness) }
         library = c
         for app in apps where scalers[app.id] != nil { reconcile(app) }
     }
@@ -704,6 +707,14 @@ public final class CoreAudioMixer: MixerSystem {
         var proc: AudioDeviceIOProcID
         /// The C state the IOProc reads: gain and filter (`lneq`).
         var eq: OpaquePointer
+        var bands: [Int]?
+    }
+    private var match = true
+
+    public func setMatch(_ on: Bool) {
+        guard on != match else { return }
+        match = on
+        for s in scalers.values { load(s.eq, s.bands, rate: rate(s.aggregate)) }
     }
     private var scalers: [AudioObjectID: Scaler] = [:]
 
@@ -742,13 +753,13 @@ public final class CoreAudioMixer: MixerSystem {
             throw MixerError.refused(status == noErr ? kAudioHardwareUnspecifiedError : status)
         }
         lneq_set_gain(e, min(max(gain, 0), MixerText.gain(MixerText.levelMax)))
-        Self.load(e, eq, rate: rate(agg))
+        load(e, eq, rate: rate(agg))
         var proc: AudioDeviceIOProcID?
         status = AudioDeviceCreateIOProcID(agg, Self.scaleProc, UnsafeMutableRawPointer(e), &proc)
         if status == noErr, let proc {
             status = AudioDeviceStart(agg, proc)
             if status == noErr {
-                scalers[tap] = Scaler(aggregate: agg, proc: proc, eq: e)
+                scalers[tap] = Scaler(aggregate: agg, proc: proc, eq: e, bands: eq)
                 return tap
             }
             AudioDeviceDestroyIOProcID(agg, proc)
@@ -764,9 +775,9 @@ public final class CoreAudioMixer: MixerSystem {
     }
 
     /// nil or flat bands: the filter is skipped.
-    private static func load(_ e: OpaquePointer, _ eq: [Int]?, rate: Double) {
+    private func load(_ e: OpaquePointer, _ eq: [Int]?, rate: Double) {
         // shortcut: the rate is read when the tap is made or its EQ changes; a rate change in between keeps the old coefficients until then.
-        let c = EQMath.coefficients(eq ?? [], rate: rate)
+        let c = EQMath.coefficients(eq ?? [], rate: rate, match: match)
         c.withUnsafeBufferPointer { lneq_load(e, $0.baseAddress) }
     }
 
@@ -775,7 +786,10 @@ public final class CoreAudioMixer: MixerSystem {
     }
 
     public func setEQ(_ tap: AudioObjectID, _ eq: [Int]?) {
-        if let s = scalers[tap] { Self.load(s.eq, eq, rate: rate(s.aggregate)) }
+        if let s = scalers[tap] {
+            scalers[tap]?.bands = eq
+            load(s.eq, eq, rate: rate(s.aggregate))
+        }
     }
 
     public func unscale(_ tap: AudioObjectID) {
@@ -1098,6 +1112,7 @@ final class StandInMixer: MixerSystem {
         return true
     }
     func setEQ(_ tap: AudioObjectID, _ eq: [Int]?) {}
+    func setMatch(_ on: Bool) {}
     func scale(_ objects: [AudioObjectID], gain: Float, eq: [Int]?) throws -> AudioObjectID {
         if refuse { throw MixerError.refused(-1) }
         nextTap += 1

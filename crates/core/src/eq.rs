@@ -31,11 +31,14 @@ pub struct EqUserPreset {
 }
 
 /// `settings.eq`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EqConfig {
     /// What every app plays: None is off, else a preset id.
     pub all: Option<String>,
+    /// On (default): each preset is matched to Flat's loudness (BS.1770,
+    /// computed in the shell). Off: lowered by its largest boost only.
+    pub match_loudness: bool,
     /// The user's presets, at most `EQ_MAX_PRESETS`, names unique.
     #[serde(deserialize_with = "lenient")]
     pub presets: Vec<EqUserPreset>,
@@ -46,6 +49,19 @@ pub struct EqConfig {
     pub preset: Option<String>,
     #[serde(skip_serializing)]
     pub bands: Option<Vec<i32>>,
+}
+
+impl Default for EqConfig {
+    fn default() -> Self {
+        Self {
+            all: None,
+            match_loudness: true,
+            presets: Vec::new(),
+            enabled: None,
+            preset: None,
+            bands: None,
+        }
+    }
 }
 
 /// Most apps the volume mixer remembers; the oldest change goes first.
@@ -512,9 +528,12 @@ mod tests {
         let ser = serde_json::to_value(&e).unwrap();
         assert_eq!(
             ser,
-            serde_json::json!({"all": null, "presets": []}),
-            "the old fields are never written"
+            serde_json::json!({"all": null, "match_loudness": true, "presets": []}),
+            "the old fields are never written; an old file matches loudness"
         );
+        let off: EqConfig = serde_json::from_str(r#"{"match_loudness":false}"#).unwrap();
+        let back: EqConfig = serde_json::from_str(&serde_json::to_string(&off).unwrap()).unwrap();
+        assert!(!back.match_loudness, "the switch round-trips");
     }
 
     #[test]

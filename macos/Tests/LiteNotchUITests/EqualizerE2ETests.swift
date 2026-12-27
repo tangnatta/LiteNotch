@@ -30,7 +30,7 @@ final class EqualizerE2ETests: XCTestCase {
         let idle = (cpuSeconds() - base0) / 5 * 100
         let rate = try sys.start(excluding: [])
         XCTAssertGreaterThan(rate, 0)
-        sys.load(EQMath.coefficients(EqPreset.loudness.gains ?? [], rate: rate))
+        sys.load(EQMath.coefficients(EqPreset.loudness.gains, rate: rate, match: true))
         let t0 = cpuSeconds()
         RunLoop.current.run(until: Date().addingTimeInterval(10))
         let on = (cpuSeconds() - t0) / 10 * 100

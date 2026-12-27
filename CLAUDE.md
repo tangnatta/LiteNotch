@@ -1793,8 +1793,22 @@ what was Settings › Day, first in the section: two sections overlapped,
   (`stereoGlobalTapButExcludeProcesses`) into a private aggregate on the
   output, whose IOProc is C (`macos/Sources/CAudioEQ/lneq.c`): ten RBJ
   peaking biquads (Q 1.41, transposed direct form II) per channel, state
-  for 16 channels, after a pre-gain of minus the largest boost so nothing
-  clips. Coefficients are computed in Swift (`EQMath.coefficients`) and
+  for 16 channels, after a static pre-gain (below), then the app's gain,
+  then the limiter. **Pre-gain, "Match loudness"** (`eq.match_loudness`,
+  on by default, a switch on the page): on, each preset is matched to
+  Flat's loudness per ITU-R BS.1770-5 (Annex 1 K-weighting, its published
+  48 kHz stage-1 shelf and stage-2 high-pass): pink noise (equal weight
+  per point of a 400-point log grid, 20 Hz–20 kHz) through the preset's
+  biquads, evaluated analytically, against the same without them;
+  compensation −(L_eq − L_flat), clamped to −12…+6 dB
+  (`EQMath.compensationDB`). Computed once per preset and rate, off the
+  audio thread, so it cannot pump and costs nothing per sample; flowEQ
+  meters BS.1770 loudness live before and after its EQ instead, which we
+  chose not to do. Ten +6 dB bands give −7.2 dB (the overlapping peaks
+  ripple above 6). Off: minus the largest boost, 0 with none (eqMac's
+  "Peak Limiter"). Either way the soft clipper below still runs last,
+  unconditionally: it is speaker protection, not a sound choice.
+  Coefficients are computed in Swift (`EQMath.coefficients`) and
   handed over with `lneq_load`: two slots and an atomic index, no lock,
   allocation or runtime call on the audio thread (two loads within one
   buffer could rewrite the slot in use: one click at worst, a shortcut in

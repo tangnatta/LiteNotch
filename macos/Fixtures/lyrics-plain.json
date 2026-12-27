@@ -1094,6 +1094,7 @@
     },
     "eq": {
       "all": null,
+      "match_loudness": true,
       "presets": []
     },
     "mixer": {

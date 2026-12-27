@@ -73,6 +73,8 @@ final class FakeMixer: MixerSystem {
     }
     func setGain(_ tap: AudioObjectID, _ gain: Float) { scaled[tap]?.gain = gain }
     func setEQ(_ tap: AudioObjectID, _ eq: [Int]?) { scaled[tap]?.eq = eq }
+    var match = true
+    func setMatch(_ on: Bool) { match = on }
     func unscale(_ tap: AudioObjectID) {
         if live.removeValue(forKey: tap) != nil {
             removed.append(tap)
@@ -423,9 +425,16 @@ final class MixerTests: XCTestCase {
 
     /// A full-scale sine through Bass boost at 120 % through the real IOProc stays inside full scale.
     func testBassBoostAt120PercentStaysInsideFullScale() throws {
+        try fullScale(match: false)
+        try fullScale(match: true)
+    }
+
+    private func fullScale(match: Bool) throws {
         let e = try XCTUnwrap(lneq_new())
         defer { lneq_free(e) }
-        EQMath.coefficients(EqPreset.bassBoost.gains, rate: 48000).withUnsafeBufferPointer { lneq_load(e, $0.baseAddress) }
+        EQMath.coefficients(EqPreset.bassBoost.gains, rate: 48000, match: match).withUnsafeBufferPointer {
+            lneq_load(e, $0.baseAddress)
+        }
         lneq_set_gain(e, MixerText.gain(1.2))
         let n = 4800
         var input = (0..<n * 2).map { i in Float(sin(Double(i / 2) * 2 * .pi * 64 / 48000)) }
@@ -443,7 +452,7 @@ final class MixerTests: XCTestCase {
             }
         }
         peak = output.map(abs).max() ?? 0
-        XCTAssertLessThanOrEqual(peak, 1)
+        XCTAssertLessThanOrEqual(peak, 1, "match \(match)")
         XCTAssertGreaterThan(peak, 0.85, "still loud")
     }
 

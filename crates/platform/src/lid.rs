@@ -106,11 +106,14 @@ pub fn helper_command(pid: u32, pipe: &Path, restore_to: bool) -> Result<String,
     let max_secs = MAX_MINUTES * 60;
     // The pipe is opened before the flag is touched: if that fails, nothing
     // has been changed and nothing needs restoring. The loop inherits it.
+    // The trap restores on SIGTERM/SIGHUP: a shutdown or restart sends
+    // SIGTERM, and without it the flag stayed 1 across the reboot.
     Ok(format!(
         "S=$(/bin/ps -o lstart= -p {pid}); [ -n \"$S\" ] || exit 1; \
          [ -p {f} ] || exit 1; exec 3<{f} || exit 1; \
          /usr/bin/pmset -a disablesleep 1; \
-         (ON=1; B=$SECONDS; \
+         (trap '/usr/bin/pmset -a disablesleep {restore}; exit 0' TERM HUP; \
+         ON=1; B=$SECONDS; \
          while [ \"$(/bin/ps -o lstart= -p {pid} 2>/dev/null)\" = \"$S\" ]; do \
          [ $ON = 0 ] || [ $((SECONDS-B)) -lt {max_secs} ] || break; \
          T=$SECONDS; \
@@ -183,23 +186,63 @@ impl Drop for Helper {
 #[derive(Debug)]
 pub struct LidGuard {
     helper: Arc<Helper>,
+    /// The marker written for this mode, removed once sleep is back.
+    marker: Option<PathBuf>,
+    restore_to: bool,
 }
 
 impl LidGuard {
     /// Turns the mode on. The first time in a run this shows the
     /// administrator prompt and blocks until it is answered, so call it off
     /// the UI thread.
-    pub fn enable() -> Result<LidGuard, LidError> {
+    /// `marker_dir` is LiteNotch's data directory, where the marker that
+    /// survives a killed helper is kept (`None`: none, as in tests).
+    pub fn enable(marker_dir: Option<&Path>) -> Result<LidGuard, LidError> {
         if !cfg!(target_os = "macos") {
             return Err(LidError::Unsupported);
         }
         let mut slot = HELPER.lock().unwrap_or_else(|e| e.into_inner());
+        // If something else had already disabled sleep, leave it that way
+        // afterwards. A marker left by an earlier run knows the value from
+        // before that run's helper; the flag now may be its leftover.
+        let restore_to = *ORIGINAL.get_or_init(|| {
+            marker_dir
+                .and_then(|d| read_marker(d).ok().flatten())
+                .map(|m| m.previous)
+                .unwrap_or_else(|| crate::battery::sleep_disabled().unwrap_or(false))
+        });
+        let marker = marker_dir.map(|d| d.join(MARKER_FILE));
+        if let Some(dir) = marker_dir {
+            write_marker(
+                dir,
+                &Marker {
+                    previous: restore_to,
+                    set_at_ms: now_ms(),
+                    pid: std::process::id(),
+                },
+            )?;
+        }
+        let result = Self::start(&mut slot, marker.clone(), restore_to);
+        if let (Err(_), Some(m)) = (&result, &marker) {
+            // Sleep was never disabled by this attempt.
+            let _ = std::fs::remove_file(m);
+        }
+        result
+    }
+
+    fn start(
+        slot: &mut Option<Arc<Helper>>,
+        marker: Option<PathBuf>,
+        restore_to: bool,
+    ) -> Result<LidGuard, LidError> {
         // A helper from earlier in this run: ask it, and check it answered.
-        // It may be gone (the 12 hour cap, or it was killed).
+        // It may be gone (its cap, or it was killed).
         if let Some(helper) = slot.as_ref() {
             if helper.send(true).is_ok() && wait_for_flag(true, Duration::from_secs(2)) {
                 return Ok(LidGuard {
                     helper: Arc::clone(helper),
+                    marker,
+                    restore_to,
                 });
             }
             *slot = None;
@@ -211,9 +254,6 @@ impl LidGuard {
             std::process::id(),
             session,
         );
-        // If something else had already disabled sleep, leave it that way afterwards.
-        let restore_to =
-            *ORIGINAL.get_or_init(|| crate::battery::sleep_disabled().unwrap_or(false));
         let script = admin_script(std::process::id(), &pipe, restore_to)?;
         let helper = Arc::new(Helper::create(pipe)?);
         // Five minutes for the user to type a password. On any failure the
@@ -225,14 +265,25 @@ impl LidGuard {
             return Err(LidError::NotApplied);
         }
         *slot = Some(Arc::clone(&helper));
-        Ok(LidGuard { helper })
+        Ok(LidGuard {
+            helper,
+            marker,
+            restore_to,
+        })
     }
 }
 
 impl Drop for LidGuard {
     fn drop(&mut self) {
         // The helper restores normal sleep and keeps waiting.
-        let _ = self.helper.send(false);
+        let sent = self.helper.send(false).is_ok();
+        if let Some(marker) = &self.marker {
+            // Kept if the flag did not come back: the next launch offers
+            // the reset. A flag that was set before us is never ours to reset.
+            if self.restore_to || (sent && wait_for_flag(false, Duration::from_secs(2))) {
+                let _ = std::fs::remove_file(marker);
+            }
+        }
     }
 }
 
@@ -248,6 +299,161 @@ fn wait_for_flag(want: bool, within: Duration) -> bool {
         }
         std::thread::sleep(Duration::from_millis(150));
     }
+}
+
+/// The marker's file name in LiteNotch's data directory. It exists from
+/// just before LiteNotch first asks for sleep to be disabled until sleep is
+/// back, so a helper killed where no trap reaches (SIGKILL, power loss) is
+/// noticed at the next launch.
+pub const MARKER_FILE: &str = "lid-sleep-marker";
+
+/// What the marker holds: the flag's value before LiteNotch set it, when,
+/// and which LiteNotch process did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Marker {
+    pub previous: bool,
+    pub set_at_ms: u64,
+    pub pid: u32,
+}
+
+impl Marker {
+    fn text(&self) -> String {
+        format!(
+            "litenotch-lid 1\nprevious {}\nset_at_ms {}\npid {}\n",
+            u8::from(self.previous),
+            self.set_at_ms,
+            self.pid
+        )
+    }
+
+    /// Exactly the four lines `text` writes, or nothing.
+    fn parse(s: &str) -> Option<Marker> {
+        let mut lines = s.strip_suffix('\n')?.split('\n');
+        let mut field = |name: &str| -> Option<String> {
+            let rest = lines.next()?.strip_prefix(name)?.strip_prefix(' ')?;
+            (!rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()) && rest.len() <= 20)
+                .then(|| rest.to_owned())
+        };
+        let version = field("litenotch-lid")?;
+        let previous = match field("previous")?.as_str() {
+            "0" => false,
+            "1" => true,
+            _ => return None,
+        };
+        let set_at_ms = field("set_at_ms")?.parse().ok()?;
+        let pid = field("pid")?.parse().ok()?;
+        (version == "1" && lines.next().is_none()).then_some(Marker {
+            previous,
+            set_at_ms,
+            pid,
+        })
+    }
+}
+
+fn write_marker(dir: &Path, marker: &Marker) -> Result<(), LidError> {
+    std::fs::create_dir_all(dir)
+        .and_then(|()| std::fs::write(dir.join(MARKER_FILE), marker.text()))
+        .map_err(|e| LidError::Io(e.to_string()))
+}
+
+/// `Ok(None)`: no marker. `Err(())`: a file that is not a marker.
+fn read_marker(dir: &Path) -> Result<Option<Marker>, ()> {
+    match std::fs::read(dir.join(MARKER_FILE)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(()),
+        Ok(bytes) if bytes.len() > 128 => Err(()),
+        Ok(bytes) => std::str::from_utf8(&bytes)
+            .ok()
+            .and_then(Marker::parse)
+            .map(Some)
+            .ok_or(()),
+    }
+}
+
+/// What a launch finds about a marker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stale {
+    /// Nothing to do: no marker, a live LiteNotch owns it, or the flag
+    /// cannot be read.
+    Nothing,
+    /// A marker that was not needed any more (sleep already back, a flag set
+    /// before LiteNotch, or an unreadable file) was removed.
+    Cleared,
+    /// LiteNotch disabled sleep, its helper is gone, and sleep is still
+    /// disabled: offer `restore_sleep`.
+    Leaked,
+}
+
+/// Looks at the marker in `dir` once. `flag` is `pmset -g`'s
+/// SleepDisabled; `alive` says whether the marker's process still runs.
+pub fn check_stale_in(dir: &Path, flag: Option<bool>, alive: impl Fn(u32) -> bool) -> Stale {
+    let path = dir.join(MARKER_FILE);
+    let marker = match read_marker(dir) {
+        Ok(None) => return Stale::Nothing,
+        Ok(Some(m)) => m,
+        Err(()) => {
+            // Not ours to act on; it can never cause a prompt.
+            let _ = std::fs::remove_file(path);
+            return Stale::Cleared;
+        }
+    };
+    if alive(marker.pid) {
+        return Stale::Nothing;
+    }
+    match flag {
+        None => Stale::Nothing,
+        Some(true) if !marker.previous => Stale::Leaked,
+        Some(_) => {
+            let _ = std::fs::remove_file(path);
+            Stale::Cleared
+        }
+    }
+}
+
+/// The launch check on the real flag and processes.
+pub fn check_stale(dir: &Path) -> Stale {
+    check_stale_in(dir, crate::battery::sleep_disabled(), process_alive)
+}
+
+/// Sets SleepDisabled back to 0 with an administrator prompt, then removes
+/// the marker. Only when `check_stale` still says `Leaked`; the command run
+/// as root is fixed text, so a tampered marker can at most cause the prompt.
+pub fn restore_sleep(dir: &Path) -> Result<(), LidError> {
+    if check_stale(dir) != Stale::Leaked {
+        return Ok(());
+    }
+    let script = format!(
+        "do shell script \"/usr/bin/pmset -a disablesleep 0\" with prompt {} with administrator privileges",
+        crate::script::applescript_quote(
+            "LiteNotch left your Mac unable to sleep. Enter your password to let it sleep again."
+        ),
+    );
+    crate::script::osascript(&script, Duration::from_secs(300))
+        .map_err(|e| LidError::Denied(e.to_string()))?;
+    if crate::battery::sleep_disabled() != Some(false) {
+        return Err(LidError::NotApplied);
+    }
+    let _ = std::fs::remove_file(dir.join(MARKER_FILE));
+    Ok(())
+}
+
+fn process_alive(pid: u32) -> bool {
+    extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+    let Ok(pid) = i32::try_from(pid) else {
+        return false;
+    };
+    // SAFETY: signal 0 only checks that the process exists.
+    pid > 0
+        && (unsafe { kill(pid, 0) } == 0
+            || std::io::Error::last_os_error().raw_os_error() == Some(1))
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
 #[cfg(target_os = "macos")]
@@ -454,6 +660,22 @@ mod tests {
             crate::script::run("/bin/sh", &["-c", &cmd], Duration::from_secs(5)).unwrap();
         }
 
+        /// Starts the helper and returns the pid of its background loop.
+        fn start_loop(&self) -> u32 {
+            let pidfile = self.dir.join("pid");
+            let cmd = format!(
+                "{} echo $! > {}",
+                self.command(std::process::id(), 90600),
+                pidfile.display()
+            );
+            crate::script::run("/bin/sh", &["-c", &cmd], Duration::from_secs(5)).unwrap();
+            std::fs::read_to_string(pidfile)
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap()
+        }
+
         fn log(&self) -> Vec<String> {
             std::fs::read_to_string(&self.log)
                 .unwrap_or_default()
@@ -501,6 +723,8 @@ mod tests {
         let helper = Arc::new(helper);
         drop(LidGuard {
             helper: Arc::clone(&helper),
+            marker: None,
+            restore_to: false,
         });
         fx.expect(&["on", "off", "on", "off"]);
         helper.send(true).unwrap();
@@ -572,6 +796,38 @@ mod tests {
             helper.send(true).unwrap();
             fx.stays(&["on", "off"]);
         }
+    }
+
+    /// Reported Dec 2026: SleepDisabled was still 1 after a reboot. A
+    /// shutdown sends SIGTERM (then SIGKILL) to the root helper.
+    #[test]
+    fn the_helper_restores_sleep_when_terminated_or_hung_up() {
+        for signal in ["-TERM", "-HUP"] {
+            let fx = Fixture::new("term");
+            let _helper = Helper::create(fx.pipe.clone()).unwrap();
+            let pid = fx.start_loop();
+            fx.expect(&["on"]);
+            std::process::Command::new("/bin/kill")
+                .args([signal, &pid.to_string()])
+                .status()
+                .unwrap();
+            fx.expect(&["on", "off"]);
+        }
+    }
+
+    /// No trap catches SIGKILL: the flag stays set, which is what the
+    /// marker is for.
+    #[test]
+    fn a_killed_helper_leaves_sleep_disabled() {
+        let fx = Fixture::new("kill");
+        let _helper = Helper::create(fx.pipe.clone()).unwrap();
+        let pid = fx.start_loop();
+        fx.expect(&["on"]);
+        std::process::Command::new("/bin/kill")
+            .args(["-KILL", &pid.to_string()])
+            .status()
+            .unwrap();
+        fx.stays(&["on"]);
     }
 
     #[test]
@@ -698,6 +954,141 @@ mod tests {
                 "the pipe path in the temporary directory must be safe for the root shell"
             );
         }
+    }
+
+    fn marker_dir(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("litenotch-marker-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
+    const DEAD: fn(u32) -> bool = |_| false;
+
+    fn ours(previous: bool) -> Marker {
+        Marker {
+            previous,
+            set_at_ms: 1_766_600_000_000,
+            pid: 4242,
+        }
+    }
+
+    #[test]
+    fn the_marker_round_trips_and_nothing_else_parses() {
+        for m in [ours(false), ours(true)] {
+            assert_eq!(Marker::parse(&m.text()), Some(m));
+        }
+        let good = ours(false).text();
+        for bad in [
+            String::new(),
+            good.trim_end().to_owned(),
+            good.replace("previous 0", "previous 2"),
+            good.replace("previous 0", "previous  0"),
+            good.replace("pid 4242", "pid -1"),
+            good.replace("pid 4242", "pid 99999999999"),
+            good.replace("litenotch-lid 1", "litenotch-lid 2"),
+            format!("{good}extra 1\n"),
+            good.replace("set_at_ms", "set_at"),
+        ] {
+            assert_eq!(Marker::parse(&bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_stale_marker_with_sleep_still_disabled_offers_the_restore() {
+        let dir = marker_dir("leaked");
+        write_marker(&dir, &ours(false)).unwrap();
+        assert_eq!(check_stale_in(&dir, Some(true), DEAD), Stale::Leaked);
+        assert!(dir.join(MARKER_FILE).exists(), "kept until restored");
+        assert_eq!(
+            check_stale_in(&dir, Some(true), DEAD),
+            Stale::Leaked,
+            "asked again next launch"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_stale_marker_with_sleep_back_is_cleared_silently() {
+        let dir = marker_dir("back");
+        write_marker(&dir, &ours(false)).unwrap();
+        assert_eq!(check_stale_in(&dir, Some(false), DEAD), Stale::Cleared);
+        assert!(!dir.join(MARKER_FILE).exists());
+        assert_eq!(check_stale_in(&dir, Some(false), DEAD), Stale::Nothing);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn without_a_marker_a_disabled_sleep_is_someone_elses() {
+        let dir = marker_dir("none");
+        assert_eq!(check_stale_in(&dir, Some(true), DEAD), Stale::Nothing);
+        // Set before LiteNotch: never offered, the marker goes.
+        write_marker(&dir, &ours(true)).unwrap();
+        assert_eq!(check_stale_in(&dir, Some(true), DEAD), Stale::Cleared);
+        assert!(!dir.join(MARKER_FILE).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_corrupt_marker_is_removed_and_never_offers() {
+        let dir = marker_dir("corrupt");
+        std::fs::create_dir_all(&dir).unwrap();
+        for junk in [&b"previous 0\n"[..], b"\xff\xfe", &[b'1'; 4096]] {
+            std::fs::write(dir.join(MARKER_FILE), junk).unwrap();
+            assert_eq!(check_stale_in(&dir, Some(true), DEAD), Stale::Cleared);
+            assert!(!dir.join(MARKER_FILE).exists());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_marker_of_a_running_litenotch_is_not_touched() {
+        let dir = marker_dir("live");
+        write_marker(
+            &dir,
+            &Marker {
+                pid: std::process::id(),
+                ..ours(false)
+            },
+        )
+        .unwrap();
+        for flag in [Some(true), Some(false), None] {
+            assert_eq!(check_stale_in(&dir, flag, process_alive), Stale::Nothing);
+        }
+        assert!(dir.join(MARKER_FILE).exists());
+        // An unreadable flag decides nothing either.
+        assert_eq!(check_stale_in(&dir, None, DEAD), Stale::Nothing);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn process_alive_tells_a_running_process_from_a_finished_one() {
+        assert!(process_alive(std::process::id()));
+        let mut child = std::process::Command::new("/usr/bin/true").spawn().unwrap();
+        let pid = child.id();
+        child.wait().unwrap();
+        assert!(!process_alive(pid));
+        assert!(!process_alive(0));
+        assert!(!process_alive(u32::MAX));
+    }
+
+    /// The sequence the user hit: the helper SIGKILLed with the mode on,
+    /// then a launch. The fake `pmset` leaves the flag at 1.
+    #[test]
+    fn a_killed_helper_is_offered_for_restore_at_the_next_launch() {
+        let fx = Fixture::new("kill-launch");
+        let data = fx.dir.join("data");
+        write_marker(&data, &ours(false)).unwrap();
+        let _helper = Helper::create(fx.pipe.clone()).unwrap();
+        let pid = fx.start_loop();
+        fx.expect(&["on"]);
+        std::process::Command::new("/bin/kill")
+            .args(["-KILL", &pid.to_string()])
+            .status()
+            .unwrap();
+        fx.stays(&["on"]);
+        let flag = fx.log().last().map(|l| l == "on");
+        assert_eq!(check_stale_in(&data, flag, DEAD), Stale::Leaked);
     }
 
     #[test]

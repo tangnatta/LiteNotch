@@ -43,6 +43,10 @@ pub use presentation::{
 /// Version of the persisted file layout.
 pub const PERSIST_VERSION: u32 = 1;
 
+/// The title of the runtime's notice that an earlier run left sleep
+/// disabled; its banner offers `BannerAction::RestoreSleep`.
+pub const SLEEP_LEFT_DISABLED: &str = "Your Mac cannot sleep";
+
 const CLIP_PREVIEW_CHARS: usize = 160;
 const CLIP_VIEW_ITEMS: usize = 60;
 /// File paths sent per file clip, for thumbnails.
@@ -2986,6 +2990,9 @@ impl Core {
         }
         if n.source == "pomodoro" && n.title == presentation::STILL_WORKING_BANNER {
             return self.break_running(0).then_some(BannerAction::SkipBreak);
+        }
+        if n.source == "litenotch" && n.title == SLEEP_LEFT_DISABLED {
+            return Some(BannerAction::RestoreSleep);
         }
         if n.source == "agent" && n.title.ends_with(" finished") {
             let id = n.group.as_deref()?.strip_prefix("agent-")?;
@@ -6474,6 +6481,31 @@ mod tests {
             ),
             vec![Effect::SleepDisplay]
         );
+    }
+
+    #[test]
+    fn only_litenotchs_own_sleep_notice_offers_to_restore_sleep() {
+        let banner = |source: &str, title: &str| {
+            let mut c = Core::default();
+            c.apply(
+                Input::OwnNotify(NotificationInput {
+                    source: source.into(),
+                    title: title.into(),
+                    body: "b".into(),
+                    priority: Priority::High,
+                    group: None,
+                    ttl_secs: None,
+                }),
+                T0,
+            );
+            c.view(T0).inbox.banner.and_then(|b| b.action)
+        };
+        assert_eq!(
+            banner("litenotch", SLEEP_LEFT_DISABLED),
+            Some(BannerAction::RestoreSleep)
+        );
+        assert_eq!(banner("litenotch", "Sleep restored"), None);
+        assert_eq!(banner("(script)", SLEEP_LEFT_DISABLED), None);
     }
 
     #[test]

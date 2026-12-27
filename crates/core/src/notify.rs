@@ -89,6 +89,9 @@ pub enum BannerAction {
     /// Open the finished session's page on its last reply (Claude Code
     /// sessions; the session id is the banner's `group` after `agent-`).
     ReadReply,
+    /// Ask for the password and set sleep back (an earlier run's helper
+    /// was killed with sleep disabled; the runtime's `restore_sleep`).
+    RestoreSleep,
 }
 
 /// Where a click on a notification or session takes the user.

@@ -471,6 +471,18 @@ final class GeometryTests: XCTestCase {
             ["timer_toggle", "notify_opened", "notify_dismiss_banner"])
     }
 
+    func testTheSleepNoticeRestoresSleepOnlyOnItsButton() throws {
+        let banner = try XCTUnwrap(try loadFixture("banner-timer-again").inbox.banner)
+        let bridge = MockBridge()
+        let model = AppModel(bridge: bridge)
+        model.primary.banner(banner, perform: .restoreSleep)
+        XCTAssertEqual(
+            bridge.sentObjects.compactMap { $0["cmd"] as? String },
+            ["restore_sleep", "notify_opened", "notify_dismiss_banner"])
+        XCTAssertEqual(
+            try JSONDecoder().decode(BannerAction.self, from: Data(#""restore_sleep""#.utf8)), .restoreSleep)
+    }
+
     func testTheFaceBlinksWithACoreAnimationKeyframe() {
         let open = BlinkingFaceNSView.blink(open: true)
         let shut = BlinkingFaceNSView.blink(open: false)

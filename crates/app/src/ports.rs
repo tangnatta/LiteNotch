@@ -40,6 +40,17 @@ pub trait Ports: Send {
     /// sleep disabled (the root helper stopped). One `pmset -g`; called
     /// when the lid closes, not on a timer.
     fn lid_active(&mut self) -> bool;
+    /// At launch: true when an earlier run's root helper was killed with
+    /// sleep disabled and it still is (`lid::check_stale`). The default,
+    /// for tests and fakes, finds nothing.
+    fn sleep_left_disabled(&mut self) -> bool {
+        false
+    }
+    /// Sets sleep back with an administrator prompt (the user's click);
+    /// `done` is called from another thread with whether it worked.
+    fn restore_sleep(&mut self, done: Box<dyn FnOnce(bool) + Send>) {
+        done(false)
+    }
     fn write_clipboard(&mut self, text: &str);
     /// `Some`: start reporting what is playing, one helper line per call of
     /// the sink (from another thread). `None`: stop.
@@ -144,6 +155,8 @@ pub struct MacPorts {
     /// Where copied images are saved; empty means images are not kept.
     clips_dir: PathBuf,
     lid_watcher: Option<display::LidWatcher>,
+    /// The data directory, where closed-lid mode keeps its marker.
+    data_dir: Option<PathBuf>,
     /// Benchmark stand-in: answer every lyrics request with this file's
     /// LRCLIB-shaped JSON instead of asking lrclib.net. Set only from the
     /// start config, which only the `--bench` shell fills in.
@@ -170,6 +183,7 @@ impl MacPorts {
             stream: None,
             clips_dir: PathBuf::new(),
             lid_watcher: None,
+            data_dir: None,
             lyrics_file: None,
         }
     }
@@ -181,6 +195,7 @@ impl MacPorts {
             now_playing_lib: now_playing_lib.filter(|path| path.is_file()),
             artwork_dir: crate::runtime::artwork_dir(data_dir),
             clips_dir: crate::runtime::clips_dir(data_dir),
+            data_dir: Some(data_dir.to_path_buf()),
             ..Self::new()
         }
     }
@@ -227,8 +242,9 @@ impl Ports for MacPorts {
         state.in_flight = true;
         drop(state);
         let lid = Arc::clone(&self.lid);
+        let data_dir = self.data_dir.clone();
         std::thread::spawn(move || {
-            let result = LidGuard::enable();
+            let result = LidGuard::enable(data_dir.as_deref());
             let mut state = lock(&lid);
             state.in_flight = false;
             let ok = match result {
@@ -257,6 +273,19 @@ impl Ports for MacPorts {
         // Not being able to tell is not a reason to end the mode.
         lock(&self.lid).guard.is_some()
             && litenotch_platform::battery::sleep_disabled() != Some(false)
+    }
+
+    fn sleep_left_disabled(&mut self) -> bool {
+        self.data_dir.as_deref().is_some_and(|dir| {
+            litenotch_platform::lid::check_stale(dir) == litenotch_platform::lid::Stale::Leaked
+        })
+    }
+
+    fn restore_sleep(&mut self, done: Box<dyn FnOnce(bool) + Send>) {
+        let Some(dir) = self.data_dir.clone() else {
+            return done(false);
+        };
+        std::thread::spawn(move || done(litenotch_platform::lid::restore_sleep(&dir).is_ok()));
     }
 
     fn write_clipboard(&mut self, text: &str) {

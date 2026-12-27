@@ -64,6 +64,9 @@ public enum BannerAction: String, LenientEnum {
     case timerAgain = "timer_again"
     /// Open the finished session's page on its last reply.
     case readReply = "read_reply"
+    /// Ask for the password and let the Mac sleep again (an earlier run's
+    /// helper was killed with sleep disabled).
+    case restoreSleep = "restore_sleep"
     case unknown
     static var unknownCase: BannerAction { .unknown }
     public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }

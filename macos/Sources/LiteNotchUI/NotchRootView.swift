@@ -945,6 +945,11 @@ struct ToastView: View {
                         act(.readReply)
                     }
                     .help("Open this session\u{2019}s last reply")
+                } else if banner.action == .restoreSleep {
+                    TextPill(title: "Restore", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
+                        act(.restoreSleep)
+                    }
+                    .help("Let the Mac sleep with the lid closed again (asks for your password)")
                 } else if let tag = Format.sourceTag(banner.source) {
                     VText(tag).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
                 }

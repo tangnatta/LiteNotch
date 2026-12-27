@@ -2188,6 +2188,27 @@ what was Settings › Day, first in the section: two sections overlapped,
   again). The pipe is in the user's private temp
   dir with a fresh name per helper, and the value to restore is read once
   per process; both matter (see the comments in `crates/platform/src/lid.rs`).
+  **Leak after a restart** (reported Dec 2026: `SleepDisabled 1` after a
+  reboot with LiteNotch not running; not proven LiteNotch set it, another
+  tool on that Mac can too). The helper had no trap, so the SIGTERM of a
+  shutdown killed it with sleep disabled, and the flag is saved across
+  reboots; worse, the next run read 1 as the value to restore and kept it.
+  Now the helper traps TERM and HUP and restores. For what no trap catches
+  (SIGKILL, power loss) LiteNotch writes `lid-sleep-marker` in its data
+  dir before asking for sleep to be disabled (previous value, time, pid;
+  parsed strictly, four fixed lines), removes it once the flag is back
+  (mode off, quit) or when the prompt fails, and the value to restore comes
+  from a leftover marker before `pmset -g`. At launch `lid::check_stale`:
+  no marker, or the marker's process alive, or the flag unreadable: nothing;
+  flag 0, a marker that says the flag was 1 before, or a corrupt file: the
+  marker is removed silently; flag 1 and previous 0: the runtime posts a
+  High notice "Your Mac cannot sleep" whose banner has Restore
+  (`BannerAction::RestoreSleep` → `restore_sleep`). Only that click asks for
+  the password, running the fixed text `/usr/bin/pmset -a disablesleep 0`
+  after checking the marker again; nothing from the marker reaches a
+  command. Missed banner: it is offered again at the next launch (the
+  inbox has no button). Limit: a marker left by a quit that could not wait
+  for the flag, followed by another tool setting it to 1, is offered too.
 
 - **Direction B on every panel page** (Dec 2026, phase 5): the shared
   components and the remaining pages draw from `NB` (tiles #1c1c1e radius
@@ -2768,6 +2789,10 @@ Other vendors' undocumented formats and endpoints (see How it works):
 
 - Unverified against a live Claude Code session: whether the terminal's own
   permission dialog is delayed while the hook waits for the notch.
+- The sleep-leak fix (trap, marker, Restore) is tested with the fake
+  `pmset` and a fake runtime port; the real admin prompt for Restore, a
+  real restart or shutdown with the mode on, and a SIGKILLed real helper
+  have not been exercised.
 - Closed-lid mode's helper is tested as the real shell loop with `pmset`
   swapped for a log (on, off, on again, pipe closed, process gone, junk, the
   cap, a pipe that cannot be opened). The real admin prompt and the real flag have not been exercised

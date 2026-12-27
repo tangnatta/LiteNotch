@@ -147,6 +147,7 @@ public enum ShellCommand: Equatable {
     case hooksInstall, hooksUninstall
     /// Removes the hooks of other copies of LiteNotch from Claude Code's settings.
     case hooksClean
+    case restoreSleep
     /// Makes LiteNotch Claude Code's status line (wrapping the one there),
     /// which is where usage limits come from; and the reverse.
     case statuslineInstall, statuslineUninstall
@@ -250,6 +251,7 @@ public enum ShellCommand: Equatable {
         case .hooksInstall: return c("hooks_install")
         case .hooksUninstall: return c("hooks_uninstall")
         case .hooksClean: return c("hooks_clean")
+        case .restoreSleep: return c("restore_sleep")
         case .statuslineInstall: return c("statusline_install")
         case .statuslineUninstall: return c("statusline_uninstall")
         case .connectorInstall(let agent): return c("connector_install", ["agent": agent])
@@ -1232,6 +1234,7 @@ public final class PanelState: ObservableObject {
         case .skipBreak: send(.pomodoroSkip)
         // Offered only while the countdown is done, where toggle restarts it.
         case .timerAgain: send(.timerToggle)
+        case .restoreSleep: send(.restoreSleep)
         case .readReply:
             send(.notifyOpened(id: n.id))
             send(.notifyDismissBanner)

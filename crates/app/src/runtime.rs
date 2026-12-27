@@ -96,9 +96,14 @@ enum ShellCommand {
     ConnectorUninstall {
         agent: String,
     },
+    /// Set sleep back after an earlier run's helper was killed with it
+    /// disabled (the "restore_sleep" button; asks for the password).
+    RestoreSleep,
     #[serde(untagged)]
     Core(Command),
 }
+
+use litenotch_core::state::SLEEP_LEFT_DISABLED;
 
 enum Msg {
     Activity(String, Option<litenotch_core::agent::activity::Activity>),
@@ -106,6 +111,7 @@ enum Msg {
     Shell(ShellCommand),
     Server(ServerEvent),
     LidResult(bool),
+    SleepRestored(bool),
     UpdateResult(Result<Release, String>),
     Lyrics(
         litenotch_core::lyrics::Track,
@@ -284,6 +290,13 @@ impl Loop {
         let now = self.now();
         self.refresh_hooks_installed(now);
         self.warn_about_other_copies(now);
+        if self.ports.sleep_left_disabled() {
+            self.own_notice(
+                SLEEP_LEFT_DISABLED,
+                "A restart or a killed helper stopped LiteNotch from restoring it: the Mac stays awake with the lid closed. Restore asks for your password.",
+                now,
+            );
+        }
         self.after_event(now);
         loop {
             let now = self.now();
@@ -416,6 +429,12 @@ impl Loop {
                     self.last_scan = 0;
                 }
             }
+            Msg::Shell(ShellCommand::RestoreSleep) => {
+                let tx = self.tx.clone();
+                self.ports.restore_sleep(Box::new(move |ok| {
+                    let _ = tx.send(Msg::SleepRestored(ok));
+                }));
+            }
             Msg::Shell(ShellCommand::HooksInstall) => {
                 let result =
                     hooks_file::install_hooks(&self.config.claude_dir, &self.config.cli_path);
@@ -478,6 +497,20 @@ impl Loop {
                 }
             }
             Msg::LidResult(ok) => self.apply(Input::LidResult { ok }, now),
+            Msg::SleepRestored(ok) => {
+                let (title, body) = if ok {
+                    (
+                        "Sleep restored",
+                        "Your Mac sleeps with the lid closed again.",
+                    )
+                } else {
+                    (
+                        "Sleep not restored",
+                        "Your Mac still stays awake with the lid closed. In Terminal: sudo pmset disablesleep 0",
+                    )
+                };
+                self.own_notice(title, body, now);
+            }
             Msg::UpdateResult(answer) => self.apply(Input::UpdateChecked(answer), now),
             Msg::Lyrics(track, answer) => self.apply(Input::LyricsFetched { track, answer }, now),
             Msg::CodexLimits(limits) => self.apply(Input::CodexLimits(limits), now),
@@ -742,6 +775,22 @@ impl Loop {
         );
     }
 
+    /// A notice of LiteNotch's own about the sleep flag; its banner offers
+    /// `restore_sleep` while the title is `SLEEP_LEFT_DISABLED`.
+    fn own_notice(&mut self, title: &str, body: &str, now: u64) {
+        self.apply(
+            Input::OwnNotify(NotificationInput {
+                source: "litenotch".into(),
+                title: title.into(),
+                body: body.into(),
+                priority: Priority::High,
+                group: Some("sleep-left-disabled".into()),
+                ttl_secs: None,
+            }),
+            now,
+        );
+    }
+
     /// Says once, at start, that other copies of LiteNotch are registered
     /// with Claude Code; Settings › Agents removes them.
     fn warn_about_other_copies(&mut self, now: u64) {
@@ -929,6 +978,10 @@ pub(crate) mod testing {
         pub lid_watch: Option<Box<dyn Fn(litenotch_platform::display::Clamshell) + Send>>,
         /// True plays a root helper that has stopped.
         pub lid_helper_gone: bool,
+        /// True plays an earlier run's helper killed with sleep disabled.
+        pub sleep_left_disabled: bool,
+        /// What the password prompt of `restore_sleep` answers.
+        pub restore_answer: bool,
         /// What `input_idle_secs` answers.
         pub idle_secs: Option<u32>,
     }
@@ -987,6 +1040,16 @@ pub(crate) mod testing {
         }
         fn lid_active(&mut self) -> bool {
             !self.0.lock().unwrap().lid_helper_gone
+        }
+        fn sleep_left_disabled(&mut self) -> bool {
+            self.0.lock().unwrap().sleep_left_disabled
+        }
+        fn restore_sleep(&mut self, done: Box<dyn FnOnce(bool) + Send>) {
+            let mut os = self.0.lock().unwrap();
+            os.calls.push("restore_sleep".into());
+            let ok = os.restore_answer;
+            drop(os);
+            done(ok)
         }
         fn watch_lid(
             &mut self,
@@ -1596,6 +1659,53 @@ mod tests {
 
     /// From review: when the root helper has stopped, the mode stayed shown
     /// as on. Closing the lid is when that is checked.
+    fn titles(v: &serde_json::Value) -> Vec<String> {
+        v["inbox"]["history"]
+            .as_array()
+            .map(|n| {
+                n.iter()
+                    .filter_map(|n| n["title"].as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn sleep_left_disabled_at_launch_is_offered_for_restore_and_only_on_a_click() {
+        for answer in [true, false] {
+            let os = FakeOs {
+                sleep_left_disabled: true,
+                restore_answer: answer,
+                ..FakeOs::default()
+            };
+            let h = Harness::start_in(crate::store::temp_dir("rt-sleep-left"), os);
+            let v = h.views.wait("the notice", |v| {
+                v["inbox"]["banner"]["action"] == "restore_sleep"
+            });
+            assert_eq!(v["inbox"]["banner"]["title"], SLEEP_LEFT_DISABLED);
+            assert!(
+                !h.calls().iter().any(|c| c == "restore_sleep"),
+                "no prompt at launch"
+            );
+            h.send(r#"{"cmd":"restore_sleep"}"#);
+            let want = if answer {
+                "Sleep restored"
+            } else {
+                "Sleep not restored"
+            };
+            h.views
+                .wait("the answer", |v| titles(v).iter().any(|t| t == want));
+        }
+    }
+
+    #[test]
+    fn nothing_is_said_about_sleep_when_no_run_left_it_disabled() {
+        let h = Harness::start_in(crate::store::temp_dir("rt-sleep-fine"), FakeOs::default());
+        h.send(r#"{"cmd":"pomodoro_toggle"}"#);
+        let v = h.views.wait("a later view", |v| v["pomodoro"].is_object());
+        assert!(!titles(&v).iter().any(|t| t == SLEEP_LEFT_DISABLED));
+    }
+
     #[test]
     fn closing_the_lid_without_a_helper_ends_lid_mode_and_says_so() {
         let os = FakeOs {

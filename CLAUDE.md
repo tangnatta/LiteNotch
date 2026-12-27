@@ -1027,8 +1027,26 @@ what was Settings › Day, first in the section: two sections overlapped,
   chars, `reply_cut`). In memory only (`Core::activity`, the view model's
   `agents.activity`), never saved or in `litenotch status`. No timer and
   no new hooks: without `PreToolUse` the step is as of the last read.
-  Codex and Antigravity sessions show "Activity isn't available for
-  this agent" (their log formats are unverified for this). The finished
+  **Conversation history** on the page: the user's prompts and the
+  agent's text replies, oldest first and opening at the bottom
+  (`HistoryView`), tool calls as one dimmed line each (`Bash · cargo
+  test`), with Copy as Markdown (`## You` / `## Claude`, the text and
+  code fences as they were, tool calls left out;
+  `SessionActivityText.markdown`), so the context can go into a new
+  session. It rides on the same read: `Effect::ReadActivity { history }`
+  is true only for the open page, the runtime then reads a 1 MB tail
+  (`HISTORY_TAIL_BYTES`) instead of 256 KB, and
+  `activity::parse_history` keeps at most 200 messages (`MAX_HISTORY`)
+  and 200 000 chars (`MAX_HISTORY_CHARS`, the newest kept,
+  `history_cut` says "latest part"), 8000 chars a message, skips lines
+  over 256 KB, thinking, tool results, `isMeta`, `isSidechain`,
+  compaction summaries (`isCompactSummary`, `type: summary`) and
+  slash-command echoes, and sanitizes everything. Parsed in Rust with the
+  rest of the transcript reading. `history` is in the view model only
+  while the page is open: `agent_activity_close` clears it and a read
+  landing after that keeps none. The transcript format is internal to
+  Claude Code and may change. Codex and Antigravity pages say "History
+  not available for <agent>" (their log formats are unverified for this). The finished
   notice's banner offers Read reply (`BannerAction::ReadReply`), which
   opens the page. Not built: the branch in the header (`platform::git`
   is not on this branch). Checked with unit tests, `OverflowTests` and
@@ -2735,6 +2753,11 @@ Other vendors' undocumented formats and endpoints (see How it works):
   (`NotchPanelTests` checks the selectors are still answered).
 
 ## Not done yet
+
+- A session page's conversation history and its Copy as Markdown are
+  unit-tested with made-up transcripts (`crates/core/tests/fixtures/
+  transcripts`) and drawn off-screen (`agent-history` fixture); not yet
+  tried in the running app or against a real Claude Code transcript.
 
 - Before a public release (security review, Nov 2026): downsample now-playing artwork and bound pasteboard text
   before converting it, Developer ID signing + notarization (then drop the

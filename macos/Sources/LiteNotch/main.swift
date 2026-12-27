@@ -362,6 +362,9 @@ private let viewCallback: @convention(c) (UnsafePointer<CChar>?, UnsafeMutableRa
     autoreleasepool { model.receive(viewJSON: Data(bytes: json, count: strlen(json))) }
 }
 
+// No field here takes a password or an address; without this AppKit starts the
+// AutoFill service (~23 MB) the first time any text field gets the keys.
+UserDefaults.standard.register(defaults: ["NSAutoFillHeuristicControllerEnabled": false])
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate

@@ -494,8 +494,11 @@ fn open_regular(path: &Path) -> Option<(File, u64)> {
 pub fn read_activity(
     projects_dir: &Path,
     session_id: &str,
+    history: bool,
 ) -> Option<litenotch_core::agent::activity::Activity> {
-    use litenotch_core::agent::activity::{parse_tail, valid_session_id, TAIL_BYTES};
+    use litenotch_core::agent::activity::{
+        parse_history, parse_tail, valid_session_id, HISTORY_TAIL_BYTES, TAIL_BYTES,
+    };
     use std::io::Read;
     if !valid_session_id(session_id) {
         return None;
@@ -508,11 +511,21 @@ pub fn read_activity(
         .map(|e| e.path().join(&name))
         .find(|p| fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_file()))?;
     let (mut file, len) = open_regular(&path)?;
-    let start = len.saturating_sub(TAIL_BYTES);
+    let tail = if history {
+        HISTORY_TAIL_BYTES
+    } else {
+        TAIL_BYTES
+    };
+    let start = len.saturating_sub(tail);
     file.seek(SeekFrom::Start(start)).ok()?;
     let mut bytes = Vec::new();
-    file.take(TAIL_BYTES).read_to_end(&mut bytes).ok()?;
-    Some(parse_tail(&String::from_utf8_lossy(&bytes), start > 0, 0))
+    file.take(tail).read_to_end(&mut bytes).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    Some(if history {
+        parse_history(&text, start > 0, 0)
+    } else {
+        parse_tail(&text, start > 0, 0)
+    })
 }
 
 #[cfg(test)]
@@ -532,14 +545,14 @@ mod tests {
             &project(&dir, "-w-api").join(format!("{id}.jsonl")),
             &format!("{line}\n"),
         );
-        let a = read_activity(&dir, id).unwrap();
+        let a = read_activity(&dir, id, false).unwrap();
         assert_eq!(a.reply.as_deref(), Some("hi"));
         assert_eq!(
-            read_activity(&dir, "../-w-api/x"),
+            read_activity(&dir, "../-w-api/x", false),
             None,
             "no paths from ids"
         );
-        assert_eq!(read_activity(&dir, "c0ffee"), None, "not there");
+        assert_eq!(read_activity(&dir, "c0ffee", false), None, "not there");
         let other = temp_dir("activity-out");
         append(&other.join("t.jsonl"), &format!("{line}\n"));
         std::os::unix::fs::symlink(
@@ -549,8 +562,41 @@ mod tests {
         .unwrap();
         std::os::unix::fs::symlink(&other, dir.join("-linked")).unwrap();
         std::os::unix::fs::symlink(other.join("t.jsonl"), other.join("cd-2.jsonl")).unwrap();
-        assert_eq!(read_activity(&dir, "ab-1"), None, "a linked file");
-        assert_eq!(read_activity(&dir, "t"), None, "a linked folder");
+        assert_eq!(read_activity(&dir, "ab-1", false), None, "a linked file");
+        assert_eq!(read_activity(&dir, "t", false), None, "a linked folder");
+    }
+
+    #[test]
+    fn an_open_page_reads_the_history_from_the_tail_of_a_long_transcript() {
+        use litenotch_core::agent::activity::{Role, HISTORY_TAIL_BYTES};
+        let dir = temp_dir("history");
+        let id = "c2f33c15-7172-4612-a7cf-d05c5ce5b810";
+        let path = project(&dir, "-w-demo").join(format!("{id}.jsonl"));
+        let filler = format!(
+            "{{\"type\":\"user\",\"message\":{{\"content\":\"old {}\"}}}}\n",
+            "o".repeat(1000)
+        );
+        append(
+            &path,
+            &filler.repeat(HISTORY_TAIL_BYTES as usize / 1000 + 10),
+        );
+        append(
+            &path,
+            include_str!("../../core/tests/fixtures/transcripts/claude-session.jsonl"),
+        );
+        let a = read_activity(&dir, id, true).unwrap();
+        assert!(a.history_cut, "the start was not read");
+        assert_eq!(a.history.last().map(|t| t.role), Some(Role::User));
+        assert!(a
+            .history
+            .iter()
+            .any(|t| t.text == "I'll read the file first."));
+        assert!(read_activity(&dir, id, false).unwrap().history.is_empty());
+        assert_eq!(
+            read_activity(&dir, "d0d0d0d0-0000", true),
+            None,
+            "a missing file"
+        );
     }
 
     #[test]

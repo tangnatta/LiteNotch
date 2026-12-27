@@ -43,4 +43,30 @@ final class SessionActivityTests: XCTestCase {
         XCTAssertNil(p.sessionPage)
         XCTAssertEqual(reads(), ["s1", nil])
     }
+
+    func testTheHistoryCopiesAsMarkdownWithoutToolCalls() {
+        let h = [
+            HistoryTurn(role: .user, text: "Add a greeting"),
+            HistoryTurn(role: .tool, text: "Bash \u{00B7} cargo test"),
+            HistoryTurn(role: .agent, text: "Done:\n\n```rust\ngreet();\n```"),
+        ]
+        XCTAssertEqual(
+            SessionActivityText.markdown(h, agent: "Claude"),
+            "## You\n\nAdd a greeting\n\n## Claude\n\nDone:\n\n```rust\ngreet();\n```\n")
+        XCTAssertEqual(SessionActivityText.markdown([], agent: "Claude"), "\n")
+        let codex = AgentSession(id: "codex:1", project: "", cwd: "", status: .idle, lastEventMs: 0)
+        XCTAssertEqual(SessionActivityText.unavailable(codex), "History not available for Codex")
+        XCTAssertEqual(SessionActivityText.speaker(codex), "Codex")
+        let claude = AgentSession(id: "s1", project: "", cwd: "", status: .idle, lastEventMs: 0)
+        XCTAssertEqual(SessionActivityText.speaker(claude), "Claude")
+    }
+
+    func testTheHistoryDecodesAndAnUnknownRoleIsKept() throws {
+        let json = #"{"steps":[],"read_ms":0,"history":[{"role":"user","text":"hi"},{"role":"robot","text":"x"}],"history_cut":true}"#
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        let a = try d.decode(SessionActivity.self, from: Data(json.utf8))
+        XCTAssertEqual(a.history?.map(\.role), [.user, .unknown])
+        XCTAssertEqual(a.historyCut, true)
+    }
 }

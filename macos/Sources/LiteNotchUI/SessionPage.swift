@@ -31,7 +31,28 @@ enum SessionActivityText {
 
     static let terminalHintKey = "sessionTerminalHintSeen"
     static let terminalHint = "\u{2197} opens the terminal"
-    static let unavailable = "Activity isn\u{2019}t available for this agent"
+    static func unavailable(_ s: AgentSession) -> String {
+        "History not available for \(Format.agentName(sessionId: s.id))"
+    }
+
+    /// The conversation as Markdown, to carry into a new session: a heading
+    /// per message, the text as it was (code fences kept), tool calls left out.
+    static func markdown(_ history: [HistoryTurn], agent: String) -> String {
+        history.compactMap { t in
+            switch t.role {
+            case .user: return "## You\n\n\(t.text)"
+            case .agent: return "## \(agent)\n\n\(t.text)"
+            case .tool, .unknown: return nil
+            }
+        }
+        .joined(separator: "\n\n") + "\n"
+    }
+
+    /// "Claude", "Codex": the heading of the agent's messages.
+    static func speaker(_ s: AgentSession) -> String {
+        let name = Format.agentName(sessionId: s.id)
+        return name == "Claude Code" ? "Claude" : name
+    }
     static let unavailableHint = "Its log format is not one LiteNotch can read yet."
 }
 
@@ -158,19 +179,29 @@ struct SessionPage: View {
             header(now)
             if !SessionActivityText.readable(session) {
                 EmptyState(
-                    symbol: "text.page.slash", title: SessionActivityText.unavailable,
+                    symbol: "text.page.slash", title: SessionActivityText.unavailable(session),
                     hint: SessionActivityText.unavailableHint)
             } else {
                 NotchScroll {
                     VStack(alignment: .leading, spacing: NSpace.m) {
-                        reply(now)
-                        steps(now)
+                        if let h = activity?.history, !h.isEmpty {
+                            HistoryView(history: h, cut: activity?.historyCut == true, speaker: speaker) {
+                                model.app?.copyText(SessionActivityText.markdown(h, agent: speaker))
+                            }
+                        } else {
+                            reply(now)
+                            steps(now)
+                        }
                     }
                     .padding(.bottom, NSpace.s)
                 }
+                // Newest at the bottom, so the page opens there.
+                .defaultScrollAnchor(.bottom)
             }
         }
     }
+
+    private var speaker: String { SessionActivityText.speaker(session) }
 
     private func header(_ now: Int) -> some View {
         HStack(spacing: NSpace.s) {
@@ -257,6 +288,46 @@ struct SessionPage: View {
                                 .nfont(.caption).foregroundStyle(NT.text3).fixedSize()
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/// The conversation, oldest first: who spoke, then the text; tool calls as
+/// one dimmed line each.
+struct HistoryView: View {
+    let history: [HistoryTurn]
+    let cut: Bool
+    let speaker: String
+    let copy: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            HStack(spacing: NSpace.s) {
+                Text(verbatim: "Conversation").nfont(.captionStrong).foregroundStyle(NT.text3)
+                if cut {
+                    Text(verbatim: "latest part").nfont(.caption).foregroundStyle(NT.text3)
+                }
+                Spacer(minLength: 0)
+                IconButton(symbol: "doc.on.doc", label: "Copy as Markdown", size: NGlyph.small, action: copy)
+            }
+            ForEach(Array(history.enumerated()), id: \.offset) { _, t in
+                switch t.role {
+                case .user:
+                    VStack(alignment: .leading, spacing: NSpace.xs) {
+                        Text(verbatim: "You").nfont(.captionStrong).foregroundStyle(NT.text3)
+                        Text(verbatim: t.text).nfont(.body).foregroundStyle(NT.text1)
+                            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    }
+                case .agent:
+                    VStack(alignment: .leading, spacing: NSpace.xs) {
+                        Text(verbatim: speaker).nfont(.captionStrong).foregroundStyle(NT.text3)
+                        ReplyView(text: t.text)
+                    }
+                case .tool, .unknown:
+                    VText(t.text).nfont(.caption).foregroundStyle(NT.text3)
+                        .lineLimit(1).truncationMode(.middle)
                 }
             }
         }

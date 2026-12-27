@@ -292,6 +292,9 @@ public enum SnapshotRenderer {
                 try add("agent-activity-page-reply", vm, tab: .agents, sessionPage: "s2")
                 try add("agent-activity-page-codex", vm, tab: .agents, sessionPage: "codex:c1")
             }
+            if name == "agent-history" {
+                try add("agent-history-page", vm, tab: .agents, sessionPage: "s2")
+            }
             if name == "wellness" {
                 // Home's Wellness tile, small, wide and strip, in both styles.
                 var island = vm

@@ -1043,6 +1043,8 @@ pub enum Effect {
     /// `Input::AgentActivity`.
     ReadActivity {
         session_id: String,
+        /// Also the conversation history (the session's page is open).
+        history: bool,
     },
 }
 
@@ -1639,7 +1641,12 @@ impl Core {
                 session_id,
                 activity,
             } => match activity {
-                Some(a) if self.agents.sessions().iter().any(|s| s.id == session_id) => {
+                Some(mut a) if self.agents.sessions().iter().any(|s| s.id == session_id) => {
+                    // A read that finished after its page closed keeps no history.
+                    if self.activity_open.as_deref() != Some(session_id.as_str()) {
+                        a.history.clear();
+                        a.history_cut = false;
+                    }
                     self.activity.insert(session_id, a);
                 }
                 _ => {
@@ -1814,6 +1821,7 @@ impl Core {
         {
             fx.push(Effect::ReadActivity {
                 session_id: event.session_id.clone(),
+                history: true,
             });
         }
         if !self.settings.agent.enabled {
@@ -2187,11 +2195,21 @@ impl Core {
                     if self.agents.sessions().iter().any(|s| s.id == session_id)
                         && crate::agent::activity::valid_session_id(&session_id)
                     {
-                        fx.push(Effect::ReadActivity { session_id });
+                        let history = self.activity_open.as_ref() == Some(&session_id);
+                        fx.push(Effect::ReadActivity {
+                            session_id,
+                            history,
+                        });
                     }
                 }
             }
-            Command::AgentActivityClose => self.activity_open = None,
+            Command::AgentActivityClose => {
+                self.activity_open = None;
+                for a in self.activity.values_mut() {
+                    a.history.clear();
+                    a.history_cut = false;
+                }
+            }
             Command::AgentSeen { session_id } => {
                 if self.agents.sessions().iter().any(|s| s.id == session_id) {
                     self.notify
@@ -7359,6 +7377,11 @@ mod tests {
         };
         let read = |id: &str| Effect::ReadActivity {
             session_id: id.into(),
+            history: false,
+        };
+        let page = |id: &str| Effect::ReadActivity {
+            session_id: id.into(),
+            history: true,
         };
         hook(&mut c, "s1", "UserPromptSubmit");
         hook(&mut c, "codex:s2", "UserPromptSubmit");
@@ -7381,9 +7404,14 @@ mod tests {
             }),
             T0,
         );
-        assert!(hook(&mut c, "s1", "UserPromptSubmit").contains(&read("s1")));
+        assert!(hook(&mut c, "s1", "UserPromptSubmit").contains(&page("s1")));
         let a = Activity {
             reply: Some("done".into()),
+            history: vec![crate::agent::activity::Turn {
+                role: crate::agent::activity::Role::User,
+                text: "secret".into(),
+            }],
+            history_cut: true,
             ..Activity::default()
         };
         c.apply(
@@ -7404,7 +7432,28 @@ mod tests {
         assert_eq!(v.agents.activity.get("s1"), Some(&a));
         assert_eq!(v.agents.activity.len(), 1, "unknown sessions are not kept");
         c.apply(Input::Command(Command::AgentActivityClose), T0);
+        let closed = c.view(T0).agents.activity.get("s1").cloned().unwrap();
+        assert!(
+            closed.history.is_empty() && !closed.history_cut,
+            "history only while open"
+        );
+        assert_eq!(closed.reply.as_deref(), Some("done"));
+        assert!(!serde_json::to_string(&c.view(T0))
+            .unwrap()
+            .contains("secret"));
+        c.apply(
+            Input::AgentActivity {
+                session_id: "s1".into(),
+                activity: Some(a.clone()),
+            },
+            T0,
+        );
+        assert!(
+            c.view(T0).agents.activity["s1"].history.is_empty(),
+            "a read that lands after closing keeps none"
+        );
         assert!(!hook(&mut c, "s1", "Stop").contains(&read("s1")));
+        assert!(!hook(&mut c, "s1", "Stop").contains(&page("s1")));
         let finished = c.view(T0).inbox.banner.unwrap();
         assert_eq!(finished.action, Some(BannerAction::ReadReply));
         let saved = serde_json::to_string(&c.settings()).unwrap();

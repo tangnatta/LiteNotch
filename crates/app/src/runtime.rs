@@ -900,17 +900,20 @@ impl Loop {
                         });
                     }
                 }
-                Effect::ReadActivity { session_id } => reads.push(session_id),
+                Effect::ReadActivity {
+                    session_id,
+                    history,
+                } => reads.push((session_id, history)),
             }
         }
-        // Off the core thread: a 256 KB tail per session.
+        // Off the core thread: a 256 KB tail per session, 1 MB for an open page.
         if !reads.is_empty() {
             let (tx, dir) = (self.tx.clone(), self.config.claude_dir.join("projects"));
             let _ = std::thread::Builder::new()
                 .name("litenotch-activity".into())
                 .spawn(move || {
-                    for id in reads {
-                        let activity = crate::transcripts::read_activity(&dir, &id);
+                    for (id, history) in reads {
+                        let activity = crate::transcripts::read_activity(&dir, &id, history);
                         let _ = tx.send(Msg::Activity(id, activity));
                     }
                 });

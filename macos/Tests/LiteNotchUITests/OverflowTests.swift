@@ -253,6 +253,19 @@ final class OverflowTests: XCTestCase {
         }
     }
 
+    func testTheHistoryPageFitsThePanel() throws {
+        let (vm, p) = try panel("agent-history") {
+            // As much as the core lets through: 200 messages, long ones.
+            let long = String(repeating: "word ", count: 1600)
+            $0.agents.activity?["s2"]?.history = (0..<200).map {
+                HistoryTurn(role: [.user, .agent, .tool][$0 % 3], text: $0 % 3 == 2 ? "Bash \u{00B7} " + long : long)
+            }
+        }
+        p.agentsPane = .sessions
+        p.sessionPage = "s2"
+        assertFits(AgentsTab(vm: vm, model: p), "Session page with its history")
+    }
+
     func testTheWellnessPagesFitThePanel() throws {
         let (vm, p) = try panel("wellness-wander")
         assertFits(WellnessTab(vm: vm, model: p), "Overview")

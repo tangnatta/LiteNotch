@@ -1313,6 +1313,21 @@ public struct SessionActivity: Codable, Equatable {
     public var replyPrevious: Bool? = nil
     public var lastMs: Int?
     public var readMs: Int
+    /// The conversation, oldest first; only while the session's page is open.
+    public var history: [HistoryTurn]? = nil
+    /// Older messages were left out.
+    public var historyCut: Bool? = nil
+}
+
+/// One message of a session's conversation, already sanitized by the core.
+public struct HistoryTurn: Codable, Equatable {
+    public enum Role: String, LenientEnum {
+        case user, agent, tool, unknown
+        static var unknownCase: Role { .unknown }
+        public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
+    }
+    public var role: Role
+    public var text: String
 }
 
 /// One of the other agents Settings can connect.

@@ -238,13 +238,13 @@ LiteNotch works without any permission. These optional features ask for one:
 | Keep awake with the lid closed | Your administrator password | Once each time LiteNotch starts. Turns itself off after 4, 8, 12 (default) or 24 hours with the lid closed or nobody at the Mac (**Settings › Keep awake › Lid mode ends after**). |
 | Clipboard shortcut | Accessibility | Only to paste for you. Without it, the item is copied. |
 | Notes | Control of Notes | Reads your notes; writes only what you edit, add or delete. |
-| Usage limits for Claude Code / Claude Desktop | Keychain access to that app's sign-in | Only after **Connect**. See the [README](../README.md#permissions-and-privacy). |
+| Usage limits for Claude Code / Claude Desktop | Keychain access to that app's sign-in | Only after **Connect**. See the [README](../README.md#privacy). |
 
 ### What stays on your Mac
 
 Everything except the requests listed in the
 [README](../README.md#privacy). Clipboard history is kept in memory unless you turn on **Keep
-after restart**. **Settings › Privacy & updates** shows how often each feature was
+after restart**. **Settings › Privacy** shows how often each feature was
 used (counts only, never what you copy, play or type); nothing is sent.
 Wellness keeps 90 days of numbers; delete them in **Settings › Wellness**.
 

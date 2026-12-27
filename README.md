@@ -1,144 +1,105 @@
+<div align="center">
+
 <img src="macos/Icon/icon-256.png" width="128" alt="LiteNotch icon: a feather inside a screen with a notch">
 
 # LiteNotch
 
-Your MacBook's notch as a small control centre: music, a focus timer, your
-next meeting, clipboard history, notifications, and your coding agents'
-sessions and approvals. Point at the notch to open it.
+Your MacBook's notch as a small control centre for music, focus, your day
+and your coding agents. Light on memory, quiet on the CPU.
+
+<p align="center">
+<a href="https://tangnatta.github.io/LiteNotch/">Website</a> ·
+<a href="#install">Install</a> ·
+<a href="#features">Features</a> ·
+<a href="#privacy">Privacy</a> ·
+<a href="CHANGELOG.md">Changelog</a> ·
+<a href="CONTRIBUTING.md">Contributing</a>
+</p>
+
+<p align="center">
+<a href="https://github.com/tangnatta/LiteNotch/releases"><img src="https://img.shields.io/github/v/release/tangnatta/LiteNotch?include_prereleases&label=release" alt="Latest release"></a>
+<a href="https://github.com/tangnatta/LiteNotch/releases"><img src="https://img.shields.io/github/downloads/tangnatta/LiteNotch/total" alt="Downloads"></a>
+<a href="https://github.com/tangnatta/LiteNotch/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/tangnatta/LiteNotch/ci.yml?branch=main&label=CI" alt="CI"></a>
+<img src="https://img.shields.io/badge/macOS-14%2B%20%C2%B7%20Apple%20Silicon-black" alt="macOS 14+, Apple Silicon">
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue" alt="License: GPL-3.0-only"></a>
+</p>
 
 <a href="https://tangnatta.github.io/LiteNotch/video/litenotch.mp4"><img src="docs/video/poster.jpg" width="680" alt="Play the LiteNotch video: the panel open under the notch of a MacBook"></a>
 
-*Watch the 50-second video (with sound).* A quick look without it:
+*The 50-second video, with sound.*
+
+</div>
+
+## What it is
+
+LiteNotch lives in the notch at the top of your screen. Closed, it shows the
+one or two things that matter right now: the song playing, a timer, your
+next meeting, an agent waiting for you. Point at it or click it and a panel
+opens with the rest. On a display without a notch it sits in the menu bar
+as a small black shape or a floating capsule.
+
+It is an early beta for Apple silicon Macs with macOS 14 or later. Most
+features are off until you turn them on in Settings.
 
 <img src="docs/preview/overview.gif" width="680" alt="The closed notch showing what's playing, then the panel opening on Home, Timer and Clipboard, then a Claude Code permission request">
 
-> **Early beta** for Apple silicon, macOS 14+. About 15 MB of memory and
-> under 0.5 % CPU while idle.
+## Lightweight
 
-## Testing this preview branch
+The app is a Rust core with a thin SwiftUI shell. Nothing polls in the
+background except the clipboard's change counter, and a running timer
+does not wake the core each second. Every build is checked against these
+budgets ([how](CLAUDE.md#budgets-checked-by-scriptsbenchsh---check-and-scriptscoveragesh)):
 
-> This is the `preview/1.0.0` branch: a test build for colleagues, not a
-> release. Settings it saves still load in the released app.
-
-**What is new here:** Home widgets you can arrange and stack (Classic and
-Cards layouts), a Wellness tab (water, stretch, eye break), synced lyrics on
-the Music tab (from lrclib.net, off until you turn it on), a rich Notes
-editor for Apple Notes, a Utilities tab, keyboard control (Settings ›
-Keyboard), sub-pages you switch with a vertical swipe or ⌥↑/⌥↓, a Privacy
-page, and a lighter Liquid Glass light theme.
-
-**Build and run** (Apple silicon, macOS 14+, Xcode, and Rust through
-`rustup`):
-
-```sh
-git clone -b preview/1.0.0 https://github.com/tangnatta/LiteNotch.git
-cd LiteNotch
-scripts/build-app.sh          # → dist/LiteNotch.app
-open dist/LiteNotch.app
-```
-
-Quit any installed LiteNotch first. The build is ad-hoc signed, so macOS asks
-again for any permission (Accessibility, Calendars, Automation) after each
-rebuild.
-
-Lyrics fill word by word where lrclib.net has word timings (try
-"Mastermind" by Taylor Swift).
-
-**Still being worked on:** typing in a long note uses more memory than it
-should. Please report anything odd with a screenshot
-and which display you use (with or without a notch, Attached or Island).
-
-## Install
-
-You need an Apple silicon Mac with macOS 14 or later, and Homebrew. There are
-two channels; install one of them only.
-
-| Channel | What you get | Cask |
+| | Budget | Last measured |
 |---|---|---|
-| **Stable** | Tested releases | `litenotch` |
-| **Beta** | New features first, may have rough edges | `litenotch@beta` |
+| Memory, idle | 30 MB | 15–16 MB |
+| CPU, idle | 0.5 % | 0.05–0.30 % |
+| CPU, panel open | 1.5 % | 0.70 % |
+| App size | 15 MB | 6.5 MB |
 
-First, once (Homebrew 7 and later asks you to trust a tap):
+Measured on an M-series MacBook (Nov 2026).
 
-```sh
-brew trust tangnatta/litenotch
-```
+## Features
 
-### Stable
+### Home
 
-```sh
-# install
-brew install --cask tangnatta/litenotch/litenotch && open -a LiteNotch
+Home gathers now playing, the timer, your agents and the latest
+notification on one page. Arrange it as you like: **Classic** or **Cards**,
+or drag tiles into your own layout and stack several in one place.
 
-# update
-brew update && brew upgrade --cask litenotch && open -a LiteNotch
+### Music and lyrics
 
-# uninstall
-brew uninstall --cask litenotch
-```
+<img src="docs/preview/music.gif" width="680" alt="The closed notch showing artwork in a progress ring, the Music tab, then synced lyrics beside the song">
 
-### Beta
+Whatever is playing, in any app or browser tab, with play, pause and skip.
+The artwork in the closed notch sits in a ring that fills as the song
+plays. Turn on **Lyrics** in Settings › Music for synced lyrics from
+lrclib.net, filled word by word where the timing is known.
 
-```sh
-# install
-brew install --cask tangnatta/litenotch/litenotch@beta && open -a LiteNotch
+### Timer and focus
 
-# update
-brew update && brew upgrade --cask litenotch@beta && open -a LiteNotch
+<img src="docs/preview/timer.gif" width="680" alt="A focus session in the closed notch and on the Timer tab, a meeting agenda, an item running over, then a countdown">
 
-# uninstall
-brew uninstall --cask litenotch@beta
-```
+Focus sessions with breaks, a meeting agenda that tells you when an item
+runs over, and a plain countdown. While you focus, only urgent notices get
+through; the rest wait in a short summary.
 
-Add `--zap` to an uninstall to also delete settings and history.
+### Clipboard
 
-### Switching channels
+<img src="docs/preview/clipboard.gif" width="680" alt="Clipboard history, the preview of a copied image, and recent colours">
 
-`brew upgrade` never moves you between channels. Uninstall one, then install
-the other; your settings are kept.
+Everything you copy, searchable, with a colour picker. Copies from password
+managers are skipped. **Settings › Clipboard › Shortcut** (off by default)
+opens the history at the pointer with a key such as ⇧⌘V.
 
-```sh
-# stable → beta
-brew uninstall --cask litenotch
-brew install --cask tangnatta/litenotch/litenotch@beta && open -a LiteNotch
-
-# beta → stable
-brew uninstall --cask litenotch@beta
-brew install --cask tangnatta/litenotch/litenotch && open -a LiteNotch
-```
-
-### Without Homebrew
-
-1. Download the zip from the [releases page](https://github.com/tangnatta/LiteNotch/releases).
-2. Drag **LiteNotch** into **Applications** and open it.
-3. The first time, macOS refuses: click **Open Anyway** in **System Settings ›
-   Privacy & Security**.
-
-The app isn't notarized by Apple yet, so the Homebrew cask removes macOS's
-"downloaded from the internet" flag. To check a download yourself, compare
-`shasum -a 256` of the zip with the `.sha256` file on the release page.
-
-## Getting started
-
-An update quits LiteNotch, and Homebrew can't start it again, so the
-commands above end with `open -a LiteNotch`. The first time, the notch
-opens once to show you around.
-
-- **Open**: point at the notch, or click it. **Close**: move away.
-- **Change tab**: two-finger swipe left or right in the open panel. The bar
-  shows five pages at a time and moves along with you.
-- **Home's big card**, **Wellness pages**: two-finger swipe up or down.
-- **Quit**: there is no Dock icon; use **Settings › General › Quit**.
-- **Updates**: **Settings › Privacy & updates › Check for updates** tells you when
-  your channel has a new version and copies the update command for you.
-
-## Coding agents
+### Coding agents
 
 <img src="docs/preview/approvals.gif" width="680" alt="A Claude Code permission request with Deny, Answer in Terminal and Allow, then one too long to review, with Allow withheld">
 
-**Settings › Agents › Connect**, then start a new session. Allow or deny
-requests and answer questions from the notch; a dot means a session needs
-you.
+**Settings › Agents › Connect**, then start a new session. Allow or deny an
+agent's requests and answer its questions from the notch; a dot means a
+session needs you. A request too long to read in full can only be answered
+in the terminal.
 
 | Agent | Sessions | Allow / Deny | Questions | Usage limits |
 |---|:---:|:---:|:---:|:---:|
@@ -150,155 +111,227 @@ you.
 
 <img src="docs/preview/agents.gif" width="680" alt="Sessions from Claude Code and Codex, the waiting dot in the closed notch, and the limits of both on the usage page">
 
-**Usage limits in the closed notch** (Settings › Agents › Limits in the
-notch: Ring or Bar, off by default): while Claude Code, Claude Desktop or
-Codex is in front, two gauges show how much of the five-hour (**5**) and
-weekly (**W**) windows you have used, with a mark for how far each window
-is toward its reset. For Antigravity there is one gauge per model group
-(**G** and **C**).
+**Sessions** lists every session, the ones waiting for you first, with what
+it last did and, when it finishes, how many files it changed. **Usage**
+shows tokens and an estimated cost per day, agent, model and project.
+**Limits in the notch** (Settings › Agents, off by default) puts two
+gauges in the closed notch while Claude Code, Claude Desktop or Codex is in
+front: how much of the five-hour (**5**) and weekly (**W**) windows you
+have used.
 
-Settings files, the command line and usage limits: [details](docs/guide.md#3-coding-agents).
+More on settings files and the command line: [guide](docs/guide.md#3-coding-agents).
 
-## Music
-
-<img src="docs/preview/music.gif" width="680" alt="The closed notch showing artwork in a progress ring, then the Music tab">
-
-Whatever is playing, in any app or browser tab, with controls.
-
-## Timer
-
-<img src="docs/preview/timer.gif" width="680" alt="A focus session in the closed notch and on the Timer tab, a meeting agenda, an item running over, then a countdown">
-
-Focus sessions with breaks, a meeting agenda, a countdown.
-
-## Calendar
+### Calendar
 
 <img src="docs/preview/calendar.gif" width="680" alt="The Calendar tab listing the coming days, one event in full with its guests and notes, the edit form, the closed notch counting down to the event, and the notification with a Pause focus button when it starts">
 
-Turn on **Settings › Calendar**: reminders, a countdown to your next event,
-and a tab to browse, add and edit events.
-[Details](docs/guide.md#2-calendar).
+Turn on **Settings › Calendar** for reminders, a countdown to your next
+event in the notch, and a tab to browse, add and edit events. Events with
+guests open in Calendar instead. [Details](docs/guide.md#2-calendar).
 
-## Clipboard
-
-<img src="docs/preview/clipboard.gif" width="680" alt="Clipboard history, the preview of a copied image, and recent colours">
-
-Everything you copy, searchable, plus a colour picker. Password-manager
-copies are skipped. **Settings › Clipboard › Shortcut** (off by default)
-opens the history at the pointer with a key such as ⇧⌘V.
-
-## Notes
+### Notes
 
 Turn on **Settings › Notes** to read and edit your Apple Notes from the
 notch: styles, lists, tables, Notes' own shortcuts, and **Copy as
-Markdown**. If a note changed in both places, you see the difference and
-choose which to keep. Notes with pictures and locked notes are read-only.
-[Details](docs/guide.md#7-notes).
+Markdown**. If a note changed in both places you choose which to keep.
+Notes with pictures and locked notes are read-only, because saving them
+from outside Notes would lose the pictures. [Details](docs/guide.md#7-notes).
 
-## Inbox and keep awake
+### Wellness
 
-<img src="docs/preview/inbox.gif" width="680" alt="A notification dropping from the notch, then the inbox">
+<img src="docs/preview/wellness.gif" width="680" alt="The Wellness tab with the day in numbers, then the page for time agents ran on their own">
 
-Notifications from LiteNotch, your agents, other apps and scripts
-(`litenotch notify "Deploy finished"`). The **cup** keeps the Mac awake,
-even with the lid closed.
-
-## Your day: optional reminders
+<img src="docs/preview/body.gif" width="680" alt="The closed notch showing the stretch gauge, Home with the water and stretch tanks, then the settings that turn them on">
 
 Everything here is off until you turn it on, and none of it judges your
 time: no quotas, no overtime warnings.
 
-- **Day progress** (Settings › Wellness): how far through your working hours
-  you are, as a sun or a growing tree.
-- **Water and stretch gauges** (Settings › Timer & breaks): two tanks that empty over
-  screen time; tap Drink or Stretch to fill them. The notch says so once
-  when one runs low and once when it is empty.
-- **Wellness** (Settings › Wellness): a tab with your day in numbers beside
-  your usual: screen time, breaks, app switches, and how long your agents
-  ran without you. Swipe down for all of them. Kept on this Mac only.
-- **Wander gauge** (Settings › Wellness): the other way round. It runs down at
-  the Mac and only time away fills it, so there is nothing to tap.
-- **Eye break** (Settings › Wellness): every few minutes of screen time a small
-  face blinks in the notch with "Blink", "Relax" or "Look away".
-- **A line after a break** and **Still working?** (Settings › Timer & breaks): a
-  short quote when a focus break ends, and a gentle nudge if you keep
-  typing through a break.
+- **Day progress**: how far through your working hours you are, as a sun
+  or a growing tree.
+- **Water and stretch**: two tanks that empty over screen time; tap Drink
+  or Stretch to fill them.
+- **Eye break**: every few minutes of screen time a small face blinks in
+  the notch.
+- **Wellness tab**: your day in numbers beside your usual (screen time,
+  breaks, app switches, how long your agents ran without you), kept on
+  this Mac for 90 days.
+- **After a break**: a short line when a break ends, and a nudge if you
+  keep typing through one.
 
 Reminders stand still while the screen is locked or the Mac sleeps.
 
 <img src="docs/preview/day.gif" width="680" alt="The closed notch showing how far through the day it is, with a sun, then a tree growing from a seed; then Home's day card with the tree, and with the sun on a sky for the time of day">
 
-<img src="docs/preview/body.gif" width="680" alt="The closed notch showing the stretch gauge, Home with the water and stretch tanks, then Settings › Day with Water and Stretch turned on">
+### Utilities
 
-## The closed notch
+<img src="docs/preview/utilities.gif" width="680" alt="The Utilities overview, the volume mixer with a slider per app, listening ports, the startup disk, then the volume shown in the notch">
+
+Turn on **Settings › Utilities** for a tab of small Mac tools:
+
+- **Sound**: pick the output and input device.
+- **Volume mixer**: the volume of each app making sound, and mute per app.
+- **Startup disk**, with battery health if you want it.
+- **Updates**: pending macOS updates and outdated Homebrew packages (read
+  only; you get the command to copy).
+- **Clean up**, **Downloads** and **Build folders**: what takes space and
+  can go.
+- **Listening ports**: which of your programs listen on which port.
+
+Volume and brightness can also show in the notch instead of macOS's own
+overlay (Settings › Notch).
+
+### Shelf
+
+<img src="docs/preview/shelf.gif" width="680" alt="The empty Shelf, then four files kept on it">
+
+Drag files onto the notch to keep them at hand, then drag them out where
+you need them. The Shelf keeps a reference, not a copy, and follows a file
+that moves. Turn it on in **Settings › Utilities**.
+
+### Inbox and keep awake
+
+<img src="docs/preview/inbox.gif" width="680" alt="A notification dropping from the notch, then the inbox">
+
+Notifications from LiteNotch, your agents, other apps and your own scripts
+(`litenotch notify "Deploy finished"`). The **cup** keeps the Mac awake,
+even with the lid closed.
+
+### The closed notch
 
 <img src="docs/preview/notch-priority.gif" width="680" alt="The closed notch counting down to a meeting with the focus session beside it, then Settings › Notch with its preview">
 
-Shows what matters most, two at a time; **Settings › Notch** sets the order.
-For a few seconds it also shows a new song, a timer about to end or a
-reminder:
+It shows what matters most, two at a time; **Settings › Notch** sets the
+order. For a few seconds it also shows a new song, a timer about to end or
+a reminder:
 
 <img src="docs/preview/peeks.gif" width="680" alt="One after another: a new song, five minutes left, the eye-break face, a reminder to stretch, a line after a break">
 
-## Appearance
+### Appearance
 
 <img src="docs/preview/appearance.gif" width="680" alt="The attached notch, the island capsule, one row on a display without a notch, the light theme and another accent colour">
 
-Theme, accent colour, the **Island** style and Liquid Glass, all in
-**Settings › Look**. [Every option](docs/guide.md#5-appearance).
+Dark or light, an accent colour, the **Island** style and Liquid Glass (on
+macOS 26), all in **Settings › Look**. [Every option](docs/guide.md#5-appearance).
 
-## Permissions and privacy
+### Keyboard and swipes
 
-LiteNotch works without any permission. These optional features ask macOS
-for one:
+- **Open and close**: point at the notch or click it; move away to close.
+  **Settings › Keyboard** can add a shortcut (⌃⌥N by default).
+- **Tabs**: two-finger swipe left or right; with the panel opened by its
+  shortcut, also ←/→ or ⌘1…⌘9.
+- **Pages within a tab** (Home's big card, Music's lyrics, Wellness,
+  Utilities): two-finger swipe up or down, or ⌥↑/⌥↓.
+- **Esc** closes the panel. The pin keeps it open.
+
+The previews above are drawn by the app's own views from test data; the
+glass in them is macOS's own.
+
+## Install
+
+You need an Apple silicon Mac with macOS 14 or later, and Homebrew. There
+are two channels; install one of them only.
+
+| Channel | What you get | Cask |
+|---|---|---|
+| **Stable** | Tested releases | `litenotch` |
+| **Beta** | New features first, may have rough edges | `litenotch@beta` |
+
+Once, first (Homebrew 7 and later asks you to trust a tap):
+
+```sh
+brew trust tangnatta/litenotch
+```
+
+```sh
+# Stable
+brew install --cask tangnatta/litenotch/litenotch && open -a LiteNotch
+brew update && brew upgrade --cask litenotch && open -a LiteNotch    # update
+brew uninstall --cask litenotch                                      # uninstall
+
+# Beta
+brew install --cask tangnatta/litenotch/litenotch@beta && open -a LiteNotch
+brew update && brew upgrade --cask litenotch@beta && open -a LiteNotch
+brew uninstall --cask litenotch@beta
+```
+
+An update quits LiteNotch and Homebrew cannot start it again, hence the
+`open -a LiteNotch`. Add `--zap` to an uninstall to also delete settings
+and history. `brew upgrade` never moves you between channels: uninstall
+one and install the other; your settings are kept.
+
+**Without Homebrew**: download the zip from the
+[releases page](https://github.com/tangnatta/LiteNotch/releases), drag
+**LiteNotch** into **Applications** and open it. The first time macOS
+refuses; click **Open Anyway** in System Settings › Privacy & Security.
+The app is not notarized by Apple yet, which is why. To check a download,
+compare `shasum -a 256` of the zip with the `.sha256` file on the release
+page.
+
+**First steps**: the first time, the notch opens once to show you around.
+There is no Dock icon; quit from **Settings › General › Quit**. **Check for
+updates** is at the end of Settings › General.
+
+## Privacy
+
+Everything stays on your Mac. LiteNotch works without any permission; these
+optional features ask macOS for one:
 
 | Feature | Asks for |
 |---|---|
-| Other apps' notifications | Accessibility (macOS forgets it after each update: **Settings › Notifications › Reset and ask again**) |
+| Other apps' notifications, volume and brightness in the notch | Accessibility (asked again after each update: **Settings › Privacy**) |
+| Clipboard shortcut pasting for you | Accessibility (without it the item is only copied) |
 | Raising a session's terminal tab | Control of Terminal or iTerm2 |
-| Clipboard shortcut, to paste for you | Accessibility (without it the item is only copied) |
-| Calendar | Full Access to calendars |
+| Calendar | Full access to calendars |
 | Notes | Control of Notes |
+| Muting one app in the volume mixer | Audio recording (nothing is recorded; the mute uses the same system interface) |
 | Keep awake with the lid closed | Your password, once each time LiteNotch starts |
-| Usage limits for Claude Code / Claude Desktop | Keychain access to that app's sign-in |
+| Usage limits for Claude Code or Claude Desktop | Keychain access to that app's sign-in |
 
-Everything else stays on your Mac. LiteNotch makes only these internet
-requests:
+It talks to the internet only for these, each off until you turn it on:
 
-| Request | To | When | What is sent |
-|---|---|---|---|
-| Update check | `api.github.com` (HTTPS GET, this repository's releases) | When you press **Check for updates**, or once a day with **Check automatically** on (off by default) | Nothing about you: no identifier, no version, a generic user agent. Nothing is downloaded or installed. |
-| Claude Code usage limits | `api.anthropic.com` | Only after **Connect** in Settings › Agents; when a terminal running Claude Code comes to the front, at most every 3 minutes | Claude Code's login token, read from the Keychain |
-| Claude Desktop usage limits | `claude.ai` | Only after **Connect** in Settings › Agents; when Claude Desktop comes to the front, at most once a minute | Claude Desktop's sign-in cookie |
+| Request | To | What is sent |
+|---|---|---|
+| Update check, on **Check for updates** or daily if you allow it | `api.github.com` (this repository's releases) | Nothing about you or your Mac. Nothing is downloaded or installed. |
+| Lyrics (Settings › Music) | `lrclib.net` | Title, artist, album and length of the song, only while the lyrics are on screen |
+| Claude Code's limits, after **Connect** | `api.anthropic.com` | Claude Code's login token from the Keychain |
+| Claude Desktop's limits, after **Connect** | `claude.ai` | Claude Desktop's sign-in cookie |
+| Updates in Utilities, when turned on | Apple's software update, Homebrew | What macOS and Homebrew send themselves |
 
-The keys go only to their own server and are never stored, logged or
-followed through a redirect. If you answer **Always Allow** when macOS asks
-for the Keychain, it is granted to the `security` tool, so other programs of
-yours could read that item too.
+Keys go only to their own server and are never stored, logged or followed
+through a redirect. If you answer **Always Allow** when macOS asks for the
+Keychain, the permission belongs to the `security` tool, so other programs
+of yours could read that item too. Clipboard history stays in memory
+unless you turn on **Keep after restart**. Feature use is counted per day
+on your Mac (**Settings › Privacy**) and never sent.
 
-## Known limits
-
-- Apple silicon only; not notarized yet.
-- Now playing uses a private macOS interface and may break in a macOS update.
-
-[Open an issue](https://github.com/tangnatta/LiteNotch/issues) ·
-[Changelog](CHANGELOG.md)
+**Known limits**: Apple silicon only; not notarized yet. Now playing and a
+few other features use private macOS interfaces and may break in a macOS
+update.
 
 ## Build from source
 
+You need Xcode and Rust through `rustup`:
+
 ```sh
-brew install rustup                                # once; the compiler version is pinned in rust-toolchain.toml
+brew install rustup        # once; the compiler version is pinned in rust-toolchain.toml
 export PATH=/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH
+git clone https://github.com/tangnatta/LiteNotch.git && cd LiteNotch
 scripts/build-app.sh && open dist/LiteNotch.app
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [CLAUDE.md](CLAUDE.md).
+Quit any installed LiteNotch first. The build is ad-hoc signed, so macOS
+asks again for any permission after each rebuild.
 
-## Contributors
+## Contributing
+
+Bug reports with a screenshot and your display (with or without a notch,
+Attached or Island) help most: [open an issue](https://github.com/tangnatta/LiteNotch/issues).
+For code, read [CONTRIBUTING.md](CONTRIBUTING.md), then [CLAUDE.md](CLAUDE.md),
+which explains how everything works and why.
 
 <a href="https://github.com/tangnatta"><img src="docs/contributors/tangnatta.png" width="64" height="64" alt="tangnatta" title="tangnatta"></a>
 <a href="https://github.com/defmylife"><img src="docs/contributors/defmylife.png" width="64" height="64" alt="defmylife" title="defmylife"></a>
 
 ## License
 
-[GNU General Public License v3.0](LICENSE).
+[GNU General Public License v3.0 only](LICENSE).

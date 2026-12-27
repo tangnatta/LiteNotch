@@ -1,0 +1,41 @@
+diff --git a/macos/Sources/LiteNotchSnapshot/main.swift b/macos/Sources/LiteNotchSnapshot/main.swift
+index b2e2cf8..11069f6 100644
+--- a/macos/Sources/LiteNotchSnapshot/main.swift
++++ b/macos/Sources/LiteNotchSnapshot/main.swift
+@@ -9,6 +9,10 @@ while let i = args.firstIndex(where: { $0.hasPrefix("-Apple") }) {
+     args.removeSubrange(i..<min(i + 2, args.count))
+ }
+ // `--previews` writes the README's frame sequences instead (scripts/previews.sh).
++if args.count == 5 && args[1] == "--video" {
++    try MainActor.assumeIsolated { try VideoAssets.render(fixtures: args[2], out: args[3], art: args[4]) }
++    exit(0)
++}
+ let previews = args.count > 1 && args[1] == "--previews"
+ if previews { args.remove(at: 1) }
+ // `--samples <pattern,...>` writes before/after sheet samples (scripts/sample-sheet.py).
+diff --git a/macos/Sources/LiteNotchUI/Body.swift b/macos/Sources/LiteNotchUI/Body.swift
+index a6d09dd..236f01f 100644
+--- a/macos/Sources/LiteNotchUI/Body.swift
++++ b/macos/Sources/LiteNotchUI/Body.swift
+@@ -291,7 +291,7 @@ private struct Liquid: View {
+                 let h = (geo.size.height - LiquidNSView.waveHeight) * BodyMath.level(gauge, nowMs: now)
+                 VStack(spacing: 0) {
+                     Spacer(minLength: 0)
+-                    Rectangle().fill(fill).frame(height: h + LiquidNSView.waveHeight / 2)
++                    Rectangle().fill(VideoAssets.dry ? Color.clear : fill).frame(height: h + LiquidNSView.waveHeight / 2)
+                 }
+             }
+             .accessibilityHidden(true)
+diff --git a/macos/Sources/LiteNotchUI/NotchRootView.swift b/macos/Sources/LiteNotchUI/NotchRootView.swift
+index ae6df87..348416a 100644
+--- a/macos/Sources/LiteNotchUI/NotchRootView.swift
++++ b/macos/Sources/LiteNotchUI/NotchRootView.swift
+@@ -83,7 +83,7 @@ public struct NotchRootView: View {
+                         .transition(.opacity)
+                 }
+             } else {
+-                shape.fill(mode == .expanded || appearance.closedFollowsTheme(hardwareNotch: model.hasNotch) ? NT.panel : Color.black)
++                shape.fill(mode == .expanded || appearance.closedFollowsTheme(hardwareNotch: model.hasNotch) ? NT.panel : Color.black).opacity(VideoAssets.clear ? 0 : 1)
+             }
+             switch mode {
+             case .closed:

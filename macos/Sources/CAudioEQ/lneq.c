@@ -5,6 +5,10 @@
 
 struct lneq {
     int32_t active;
+    /// The gain's bits, so it is stored and read whole.
+    uint32_t gain;
+    /// Per slot: every band identity and no pre-gain, so filtering is skipped.
+    int32_t flat[2];
     float coeffs[2][LNEQ_COEFFS];
     float state[LNEQ_CHANNELS][LNEQ_BANDS][2];
 };
@@ -20,6 +24,8 @@ lneq *lneq_new(void) {
     if (!e) return NULL;
     flat(e->coeffs[0]);
     flat(e->coeffs[1]);
+    e->flat[0] = e->flat[1] = 1;
+    lneq_set_gain(e, 1);
     return e;
 }
 
@@ -29,11 +35,22 @@ void lneq_load(lneq *e, const float *coeffs) {
     // shortcut: two quick loads in a row can rewrite the slot a buffer is still reading (one buffer may click); a third slot would fix it if heard.
     int32_t next = 1 - __atomic_load_n(&e->active, __ATOMIC_RELAXED);
     memcpy(e->coeffs[next], coeffs, sizeof(float) * LNEQ_COEFFS);
+    float id[LNEQ_COEFFS];
+    flat(id);
+    e->flat[next] = memcmp(id, coeffs, sizeof id) == 0;
     __atomic_store_n(&e->active, next, __ATOMIC_RELEASE);
 }
 
+void lneq_set_gain(lneq *e, float gain) {
+    uint32_t bits;
+    memcpy(&bits, &gain, sizeof bits);
+    __atomic_store_n(&e->gain, bits, __ATOMIC_RELAXED);
+}
+
 void lneq_run(lneq *e, float *buf, uint32_t frames, uint32_t channels, uint32_t first) {
-    const float *c = e->coeffs[__atomic_load_n(&e->active, __ATOMIC_ACQUIRE)];
+    int32_t slot = __atomic_load_n(&e->active, __ATOMIC_ACQUIRE);
+    if (e->flat[slot]) return;
+    const float *c = e->coeffs[slot];
     const float pre = c[LNEQ_COEFFS - 1];
     for (uint32_t ch = 0; ch < channels; ch++) {
         uint32_t k = first + ch;
@@ -84,6 +101,25 @@ OSStatus lneq_ioproc(AudioObjectID device, const AudioTimeStamp *now, const Audi
         if (n < on) memset((float *)o->mData + n, 0, (on - n) * sizeof(float));
         lneq_run(e, o->mData, on / channels, channels, first);
         first += channels;
+    }
+    return noErr;
+}
+
+OSStatus lneq_mix_ioproc(AudioObjectID device, const AudioTimeStamp *now, const AudioBufferList *input,
+                         const AudioTimeStamp *inputTime, AudioBufferList *output, const AudioTimeStamp *outputTime,
+                         void *client) {
+    lneq *e = client;
+    if (!e || !output) return noErr;
+    uint32_t bits = __atomic_load_n(&e->gain, __ATOMIC_RELAXED);
+    float g;
+    memcpy(&g, &bits, sizeof g);
+    lneq_ioproc(device, now, input, inputTime, output, outputTime, client);
+    if (g == 1) return noErr;
+    for (UInt32 i = 0; i < output->mNumberBuffers; i++) {
+        float *o = output->mBuffers[i].mData;
+        if (!o) continue;
+        uint32_t n = output->mBuffers[i].mDataByteSize / sizeof(float);
+        for (uint32_t k = 0; k < n; k++) o[k] *= g;
     }
     return noErr;
 }

@@ -684,7 +684,12 @@ public final class AppModel: ObservableObject {
             MainActor.assumeIsolated { w.set(on: vm.settings.clipboard.screenshots) }
         }
         if let e = equalizer { MainActor.assumeIsolated { e.set(vm.settings.eq) } }
-        if let m = mixer { MainActor.assumeIsolated { m.load(vm.settings.mixer.apps) } }
+        if let m = mixer {
+            MainActor.assumeIsolated {
+                m.load(vm.settings.mixer.apps)
+                m.setGlobalEQ(EQMath.needsTap(vm.settings.eq) ? vm.settings.eq.bands : nil)
+            }
+        }
         if let b = vm.inbox.banner, b.id != latestBanner?.item.id {
             latestBanner = (b, uptime())
         }

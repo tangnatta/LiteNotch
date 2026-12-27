@@ -1676,6 +1676,19 @@ what was Settings › Day, first in the section: two sections overlapped,
   listeners, no polling) so an app is caught when it starts playing. A row's
   Reset (↺, only on a set app) goes back to 100 %, unmuted, and drops the
   entry. A saved mute that macOS refuses is undone and saved so.
+  **Per-app EQ** (Dec 2026): each app row has an EQ menu (System EQ, the
+  default, or a preset; Custom is not offered), saved with the app
+  (`MixerApp.eq`). An app with its own EQ gets the per-app tap even at
+  100 % (`MixerText.needsScale(ownEQ:)`), so the global tap leaves it out
+  and it is never processed twice; an app with a tap and System EQ plays
+  the global bands in its own path (`VolumeMixer.setGlobalEQ`, from each
+  view model). The per-app IOProc is now C too (`lneq_mix_ioproc`: the
+  filter, skipped when flat, then the gain, `lneq_set_gain`); muted wins
+  (gain-0 tap only). Nothing set: nothing runs. The per-app path reads the
+  sample rate when the tap is made or its EQ changes, not on a rate change
+  (shortcut, in the code). `MixerE2ETests` Dec 2026, debug build, a quiet
+  `afplay`: scaled to 50 % 0.12 % (the C IOProc; the Swift one measured
+  1.42–2.57 %), at 100 % with its own Loudness EQ 1.45 %. Not heard.
   **Silent apps** (Dec 2026): every app with a Core Audio process object is
   listed (`VolumeMixer.apps`), not only those playing, so Spotify can be set
   before Play. Playing, tapped or set apps sit above a "Show all (N silent)"
@@ -1735,12 +1748,12 @@ what was Settings › Day, first in the section: two sections overlapped,
   (else it would tap its own output; no own process object, no start) and
   every process the mixer has a tap on (`VolumeMixer.onTaps`, restarting
   the EQ when that set changes). Tapping those again would play a scaled
-  app twice and a muted one aloud. So an app below 100 % or muted plays
-  without the EQ; applying the EQ in the per-app path too was not done (the
-  page says so). The Overview has no card for it (eight fill it). Refused,
+  app twice and a muted one aloud. Instead an app with a tap of its own
+  plays the system EQ in that tap (see Per-app EQ); a muted one is silent
+  anyway. The Overview has no card for it (eight fill it). Refused,
   the page says why with the mixer's Open button. `EqualizerE2ETests`
   (skipped unless `LITENOTCH_EQ_E2E=1`): Dec 2026, a quiet `afplay`, the
-  test process's CPU 0.00 % before, 1.91 % with Loudness on (debug build,
+  test process's CPU 0.00 % before, 1.58–1.91 % with Loudness on (debug build,
   48 kHz). Not checked: that the sound really changes (nothing reads the
   output past the tap); not tried in the running app.
   **Listening ports** (`Ports.swift`): the TCP ports in LISTEN state of the

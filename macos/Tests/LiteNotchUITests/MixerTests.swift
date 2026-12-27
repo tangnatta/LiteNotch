@@ -52,12 +52,12 @@ final class FakeMixer: MixerSystem {
         return true
     }
     /// Scaling taps alive now: their objects and gain (gain-0 mute taps are in `live`).
-    var scaled: [AudioObjectID: (objects: [AudioObjectID], gain: Float)] = [:]
+    var scaled: [AudioObjectID: (objects: [AudioObjectID], gain: Float, eq: [Int]?)] = [:]
     var unscaled: [AudioObjectID] = []
     var refuseScale: MixerError?
     /// Every tap started, with the gain its device plays at.
     var started: [Float] = []
-    func scale(_ objects: [AudioObjectID], gain: Float) throws -> AudioObjectID {
+    func scale(_ objects: [AudioObjectID], gain: Float, eq: [Int]?) throws -> AudioObjectID {
         if gain == 0, let refuse { throw refuse }
         if gain > 0, let refuseScale { throw refuseScale }
         next += 1
@@ -66,11 +66,12 @@ final class FakeMixer: MixerSystem {
             made += 1
             live[next] = objects
         } else {
-            scaled[next] = (objects, gain)
+            scaled[next] = (objects, gain, eq)
         }
         return next
     }
     func setGain(_ tap: AudioObjectID, _ gain: Float) { scaled[tap]?.gain = gain }
+    func setEQ(_ tap: AudioObjectID, _ eq: [Int]?) { scaled[tap]?.eq = eq }
     func unscale(_ tap: AudioObjectID) {
         if live.removeValue(forKey: tap) != nil {
             removed.append(tap)
@@ -282,6 +283,60 @@ final class MixerTests: XCTestCase {
         f.procs = []
         m.read()
         XCTAssertEqual(m.folded, 0, "no processes, no fold")
+    }
+
+    // MARK: Per-app EQ
+
+    func testAnAppsOwnEQRunsInItsOwnTapAndIsSaved() {
+        let (f, m) = setup()
+        var saved: [MixerAppSetting] = []
+        m.onSave = { saved = $0 }
+        m.show()
+        XCTAssertTrue(f.scaled.isEmpty, "nothing set: nothing runs")
+        m.setEQ("com.apple.Music", .bassBoost)
+        XCTAssertEqual(f.scaled.values.first?.eq, EqPreset.bassBoost.gains)
+        XCTAssertEqual(f.scaled.values.first?.gain, 1, "full level, own EQ")
+        XCTAssertEqual(saved, [MixerAppSetting(bundleId: "com.apple.Music", level: 100, muted: false, eq: .bassBoost)])
+        m.setEQ("com.apple.Music", .vocal)
+        XCTAssertEqual(f.scaled.count, 1, "a new preset reloads, never remakes")
+        XCTAssertEqual(f.scaled.values.first?.eq, EqPreset.vocal.gains)
+        m.setEQ("com.apple.Music", .custom)
+        XCTAssertTrue(f.scaled.isEmpty, "Custom is no choice here: back to the system EQ, nothing runs")
+        XCTAssertEqual(saved, [])
+    }
+
+    func testOwnEQWithTheSystemEQ() {
+        let (f, m) = setup()
+        var excluded: [AudioObjectID] = []
+        m.onTaps = { excluded = $0 }
+        m.show()
+        let system = EqPreset.trebleBoost.gains!
+        m.setGlobalEQ(system)
+        XCTAssertTrue(f.scaled.isEmpty, "apps on the system EQ go through the global tap only")
+        m.setLevel("com.apple.Music", 0.5)
+        XCTAssertEqual(f.scaled.values.first?.eq, system, "a scaled app plays the system EQ in its own path")
+        XCTAssertEqual(excluded, [1], "and the global tap leaves it out: never twice")
+        m.setEQ("com.google.Chrome", .flat)
+        let chrome = f.scaled.values.first { $0.objects == [2, 3] }
+        XCTAssertEqual(chrome?.eq, EqPreset.flat.gains, "its own Flat beats the system EQ")
+        XCTAssertEqual(excluded, [1, 2, 3])
+        m.setGlobalEQ(nil)
+        XCTAssertNil(f.scaled.values.first { $0.objects == [1] }?.eq, "system EQ off follows")
+        XCTAssertEqual(f.scaled.values.first { $0.objects == [2, 3] }?.eq, EqPreset.flat.gains)
+    }
+
+    func testOwnEQWithMute() {
+        let (f, m) = setup()
+        m.show()
+        m.setEQ("com.apple.Music", .loudness)
+        m.toggle("com.apple.Music")
+        XCTAssertTrue(f.scaled.isEmpty, "muted: only the gain-0 tap")
+        XCTAssertEqual(f.live.count, 1)
+        m.toggle("com.apple.Music")
+        XCTAssertEqual(f.scaled.values.first?.eq, EqPreset.loudness.gains, "unmuted with its EQ")
+        m.reset("com.apple.Music")
+        XCTAssertTrue(f.scaled.isEmpty && f.live.isEmpty)
+        XCTAssertNil(m.prefs["com.apple.Music"])
     }
 
     // MARK: Remembered per app

@@ -1,5 +1,6 @@
 import AppKit
 import AudioToolbox
+import CAudioEQ
 import CoreAudio
 import Darwin
 import SwiftUI
@@ -126,7 +127,10 @@ public enum MixerText {
 
     /// An app needs the scaling tap only below full level and while not muted
     /// (a mute tap silences it already).
-    public static func needsScale(_ level: Float, muted: Bool) -> Bool { !muted && clamp(level) < 1 }
+    /// An app with its own EQ needs it too, so the global EQ never takes it as well.
+    public static func needsScale(_ level: Float, muted: Bool, ownEQ: Bool = false) -> Bool {
+        !muted && (clamp(level) < 1 || ownEQ)
+    }
 
     /// Most apps remembered (`settings.mixer.apps`); the core keeps the same cap.
     public static let maxSaved = 50
@@ -165,8 +169,11 @@ public protocol MixerSystem: AnyObject {
     /// A tap that silences these processes and plays them again to the
     /// output at `gain`; its id. Mute is this at gain 0: a tap's mute holds
     /// only while a running device reads the tap, so a bare tap muted nothing.
-    func scale(_ objects: [AudioObjectID], gain: Float) throws -> AudioObjectID
+    /// `eq`: dB per band run in the same tap path (the app's own EQ, or the
+    /// system EQ for an app with a tap); nil for none.
+    func scale(_ objects: [AudioObjectID], gain: Float, eq: [Int]?) throws -> AudioObjectID
     func setGain(_ tap: AudioObjectID, _ gain: Float)
+    func setEQ(_ tap: AudioObjectID, _ eq: [Int]?)
     func unscale(_ tap: AudioObjectID)
     /// Calls `changed` on the main queue when processes, the output or its volume change.
     func watch(_ changed: @escaping () -> Void)
@@ -177,7 +184,9 @@ public protocol MixerSystem: AnyObject {
 public struct AppPref: Equatable {
     public var level: Float = 1
     public var muted = false
-    public var isDefault: Bool { level >= 1 && !muted }
+    /// nil: the system EQ. A preset: the app's own, in its own tap path.
+    public var eq: EqPreset?
+    public var isDefault: Bool { level >= 1 && !muted && eq == nil }
 }
 
 @MainActor
@@ -208,6 +217,7 @@ public final class VolumeMixer: ObservableObject {
         var tap: AudioObjectID
         var objects: [AudioObjectID]
         var gain: Float
+        var eq: [Int]?
     }
     private let system: MixerSystem
     private let defaults: UserDefaults
@@ -259,7 +269,8 @@ public final class VolumeMixer: ObservableObject {
         prefs = prefs.filter { $0.key.hasPrefix("pid:") }
         order = order.filter { $0.hasPrefix("pid:") }
         for s in list where !s.bundleId.isEmpty {
-            prefs[s.bundleId] = AppPref(level: MixerText.clamp(Float(s.level) / 100), muted: s.muted)
+            prefs[s.bundleId] = AppPref(
+                level: MixerText.clamp(Float(s.level) / 100), muted: s.muted, eq: s.eq == .custom ? nil : s.eq)
             order.append(s.bundleId)
         }
         if readOnce { read() }
@@ -301,28 +312,33 @@ public final class VolumeMixer: ObservableObject {
         }
         if p.muted && live && taps[id] == nil {
             do {
-                taps[id] = Tap(tap: try system.scale(app.objects, gain: 0), objects: app.objects, gain: 0)
+                taps[id] = Tap(tap: try system.scale(app.objects, gain: 0, eq: nil), objects: app.objects, gain: 0)
             } catch {
                 fail(app.name, error)
                 p.muted = false
                 set(id, p, save: true)
             }
         }
-        let want = live && MixerText.needsScale(p.level, muted: p.muted)
+        let want = live && MixerText.needsScale(p.level, muted: p.muted, ownEQ: p.eq != nil)
         if let s = scalers[id], !want || remake || s.objects != app.objects {
             system.unscale(s.tap)
             scalers[id] = nil
         }
         guard want else { return }
         let gain = MixerText.gain(p.level)
+        let eq = p.eq?.gains ?? globalEQ
         if let s = scalers[id] {
             if s.gain != gain {
                 system.setGain(s.tap, gain)
                 scalers[id]?.gain = gain
             }
+            if s.eq != eq {
+                system.setEQ(s.tap, eq)
+                scalers[id]?.eq = eq
+            }
         } else {
             do {
-                scalers[id] = Tap(tap: try system.scale(app.objects, gain: gain), objects: app.objects, gain: gain)
+                scalers[id] = Tap(tap: try system.scale(app.objects, gain: gain, eq: eq), objects: app.objects, gain: gain, eq: eq)
             } catch {
                 fail(app.name, error, verb: "change the volume of")
             }
@@ -346,7 +362,7 @@ public final class VolumeMixer: ObservableObject {
         if !p.isDefault { order.append(id) }
         guard save else { return }
         let list = order.filter { !$0.hasPrefix("pid:") }.compactMap { id in
-            prefs[id].map { MixerAppSetting(bundleId: id, level: Int(($0.level * 100).rounded()), muted: $0.muted) }
+            prefs[id].map { MixerAppSetting(bundleId: id, level: Int(($0.level * 100).rounded()), muted: $0.muted, eq: $0.eq) }
         }
         saved = Array(list.suffix(MixerText.maxSaved))
         onSave?(saved)
@@ -374,7 +390,20 @@ public final class VolumeMixer: ObservableObject {
         change(id) { $0.level = l }
     }
 
-    /// Back to 100 %, unmuted; the saved entry goes.
+    /// An app's own EQ; nil goes back to the system EQ.
+    public func setEQ(_ id: String, _ preset: EqPreset?) { change(id) { $0.eq = preset == .custom ? nil : preset } }
+
+    /// The system EQ's bands while it runs (Utilities › Equalizer), else nil.
+    /// Apps with a tap of their own play it in that tap; the global tap leaves them out.
+    public private(set) var globalEQ: [Int]?
+
+    public func setGlobalEQ(_ bands: [Int]?) {
+        guard bands != globalEQ else { return }
+        globalEQ = bands
+        for app in apps where scalers[app.id] != nil { reconcile(app) }
+    }
+
+    /// Back to 100 %, unmuted, the system EQ; the saved entry goes.
     public func reset(_ id: String) { change(id, any: true) { $0 = AppPref() } }
 
     /// Told the processes with a mixer tap whenever that set changes (the equalizer leaves them out).
@@ -631,34 +660,15 @@ public final class CoreAudioMixer: MixerSystem {
     private struct Scaler {
         var aggregate: AudioObjectID
         var proc: AudioDeviceIOProcID
-        /// Written on the main thread, read by the IOProc: a plain aligned Float.
-        var gain: UnsafeMutablePointer<Float>
+        /// The C state the IOProc reads: gain and filter (`lneq`).
+        var eq: OpaquePointer
     }
     private var scalers: [AudioObjectID: Scaler] = [:]
 
-    /// Realtime: no allocation, lock or runtime call. Copies the tap's input
-    /// buffers to the output buffers times the gain, silence where there is none.
-    private static let scaleProc: AudioDeviceIOProc = { _, _, input, _, output, _, client in
-        guard let client else { return noErr }
-        let g = client.assumingMemoryBound(to: Float.self).pointee
-        let ins = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
-        let outs = UnsafeMutableAudioBufferListPointer(output)
-        // shortcut: buffers are paired in order as Float32; a device whose layout differs from the tap's stereo mix plays it unmatched.
-        for i in 0..<outs.count {
-            guard let o = outs[i].mData else { continue }
-            let on = Int(outs[i].mDataByteSize) / MemoryLayout<Float>.size
-            let dst = o.assumingMemoryBound(to: Float.self)
-            var n = 0
-            if i < ins.count, let src = ins[i].mData?.assumingMemoryBound(to: Float.self) {
-                n = min(on, Int(ins[i].mDataByteSize) / MemoryLayout<Float>.size)
-                for k in 0..<n { dst[k] = src[k] * g }
-            }
-            if n < on { (dst + n).update(repeating: 0, count: on - n) }
-        }
-        return noErr
-    }
+    /// Straight into C (`lneq_mix_ioproc`): no allocation, lock or runtime call.
+    private static let scaleProc: AudioDeviceIOProc = { d, n, i, it, o, ot, c in lneq_mix_ioproc(d, n, i, it, o, ot, c) }
 
-    public func scale(_ objects: [AudioObjectID], gain: Float) throws -> AudioObjectID {
+    public func scale(_ objects: [AudioObjectID], gain: Float, eq: [Int]?) throws -> AudioObjectID {
         guard #available(macOS 14.2, *) else { throw MixerError.unsupported }
         guard let out = outputDevice(), let outUID = Self.string(out, Self.address(kAudioDevicePropertyDeviceUID)) else {
             throw MixerError.refused(kAudioHardwareBadDeviceError)
@@ -684,38 +694,56 @@ public final class CoreAudioMixer: MixerSystem {
         ]
         var agg = AudioObjectID(kAudioObjectUnknown)
         status = AudioHardwareCreateAggregateDevice(desc as CFDictionary, &agg)
-        guard status == noErr, agg != kAudioObjectUnknown else {
+        guard status == noErr, agg != kAudioObjectUnknown, let e = lneq_new() else {
+            if agg != kAudioObjectUnknown { AudioHardwareDestroyAggregateDevice(agg) }
             AudioHardwareDestroyProcessTap(tap)
-            throw MixerError.refused(status)
+            throw MixerError.refused(status == noErr ? kAudioHardwareUnspecifiedError : status)
         }
-        let g = UnsafeMutablePointer<Float>.allocate(capacity: 1)
-        g.initialize(to: MixerText.clamp(gain))
+        lneq_set_gain(e, MixerText.clamp(gain))
+        Self.load(e, eq, rate: rate(agg))
         var proc: AudioDeviceIOProcID?
-        status = AudioDeviceCreateIOProcID(agg, Self.scaleProc, g, &proc)
+        status = AudioDeviceCreateIOProcID(agg, Self.scaleProc, UnsafeMutableRawPointer(e), &proc)
         if status == noErr, let proc {
             status = AudioDeviceStart(agg, proc)
             if status == noErr {
-                scalers[tap] = Scaler(aggregate: agg, proc: proc, gain: g)
+                scalers[tap] = Scaler(aggregate: agg, proc: proc, eq: e)
                 return tap
             }
             AudioDeviceDestroyIOProcID(agg, proc)
         }
         AudioHardwareDestroyAggregateDevice(agg)
         AudioHardwareDestroyProcessTap(tap)
-        g.deallocate()
+        lneq_free(e)
         throw MixerError.refused(status)
     }
 
-    public func setGain(_ tap: AudioObjectID, _ gain: Float) { scalers[tap]?.gain.pointee = MixerText.clamp(gain) }
+    private func rate(_ agg: AudioObjectID) -> Double {
+        Self.value(agg, Self.address(kAudioDevicePropertyNominalSampleRate), Float64(0)).flatMap { $0 > 0 ? $0 : nil } ?? 48000
+    }
+
+    /// nil or flat bands: the filter is skipped.
+    private static func load(_ e: OpaquePointer, _ eq: [Int]?, rate: Double) {
+        // shortcut: the rate is read when the tap is made or its EQ changes; a rate change in between keeps the old coefficients until then.
+        let c = EQMath.coefficients(eq ?? [], rate: rate)
+        c.withUnsafeBufferPointer { lneq_load(e, $0.baseAddress) }
+    }
+
+    public func setGain(_ tap: AudioObjectID, _ gain: Float) {
+        if let s = scalers[tap] { lneq_set_gain(s.eq, MixerText.clamp(gain)) }
+    }
+
+    public func setEQ(_ tap: AudioObjectID, _ eq: [Int]?) {
+        if let s = scalers[tap] { Self.load(s.eq, eq, rate: rate(s.aggregate)) }
+    }
 
     public func unscale(_ tap: AudioObjectID) {
         guard let s = scalers.removeValue(forKey: tap) else { return }
-        // Stop returns once the IOProc is no longer running, so the gain can go after it.
+        // Stop returns once the IOProc is no longer running, so its state can go after it.
         AudioDeviceStop(s.aggregate, s.proc)
         AudioDeviceDestroyIOProcID(s.aggregate, s.proc)
         AudioHardwareDestroyAggregateDevice(s.aggregate)
         destroyTap(tap)
-        s.gain.deallocate()
+        lneq_free(s.eq)
     }
 
     private func listen(
@@ -873,6 +901,7 @@ struct MixerRows: View {
                 .accessibilityLabel(Text(verbatim: "\(app.name) volume"))
             Text(verbatim: MixerText.percent(level)).nfont(.caption).monospacedDigit().foregroundStyle(NT.text2)
                 .frame(width: 32, alignment: .trailing)
+            eqMenu(app)
             if mixer.prefs[app.id] != nil {
                 IconButton(symbol: "arrow.counterclockwise", label: "Reset \(app.name)", size: NGlyph.small, frame: 22) {
                     mixer.reset(app.id)
@@ -883,6 +912,23 @@ struct MixerRows: View {
         .frame(minHeight: MacPane.stripHeight)
         .keySelected(selected == app.id)
         .accessibilityElement(children: .contain)
+    }
+
+    /// "System EQ" or one of the presets; the app's own plays in its own tap.
+    private func eqMenu(_ app: MixerApp) -> some View {
+        let own = mixer.prefs[app.id]?.eq
+        return Menu {
+            Button("System EQ") { mixer.setEQ(app.id, nil) }
+            ForEach(EqPreset.allCases.filter { $0 != .custom }, id: \.self) { p in
+                Button(p.title) { mixer.setEQ(app.id, p) }
+            }
+        } label: {
+            Image(systemName: "slider.horizontal.3").glyph(NGlyph.small)
+                .foregroundStyle(own == nil ? NT.text2 : NT.accentText)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help(own.map { "EQ: \($0.title)" } ?? "EQ: System")
+        .accessibilityLabel(Text(verbatim: "\(app.name) EQ, \(own?.title ?? "System")"))
     }
 
     private func muteButton(_ id: String, on: Bool, name: String) -> some View {
@@ -957,7 +1003,8 @@ final class StandInMixer: MixerSystem {
         micMuted = on
         return true
     }
-    func scale(_ objects: [AudioObjectID], gain: Float) throws -> AudioObjectID {
+    func setEQ(_ tap: AudioObjectID, _ eq: [Int]?) {}
+    func scale(_ objects: [AudioObjectID], gain: Float, eq: [Int]?) throws -> AudioObjectID {
         if refuse { throw MixerError.refused(-1) }
         nextTap += 1
         return nextTap

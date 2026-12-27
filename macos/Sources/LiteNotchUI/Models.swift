@@ -826,6 +826,8 @@ public struct MixerAppSetting: Codable, Equatable {
     /// 0...100 %.
     public var level: Int
     public var muted: Bool
+    /// nil: the system EQ.
+    public var eq: EqPreset? = nil
 }
 
 /// Keys in the open panel (`settings.keyboard`; the core repairs what is sent).

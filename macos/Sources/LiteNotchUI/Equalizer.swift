@@ -11,7 +11,8 @@ import SwiftUI
 // unmute a muted app), and a private aggregate device runs a C IOProc
 // (`lneq_ioproc`) that filters it and plays it to the output. Off, or flat,
 // none of it exists. Coefficients are computed here and handed over with
-// `lneq_load`. So apps below 100 % in the mixer play without the EQ.
+// `lneq_load`. Apps with a mixer tap play these bands in that tap instead
+// (`VolumeMixer.setGlobalEQ`).
 
 /// `settings.eq`; the core clamps it.
 public struct EqConfig: Codable, Equatable {
@@ -206,7 +207,7 @@ public final class Equalizer: ObservableObject {
 public enum EqualizerText {
     public static let failed = "Could not start the equalizer. " + MixerText.denied
     public static let tooOld = "The equalizer needs macOS 14.2 or later."
-    public static let mixerNote = "Apps below 100 % in the mixer play without it."
+    public static let mixerNote = "Apps set in the mixer play it in their own path."
 }
 
 /// Core Audio itself.

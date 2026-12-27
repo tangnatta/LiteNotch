@@ -1,6 +1,6 @@
 #!/bin/sh
-# make.sh <work dir> layers | still <seconds...> | video <out.mp4> | web <video.mp4>
-# The work dir holds everything generated; the repository is only written by `web`.
+# make.sh <work dir> layers | card | still <seconds...> | video <out.mp4> | web <video.mp4>
+# The work dir holds everything generated; the repository is only written by `web` and `card`.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd); repo=$(cd "$here/../../.." && pwd)
 mkdir -p "$1"; work=$(cd "$1" && pwd); cmd=$2; shift 2
@@ -17,12 +17,24 @@ layers) # the app's own views as 4x PNGs, built from HEAD in a throwaway worktre
     src="$work/src"; trap 'git -C "$repo" worktree remove --force "$src"' EXIT
     git -C "$repo" worktree add -q --detach "$src" HEAD
     git -C "$src" apply --3way "$here/app.patch"
-    cp "$here/VideoAssets.swift" "$src/macos/Sources/LiteNotchUI/"
+    cp "$here/VideoAssets.swift" "$here/CardShots.swift" "$src/macos/Sources/LiteNotchUI/"
     SDKROOT=${SDKROOT:-$(xcrun --sdk macosx --show-sdk-path)}; export SDKROOT
     swift build -c release --package-path "$src/macos" --product LiteNotchSnapshot
-    "$(swift build -c release --package-path "$src/macos" --show-bin-path)/LiteNotchSnapshot" --video \
+    cp "$(swift build -c release --package-path "$src/macos" --show-bin-path)/LiteNotchSnapshot" "$work/snapshot" # `card` uses it too
+    "$work/snapshot" --video \
         "$src/macos/Fixtures" "$work/ui" "$work/art.png" -AppleLocale en_GB -AppleLanguages '(en-GB)'
     echo "$(ls ui | wc -l) layers in $work/ui" ;;
+card) # assets/social-preview.png, the card GitHub shows for a shared link
+    cp /System/Library/Fonts/SFNSMono.ttf "$work/"
+    node run.mjs wall
+    CARD_WALL="$work/wall.png" "$work/snapshot" --video "$repo/macos/Fixtures" "$work/ui" "$work/art.png" \
+        -AppleLocale en_GB -AppleLanguages '(en-GB)'
+    node run.mjs card
+    mkdir -p "$repo/assets"
+    ffmpeg -loglevel error -y -i card.png -vf scale=1280:640:flags=lanczos,format=rgb24 -frames:v 1 small.png
+    [ "$(wc -c < small.png)" -lt 1000000 ] || { echo "over GitHub's 1 MB"; exit 1; }
+    cp small.png "$repo/assets/social-preview.png"
+    file "$repo/assets/social-preview.png"; wc -c < small.png ;;
 still) rm -f st/*; node run.mjs still "$@"; uv run -q --with pillow python sheet.py; echo "$work/sheet.jpg" ;;
 video)
     v=$(sed -n "s/^const VERSION='\(.*\)';/\1/p" film.js)

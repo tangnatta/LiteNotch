@@ -44,6 +44,35 @@ final class LyricsTests: XCTestCase {
         XCTAssertNil(LyricsText.current([LyricsView.Line(atMs: nil, text: "plain")], posMs: 5))
     }
 
+    /// Asked for (Dec 2026): a ♪ after the last line when enough song is left.
+    func testTheOutroShowsANoteAfterTheLastLine() {
+        let l1 = LyricsView.Line(atMs: 1_000, text: "one"), l2 = LyricsView.Line(atMs: 20_000, text: "two")
+        // Line by line: a guess 8 s after the last line starts.
+        XCTAssertEqual(
+            LyricsText.withOutro([l1, l2], durationMs: 60_000).last, LyricsView.Line(atMs: 28_000, text: ""))
+        // Exactly 5 s left still gets it; less does not.
+        XCTAssertEqual(LyricsText.withOutro([l1, l2], durationMs: 33_000).count, 3)
+        XCTAssertEqual(LyricsText.withOutro([l1, l2], durationMs: 32_999), [l1, l2])
+        // Unknown length, no lines, plain lyrics, an empty last line already: nothing added.
+        XCTAssertEqual(LyricsText.withOutro([l1, l2], durationMs: nil), [l1, l2])
+        XCTAssertEqual(LyricsText.withOutro([], durationMs: 60_000), [])
+        let plain = [LyricsView.Line(atMs: nil, text: "a")]
+        XCTAssertEqual(LyricsText.withOutro(plain, durationMs: 60_000), plain)
+        let ended = [l1, LyricsView.Line(atMs: 20_000, text: "")]
+        XCTAssertEqual(LyricsText.withOutro(ended, durationMs: 60_000), ended)
+        // Word timings: 1 s after the last word's end (start + 1.5 s).
+        var worded = l2
+        worded.words = [.init(atMs: 20_000, text: "two"), .init(atMs: 21_000, text: "more")]
+        XCTAssertEqual(LyricsText.withOutro([l1, worded], durationMs: 60_000).last?.atMs, 23_500)
+        // The ♪ becomes current once its time comes, not before.
+        let out = LyricsText.withOutro([l1, l2], durationMs: 60_000)
+        XCTAssertEqual(LyricsText.current(out, posMs: 27_999), 1)
+        XCTAssertEqual(LyricsText.current(out, posMs: 28_000), 2)
+        // With the intro too, both notes are there.
+        XCTAssertEqual(
+            LyricsText.withOutro(LyricsText.withIntro([l1, l2]), durationMs: 60_000).map(\.text), ["", "one", "two", ""])
+    }
+
     /// Asked for (Dec 2026): before the first line a ♪ stands where the
     /// current line goes, so the user sees the lyrics are working.
     func testTheIntroShowsANoteUntilTheFirstLine() throws {

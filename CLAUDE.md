@@ -1112,7 +1112,11 @@ what was Settings › Day, first in the section: two sections overlapped,
   was tried first; the user found the step to the first line looked off
   next to a gap's lit ♪), so the intro shows
   the lyrics are working; the first line then glides in as any other.
-  Shell only, no extra wake-up. Intro only: gaps between lines get no note
+  **Outro note** (asked for, Dec 2026, `withOutro`): a ♪ after the last
+  line, 1 s after the last word's end with word timings, else a guess 8 s
+  after the last line starts (a long last line may see it early), only
+  with 5 s of the song left and not when the lyrics end on an empty line.
+  Shell only, no extra wake-up. Gaps between lines get no note
   of their own, since the line end is not in the shell (`end_ms` is not
   sent) and LRC files already mark long gaps with an empty line, drawn the
   same. Tested (`LyricsTests`) and in an off-screen render; not seen in the

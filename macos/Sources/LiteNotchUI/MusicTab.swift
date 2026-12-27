@@ -158,6 +158,20 @@ enum LyricsText {
         return [LyricsView.Line(atMs: 0, text: "")] + lines
     }
 
+    /// A ♪ line after the last one, so the outro shows the lyrics are done,
+    /// not stuck. Word timings: 1 s after the last word's end (its start plus
+    /// `lastWordMs`); otherwise a guess, `outroGuessMs` after the last line
+    /// starts. Only with `outroMinMs` of the song left, and not when the
+    /// lyrics already end on an empty line.
+    static let outroGuessMs = 8000
+    static let outroMinMs = 5000
+    static func withOutro(_ lines: [LyricsView.Line], durationMs: Int?) -> [LyricsView.Line] {
+        guard let last = lines.last, let start = last.atMs, !last.text.isEmpty, let durationMs else { return lines }
+        let at = last.words.last.map { $0.atMs + lastWordMs + 1000 } ?? start + outroGuessMs
+        guard durationMs - at >= outroMinMs else { return lines }
+        return lines + [LyricsView.Line(atMs: at, text: "")]
+    }
+
     /// The song's position at wall time `nowMs`.
     static func position(_ m: MediaView, nowMs: Int) -> Int {
         let p = m.positionMs ?? 0
@@ -228,7 +242,7 @@ struct LyricsPage: View {
     @ViewBuilder private var words: some View {
         let l = vm.lyrics
         if let l, l.state == .synced, !l.lines.isEmpty {
-            let lines = LyricsText.withIntro(l.lines)
+            let lines = LyricsText.withOutro(LyricsText.withIntro(l.lines), durationMs: media.durationMs)
             TimelineView(ChangeSchedule(timesMs: snapshot ? [] : LyricsText.changeTimes(lines, media: media))) { ctx in
                 SyncedLyrics(
                     lines: lines, media: media,

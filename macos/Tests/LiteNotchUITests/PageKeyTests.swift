@@ -22,6 +22,15 @@ final class PageKeyTests: XCTestCase {
         return (bridge, model.primary)
     }
 
+    /// Reported (Dec 2026): clicking Next left the focus ring around it.
+    func testTheFocusRingShowsOnlyWhenAKeyMovedFocus() {
+        XCTAssertTrue(FocusRing.shows(focused: true, by: .keyDown))
+        XCTAssertFalse(FocusRing.shows(focused: true, by: .leftMouseDown))
+        XCTAssertFalse(FocusRing.shows(focused: true, by: .leftMouseUp))
+        XCTAssertFalse(FocusRing.shows(focused: true, by: nil))
+        XCTAssertFalse(FocusRing.shows(focused: false, by: .keyDown))
+    }
+
     func testKeysMapByCodeAndCharacter() {
         XCTAssertEqual(PageKeys.key(keyCode: kVK_UpArrow, characters: nil, flags: []), .up)
         XCTAssertEqual(PageKeys.key(keyCode: kVK_Return, characters: "\r", flags: []), .enter)

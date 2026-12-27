@@ -831,10 +831,20 @@ extension EnvironmentValues {
     @Entry var panelKeysOff = false
 }
 
+/// Whether a control that just took focus draws the ring: only when a key
+/// moved focus there. A click focuses the control too, and its ring then
+/// stood around Next until the view was rebuilt (reported, Dec 2026).
+enum FocusRing {
+    static func shows(focused: Bool, by event: NSEvent.EventType?) -> Bool {
+        focused && event == .keyDown
+    }
+}
+
 private struct KeyFocus<S: InsettableShape>: ViewModifier {
     let shape: S
     let action: () -> Void
     @FocusState private var focused: Bool
+    @State private var ring = false
     @Environment(\.panelKeysOff) private var off
     @Environment(\.isEnabled) private var enabled
 
@@ -846,8 +856,9 @@ private struct KeyFocus<S: InsettableShape>: ViewModifier {
                 .focusable(enabled)
                 .focused($focused)
                 .focusEffectDisabled()
+                .onChange(of: focused) { _, f in ring = FocusRing.shows(focused: f, by: NSApp.currentEvent?.type) }
                 .overlay(
-                    shape.strokeBorder(NT.accent, lineWidth: NB.focusRing).opacity(focused ? 1 : 0)
+                    shape.strokeBorder(NT.accent, lineWidth: NB.focusRing).opacity(ring ? 1 : 0)
                         .allowsHitTesting(false)
                 )
                 .onKeyPress(keys: [.space, .return]) { _ in

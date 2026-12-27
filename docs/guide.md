@@ -117,6 +117,13 @@ litenotch hooks status
 litenotch hooks uninstall --agent codex
 ```
 
+### Sessions
+
+**Agents › Sessions** lists every session, waiting ones first. Click one for
+its page: what it last did, and for Claude Code the conversation so far with
+**Copy as Markdown** (your prompts and its replies; tool calls left out), to
+start a new session with the same context.
+
 ### Permission requests
 
 - **Allow** waits a moment after a request appears, so a click already on
@@ -205,6 +212,19 @@ tab lists the largest `node_modules`, Rust `target` and SwiftPM `.build`
 folders in it. **Show** opens one in Finder; **Move to Trash** (two clicks)
 moves it, unless an agent is working in that project.
 
+**Volume mixer**: the output, the microphone, and a slider (0–120 %) and
+mute per app; apps that are silent now sit behind **Show all**. Levels and
+mutes are kept per app. Each app also has an EQ menu: **Same as all apps**,
+**Off**, or a preset.
+
+**Equalizer**: **All apps** is Off or one preset. Built-ins (Flat, Bass
+boost, Vocal, Treble boost, Loudness) cannot change; drag one and **Save as
+new preset**. Your own presets can be renamed, duplicated and deleted.
+On the graph, ← → pick a point and ↑ ↓ move it 1 dB. **Match loudness**
+(on by default) lowers a preset to Flat's loudness; a limiter at −1 dBTP
+always runs after it. The mixer and the Equalizer need the audio recording
+permission the first time; nothing is recorded.
+
 ## 5. Appearance
 
 All in **Settings › Look**. The defaults are the original look.
@@ -238,6 +258,7 @@ LiteNotch works without any permission. These optional features ask for one:
 | Keep awake with the lid closed | Your administrator password | Once each time LiteNotch starts. Turns itself off after 4, 8, 12 (default) or 24 hours with the lid closed or nobody at the Mac (**Settings › Keep awake › Lid mode ends after**). |
 | Clipboard shortcut | Accessibility | Only to paste for you. Without it, the item is copied. |
 | Notes | Control of Notes | Reads your notes; writes only what you edit, add or delete. |
+| Volume mixer (per-app volume, mute, EQ) and Equalizer | Audio recording | Nothing is recorded; macOS's audio taps ask for this permission. |
 | Usage limits for Claude Code / Claude Desktop | Keychain access to that app's sign-in | Only after **Connect**. See the [README](../README.md#privacy). |
 
 ### What stays on your Mac

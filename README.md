@@ -112,7 +112,9 @@ in the terminal.
 <img src="docs/preview/agents.gif" width="680" alt="Sessions from Claude Code and Codex, the waiting dot in the closed notch, and the limits of both on the usage page">
 
 **Sessions** lists every session, the ones waiting for you first, with what
-it last did and, when it finishes, how many files it changed. **Usage**
+it last did and, when it finishes, how many files it changed. A
+session's page shows the conversation so far, with **Copy as Markdown**
+to carry it into a new session (Claude Code). **Usage**
 shows tokens and an estimated cost per day, agent, model and project.
 **Limits in the notch** (Settings › Agents, off by default) puts two
 gauges in the closed notch while Claude Code, Claude Desktop or Codex is in
@@ -169,7 +171,13 @@ Reminders stand still while the screen is locked or the Mac sleeps.
 Turn on **Settings › Utilities** for a tab of small Mac tools:
 
 - **Sound**: pick the output and input device.
-- **Volume mixer**: the volume of each app making sound, and mute per app.
+- **Volume mixer**: a slider per app from 0 to 120 %, mute per app, the
+  output and the microphone. Each app's level and mute are remembered.
+- **Equalizer**: ten bands with built-in presets and your own, edited by
+  dragging points on a graph. One preset for all apps, and another (or Off)
+  for any app in the mixer. **Match loudness** (on by default) keeps a
+  preset from sounding louder than Flat, and a limiter always keeps the
+  output from clipping.
 - **Startup disk**, with battery health if you want it.
 - **Updates**: pending macOS updates and outdated Homebrew packages (read
   only; you get the command to copy).
@@ -184,7 +192,8 @@ overlay (Settings › Notch).
 
 <img src="docs/preview/shelf.gif" width="680" alt="The empty Shelf, then four files kept on it">
 
-Drag files onto the notch to keep them at hand, then drag them out where
+Drag files onto the notch to keep them at hand (the panel opens on the
+Shelf with a drop zone), then drag them out where
 you need them. The Shelf keeps a reference, not a copy, and follows a file
 that moves. Turn it on in **Settings › Utilities**.
 
@@ -283,7 +292,7 @@ optional features ask macOS for one:
 | Raising a session's terminal tab | Control of Terminal or iTerm2 |
 | Calendar | Full access to calendars |
 | Notes | Control of Notes |
-| Muting one app in the volume mixer | Audio recording (nothing is recorded; the mute uses the same system interface) |
+| Per-app volume, mute and EQ, and the Equalizer | Audio recording (nothing is recorded; they use the same system interface) |
 | Keep awake with the lid closed | Your password, once each time LiteNotch starts |
 | Usage limits for Claude Code or Claude Desktop | Keychain access to that app's sign-in |
 

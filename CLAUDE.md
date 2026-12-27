@@ -1793,7 +1793,7 @@ what was Settings › Day, first in the section: two sections overlapped,
   (`watch`), no polling. Unit-tested with the fake; not tried in the
   running app or with a real mic.
   **Per-app volume** (Dec 2026): a slider per app (`VolumeMixer.setLevel`,
-  `levels`, not saved). Below 100 % and not muted (`MixerText.needsScale`)
+  `levels`, kept as Remembered per app above). Away from 100 % and not muted (`MixerText.needsScale`)
   the app gets a muted private tap like Mute's, added to a private
   aggregate device whose main sub-device is the current output
   (`CoreAudioMixer.scale`, tap drift-compensated); a C IOProc copies the
@@ -1835,8 +1835,8 @@ what was Settings › Day, first in the section: two sections overlapped,
   meters BS.1770 loudness live before and after its EQ instead, which we
   chose not to do. Ten +6 dB bands give −7.2 dB (the overlapping peaks
   ripple above 6). Off: minus the largest boost, 0 with none (eqMac's
-  "Peak Limiter"). Either way the soft clipper below still runs last,
-  unconditionally: it is speaker protection, not a sound choice.
+  "Peak Limiter"). Either way the limiter and soft clipper (Protection chain
+  above) still run last, unconditionally: it is speaker protection, not a sound choice.
   Coefficients are computed in Swift (`EQMath.coefficients`) and
   handed over with `lneq_load`: two slots and an atomic index, no lock,
   allocation or runtime call on the audio thread (two loads within one
@@ -1848,7 +1848,7 @@ what was Settings › Day, first in the section: two sections overlapped,
   every process the mixer has a tap on (`VolumeMixer.onTaps`, restarting
   the EQ when that set changes). Tapping those again would play a scaled
   app twice and a muted one aloud. Instead an app with a tap of its own
-  plays the system EQ in that tap (see Per-app EQ); a muted one is silent
+  plays its EQ choice in that tap (see EQ presets and per-app EQ); a muted one is silent
   anyway. The Overview has no card for it (eight fill it). Refused,
   the page says why with the mixer's Open button. `EqualizerE2ETests`
   (skipped unless `LITENOTCH_EQ_E2E=1`): Dec 2026, a quiet `afplay`, the

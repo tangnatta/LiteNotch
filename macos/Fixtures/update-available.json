@@ -907,7 +907,7 @@
     }
   ],
   "update": {
-    "current": "0.2.13-beta",
+    "current": "0.2.14-beta",
     "status": "available",
     "latest": "0.3.0-beta",
     "url": "https://github.com/tangnatta/LiteNotch/releases/tag/v0.3.0-beta",

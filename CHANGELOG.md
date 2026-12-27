@@ -4,6 +4,58 @@ What changed in each release. The release workflow copies the section whose
 heading is the version (`## 0.2.4`) into the GitHub release notes, so add
 the section in the pull request that bumps the version in `Cargo.toml`.
 
+## 0.2.14-beta
+
+LiteNotch is now signed with a stable certificate when the release has
+one, so macOS keeps the permissions you gave it (Calendar, Accessibility,
+audio, control of Terminal) across updates. The first release signed this
+way asks once more.
+
+### New
+- **Utilities tab** (off by default, Settings › Utilities): an overview of
+  cards and a page per tool: sound devices, the volume mixer, the
+  equalizer, startup disk, pending updates, clean up, Downloads, build
+  folders and listening ports.
+- **Volume mixer**: a slider per app up to 120 %, mute per app, the output
+  and the microphone. Silent apps wait behind Show all, and each app's level
+  and mute are remembered.
+- **Equalizer**: ten bands with five built-in presets and your own, edited
+  on a graph (drag, or ← → and ↑ ↓). One preset for all apps, and Off or
+  another preset per app from the mixer. **Match loudness** (on by default)
+  keeps a preset as loud as Flat, and a limiter at −1 dBTP always keeps
+  the output from clipping.
+- **Shelf** (Settings › Utilities): drag files onto the notch to keep them
+  at hand; the panel opens on the Shelf with a drop zone while you drag.
+- **Session history**: a Claude Code session's page shows the conversation
+  so far, with Copy as Markdown to carry it into a new session.
+- **Lyrics** (Settings › Music): synced lyrics from lrclib.net beside the
+  song, filled word by word where the timing is known.
+- **Home layouts**: Classic, Cards, or your own grid of tiles and stacks.
+- **Volume and brightness** can show in the notch instead of macOS's
+  overlay.
+- **Settings search** and **Settings › Privacy**: every permission and
+  every request that goes out, in one place.
+- **Keyboard**: a shortcut opens the panel, arrows walk tabs and rows,
+  Return presses, Esc closes; a guided tour on first launch.
+
+### Improved
+- The tab bar puts Shelf before Wellness by default.
+- Limits in the notch follow the terminal tab or VS Code window in front,
+  not the whole app.
+- Utilities, Wellness and Settings scroll alike: past a page's end the
+  next swipe steps to the next one.
+- AppKit's AutoFill is off (no field takes passwords), which saves its
+  background service.
+
+### Fixed
+- Swipes keep working while the panel has the keyboard; only a text field
+  being typed in holds them.
+- A click in a panel opened by hovering now gives it the keyboard.
+- Closed-lid keep-awake restores sleep if its helper is stopped, and
+  offers Restore if it was killed.
+- A resumed track keeps its artwork after another app played.
+- Shrink in full screen works on Macs with a notch.
+
 ## 0.2.13-beta
 
 ### New

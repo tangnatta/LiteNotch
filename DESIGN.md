@@ -88,6 +88,15 @@ selected point in the accent, the others `text1`; the dB shows above a
 point only while it is dragged. Drag picks the nearest point; ← → and ↑ ↓
 come from `PageKeys`.
 
+`HistoryView` (`SessionPage.swift`, Dec 2026): a session's conversation,
+oldest first, opening at the bottom; a `captionStrong` `text3` name over
+each turn's `body` `text1`, tool calls one dimmed `caption` `text3` line.
+`ShelfDropZone` (`FileShelf.swift`): a still dashed outline in `accentText`
+on `NB.radiusTile` while files are dragged over the notch; no animation.
+The mixer's rows share one slider width and one trailing column
+(`MixerText.sliderWidth`): an app's slider runs to 120 % with a tick at
+100 %, the speaker and microphone use the first 100/120 of it.
+
 ## States
 
 The pill, icon, round, segmented, toggle and decision buttons share

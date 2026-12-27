@@ -11,8 +11,8 @@ contributions are bug fixes, tests, and small focused improvements.
 - **Ask first:** new features. Open an issue and describe the problem. The app
   is intentionally small, with a memory and CPU budget (idle ≤ 0.5 % CPU,
   ≤ 30 MB), so features that need polling, timers or new permissions need a
-  conversation. Things deliberately left out (file shelf,
-  listening ports) are listed in CLAUDE.md.
+  conversation. CLAUDE.md's "Not done yet" says what was
+  considered and left out.
 - **Security problems:** do not open a public issue; see [SECURITY.md](SECURITY.md).
 
 ## Set up

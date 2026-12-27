@@ -2844,6 +2844,17 @@ music 0.45 %, panel 0.70 % and 22 MB, island 0.35 %, glass 0.25 % and
 timer at 5.5 %; two repeats of each did not.) Glass is measured over a
 still desktop only, not over moving content.
 
+Release check for 0.2.14-beta (28 Dec 2026, this Mac with its lid shut on
+an external display, other apps in use): `calendarpanel` 0.10–0.15 %,
+`body` 0.05–0.10 %, `bodyclosed` 0.05–0.10 % CPU, all in budget, alone and
+side by side (an earlier run had them at 2.55, 3.00 and 1.15 %; not
+repeated, so a disturbed run, nothing to fix). Over alone, on this branch
+and equally on the docs branch before phase 5 was merged (so not phase 5):
+`notestyping` memory 45–48 MB (≤ 40; the known Core Animation buffers
+above), `notesbrowse` CPU 16.8–17.7 % (≤ 15) and `calendarpanel` memory
+44–45 MB (≤ 40; 38.8 MB side by side). Not fixed; the budgets are left as
+they are.
+
 A feature was removed for cost: bars that followed the music through a
 Core Audio tap cost about 3 % CPU and 7 MB while playing, against 0 % for
 the plain animation.

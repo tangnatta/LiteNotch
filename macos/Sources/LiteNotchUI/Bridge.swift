@@ -970,6 +970,8 @@ public final class PanelState: ObservableObject {
     private var pointerInside = false
     /// The panel was opened by files dragged over the notch, not yet dropped.
     var openedByFileDrag = false
+    /// Files are over the notch now: the Shelf draws its drop zone.
+    @Published public private(set) var fileDragging = false
     private var hoverWork: DispatchWorkItem?
     private var wasOpen = false
     /// When the panel was last opened by hovering (see `stripClicked`).
@@ -1448,6 +1450,7 @@ public final class PanelState: ObservableObject {
     @discardableResult
     public func fileDragEntered() -> Bool {
         guard view?.settings.shelf.enabled == true else { return false }
+        if !fileDragging { fileDragging = true }
         if !expanded {
             openedByFileDrag = true
             open(landing: false)
@@ -1458,6 +1461,7 @@ public final class PanelState: ObservableObject {
 
     /// The drag left without a drop: a panel it opened closes as after a hover.
     public func fileDragExited() {
+        fileDragging = false
         guard openedByFileDrag else { return }
         openedByFileDrag = false
         hoverChanged(false)
@@ -1468,6 +1472,7 @@ public final class PanelState: ObservableObject {
     @discardableResult
     public func filesDropped(_ urls: [URL]) -> Int {
         openedByFileDrag = false
+        fileDragging = false
         guard view?.settings.shelf.enabled == true, let store = app?.shelf else { return 0 }
         let n = store.add(urls)
         if n > 0 { app?.tourEvent(.fileDropped) }

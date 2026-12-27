@@ -265,14 +265,22 @@ final class ShelfTests: XCTestCase {
         XCTAssertTrue(p.fileDragEntered())
         XCTAssertTrue(p.expanded)
         XCTAssertEqual(p.tab, .shelf)
+        XCTAssertTrue(p.fileDragging, "the drop zone shows while files are over the notch")
         XCTAssertEqual(p.filesDropped([try file("a"), URL(string: "https://example.com")!]), 1)
+        XCTAssertFalse(p.fileDragging)
         XCTAssertEqual(model.shelf?.items.count, 1)
         XCTAssertFalse(p.openedByFileDrag)
+    }
+
+    @MainActor func testTheDropZoneDrawsOffscreen() {
+        let r = ImageRenderer(content: ShelfDropZone().frame(width: 300, height: 180))
+        XCTAssertNotNil(r.nsImage)
     }
 
     func testWithTheShelfOffADragIsRefusedAndNothingOpens() throws {
         let (model, p) = try panel(shelfOn: false)
         XCTAssertFalse(p.fileDragEntered())
+        XCTAssertFalse(p.fileDragging)
         XCTAssertFalse(p.expanded)
         XCTAssertEqual(p.filesDropped([try file("a")]), 0)
         XCTAssertEqual(model.shelf?.items.count, 0)
@@ -285,6 +293,7 @@ final class ShelfTests: XCTestCase {
         XCTAssertTrue(p.openedByFileDrag)
         p.fileDragExited()
         XCTAssertFalse(p.openedByFileDrag)
+        XCTAssertFalse(p.fileDragging)
         XCTAssertTrue(p.expanded, "not at once: the pointer may come back")
         let end = Date().addingTimeInterval(5)
         while p.expanded && Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.02)) }

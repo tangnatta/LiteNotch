@@ -296,9 +296,24 @@ struct ShelfTab: View {
             }
         } else if let store = model.app?.shelf {
             ShelfPane(store: store, keyRow: model.listSelection, armed: model.deleteArmed)
+                .overlay { if model.fileDragging { ShelfDropZone() } }
         } else {
             EmptyState(symbol: "tray", title: "Not available", hint: "")
         }
+    }
+}
+
+/// Where files land while they are dragged over the notch; still, no animation.
+struct ShelfDropZone: View {
+    var body: some View {
+        squircle(NB.radiusTile)
+            .strokeBorder(NT.accentText, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+            .background(squircle(NB.radiusTile).fill(NB.control))
+            .overlay {
+                Label("Drop to add to Shelf", systemImage: "tray.and.arrow.down")
+                    .nfont(.body).foregroundStyle(NT.text1)
+            }
+            .allowsHitTesting(false)
     }
 }
 

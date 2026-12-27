@@ -1790,7 +1790,7 @@ what was Settings › Day, first in the section: two sections overlapped,
   are kept at hand. All of it is the shell's (`FileShelf.swift`); the core
   keeps only the choice. A drag carrying file URLs over the shape
   (`NotchHostingView`'s dragging methods, `.fileURL` added to SwiftUI's own
-  registered types) opens the panel on the Shelf (`PanelState.fileDragEntered`);
+  registered types) opens the panel on the Shelf (`PanelState.fileDragEntered`), which draws a still dashed drop zone ("Drop to add to Shelf", `ShelfDropZone`, `fileDragging`) until the drop or the drag leaves; no animation, so it costs nothing while held;
   a drop anywhere on the open panel adds them (`filesDropped`); text, web
   links and Home's tile drags go to SwiftUI as before; with the Shelf off a
   file drag is refused and nothing opens. A drag that leaves without

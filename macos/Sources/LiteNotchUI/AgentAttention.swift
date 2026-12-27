@@ -43,11 +43,45 @@ public enum AgentAttention {
     }
 }
 
+/// VS Code has no tab or device to ask, but its window title names the
+/// workspace folder (`● file.rs — LiteNotch — Visual Studio Code` by
+/// default, other separators with a custom `window.title`).
+public enum EditorWindow {
+    public static let apps: Set<String> = ["com.microsoft.VSCode", "com.microsoft.VSCodeInsiders"]
+
+    /// The folder `title` names among `projects` (the live sessions' folder
+    /// names), else `""`: a window known to be none of theirs.
+    public static func folder(in title: String, projects: [String]) -> String {
+        var parts = [title]
+        for sep in [" — ", " – ", " - ", " | ", " · "] { parts = parts.flatMap { $0.components(separatedBy: sep) } }
+        let names = Set(parts.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "●• ").union(.whitespaces)) })
+        return projects.first { !$0.isEmpty && names.contains($0) } ?? ""
+    }
+
+    /// The focused window's title of the front `bundleId`, only when
+    /// Accessibility is already allowed (never asks).
+    static func frontTitle(bundleId: String) -> String? {
+        guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication,
+            app.bundleIdentifier == bundleId
+        else { return nil }
+        let ax = AXUIElementCreateApplication(app.processIdentifier)
+        var window: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(ax, kAXFocusedWindowAttribute as CFString, &window) == .success,
+            let window, CFGetTypeID(window) == AXUIElementGetTypeID()
+        else { return nil }
+        var title: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(window as! AXUIElement, kAXTitleAttribute as CFString, &title) == .success
+        else { return nil }
+        return title as? String
+    }
+}
+
 /// Clears the dot for sessions whose terminal window the user brings forward.
 public final class AgentAttentionObserver {
     private weak var model: AppModel?
     private let frontmost: () -> String?
     private let frontTTY: (String, @escaping (String?) -> Void) -> Void
+    private let frontTitle: (String) -> String?
     private var cancellables: Set<AnyCancellable> = []
     private var observer: NSObjectProtocol?
 
@@ -55,16 +89,19 @@ public final class AgentAttentionObserver {
         self.init(
             model: model,
             frontmost: { NSWorkspace.shared.frontmostApplication?.bundleIdentifier },
-            frontTTY: TerminalWindow.frontTTY(bundleId:done:))
+            frontTTY: TerminalWindow.frontTTY(bundleId:done:),
+            frontTitle: EditorWindow.frontTitle(bundleId:))
     }
 
     init(
         model: AppModel, frontmost: @escaping () -> String?,
-        frontTTY: @escaping (String, @escaping (String?) -> Void) -> Void
+        frontTTY: @escaping (String, @escaping (String?) -> Void) -> Void,
+        frontTitle: @escaping (String) -> String? = { _ in nil }
     ) {
         self.model = model
         self.frontmost = frontmost
         self.frontTTY = frontTTY
+        self.frontTitle = frontTitle
     }
 
     deinit { stop() }
@@ -113,11 +150,22 @@ public final class AgentAttentionObserver {
     /// The usage gauges follow the front tab: tell the core its device.
     /// Without an answer the core keeps the app-level rule.
     func askFrontTab(_ bundleId: String?) {
+        if let bundleId, EditorWindow.apps.contains(bundleId) { return askFrontWindow(bundleId) }
         guard let bundleId, AgentAttention.wantsFrontTab(bundleId, in: model?.view) else { return }
         frontTTY(bundleId) { [weak self] tty in
             guard let self, let tty, TerminalWindow.validTTY(tty), self.frontmost() == bundleId else { return }
             self.model?.send(.frontApp(bundleId: bundleId, tty: tty))
         }
+    }
+
+    /// VS Code: the folder its focused window names, matched against its
+    /// live sessions. No title (no Accessibility) leaves the app-level rule.
+    /// Switching windows while it stays in front is not noticed.
+    func askFrontWindow(_ bundleId: String) {
+        let projects =
+            model?.view?.agents.sessions.filter { $0.app == bundleId && $0.status != .ended }.map(\.project) ?? []
+        guard !projects.isEmpty, let title = frontTitle(bundleId) else { return }
+        model?.send(.frontApp(bundleId: bundleId, window: EditorWindow.folder(in: title, projects: projects)))
     }
 
     public func stop() {

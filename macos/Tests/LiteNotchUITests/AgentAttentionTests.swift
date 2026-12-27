@@ -171,7 +171,7 @@ final class AgentAttentionTests: XCTestCase {
                 }))
         XCTAssertEqual(
             ShellCommand.frontApp(bundleId: terminal, tty: "ttys001").encode(),
-            #"{"bundle_id":"com.apple.Terminal","cmd":"front_app","tty":"ttys001"}"#)
+            #"{"bundle_id":"com.apple.Terminal","cmd":"front_app","tty":"ttys001","window":null}"#)
     }
 
     func testNothingHappensWithoutADotOrForAnUnrelatedApp() throws {
@@ -334,5 +334,41 @@ final class AgentAttentionTests: XCTestCase {
             done.fulfill()
         }
         wait(for: [done], timeout: 2)
+    }
+
+    // MARK: Usage gauges follow the front VS Code window
+
+    func testTheFolderIsReadFromVSCodesWindowTitle() {
+        let p = ["LiteNotch", "api"]
+        XCTAssertEqual(EditorWindow.folder(in: "state.rs — LiteNotch — Visual Studio Code", projects: p), "LiteNotch")
+        XCTAssertEqual(EditorWindow.folder(in: "● state.rs — api — Visual Studio Code", projects: p), "api", "dirty")
+        XCTAssertEqual(EditorWindow.folder(in: "Welcome — Visual Studio Code", projects: p), "", "no folder open")
+        XCTAssertEqual(EditorWindow.folder(in: "api | main.rs", projects: p), "api", "custom title")
+        XCTAssertEqual(EditorWindow.folder(in: "LiteNotch-old — Code", projects: p), "", "not a prefix match")
+        XCTAssertEqual(EditorWindow.folder(in: "x", projects: [""]), "")
+    }
+
+    func testTheFrontVSCodeWindowsFolderIsSentAndNothingWithoutATitle() throws {
+        let code = "com.microsoft.VSCode"
+        let sessions = [session("LiteNotch", .working, app: code), session("api", .working, app: code)]
+        let windows: (MockBridge) -> [String?] = { b in
+            b.sentObjects.filter { $0["cmd"] as? String == "front_app" }.map { $0["window"] as? String }
+        }
+        for (title, sent) in [("a — api — Visual Studio Code", ["api"]), ("notes — Visual Studio Code", [""])] {
+            let (model, bridge) = try make(sessions, waiting: false)
+            let o = AgentAttentionObserver(
+                model: model, frontmost: { code }, frontTTY: { _, _ in XCTFail("not a terminal") },
+                frontTitle: { _ in title })
+            o.askFrontTab(code)
+            XCTAssertEqual(windows(bridge), sent, title)
+        }
+        // No Accessibility (no title), or no live session there: nothing sent.
+        let (model, bridge) = try make(sessions, waiting: false)
+        AgentAttentionObserver(model: model, frontmost: { code }, frontTTY: { _, _ in }, frontTitle: { _ in nil })
+            .askFrontTab(code)
+        let (model2, bridge2) = try make([session("api", .ended, app: code)], waiting: false)
+        AgentAttentionObserver(model: model2, frontmost: { code }, frontTTY: { _, _ in }, frontTitle: { _ in "api" })
+            .askFrontTab(code)
+        XCTAssertEqual(windows(bridge) + windows(bridge2), [])
     }
 }

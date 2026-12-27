@@ -600,6 +600,7 @@ fn main() {
         Input::Command(Command::FrontApp {
             bundle_id: Some("com.anthropic.claudefordesktop".into()),
             tty: None,
+            window: None,
         }),
         T0,
     );
@@ -627,6 +628,7 @@ fn main() {
             Input::Command(Command::FrontApp {
                 bundle_id: Some("com.anthropic.claudefordesktop".into()),
                 tty: None,
+                window: None,
             }),
         ] {
             core.apply(input, T0);
@@ -657,6 +659,7 @@ fn main() {
         Input::Command(Command::FrontApp {
             bundle_id: Some("com.google.antigravity".into()),
             tty: None,
+            window: None,
         }),
         T0,
     );

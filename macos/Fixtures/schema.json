@@ -524,6 +524,7 @@
     ]
   },
   "mixer_max_apps": 50,
+  "mixer_max_level": 120,
   "sounds": [
     "Basso",
     "Blow",

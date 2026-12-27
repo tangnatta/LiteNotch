@@ -1732,6 +1732,22 @@ what was Settings › Day, first in the section: two sections overlapped,
   left out of the global tap. A preset needs a per-app tap even at 100 %
   (`needsScale(ownEQ:)`), so the global tap never takes it twice. All apps
   Off and every app on Same or Off at 100 %, unmuted: nothing runs.
+  **Up to 120 %, one slider column** (Dec 2026, the user's asks): an app's
+  slider runs 0–120 % with a tick at 100 % (`MixerText.levelMax`; the core
+  keeps `MIXER_MAX_LEVEL` = 120, a saved 150 loads as 120). The level →
+  gain mapping is unchanged (squared: 1.44, about +3 dB at the top). 100 %
+  still makes no tap; any other level does. The speaker and microphone
+  stay 0–100 % (hardware volumes), drawn on the first 100/120 of the same
+  column so 20 % sits at the same x on every row. Every row has the same
+  slider width (`MixerText.sliderWidth`) and the same trailing room (EQ
+  menu and Reset, kept empty where absent), so a long name is cut instead
+  of narrowing its slider (`testEverySliderSitsInTheSameColumn`, a hosted
+  window, `SliderFrames`). **Limiter**: every C path (global EQ and each
+  app's) runs EQ, then gain, then `lneq_soft_clip` last: unity for |x| ≤
+  0.9, above it 0.9 + 0.1·tanh((|x|−0.9)/0.1), bounded by 1, monotonic,
+  NaN to 0, no allocation or lock. Always on (speaker protection: a boost
+  or a level over 100 % must never send past full scale); at worst the
+  loudest peaks are softened.
   **Silent apps** (Dec 2026): every app with a Core Audio process object is
   listed (`VolumeMixer.apps`), not only those playing, so Spotify can be set
   before Play. Playing, tapped or set apps sit above a "Show all (N silent)"

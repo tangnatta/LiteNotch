@@ -1,4 +1,5 @@
 import AppKit
+import CAudioEQ
 import CoreAudio
 import SwiftUI
 import XCTest
@@ -376,6 +377,104 @@ final class MixerTests: XCTestCase {
         XCTAssertNil(m.prefs["com.apple.Music"])
     }
 
+    // MARK: Up to 120 %
+
+    func testAnAppGoesTo120PercentAndNoFurther() {
+        XCTAssertEqual(MixerText.clampLevel(1.5), 1.2)
+        XCTAssertEqual(MixerText.clampLevel(-1), 0)
+        XCTAssertEqual(MixerText.clampLevel(.nan), 0)
+        XCTAssertEqual(MixerText.gain(1.2), 1.44, accuracy: 1e-6, "+3.2 dB at the top")
+        XCTAssertEqual(MixerText.gain(9), 1.44, accuracy: 1e-6)
+        XCTAssertEqual(MixerText.percent(1.2), "120%")
+        let (f, m) = setup()
+        m.show()
+        m.setLevel("com.apple.Music", 1)
+        XCTAssertTrue(f.scaled.isEmpty, "100 %: no tap at all")
+        m.setLevel("com.apple.Music", 1.7)
+        XCTAssertEqual(m.level("com.apple.Music"), 1.2)
+        XCTAssertEqual(f.scaled.values.first?.gain ?? 0, 1.44, accuracy: 1e-6, "above 100 %: a tap")
+        XCTAssertTrue(MixerText.needsScale(1.1, muted: false))
+        XCTAssertFalse(MixerText.needsScale(1, muted: false))
+        m.setLevel("com.apple.Music", 1)
+        XCTAssertTrue(f.scaled.isEmpty, "back at 100 %: gone")
+    }
+
+    func testASaved150LoadsAs120() {
+        let (f, m) = setup()
+        m.load([MixerAppSetting(bundleId: "com.apple.Music", level: 150, muted: false)])
+        m.show()
+        XCTAssertEqual(m.level("com.apple.Music"), 1.2)
+        XCTAssertEqual(f.scaled.values.first?.gain ?? 0, 1.44, accuracy: 1e-6)
+    }
+
+    /// The limiter: unity up to 0.9, never past 1, never turning back.
+    func testTheSoftClip() {
+        for x in stride(from: -0.9 as Float, through: 0.9, by: 0.01) { XCTAssertEqual(lneq_soft_clip(x), x) }
+        var last = lneq_soft_clip(-100)
+        for x in stride(from: -100 as Float, through: 100, by: 0.05) {
+            let y = lneq_soft_clip(x)
+            XCTAssertLessThanOrEqual(abs(y), 1)
+            XCTAssertGreaterThanOrEqual(y, last, "monotonic at \(x)")
+            last = y
+        }
+        XCTAssertLessThanOrEqual(lneq_soft_clip(.infinity), 1)
+        XCTAssertEqual(lneq_soft_clip(.nan), 0, "NaN is silence")
+    }
+
+    /// A full-scale sine through Bass boost at 120 % through the real IOProc stays inside full scale.
+    func testBassBoostAt120PercentStaysInsideFullScale() throws {
+        let e = try XCTUnwrap(lneq_new())
+        defer { lneq_free(e) }
+        EQMath.coefficients(EqPreset.bassBoost.gains, rate: 48000).withUnsafeBufferPointer { lneq_load(e, $0.baseAddress) }
+        lneq_set_gain(e, MixerText.gain(1.2))
+        let n = 4800
+        var input = (0..<n * 2).map { i in Float(sin(Double(i / 2) * 2 * .pi * 64 / 48000)) }
+        var output = [Float](repeating: 0, count: n * 2)
+        var peak: Float = 0
+        input.withUnsafeMutableBytes { inBytes in
+            output.withUnsafeMutableBytes { outBytes in
+                var inList = AudioBufferList(
+                    mNumberBuffers: 1,
+                    mBuffers: AudioBuffer(mNumberChannels: 2, mDataByteSize: UInt32(inBytes.count), mData: inBytes.baseAddress))
+                var outList = AudioBufferList(
+                    mNumberBuffers: 1,
+                    mBuffers: AudioBuffer(mNumberChannels: 2, mDataByteSize: UInt32(outBytes.count), mData: outBytes.baseAddress))
+                for _ in 0..<4 { _ = lneq_mix_ioproc(0, nil, &inList, nil, &outList, nil, UnsafeMutableRawPointer(e)) }
+            }
+        }
+        peak = output.map(abs).max() ?? 0
+        XCTAssertLessThanOrEqual(peak, 1)
+        XCTAssertGreaterThan(peak, 0.85, "still loud")
+    }
+
+    // MARK: One slider column
+
+    /// Reported: the slider's width followed the app's name. Every row's now starts at the same x, as wide.
+    func testEverySliderSitsInTheSameColumn() throws {
+        let (f, m) = setup()
+        f.app(40, "com.example.long", "An app with a remarkably long name that goes on and on")
+        f.procs.append(AudioProcess(object: 9, pid: 40, bundleID: "com.example.long", playing: true))
+        m.setLevel("com.apple.Music", 0.5)
+        m.show()
+        SliderFrames.byRow = [:]
+        let host = NSHostingView(rootView: MixerRows(mixer: m, selected: nil).frame(width: 420).environment(\.colorScheme, .dark))
+        host.frame = NSRect(x: 0, y: 0, width: 420, height: 400)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: true)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        let short = try XCTUnwrap(SliderFrames.byRow["com.apple.Music"])
+        let long = try XCTUnwrap(SliderFrames.byRow["com.example.long"])
+        XCTAssertEqual(short.width, MixerText.sliderWidth, accuracy: 0.5)
+        XCTAssertEqual(long.width, short.width, accuracy: 0.5)
+        XCTAssertEqual(long.minX, short.minX, accuracy: 0.5, "the same x for a short and a long name")
+        let out = try XCTUnwrap(SliderFrames.byRow[MixerText.outputRow])
+        let mic = try XCTUnwrap(SliderFrames.byRow[MixerText.inputRow])
+        XCTAssertEqual(out.minX, short.minX, accuracy: 0.5, "the speaker too")
+        XCTAssertEqual(mic.minX, short.minX, accuracy: 0.5, "and the microphone")
+        window.contentView = nil
+    }
+
     // MARK: Remembered per app
 
     func testChoicesAreSavedByBundleIDNewestLast() {
@@ -614,7 +713,7 @@ final class MixerTests: XCTestCase {
         XCTAssertEqual(MixerText.gain(0), 0)
         XCTAssertEqual(MixerText.gain(1), 1)
         XCTAssertEqual(MixerText.gain(0.5), 0.25)
-        XCTAssertEqual(MixerText.gain(2), 1)
+        XCTAssertEqual(MixerText.gain(2), 1.44, accuracy: 1e-6, "clamped at 120 %")
         XCTAssertEqual(MixerText.gain(-1), 0)
         XCTAssertEqual(MixerText.gain(.nan), 0)
         XCTAssertTrue(MixerText.needsScale(0, muted: false), "0 % is a silent scale, not a mute")

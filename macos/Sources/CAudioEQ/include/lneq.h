@@ -29,6 +29,9 @@ void lneq_run(lneq *e, float *buf, uint32_t frames, uint32_t channels, uint32_t 
 /// Off the audio thread: the gain `lneq_mix_ioproc` plays at (the volume
 /// mixer's level; 0 mutes).
 void lneq_set_gain(lneq *e, float gain);
+/// The limiter on every path: unity for |x| <= 0.9, above it a tanh knee that
+/// never reaches 1; monotonic, no allocation or lock.
+float lneq_soft_clip(float x);
 /// The IOProc; its client data is an `lneq *`.
 OSStatus lneq_ioproc(AudioObjectID device, const AudioTimeStamp *now, const AudioBufferList *input,
                      const AudioTimeStamp *inputTime, AudioBufferList *output, const AudioTimeStamp *outputTime,

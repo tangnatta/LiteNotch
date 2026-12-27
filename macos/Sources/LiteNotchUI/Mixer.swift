@@ -116,20 +116,31 @@ public enum MixerText {
 
     public static func clamp(_ v: Float) -> Float { v.isFinite ? min(max(v, 0), 1) : 0 }
 
-    public static func percent(_ v: Float) -> String { "\(Int((clamp(v) * 100).rounded()))%" }
+    /// An app's level goes to 120 % (+3 dB at the top); the speaker and the
+    /// microphone are hardware volumes and stop at 100 %.
+    public static let levelMax: Float = 1.2
+    public static func clampLevel(_ v: Float) -> Float { v.isFinite ? min(max(v, 0), levelMax) : 0 }
+
+    public static func percent(_ v: Float) -> String { "\(Int((clampLevel(v) * 100).rounded()))%" }
 
     /// A slider level to an amplitude gain: squared, so the slider's middle
-    /// sounds about half as loud rather than barely quieter.
+    /// sounds about half as loud rather than barely quieter; 120 % is 1.44.
     public static func gain(_ level: Float) -> Float {
-        let l = clamp(level)
+        let l = clampLevel(level)
         return l * l
     }
+
+    /// Every row's slider is this wide, so a level sits at the same x on each.
+    static let sliderWidth: CGFloat = 96
+    static let space = "mixerRows"
+    /// After the percent, an app row has its EQ menu and Reset; the other rows keep the room empty.
+    static let trailing: CGFloat = eqColumn + NSpace.m + 22
 
     /// An app needs the scaling tap only below full level and while not muted
     /// (a mute tap silences it already).
     /// An app with its own EQ needs it too, so the global EQ never takes it as well.
     public static func needsScale(_ level: Float, muted: Bool, ownEQ: Bool = false) -> Bool {
-        !muted && (clamp(level) < 1 || ownEQ)
+        !muted && (clampLevel(level) != 1 || ownEQ)
     }
 
     /// The EQ menu's width on an app's row.
@@ -190,7 +201,7 @@ public struct AppPref: Equatable {
     /// `same`: all apps' preset. `off`: left out of all apps' EQ. A preset
     /// id: its own, in its own tap path, following edits to that preset.
     public var eq: String = EqLibrary.same
-    public var isDefault: Bool { level >= 1 && !muted && eq == EqLibrary.same }
+    public var isDefault: Bool { level == 1 && !muted && eq == EqLibrary.same }
     /// An EQ that needs a tap of its own: a preset.
     var ownEQ: Bool { eq != EqLibrary.same && eq != EqLibrary.off }
 }
@@ -248,8 +259,8 @@ public final class VolumeMixer: ObservableObject {
 
     /// App ids set to muted.
     public var muted: Set<String> { Set(prefs.filter { $0.value.muted }.keys) }
-    /// Each app's own level, 0...1, for the apps not at 100 %.
-    public var levels: [String: Float] { prefs.compactMapValues { $0.level < 1 ? $0.level : nil } }
+    /// Each app's own level, 0...1.2, for the apps not at 100 %.
+    public var levels: [String: Float] { prefs.compactMapValues { $0.level != 1 ? $0.level : nil } }
 
     /// The page or its card came on screen.
     public func show() {
@@ -275,7 +286,7 @@ public final class VolumeMixer: ObservableObject {
         prefs = prefs.filter { $0.key.hasPrefix("pid:") }
         order = order.filter { $0.hasPrefix("pid:") }
         for s in list where !s.bundleId.isEmpty {
-            prefs[s.bundleId] = AppPref(level: MixerText.clamp(Float(s.level) / 100), muted: s.muted, eq: s.eq)
+            prefs[s.bundleId] = AppPref(level: MixerText.clampLevel(Float(s.level) / 100), muted: s.muted, eq: s.eq)
             order.append(s.bundleId)
         }
         if readOnce { read() }
@@ -393,7 +404,7 @@ public final class VolumeMixer: ObservableObject {
 
     /// Set an app's level; the scaling tap comes and goes with it.
     public func setLevel(_ id: String, _ v: Float) {
-        let l = MixerText.clamp(v)
+        let l = MixerText.clampLevel(v)
         change(id) { $0.level = l }
     }
 
@@ -730,7 +741,7 @@ public final class CoreAudioMixer: MixerSystem {
             AudioHardwareDestroyProcessTap(tap)
             throw MixerError.refused(status == noErr ? kAudioHardwareUnspecifiedError : status)
         }
-        lneq_set_gain(e, MixerText.clamp(gain))
+        lneq_set_gain(e, min(max(gain, 0), MixerText.gain(MixerText.levelMax)))
         Self.load(e, eq, rate: rate(agg))
         var proc: AudioDeviceIOProcID?
         status = AudioDeviceCreateIOProcID(agg, Self.scaleProc, UnsafeMutableRawPointer(e), &proc)
@@ -760,7 +771,7 @@ public final class CoreAudioMixer: MixerSystem {
     }
 
     public func setGain(_ tap: AudioObjectID, _ gain: Float) {
-        if let s = scalers[tap] { lneq_set_gain(s.eq, MixerText.clamp(gain)) }
+        if let s = scalers[tap] { lneq_set_gain(s.eq, min(max(gain, 0), MixerText.gain(MixerText.levelMax))) }
     }
 
     public func setEQ(_ tap: AudioObjectID, _ eq: [Int]?) {
@@ -864,6 +875,7 @@ struct MixerRows: View {
                 .frame(minHeight: MacPane.stripHeight)
             }
         }
+        .coordinateSpace(name: MixerText.space)
         .onAppear { mixer.show() }
         .onDisappear { mixer.hide() }
     }
@@ -875,14 +887,17 @@ struct MixerRows: View {
                 Text(verbatim: "Output").nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
                 if let n = mixer.outputName { Text(verbatim: n).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1) }
             }
-            .fixedSize()
             Spacer(minLength: NSpace.m)
             if let v = mixer.volume {
                 Slider(value: Binding(get: { Double(v) }, set: { mixer.setVolume(Float($0)) }), in: 0...1)
                     .controlSize(.mini).tint(NT.accent)
+                    .frame(width: MixerText.sliderWidth * CGFloat(1 / MixerText.levelMax), alignment: .leading)
+                    .frame(width: MixerText.sliderWidth, alignment: .leading)
+                    .sliderFrame(MixerText.outputRow)
                     .accessibilityLabel(Text(verbatim: "Output volume"))
                 Text(verbatim: MixerText.percent(v)).nfont(.caption).monospacedDigit().foregroundStyle(NT.text2)
                     .frame(width: 32, alignment: .trailing)
+                Color.clear.frame(width: MixerText.trailing, height: 1)
             }
         }
         .frame(minHeight: MacPane.stripHeight)
@@ -905,9 +920,13 @@ struct MixerRows: View {
             if let v = mixer.inputVolume {
                 Slider(value: Binding(get: { Double(v) }, set: { mixer.setInputVolume(Float($0)) }), in: 0...1)
                     .controlSize(.mini).tint(NT.accent)
+                    .frame(width: MixerText.sliderWidth * CGFloat(1 / MixerText.levelMax), alignment: .leading)
+                    .frame(width: MixerText.sliderWidth, alignment: .leading)
+                    .sliderFrame(MixerText.inputRow)
                     .accessibilityLabel(Text(verbatim: "Microphone volume"))
                 Text(verbatim: MixerText.percent(v)).nfont(.caption).monospacedDigit().foregroundStyle(NT.text2)
                     .frame(width: 32, alignment: .trailing)
+                Color.clear.frame(width: MixerText.trailing, height: 1)
             }
         }
         .frame(minHeight: MacPane.stripHeight)
@@ -926,25 +945,43 @@ struct MixerRows: View {
                 }
             }
             .frame(width: 20, height: 20).accessibilityHidden(true)
-            VText(app.name).nfont(.body).foregroundStyle(on ? NT.text3 : NT.text1).lineLimit(1)
+            VText(app.name).nfont(.body).foregroundStyle(on ? NT.text3 : NT.text1).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: NSpace.m)
             let level = mixer.level(app.id)
-            Slider(value: Binding(get: { Double(level) }, set: { mixer.setLevel(app.id, Float($0)) }), in: 0...1)
-                .controlSize(.mini).tint(NT.accent).disabled(on)
-                .accessibilityLabel(Text(verbatim: "\(app.name) volume"))
+            Slider(
+                value: Binding(get: { Double(level) }, set: { mixer.setLevel(app.id, Float($0)) }),
+                in: 0...Double(MixerText.levelMax)
+            )
+            .controlSize(.mini).tint(NT.accent).disabled(on)
+            .frame(width: MixerText.sliderWidth)
+            .overlay(alignment: .bottomLeading) { unityTick }
+            .sliderFrame(app.id)
+            .accessibilityLabel(Text(verbatim: "\(app.name) volume"))
             Text(verbatim: MixerText.percent(level)).nfont(.caption).monospacedDigit().foregroundStyle(NT.text2)
                 .frame(width: 32, alignment: .trailing)
             eqLabel(app)
-            if mixer.prefs[app.id] != nil {
-                IconButton(symbol: "arrow.counterclockwise", label: "Reset \(app.name)", size: NGlyph.small, frame: 22) {
-                    mixer.reset(app.id)
+            Group {
+                if mixer.prefs[app.id] != nil {
+                    IconButton(symbol: "arrow.counterclockwise", label: "Reset \(app.name)", size: NGlyph.small, frame: 22) {
+                        mixer.reset(app.id)
+                    }
+                    .help("Back to 100 %, unmuted, same EQ as all apps, and forget it")
+                } else {
+                    Color.clear
                 }
-                .help("Back to 100 %, unmuted, same EQ as all apps, and forget it")
             }
+            .frame(width: 22)
         }
         .frame(minHeight: MacPane.stripHeight)
         .keySelected(selected == app.id)
         .accessibilityElement(children: .contain)
+    }
+
+    /// A small mark under an app's slider at 100 %; the knob's travel is the width less its own.
+    private var unityTick: some View {
+        let knob: CGFloat = 12
+        let x = knob / 2 + (MixerText.sliderWidth - knob) * CGFloat(1 / MixerText.levelMax)
+        return Rectangle().fill(NT.text3).frame(width: 1, height: 4).offset(x: x - 0.5, y: 2).accessibilityHidden(true)
     }
 
     /// The app's EQ: Same as all apps, Off, a preset, and Edit for the one it plays.
@@ -1000,6 +1037,21 @@ struct MixerRows: View {
             }
         }
         .padding(.vertical, NSpace.m)
+    }
+}
+
+/// Where each row's slider was laid out, in the rows' own space; tests read it.
+@MainActor enum SliderFrames {
+    static var byRow: [String: CGRect] = [:]
+}
+
+extension View {
+    func sliderFrame(_ id: String) -> some View {
+        onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .named(MixerText.space))
+        } action: { f in
+            MainActor.assumeIsolated { SliderFrames.byRow[id] = f }
+        }
     }
 }
 

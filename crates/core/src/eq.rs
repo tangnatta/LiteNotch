@@ -50,6 +50,8 @@ pub struct EqConfig {
 
 /// Most apps the volume mixer remembers; the oldest change goes first.
 pub const MIXER_MAX_APPS: usize = 50;
+/// An app's level goes past full, to +3 dB (the shell soft-clips what would overflow).
+pub const MIXER_MAX_LEVEL: u8 = 120;
 
 /// One app's own sound in the volume mixer, kept across its quitting and
 /// LiteNotch restarting. Keyed by bundle id, never pid.
@@ -57,7 +59,7 @@ pub const MIXER_MAX_APPS: usize = 50;
 #[serde(default)]
 pub struct MixerApp {
     pub bundle_id: String,
-    /// 0…100 %.
+    /// 0…`MIXER_MAX_LEVEL` %.
     pub level: u8,
     pub muted: bool,
     /// `same` (all apps' choice), `off`, or a preset id. Saved as null or
@@ -266,7 +268,7 @@ impl MixerConfig {
     fn normalized(mut self) -> Self {
         let mut kept: Vec<MixerApp> = Vec::new();
         for mut a in self.apps.drain(..).rev() {
-            a.level = a.level.min(100);
+            a.level = a.level.min(MIXER_MAX_LEVEL);
             a.bands = None;
             let id = &a.bundle_id;
             let valid = !id.is_empty()
@@ -327,6 +329,7 @@ mod tests {
             EqConfig::default(),
             vec![
                 app("com.a", 200),
+                app("com.loud", 150),
                 app("", 10),
                 app("pid:12", 10),
                 app("com.b", 100),
@@ -341,6 +344,7 @@ mod tests {
         assert_eq!(
             apps,
             vec![
+                app("com.loud", 120),
                 app("com.a", 40),
                 MixerApp {
                     muted: true,
@@ -348,7 +352,7 @@ mod tests {
                     ..app("com.d", 100)
                 },
             ],
-            "the latest of a duplicate kept; no bundle id, a pid key and defaults dropped"
+            "the latest of a duplicate kept; 150 % clamped to 120; no bundle id, a pid key and defaults dropped"
         );
     }
 

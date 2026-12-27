@@ -1,5 +1,6 @@
 #include "lneq.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -47,6 +48,13 @@ void lneq_set_gain(lneq *e, float gain) {
     __atomic_store_n(&e->gain, bits, __ATOMIC_RELAXED);
 }
 
+float lneq_soft_clip(float x) {
+    float a = fabsf(x);
+    if (!(a > 0.9f)) return a == a ? x : 0;  // NaN becomes silence
+    float y = 0.9f + 0.1f * tanhf((a - 0.9f) / 0.1f);
+    return x < 0 ? -y : y;
+}
+
 void lneq_run(lneq *e, float *buf, uint32_t frames, uint32_t channels, uint32_t first) {
     int32_t slot = __atomic_load_n(&e->active, __ATOMIC_ACQUIRE);
     if (e->flat[slot]) return;
@@ -79,12 +87,17 @@ void lneq_run(lneq *e, float *buf, uint32_t frames, uint32_t channels, uint32_t 
     }
 }
 
+// EQ, then the gain, then the limiter, always last, so no setting (a boost,
+// a level over 100 %) can push a sample past full scale.
 OSStatus lneq_ioproc(AudioObjectID device, const AudioTimeStamp *now, const AudioBufferList *input,
                      const AudioTimeStamp *inputTime, AudioBufferList *output, const AudioTimeStamp *outputTime,
                      void *client) {
     (void)device; (void)now; (void)inputTime; (void)outputTime;
     lneq *e = client;
     if (!e || !output) return noErr;
+    uint32_t bits = __atomic_load_n(&e->gain, __ATOMIC_RELAXED);
+    float g;
+    memcpy(&g, &bits, sizeof g);
     uint32_t first = 0;
     // shortcut: buffers are paired in order as Float32, as in the volume mixer; an output laid out unlike the tap's stereo mix plays unmatched.
     for (UInt32 i = 0; i < output->mNumberBuffers; i++) {
@@ -100,6 +113,8 @@ OSStatus lneq_ioproc(AudioObjectID device, const AudioTimeStamp *now, const Audi
         }
         if (n < on) memset((float *)o->mData + n, 0, (on - n) * sizeof(float));
         lneq_run(e, o->mData, on / channels, channels, first);
+        float *s = o->mData;
+        for (uint32_t k = 0; k < on; k++) s[k] = lneq_soft_clip(s[k] * g);
         first += channels;
     }
     return noErr;
@@ -108,18 +123,6 @@ OSStatus lneq_ioproc(AudioObjectID device, const AudioTimeStamp *now, const Audi
 OSStatus lneq_mix_ioproc(AudioObjectID device, const AudioTimeStamp *now, const AudioBufferList *input,
                          const AudioTimeStamp *inputTime, AudioBufferList *output, const AudioTimeStamp *outputTime,
                          void *client) {
-    lneq *e = client;
-    if (!e || !output) return noErr;
-    uint32_t bits = __atomic_load_n(&e->gain, __ATOMIC_RELAXED);
-    float g;
-    memcpy(&g, &bits, sizeof g);
-    lneq_ioproc(device, now, input, inputTime, output, outputTime, client);
-    if (g == 1) return noErr;
-    for (UInt32 i = 0; i < output->mNumberBuffers; i++) {
-        float *o = output->mBuffers[i].mData;
-        if (!o) continue;
-        uint32_t n = output->mBuffers[i].mDataByteSize / sizeof(float);
-        for (uint32_t k = 0; k < n; k++) o[k] *= g;
-    }
-    return noErr;
+    // The same path: the global EQ's gain is 1.
+    return lneq_ioproc(device, now, input, inputTime, output, outputTime, client);
 }

@@ -160,6 +160,7 @@ final class ParityTests: XCTestCase {
         XCTAssertEqual(eq["max_presets"] as? Int, SettingsLimits.eqMaxPresets)
         XCTAssertEqual(eq["name_max"] as? Int, SettingsLimits.eqNameMax)
         XCTAssertEqual(eq["builtins"] as? [String], EqPreset.allCases.map(\.rawValue))
+        XCTAssertEqual(try json("schema")["mixer_max_level"] as? Int, Int(MixerText.levelMax * 100), "an app's level cap")
         let id = EqLibrary.newID()
         XCTAssertLessThanOrEqual(id.count, try XCTUnwrap(eq["id_max"] as? Int), "the shell's ids pass the core's check")
     }

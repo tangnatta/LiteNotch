@@ -21,6 +21,7 @@ final class VideoNotes: NotesSource {
     func create(html: String) async throws -> String { "a" }
     func delete(id: String) async throws {}
     func show(id: String) {}
+    func search(_ query: String) async throws -> [String] { [] }
 }
 
 public enum VideoAssets {
@@ -31,7 +32,7 @@ public enum VideoAssets {
         NotchRootView(model: model.primary)
             .environment(\.colorScheme, vm.settings.appearance.theme == .light ? .light : .dark)
             .environment(\.isSnapshot, snapshot)
-            .environment(\.clockOffsetMs, now - Int(Date().timeIntervalSince1970 * 1000))
+            .environment(\.clock, NotchClock(frozenMs: now))
             .frame(width: 680, height: h, alignment: .top)
     }
 

@@ -20,6 +20,8 @@ pub const EQ_BUILTINS: [&str; 5] = ["flat", "bass_boost", "vocal", "treble_boost
 /// An app's choice: follow all apps, or none at all.
 pub const EQ_SAME: &str = "same";
 pub const EQ_OFF: &str = "off";
+/// The old one-preset EQ's own bands (an app's or all apps'), before the library.
+pub const EQ_LEGACY_CUSTOM: &str = "custom";
 
 /// One preset of the user's own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -141,7 +143,7 @@ fn valid_id(id: &str) -> bool {
         && !EQ_BUILTINS.contains(&id)
         && id != EQ_SAME
         && id != EQ_OFF
-        && id != "custom"
+        && id != EQ_LEGACY_CUSTOM
 }
 
 /// Control characters become spaces, deceptive ones U+FFFD; trimmed, at
@@ -238,7 +240,7 @@ pub fn normalized(mut eq: EqConfig, mut mixer: MixerConfig) -> (EqConfig, MixerC
     // An app's old Custom bands become a preset named after it.
     for a in &mut mixer.apps {
         if let Some(b) = a.bands.take() {
-            if a.eq == "custom" {
+            if a.eq == EQ_LEGACY_CUSTOM {
                 let id = migrated_id(&eq.presets);
                 eq.presets.push(EqUserPreset {
                     id: id.clone(),
@@ -306,6 +308,20 @@ impl MixerConfig {
 
 #[cfg(test)]
 mod tests {
+
+    /// The same string `EqualizerTests.testAThaiNameIsCutAsTheCoreCutsIt` expects.
+    #[test]
+    fn a_thai_name_is_cut_by_scalars_as_the_shell_cuts_it() {
+        let thai = "\u{0E17}\u{0E35}\u{0E48}".repeat(15);
+        let want = format!("{}\u{0E17}", "\u{0E17}\u{0E35}\u{0E48}".repeat(13));
+        assert_eq!(clean_name(&thai), want);
+        assert_eq!(
+            clean_name(&want),
+            want,
+            "a name the shell sends survives unchanged"
+        );
+    }
+
     use super::*;
 
     fn app(id: &str, level: u8) -> MixerApp {
@@ -491,6 +507,29 @@ mod tests {
         }
         let s: S = serde_json::from_str(json).unwrap();
         norm(s.eq, s.mixer.apps)
+    }
+
+    #[test]
+    fn one_corrupt_preset_goes_alone_and_its_references_fall_back() {
+        let (e, apps) = load(
+            r#"{"eq":{"all":"u-bad","presets":[
+                  {"id":"u-good","name":"Good","bands":[1,2,3,4,5,6,7,8,9,10]},
+                  {"id":"u-bad","name":"Bad","bands":"junk"}]},
+                "mixer":{"apps":[{"bundle_id":"com.a","eq":"u-bad"},{"bundle_id":"com.b","eq":"u-good"}]}}"#,
+        );
+        assert_eq!(
+            e.presets.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+            ["u-good"]
+        );
+        assert_eq!(e.all, None, "all apps fall back to Off");
+        let eq = |id: &str| {
+            apps.iter()
+                .find(|a| a.bundle_id == id)
+                .map(|a| a.eq.clone())
+        };
+        // Back to Same as all apps, which with nothing else set is no entry at all.
+        assert!(eq("com.a").is_none_or(|e| e == EQ_SAME), "{apps:?}");
+        assert_eq!(eq("com.b").as_deref(), Some("u-good"));
     }
 
     #[test]

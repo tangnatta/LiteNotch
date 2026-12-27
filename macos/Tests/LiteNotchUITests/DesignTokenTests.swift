@@ -45,7 +45,7 @@ final class DesignTokenTests: XCTestCase {
         let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../Sources/LiteNotchUI").standardized
         let regex = try NSRegularExpression(
-            pattern: #"(foregroundStyle\(|foregroundColor = |stroke(Border)?\(|tint: |color: |NSColor\()[^,)]*NT\.accent\b"#)
+            pattern: #"(foregroundStyle\(|foregroundColor = |stroke(Border)?\(|tint: |color: |\.color\(|NSColor\()[^,)]*NT\.accent\b"#)
         let files = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".swift") }
         for file in files where !Self.exempt.contains(file) {
             let text = try String(contentsOf: dir.appendingPathComponent(file), encoding: .utf8)

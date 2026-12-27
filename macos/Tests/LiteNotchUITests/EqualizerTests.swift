@@ -266,6 +266,38 @@ final class EqualizerTests: XCTestCase {
         XCTAssertEqual(f.stops, 1)
     }
 
+    /// The same strings as the core's `a_thai_name_is_cut_by_scalars_as_the_shell_cuts_it`.
+    func testAThaiNameIsCutAsTheCoreCutsIt() {
+        let thai = String(repeating: "\u{0E17}\u{0E35}\u{0E48}", count: 15)
+        let want = String(repeating: "\u{0E17}\u{0E35}\u{0E48}", count: 13) + "\u{0E17}"
+        XCTAssertEqual(EqLibrary.uniqueName(thai, in: EqConfig.default), want)
+        XCTAssertEqual(EqLibrary.uniqueName(want, in: EqConfig.default), want)
+        XCTAssertEqual(EqLibrary.cut("\u{1F600}\u{1F44D}\u{1F3FD}", 2), "\u{1F600}\u{1F44D}", "emoji by scalars too")
+    }
+
+    func testAFailedRestartKeepsWatchingAndRecovers() {
+        let f = FakeEqualizer()
+        let e = Equalizer(system: f)
+        e.set(on([3, 0, 0, 0, 0, 0, 0, 0, 0, 0]))
+        f.device = nil
+        f.refuse = .refused(-1)
+        f.changed?()
+        XCTAssertFalse(e.running)
+        f.device = 1
+        f.refuse = nil
+        f.changed?()
+        XCTAssertTrue(e.running, "the device came back: started again")
+        XCTAssertNil(e.problem)
+        f.refuse = .refused(-1)
+        e.exclude([7])
+        XCTAssertFalse(e.running)
+        f.refuse = nil
+        f.changed?()
+        XCTAssertTrue(e.running, "a refused restart after an exclude change recovers too")
+        XCTAssertNil(e.problem)
+        XCTAssertEqual(f.starts.last, [7])
+    }
+
     func testMixerTapsAreLeftOutAndChangeRestarts() {
         let f = FakeEqualizer()
         let e = Equalizer(system: f)

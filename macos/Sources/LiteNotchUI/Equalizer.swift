@@ -116,15 +116,19 @@ public enum EqLibrary {
         "u-" + UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "").prefix(20)
     }
 
+    /// At most `n` Unicode scalars, as the core counts (Rust `chars`): by
+    /// characters, a Thai or emoji name the core then cut differently.
+    public static func cut(_ s: String, _ n: Int) -> String { String(String.UnicodeScalarView(s.unicodeScalars.prefix(n))) }
+
     /// `base`, else `base 2`, `base 3`…, case ignored, at most `nameMax`.
     public static func uniqueName(_ base: String, in c: EqConfig, except: String? = nil) -> String {
-        let clean = String(base.trimmingCharacters(in: .whitespacesAndNewlines).prefix(SettingsLimits.eqNameMax))
+        let clean = cut(base.trimmingCharacters(in: .whitespacesAndNewlines), SettingsLimits.eqNameMax)
         let name = clean.isEmpty ? "Preset" : clean
         let taken = Set(c.presets.filter { $0.id != except }.map { $0.name.lowercased() })
         if !taken.contains(name.lowercased()) { return name }
         for i in 2... {
             let tail = " \(i)"
-            let n = String(name.prefix(SettingsLimits.eqNameMax - tail.count)).trimmingCharacters(in: .whitespaces) + tail
+            let n = cut(name, SettingsLimits.eqNameMax - tail.count).trimmingCharacters(in: .whitespaces) + tail
             if !taken.contains(n.lowercased()) { return n }
         }
         return name
@@ -135,7 +139,7 @@ public enum EqLibrary {
         guard c.presets.count < SettingsLimits.eqMaxPresets else { return nil }
         var c = c
         let id = newID()
-        c.presets.append(EqUserPreset(id: id, name: uniqueName(name, in: c), bands: clamp(bands)))
+        c.presets.append(EqUserPreset(id: id, name: uniqueName(name, in: c), bands: EQMath.padded(bands)))
         return (c, id)
     }
 
@@ -167,10 +171,6 @@ public enum EqLibrary {
         guard let p = c.presets.firstIndex(where: { $0.id == id }), c.presets[p].bands.indices.contains(i) else { return c }
         c.presets[p].bands[i] = EQMath.clamp(v)
         return c
-    }
-
-    static func clamp(_ b: [Int]) -> [Int] {
-        (0..<SettingsLimits.eqBands).map { i in i < b.count ? EQMath.clamp(b[i]) : 0 }
     }
 }
 
@@ -236,7 +236,7 @@ public enum EQMath {
     /// BS.1770 loudness live before and after its EQ instead; we chose the
     /// static form to avoid pumping and a per-sample metering cost.
     public static func compensationDB(_ gains: [Int], rate: Double = 48000) -> Double {
-        let g = bands.indices.map { i in i < gains.count ? clamp(gains[i]) : 0 }
+        let g = padded(gains)
         guard g.contains(where: { $0 != 0 }) else { return 0 }
         let filters = bands.indices.map { peaking(Double(g[$0]), freq: bands[$0], rate: rate) }
         var eq = 0.0
@@ -251,10 +251,13 @@ public enum EQMath {
 
     public static func clamp(_ v: Int) -> Int { min(max(v, range.lowerBound), range.upperBound) }
 
+    /// One gain per band, each clamped; missing bands are 0 dB, extra ones dropped.
+    public static func padded(_ gains: [Int]) -> [Int] { bands.indices.map { i in i < gains.count ? clamp(gains[i]) : 0 } }
+
     /// What `lneq_load` takes: b0 b1 b2 a1 a2 per band, then the linear
     /// pre-gain: loudness matching, or minus the largest boost.
     public static func coefficients(_ gains: [Int], rate: Double, match: Bool = false) -> [Float] {
-        let g = bands.indices.map { i in i < gains.count ? clamp(gains[i]) : 0 }
+        let g = padded(gains)
         var out: [Float] = []
         for (i, f) in bands.enumerated() {
             let b = peaking(Double(g[i]), freq: f, rate: rate)
@@ -324,7 +327,11 @@ public final class Equalizer: ObservableObject {
         }
         let now = system.outputDevice()
         // A new output: the aggregate must play to it instead.
-        if running && (restart || now != device) { halt() }
+        // Still watching: if the restart fails, the next device change tries again.
+        if running && (restart || now != device) {
+            system.stop()
+            running = false
+        }
         if !running {
             do {
                 rate = try system.start(excluding: excluded)
@@ -348,15 +355,13 @@ public final class Equalizer: ObservableObject {
         system.load(EQMath.coefficients(bands, rate: rate, match: match))
     }
 
-    private func halt() {
-        system.unwatch()
-        system.stop()
-        running = false
-    }
-
     /// Off, flat, or LiteNotch quits.
     public func stop() {
-        if running { halt() }
+        system.unwatch()
+        if running {
+            system.stop()
+            running = false
+        }
     }
 }
 
@@ -575,13 +580,13 @@ struct EQGraph: View {
                     zero.move(to: CGPoint(x: 0, y: size.height / 2))
                     zero.addLine(to: CGPoint(x: size.width, y: size.height / 2))
                     ctx.stroke(zero, with: .color(NT.text3), lineWidth: 1)
-                    ctx.stroke(EQGraphMath.curve(bands, size: size), with: .color(NT.accent), lineWidth: 2)
+                    ctx.stroke(EQGraphMath.curve(bands, size: size), with: .color(NT.accentText), lineWidth: 2)
                     for i in bands.indices {
                         let c = CGPoint(x: EQGraphMath.x(i, width: size.width), y: EQGraphMath.y(Double(bands[i]), height: size.height))
                         let r: CGFloat = i == selected ? 5 : 3.5
                         ctx.fill(
                             Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
-                            with: .color(i == selected ? NT.accent : NT.text1))
+                            with: .color(i == selected ? NT.accentText : NT.text1))
                     }
                 }
                 if let i = dragging, bands.indices.contains(i) {
@@ -608,12 +613,11 @@ struct EQGraph: View {
         .frame(height: Self.height)
         .accessibilityElement()
         .accessibilityLabel(Text(verbatim: "\(EQMath.label(EQMath.bands[selected])) band"))
-        .accessibilityValue(Text(verbatim: EQMath.db(bands.indices.contains(selected) ? bands[selected] : 0)))
-        .accessibilityAdjustableAction { d in
-            let v = bands.indices.contains(selected) ? bands[selected] : 0
-            set(selected, v + (d == .increment ? 1 : -1))
-        }
+        .accessibilityValue(Text(verbatim: EQMath.db(selectedGain)))
+        .accessibilityAdjustableAction { d in set(selected, selectedGain + (d == .increment ? 1 : -1)) }
     }
+
+    private var selectedGain: Int { bands.indices.contains(selected) ? bands[selected] : 0 }
 }
 
 extension PanelState {
@@ -759,7 +763,7 @@ struct EqualizerRows: View {
             Hairline()
             HStack(spacing: NSpace.s) {
                 if let text = renaming {
-                    TextField("", text: Binding(get: { text }, set: { renaming = String($0.prefix(SettingsLimits.eqNameMax)) }))
+                    TextField("", text: Binding(get: { text }, set: { renaming = EqLibrary.cut($0, SettingsLimits.eqNameMax) }))
                         .textFieldStyle(.plain).nfont(.body).foregroundStyle(NT.text1)
                         .onSubmit {
                             model.eqRename(text)

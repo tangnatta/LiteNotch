@@ -46,6 +46,9 @@ public enum VideoAssets {
             v.settings.calendar.enabled = true
             return v
         }
+        if let wall = ProcessInfo.processInfo.environment["CARD_WALL"] {
+            return try CardShots.render(wall: wall, media: load("media"), out: out, now: base)
+        }
         func add(_ name: String, _ vm: ViewModel, open: Bool = true, tab: Tab = .home, pane: AgentsPane = .sessions,
                  timer: TimerPane = .focus, topic: WellnessTopic? = nil, notchless: Bool = false, now: Int? = nil) throws {
             let model = AppModel(bridge: MockBridge())

@@ -63,6 +63,9 @@ fine). You cannot hear the sound: say so and ask the user to listen.
 
 Needs `ffmpeg`, `node`, `uv`, Xcode, and Chrome or a Playwright Chromium.
 
+The social preview card uses the same scene (`make.sh <dir> card`): see the
+`social-preview` skill.
+
 ## 4. Publish
 
 Put `docs/video/` and the skill's edits in one pull request. The README's poster

@@ -1201,6 +1201,20 @@ them would put marketing switches in the drawing path. The price is that the
 patch must be refreshed when those lines move. Full-quality files are not
 committed; each web copy adds about 8 MB to history.
 
+**Social preview** (Dec 2026): `assets/social-preview.png`, the card GitHub
+shows for a shared link, is a still from the launch video's scene (`make.sh
+<dir> layers`, then `card`; the project skill `.claude/skills/social-preview`
+has the steps and the rules). A flat CSS MacBook with CSS glass, then the
+video's painted glass, were tried first and looked unreal; now
+`CardShots.swift` captures the live view from an off-screen window, so macOS
+draws the glass. `CGWindowListCreateImage` captures an app's own window even
+past the edge of the displays; `ImageRenderer` never draws glass. The MacBook
+shows the notch closed and a monitor behind it the panel open, so a viewer
+sees both states; the displays are only 688 and 800 pt wide so that both stay
+readable. It shows Home, not an approval, so LiteNotch does not look like a
+tool for coding agents only, and has no memory or CPU figure and no list of
+agents, so it rarely needs redrawing.
+
 ## Releasing
 
 - `rust-toolchain.toml` pins the compiler for local and CI builds (Dependabot

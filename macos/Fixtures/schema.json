@@ -46,9 +46,9 @@
       "agents",
       "calendar",
       "notes",
+      "shelf",
       "wellness",
-      "mac",
-      "shelf"
+      "mac"
     ],
     "bar_toggle": [
       "keep_awake",

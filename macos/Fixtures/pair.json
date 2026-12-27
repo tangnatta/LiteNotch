@@ -482,9 +482,9 @@
         "agents",
         "calendar",
         "notes",
+        "shelf",
         "wellness",
-        "mac",
-        "shelf"
+        "mac"
       ],
       "hidden": [],
       "toggles": [

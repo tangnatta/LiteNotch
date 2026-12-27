@@ -115,6 +115,13 @@ final class SidebarKeyTests: XCTestCase {
             window.close()
         }
         func spin(_ t: Double) { RunLoop.current.run(until: Date().addingTimeInterval(t)) }
+        spin(0.1)
+        if !window.isKeyWindow {
+            // Another app holding the keyboard (a full-screen app, a locked screen) keeps the window from becoming key.
+            let why = "the test window never became key"
+            if ProcessInfo.processInfo.environment["CI"] != nil { return XCTFail(why) }
+            throw XCTSkip(why)
+        }
         for tab in [Tab.settings, .wellness] {
             p.selectTab(tab)
             spin(0.3)

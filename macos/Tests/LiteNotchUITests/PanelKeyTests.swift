@@ -366,4 +366,44 @@ final class PanelKeyTests: XCTestCase {
         XCTAssertFalse(p.keyboardRequested, "a plain open takes no keys")
         _ = model
     }
+
+    func testAReorderedTabBarLeadsTheBarMoreSwipesAndNumbers() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/idle.json")
+        var vm = try ViewModel.decode(Data(contentsOf: url))
+        vm.settings.tabBar.pages = [.home, .agents, .clipboard, .timer, .music] + TabBarConfig.allPages.dropFirst(5)
+        vm.settings.tabBar.hidden = [.clipboard]
+        let model = AppModel(bridge: MockBridge())
+        model.apply(vm)
+        let p = model.primary
+        p.open()
+        let s = vm.settings
+        XCTAssertEqual(TabBar.left(s, fits: 3), [.home, .agents, .timer], "the user's order, hidden left out")
+        XCTAssertEqual(Array(TabBar.more(s, fits: 3).prefix(2)), [.clipboard, .music])
+        XCTAssertEqual(
+            Array(p.swipeTabs.prefix(3)), Array(TabBar.left(s, fits: TabBar.fits(hasNotch: p.hasNotch, island: p.layout.island)).prefix(3)))
+        XCTAssertEqual(Array(p.swipeTabs.prefix(2)), [.home, .agents])
+        p.selectTab(.home)
+        p.arrowPressed(1)
+        XCTAssertEqual(p.tab, .agents, "the next tab is the user's next")
+        p.pickTab(number: 3)
+        XCTAssertEqual(p.tab, p.swipeTabs[2], "numbers follow the bar")
+        XCTAssertEqual(p.tab, .timer)
+    }
+
+    func testKeysOnClickTakesTheKeyboardOnlyWhenOn() throws {
+        for on in [false, true] {
+            let (model, p) = try openPanel("idle")
+            var vm = try XCTUnwrap(model.view)
+            vm.settings.keyboard.keysOnClick = on
+            model.apply(vm)
+            p.close()
+            p.clickOpen()
+            XCTAssertEqual(p.keyboardRequested, on, "a click on the closed notch, keys on click \(on)")
+            p.requestKeyboard(false)
+            p.clickedInside()
+            XCTAssertEqual(p.keyboardRequested, on, "a click in the open panel, keys on click \(on)")
+        }
+    }
 }

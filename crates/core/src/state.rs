@@ -7551,6 +7551,19 @@ mod tests {
         let v = c.view(T0);
         assert_eq!(v.agents.activity.get("s1"), Some(&a));
         assert_eq!(v.agents.activity.len(), 1, "unknown sessions are not kept");
+        hook(&mut c, "s2", "UserPromptSubmit");
+        c.apply(
+            Input::AgentActivity {
+                session_id: "s2".into(),
+                activity: Some(a.clone()),
+            },
+            T0,
+        );
+        let other = &c.view(T0).agents.activity["s2"];
+        assert!(
+            other.history.is_empty() && !other.history_cut,
+            "s1's page is open: s2's read keeps no history"
+        );
         c.apply(Input::Command(Command::AgentActivityClose), T0);
         let closed = c.view(T0).agents.activity.get("s1").cloned().unwrap();
         assert!(

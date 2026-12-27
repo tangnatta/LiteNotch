@@ -15,7 +15,9 @@ import XCTest
 final class OverflowTests: XCTestCase {
     /// The space a tab gets inside the open panel (see `ExpandedView`).
     private var room: CGSize {
-        let header = max(NotchGeometry.fallbackSize.height, NotchGeometry.islandHeaderHeight)
+        // The island's extra top room is added to its panel, not taken from the tab.
+        let header = max(
+            NotchGeometry.fallbackSize.height, NotchGeometry.islandHeaderHeight - NotchGeometry.islandHeaderTop)
         return CGSize(
             width: NotchGeometry.expandedSize.width - 2 * (NotchGeometry.expandedEar + 14),
             height: NotchGeometry.expandedSize.height - header - 8 - 20)

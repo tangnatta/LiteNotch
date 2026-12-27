@@ -740,7 +740,7 @@ final class GeometryTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(NotchGeometry.islandPanelDrop, 4, "a visible gap under the menu bar")
         XCTAssertEqual(
             bare.size(for: .expanded, compact: pomo).height,
-            24 + NotchGeometry.islandPanelDrop + NotchGeometry.expandedSize.height)
+            24 + NotchGeometry.islandPanelDrop + NotchGeometry.expandedSize.height + NotchGeometry.islandHeaderTop)
         // A hidden menu bar falls back to the stand-in's height.
         XCTAssertEqual(NotchLayout(style: .island, notch: NotchGeometry.fallbackSize, hasNotch: false).bar, 32)
         // With a notch the capsule keeps the notch's width and covers its bottom.
@@ -3021,7 +3021,7 @@ final class AppearanceOptionsTests: XCTestCase {
         island.open()
         XCTAssertEqual(
             island.targetSize.height,
-            24 + NotchGeometry.islandPanelDrop + NotchGeometry.expandedSize.height)
+            24 + NotchGeometry.islandPanelDrop + NotchGeometry.expandedSize.height + NotchGeometry.islandHeaderTop)
         // Above the open panel the menu bar stays usable except under the notch.
         XCTAssertFalse(island.shapeContains(CGPoint(x: 5, y: 5)))
         XCTAssertTrue(island.shapeContains(CGPoint(x: island.targetSize.width / 2, y: 5)))

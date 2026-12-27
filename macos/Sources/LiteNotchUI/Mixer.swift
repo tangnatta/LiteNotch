@@ -290,7 +290,18 @@ public final class VolumeMixer: ObservableObject {
         updateWatch()
     }
 
+    /// Told the processes with a mixer tap whenever that set changes (the equalizer leaves them out).
+    public var onTaps: (([AudioObjectID]) -> Void)? {
+        didSet { onTaps?(tapped) }
+    }
+    private var tapped: [AudioObjectID] { (taps.values.flatMap(\.objects) + scalers.values.flatMap(\.objects)).sorted() }
+    private var lastTapped: [AudioObjectID] = []
+
     private func updateWatch() {
+        if tapped != lastTapped {
+            lastTapped = tapped
+            onTaps?(lastTapped)
+        }
         let want = viewers > 0 || !taps.isEmpty || !scalers.isEmpty
         guard want != watching else { return }
         watching = want

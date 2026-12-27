@@ -58,6 +58,7 @@ final class OverflowTests: XCTestCase {
         vm.settings.calendar.enabled = true
         vm.settings.notes.enabled = true
         vm.settings.mac.enabled = true
+        vm.settings.eq = EqConfig(enabled: true, preset: .bassBoost, bands: EqPreset.bassBoost.gains ?? [])
         vm.settings.shelf.enabled = true
         vm.settings.mac.brew = true
         vm.settings.mac.batteryHealth = true
@@ -268,6 +269,7 @@ final class OverflowTests: XCTestCase {
         p.app?.mac = .sample()
         p.app?.audio = AudioDevices(system: StandInAudio(), report: { _ in })
         p.app?.mixer = VolumeMixer(system: StandInMixer(), defaults: MixerTests.defaults())
+        p.app?.equalizer = Equalizer(system: StandInEqualizer())
         XCTAssertEqual(p.utilityPanes, UtilityPane.allCases)
         for pane in UtilityPane.allCases {
             p.utilityPane = pane

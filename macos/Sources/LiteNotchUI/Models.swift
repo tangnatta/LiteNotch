@@ -794,6 +794,7 @@ public struct Settings: Codable, Equatable {
     public var body: BodyConfig = .default
     public var notes: NotesConfig = .default
     public var mac: MacConfig = .default
+    public var eq: EqConfig = .default
     public var shelf: ShelfConfig = .default
     public var keyboard: KeyboardConfig = .default
     public var tabBar: TabBarConfig = .default
@@ -909,6 +910,7 @@ extension Settings {
         body = (try? c.decodeIfPresent(BodyConfig.self, forKey: .body)) ?? .default
         notes = (try? c.decodeIfPresent(NotesConfig.self, forKey: .notes)) ?? .default
         mac = (try? c.decodeIfPresent(MacConfig.self, forKey: .mac)) ?? .default
+        eq = (try? c.decodeIfPresent(EqConfig.self, forKey: .eq)) ?? .default
         shelf = (try? c.decodeIfPresent(ShelfConfig.self, forKey: .shelf)) ?? .default
         keyboard = (try? c.decodeIfPresent(KeyboardConfig.self, forKey: .keyboard)) ?? .default
         tabBar = (try? c.decodeIfPresent(TabBarConfig.self, forKey: .tabBar)) ?? .default

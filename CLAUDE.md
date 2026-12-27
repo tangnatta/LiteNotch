@@ -1685,6 +1685,36 @@ what was Settings › Day, first in the section: two sections overlapped,
   through `CoreAudioMixer`: Dec 2026, the test process's CPU 0.01 % before,
   1.42 % while scaled (debug build, so an upper bound). Not checked: that
   the sound really got quieter (no tap-free reading of the output).
+  **Equalizer** (`Equalizer.swift`, `settings.eq`, Dec 2026): Utilities ›
+  Equalizer, off by default: a switch, five presets (Flat, Bass, Vocal,
+  Treble, Loudness; the tables are the shell's `EqPreset.gains`, moving a
+  band makes it Custom), ten bands (32 Hz–16 kHz) of ±12 dB in whole dB, and
+  Reset (Flat). The core keeps it valid (`EqConfig::normalized`: exactly 10
+  bands, clamped; an unknown preset loads as Custom with its bands kept;
+  `schema.json` `eq` holds the measured range). Audio: while on with a band
+  away from 0 dB (`EQMath.needsTap`), one muted private global tap
+  (`stereoGlobalTapButExcludeProcesses`) into a private aggregate on the
+  output, whose IOProc is C (`macos/Sources/CAudioEQ/lneq.c`): ten RBJ
+  peaking biquads (Q 1.41, transposed direct form II) per channel, state
+  for 16 channels, after a pre-gain of minus the largest boost so nothing
+  clips. Coefficients are computed in Swift (`EQMath.coefficients`) and
+  handed over with `lneq_load`: two slots and an atomic index, no lock,
+  allocation or runtime call on the audio thread (two loads within one
+  buffer could rewrite the slot in use: one click at worst, a shortcut in
+  the code). A new default output remakes it; a sample-rate change reloads
+  the coefficients (listeners only while it runs). Off or flat: nothing
+  exists. **With the mixer**: the EQ tap leaves out LiteNotch's own process
+  (else it would tap its own output; no own process object, no start) and
+  every process the mixer has a tap on (`VolumeMixer.onTaps`, restarting
+  the EQ when that set changes). Tapping those again would play a scaled
+  app twice and a muted one aloud. So an app below 100 % or muted plays
+  without the EQ; applying the EQ in the per-app path too was not done (the
+  page says so). The Overview has no card for it (eight fill it). Refused,
+  the page says why with the mixer's Open button. `EqualizerE2ETests`
+  (skipped unless `LITENOTCH_EQ_E2E=1`): Dec 2026, a quiet `afplay`, the
+  test process's CPU 0.00 % before, 1.91 % with Loudness on (debug build,
+  48 kHz). Not checked: that the sound really changes (nothing reads the
+  output past the tap); not tried in the running app.
   **Listening ports** (`Ports.swift`): the TCP ports in LISTEN state of the
   user's own processes (lsof run unprivileged sees no others), with name,
   pid, port and whether only this Mac can reach it. `/usr/sbin/lsof -nP
@@ -2830,6 +2860,10 @@ Other vendors' undocumented formats and endpoints (see How it works):
   processes, the slider against a real device, and per-app volume's
   aggregate device and IOProc (whether the sound really gets quieter, a
   multi-channel output, a Bluetooth switch while scaled).
+- Equalizer: unit-tested (the math, the C filter on a sine, the controller
+  against a fake) and run once through the real Core Audio path in
+  `EqualizerE2ETests`; not tried in the running app, and nobody has
+  listened to whether the sound changes.
 - Usage gauges following the front terminal tab are unit-tested only
   (core and shell); not yet tried in the running app with real Terminal
   or iTerm2 tabs.

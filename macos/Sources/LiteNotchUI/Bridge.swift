@@ -315,13 +315,14 @@ public enum TimerPane: String, CaseIterable, Equatable {
 /// mixer, say) is a case here, its title and symbol below, its page in
 /// `MacPane.utility` and its card in `MacPane.card`; nothing else.
 public enum UtilityPane: String, CaseIterable, Equatable {
-    case overview, audio, mixer, disk, updates, clean, downloads, builds, ports
+    case overview, audio, mixer, eq, disk, updates, clean, downloads, builds, ports
 
     static func title(_ p: UtilityPane) -> String {
         switch p {
         case .overview: return "Overview"
         case .audio: return "Sound"
         case .mixer: return "Volume mixer"
+        case .eq: return "Equalizer"
         case .disk: return "Startup disk"
         case .updates: return "Updates"
         case .clean: return "Can be cleaned"
@@ -336,6 +337,7 @@ public enum UtilityPane: String, CaseIterable, Equatable {
         case .overview: return "square.grid.2x2"
         case .audio: return "speaker.wave.2"
         case .mixer: return "slider.vertical.3"
+        case .eq: return "slider.horizontal.3"
         case .disk: return "internaldrive"
         case .updates: return "arrow.down.circle"
         case .clean: return "sparkles"
@@ -347,8 +349,8 @@ public enum UtilityPane: String, CaseIterable, Equatable {
 
     /// The pages there is something for: Sound only with the audio devices
     /// read, Build folders only while that setting is on.
-    static func shown(audio: Bool, builds: Bool, mixer: Bool = false) -> [UtilityPane] {
-        allCases.filter { ($0 != .audio || audio) && ($0 != .builds || builds) && ($0 != .mixer || mixer) }
+    static func shown(audio: Bool, builds: Bool, mixer: Bool = false, eq: Bool = false) -> [UtilityPane] {
+        allCases.filter { ($0 != .audio || audio) && ($0 != .builds || builds) && ($0 != .mixer || mixer) && ($0 != .eq || eq) }
     }
 
     /// `p`, or Overview when `p` has gone (its setting turned off).
@@ -438,6 +440,8 @@ public final class AppModel: ObservableObject {
     public var audio: AudioDevices?
     /// The volume mixer, set by the app.
     public var mixer: VolumeMixer?
+    /// The equalizer, set by the app; follows `settings.eq`.
+    public var equalizer: Equalizer?
     /// One per notch; the first always exists (tests and snapshots use it).
     @Published public private(set) var panels: [PanelState] = []
     /// Fires whenever any panel goes from closed to open.
@@ -679,6 +683,7 @@ public final class AppModel: ObservableObject {
         if let w = screenshots, w.isOn != vm.settings.clipboard.screenshots {
             MainActor.assumeIsolated { w.set(on: vm.settings.clipboard.screenshots) }
         }
+        if let e = equalizer { MainActor.assumeIsolated { e.set(vm.settings.eq) } }
         if let b = vm.inbox.banner, b.id != latestBanner?.item.id {
             latestBanner = (b, uptime())
         }

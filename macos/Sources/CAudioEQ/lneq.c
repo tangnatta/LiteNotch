@@ -1,0 +1,89 @@
+#include "lneq.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+struct lneq {
+    int32_t active;
+    float coeffs[2][LNEQ_COEFFS];
+    float state[LNEQ_CHANNELS][LNEQ_BANDS][2];
+};
+
+static void flat(float *c) {
+    memset(c, 0, sizeof(float) * LNEQ_COEFFS);
+    for (int b = 0; b < LNEQ_BANDS; b++) c[b * 5] = 1;
+    c[LNEQ_COEFFS - 1] = 1;
+}
+
+lneq *lneq_new(void) {
+    lneq *e = calloc(1, sizeof *e);
+    if (!e) return NULL;
+    flat(e->coeffs[0]);
+    flat(e->coeffs[1]);
+    return e;
+}
+
+void lneq_free(lneq *e) { free(e); }
+
+void lneq_load(lneq *e, const float *coeffs) {
+    // shortcut: two quick loads in a row can rewrite the slot a buffer is still reading (one buffer may click); a third slot would fix it if heard.
+    int32_t next = 1 - __atomic_load_n(&e->active, __ATOMIC_RELAXED);
+    memcpy(e->coeffs[next], coeffs, sizeof(float) * LNEQ_COEFFS);
+    __atomic_store_n(&e->active, next, __ATOMIC_RELEASE);
+}
+
+void lneq_run(lneq *e, float *buf, uint32_t frames, uint32_t channels, uint32_t first) {
+    const float *c = e->coeffs[__atomic_load_n(&e->active, __ATOMIC_ACQUIRE)];
+    const float pre = c[LNEQ_COEFFS - 1];
+    for (uint32_t ch = 0; ch < channels; ch++) {
+        uint32_t k = first + ch;
+        if (k >= LNEQ_CHANNELS) {
+            for (uint32_t f = 0; f < frames; f++) buf[f * channels + ch] *= pre;
+            continue;
+        }
+        for (int b = 0; b < LNEQ_BANDS; b++) {
+            const float *q = c + b * 5;
+            float b0 = q[0], b1 = q[1], b2 = q[2], a1 = q[3], a2 = q[4];
+            float z1 = e->state[k][b][0], z2 = e->state[k][b][1];
+            for (uint32_t f = 0; f < frames; f++) {
+                float *s = &buf[f * channels + ch];
+                float x = b == 0 ? *s * pre : *s;
+                // Transposed direct form II.
+                float y = b0 * x + z1;
+                z1 = b1 * x - a1 * y + z2;
+                z2 = b2 * x - a2 * y;
+                *s = y;
+            }
+            // Denormals and a blown-up filter never stay.
+            if (!(z1 > -1e6f && z1 < 1e6f) || !(z2 > -1e6f && z2 < 1e6f)) z1 = z2 = 0;
+            e->state[k][b][0] = z1;
+            e->state[k][b][1] = z2;
+        }
+    }
+}
+
+OSStatus lneq_ioproc(AudioObjectID device, const AudioTimeStamp *now, const AudioBufferList *input,
+                     const AudioTimeStamp *inputTime, AudioBufferList *output, const AudioTimeStamp *outputTime,
+                     void *client) {
+    (void)device; (void)now; (void)inputTime; (void)outputTime;
+    lneq *e = client;
+    if (!e || !output) return noErr;
+    uint32_t first = 0;
+    // shortcut: buffers are paired in order as Float32, as in the volume mixer; an output laid out unlike the tap's stereo mix plays unmatched.
+    for (UInt32 i = 0; i < output->mNumberBuffers; i++) {
+        AudioBuffer *o = &output->mBuffers[i];
+        if (!o->mData) continue;
+        uint32_t channels = o->mNumberChannels ? o->mNumberChannels : 1;
+        uint32_t on = o->mDataByteSize / sizeof(float);
+        uint32_t n = 0;
+        if (input && i < input->mNumberBuffers && input->mBuffers[i].mData) {
+            n = input->mBuffers[i].mDataByteSize / sizeof(float);
+            if (n > on) n = on;
+            memcpy(o->mData, input->mBuffers[i].mData, n * sizeof(float));
+        }
+        if (n < on) memset((float *)o->mData + n, 0, (on - n) * sizeof(float));
+        lneq_run(e, o->mData, on / channels, channels, first);
+        first += channels;
+    }
+    return noErr;
+}

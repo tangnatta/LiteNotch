@@ -20,7 +20,9 @@ let package = Package(
         .executable(name: "LiteNotchSnapshot", targets: ["LiteNotchSnapshot"]),
     ],
     targets: [
-        .target(name: "LiteNotchUI"),
+        .target(name: "LiteNotchUI", dependencies: ["CAudioEQ"]),
+        // The equalizer's realtime filter, in C (`Equalizer.swift`).
+        .target(name: "CAudioEQ"),
         .target(name: "CLiteNotch"),
         .executableTarget(
             name: "LiteNotch",
@@ -39,7 +41,7 @@ let package = Package(
         ),
         .testTarget(
             name: "LiteNotchUITests",
-            dependencies: ["LiteNotchUI"]
+            dependencies: ["LiteNotchUI", "CAudioEQ"]
         ),
         // The real core through the C functions the app uses.
         .testTarget(

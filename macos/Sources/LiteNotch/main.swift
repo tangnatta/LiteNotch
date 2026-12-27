@@ -71,7 +71,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     reportMic: { [weak model] in model?.send(.micInUse($0)) })
                 model.audio = audio
                 audio.start()
-                model.mixer = VolumeMixer(system: CoreAudioMixer())
+                let mixer = VolumeMixer(system: CoreAudioMixer())
+                let eq = Equalizer(system: CoreAudioEqualizer())
+                mixer.onTaps = { [weak eq] in eq?.exclude($0) }
+                model.mixer = mixer
+                model.equalizer = eq
+                if let s = model.view?.settings.eq { eq.set(s) }
             }
             camera.start()
         }
@@ -111,6 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             model.audio?.stop()
             model.mixer?.stop()
+            model.equalizer?.stop()
         }
         clipboardPopup.stop()
         panelHotKey.stop()

@@ -282,6 +282,7 @@ pub struct Settings {
     pub body: BodyConfig,
     pub notes: NotesConfig,
     pub mac: MacConfig,
+    pub eq: EqConfig,
     pub shelf: ShelfConfig,
     pub keyboard: KeyboardConfig,
     pub tab_bar: TabBarConfig,
@@ -317,6 +318,60 @@ impl MacConfig {
             || path.chars().any(char::is_control)
         {
             self.build_root = String::new();
+        }
+        self
+    }
+}
+
+/// The equalizer's preset; the shell holds each preset's band values.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EqPreset {
+    #[default]
+    Flat,
+    BassBoost,
+    Vocal,
+    TrebleBoost,
+    Loudness,
+    /// Bands moved by hand; also any preset this build does not know, whose
+    /// bands are kept as saved.
+    #[serde(other)]
+    Custom,
+}
+
+/// Bands of the equalizer: 32, 64, 125, 250, 500 Hz, 1, 2, 4, 8, 16 kHz.
+pub const EQ_BANDS: usize = 10;
+/// Each band is −`EQ_MAX_DB`…+`EQ_MAX_DB` dB, in whole dB.
+pub const EQ_MAX_DB: i32 = 12;
+
+/// Utilities › Equalizer: an equalizer on the Mac's whole sound output.
+/// The shell does the audio; the core keeps the choice valid.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EqConfig {
+    /// Off by default: on, every app's sound runs through LiteNotch.
+    pub enabled: bool,
+    pub preset: EqPreset,
+    /// dB per band, `EQ_BANDS` of them.
+    pub bands: Vec<i32>,
+}
+
+impl Default for EqConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            preset: EqPreset::Flat,
+            bands: vec![0; EQ_BANDS],
+        }
+    }
+}
+
+impl EqConfig {
+    /// Exactly `EQ_BANDS` bands (missing ones 0 dB, extra dropped), each clamped.
+    fn normalized(mut self) -> Self {
+        self.bands.resize(EQ_BANDS, 0);
+        for b in &mut self.bands {
+            *b = (*b).clamp(-EQ_MAX_DB, EQ_MAX_DB);
         }
         self
     }
@@ -1464,6 +1519,7 @@ impl Core {
             day: settings.day.clone().normalized(),
             peek: settings.peek.clone().sanitized(),
             mac: settings.mac.clone().normalized(),
+            eq: settings.eq.clone().normalized(),
             keyboard: settings.keyboard.clone().normalized(),
             tab_bar: settings.tab_bar.clone().normalized(),
             home: settings.home.clone().normalized(settings.day.home_card),
@@ -2318,6 +2374,7 @@ impl Core {
         settings.day = settings.day.normalized();
         settings.body = settings.body.normalized();
         settings.mac = settings.mac.normalized();
+        settings.eq = settings.eq.normalized();
         settings.keyboard = settings.keyboard.normalized();
         settings.tab_bar = settings.tab_bar.normalized();
         settings.home = settings.home.normalized(settings.day.home_card);
@@ -3417,6 +3474,76 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn eq_defaults_off_flat_and_ten_zero_bands() {
+        let c = Core::default();
+        let eq = &c.settings().eq;
+        assert!(!eq.enabled);
+        assert_eq!(eq.preset, EqPreset::Flat);
+        assert_eq!(eq.bands, vec![0; EQ_BANDS]);
+    }
+
+    #[test]
+    fn eq_bands_are_clamped_and_made_ten() {
+        let mut c = Core::default();
+        let mut s = c.settings().clone();
+        s.eq = EqConfig {
+            enabled: true,
+            preset: EqPreset::Custom,
+            bands: vec![40, -40, 3, -12, 12],
+        };
+        c.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s.clone()),
+            }),
+            0,
+        );
+        assert_eq!(
+            c.settings().eq.bands,
+            vec![12, -12, 3, -12, 12, 0, 0, 0, 0, 0]
+        );
+        s.eq.bands = vec![1; 14];
+        c.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            0,
+        );
+        assert_eq!(c.settings().eq.bands, vec![1; EQ_BANDS]);
+    }
+
+    #[test]
+    fn eq_unknown_preset_loads_as_custom_and_keeps_its_bands() {
+        let eq: EqConfig = serde_json::from_str(
+            r#"{"enabled":true,"preset":"jazz","bands":[2,2,2,2,2,2,2,2,2,2]}"#,
+        )
+        .unwrap();
+        assert_eq!(eq.preset, EqPreset::Custom);
+        assert_eq!(eq.bands, vec![2; EQ_BANDS]);
+        // Saved by an old build: no `eq` at all.
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        let c = Core::new(Persisted {
+            settings: old,
+            ..Default::default()
+        });
+        assert_eq!(c.settings().eq.bands, vec![0; EQ_BANDS]);
+    }
+
+    #[test]
+    fn eq_round_trips_through_json() {
+        let eq = EqConfig {
+            enabled: true,
+            preset: EqPreset::TrebleBoost,
+            bands: vec![0, 0, 0, 0, 0, 1, 2, 4, 5, 6],
+        };
+        let back: EqConfig = serde_json::from_str(&serde_json::to_string(&eq).unwrap()).unwrap();
+        assert_eq!(back, eq);
+        assert_eq!(
+            serde_json::to_value(EqPreset::BassBoost).unwrap(),
+            "bass_boost"
+        );
+    }
+
     use super::*;
     use serde_json::json;
 

@@ -309,6 +309,25 @@ enum Bench {
                     }
                 }
             }
+            // Change sub-page every this many seconds the way ⌥↑ ⌥↓ does:
+            // Agents › Sessions, Usage and back, then Music › Cover, Lyrics and back.
+            if let secs = env["LITENOTCH_BENCH_SUBPAGES"].flatMap(Double.init), secs > 0 {
+                var n = 0
+                // Keys held as after a click, so the panel stays open with the pointer elsewhere.
+                MainActor.assumeIsolated { model.primary.requestKeyboard(true) }
+                Timer.scheduledTimer(withTimeInterval: secs, repeats: true) { _ in
+                    MainActor.assumeIsolated {
+                        let p = model.primary
+                        guard p.expanded else { return }
+                        // Eight changes on one tab, then the other: few tab changes in the figure.
+                        let tab: Tab = n / 8 % 2 == 0 ? .agents : .music
+                        let forward = n % 2 == 0
+                        n += 1
+                        if p.tab != tab { p.selectTab(tab) }
+                        p.stepSubPage(forward: forward)
+                    }
+                }
+            }
         }
     #else
         static let dataDir: String? = nil

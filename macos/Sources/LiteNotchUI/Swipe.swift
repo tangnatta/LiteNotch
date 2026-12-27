@@ -219,7 +219,7 @@ extension PanelState {
 
     /// Changes pane with a slide the way the swipe went, like `showStack`.
     public func showPane(forward: Bool, _ change: @escaping () -> Void) {
-        let slide = { withAnimation(NMotion.base, change) }
+        let slide = { withAnimation(NMotion.fast, change) }
         if forward == paneForward {
             slide()
         } else {

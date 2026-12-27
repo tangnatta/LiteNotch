@@ -27,6 +27,8 @@
 #   notesbrowse the Notes tab on 100 stand-in notes (200 to 3800 lines),
 #               another opened every 3 s while typing
 #   settingsbrowse Settings, another section every 0.5 s
+#   subpages    the panel open, another sub-page every second (Agents
+#               Sessions/Usage, Music Cover/Lyrics; by name only)
 #   closedglass the closed notch drawn with Liquid Glass (Island, Match
 #               theme, light) with a countdown running; on a display with a
 #               notch it is drawn black, so measure it on one without
@@ -66,7 +68,7 @@ done
 WINDOW=20
 case "${1:-}" in ''|*[!0-9]*) ;; *) WINDOW=$1; shift ;; esac
 ALL="idle timer music panel island glass glassisland calendar calendarpanel pair body bodyclosed closedglass day dayanim treeanim daypanel daypanelanim dayover notes notestyping notesbrowse calendarscroll settingsbrowse wellness homemusic lyrics lyricswords"
-# By name only (`scripts/bench.sh tabs`), not in CI: its panel is sometimes
+# By name only (`scripts/bench.sh tabs`, `subpages`), not in CI: its panel is sometimes
 # not open while measuring, and switching tabs is not steady work.
 SCENARIOS=${*:-$ALL}
 
@@ -225,6 +227,8 @@ launch() {
         settingsbrowse) PEAK=80 start settingsbrowse 20.0 60 "$QUIET" LITENOTCH_BENCH_SETTINGS=0.5 ;;
         wellness) start wellness 1.5 40 '{"wellness":{"enabled":true},"body":{"water_mins":90,"stretch_mins":60}}' \
             LITENOTCH_BENCH_OPEN=1 LITENOTCH_BENCH_TAB=wellness ;;
+        subpages) start subpages 10.0 40 '{"media":{"enabled":true,"lyrics":true}}' LITENOTCH_BENCH_OPEN=1 \
+            LITENOTCH_BENCH_SUBPAGES=1 LITENOTCH_BENCH_NOWPLAYING_LIB="$FAKE_LIB" LITENOTCH_BENCH_LYRICS="$LYRICS" ;;
         tabs) start tabs 10.0 40 "$QUIET" LITENOTCH_BENCH_OPEN=1 LITENOTCH_BENCH_TABS=1 ;;
         island) start island 1.0 30 '{"appearance":{"notch_style":"island"}}' \
             LITENOTCH_BENCH_COMMANDS="$TIMER" ;;
@@ -273,7 +277,7 @@ print(json.dumps([{"cmd": "calendar_range", "from_ms": now - 14 * day, "to_ms": 
 
 # Every name is checked before anything starts.
 for s in $SCENARIOS; do
-    case " $ALL tabs " in *" $s "*) ;; *) echo "unknown scenario: $s" >&2; exit 2 ;; esac
+    case " $ALL tabs subpages " in *" $s "*) ;; *) echo "unknown scenario: $s" >&2; exit 2 ;; esac
 done
 
 if [ "$SERIAL" = 1 ]; then

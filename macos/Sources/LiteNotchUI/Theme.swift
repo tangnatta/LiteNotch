@@ -808,14 +808,21 @@ extension View {
 }
 
 extension View {
-    /// The row ↑ ↓ are on (`PanelState.listSelection`): an accent ring, red
-    /// while ⌫ waits for its second press.
+    /// The row ↑ ↓ are on (`PanelState.listSelection`, or the clipboard
+    /// pop-up's pick): the `NB.control` fill, the same in the panel and the
+    /// pop-up (an accent ring in the panel looked unlike the pop-up's fill);
+    /// a red ring while ⌫ waits for its second press.
     func keySelected(_ on: Bool, armed: Bool = false, inset: CGFloat = 6) -> some View {
-        overlay(
-            squircle(NB.radiusButton)
-                .strokeBorder(armed ? NT.deny : NT.accent, lineWidth: NB.focusRing)
+        background(
+            squircle(NB.radiusButton).fill(on ? NB.control : Color.clear)
                 .padding(.horizontal, -inset)
-                .opacity(on ? 1 : 0)
+                .allowsHitTesting(false)
+        )
+        .overlay(
+            squircle(NB.radiusButton)
+                .strokeBorder(NT.deny, lineWidth: NB.focusRing)
+                .padding(.horizontal, -inset)
+                .opacity(on && armed ? 1 : 0)
                 .allowsHitTesting(false))
     }
 

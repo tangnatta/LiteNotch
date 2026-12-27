@@ -90,8 +90,9 @@ seen): text1 at `NPress.hover` 10 % under the pointer, `NPress.pressed`
 Other rows use `.buttonStyle(.plain)`. While the panel holds the keyboard
 (never on hover) the house controls take focus with Tab (`.keyFocus(shape)`:
 an accent ring `NB.focusRing` 2 pt on the control's own shape, Space or
-Return presses it), and the row ↑ ↓ are on gets the same ring
-(`.keySelected`, red while ⌫ waits for its second press). Inside an
+Return presses it), and the row ↑ ↓ are on gets the `NB.control` fill
+the clipboard pop-up uses for its pick (`.keySelected`; a red ring while ⌫
+waits for its second press). Inside an
 approval or question nothing takes focus (`\.panelKeysOff`). A state shown by colour also has a
 shape: a toolbar toggle that is on gets a filled circle
 (`IconButton(selected:)`), and with Differentiate Without Color a usage
@@ -99,7 +100,7 @@ limit at 80 % gets a warning triangle.
 
 | Component | Hover | Pressed | Focus | Disabled |
 |---|---|---|---|---|
-| List row (`.rowHover()`) | `NT.fill` behind, 6 pt past the edges, `NMotion.fast` | none | `.keySelected`: accent ring 6 pt past the edges | not used |
+| List row (`.rowHover()`) | `NT.fill` behind, 6 pt past the edges, `NMotion.fast` | none | `.keySelected`: `NB.control` fill 6 pt past the edges, as the clipboard pop-up's pick (an accent ring looked unlike it) | not used |
 | `IconButton`, `BackButton` | circle overlay | yes | accent ring (`NB.focusRing`) | `NT.disabledOpacity` where a screen sets it |
 | `TextPill` | overlay | yes | accent ring | `NT.disabledOpacity` (e.g. Reset) |
 | `ConfirmPill` | `NB.control` fill like `TextPill` (bare text did not read as a button, Dec 2026); first click arms it (red text, red tint) | yes | accent ring | `enabled: false`: text3, no action |

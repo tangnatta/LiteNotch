@@ -344,12 +344,13 @@ struct ClipboardTab: View {
             }
         }
         .padding(.vertical, NSpace.xs)
-        .background(
-            afterCopy != nil && shown.firstIndex(where: { $0.id == item.id }) == selection ? NB.control : .clear,
-            in: squircle(NB.radiusButton)
-        )
         .rowHover()
-        .keySelected(model.listSelection == String(item.id), armed: model.deleteArmed == String(item.id))
+        .keySelected(
+            afterCopy != nil
+                ? shown.firstIndex(where: { $0.id == item.id }) == selection
+                : model.listSelection == String(item.id),
+            armed: model.deleteArmed == String(item.id)
+        )
         .id(item.id)
     }
 }

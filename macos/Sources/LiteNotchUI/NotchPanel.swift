@@ -393,7 +393,9 @@ public final class NotchPanelController {
         if insideClicks == nil {
             // A click on one notch closes the others.
             insideClicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
-                self?.entries.values.forEach { if $0.window !== event.window { $0.state.clickedOutside() } }
+                self?.entries.values.forEach {
+                    if $0.window !== event.window { $0.state.clickedOutside() } else { $0.state.clickedInside() }
+                }
                 return event
             }
         }

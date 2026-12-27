@@ -1369,6 +1369,14 @@ public final class PanelState: ObservableObject {
     }
 
     /// A click somewhere else on screen (another app or another panel).
+    /// A click anywhere in the open panel. With "On click too" it takes the
+    /// keys, so a panel that hover opened answers the keys after a click.
+    public func clickedInside() {
+        guard expanded, !keyboardRequested, view?.settings.keyboard.keysOnClick == true else { return }
+        requestKeyboard(true)
+        heldByKeys = true
+    }
+
     public func clickedOutside() {
         guard expanded, !pinned, !(view?.agents.pending.isEmpty == false) else { return }
         heldByKeys = false

@@ -459,7 +459,7 @@ final class ScenarioTests: XCTestCase {
         panel.contentView = nil
     }
 
-    /// Settings › Keyboard › Keys work: "Also on click" lets a click-open take
+    /// Settings › Keyboard › Use keys in the panel: "On click too" lets a click-open take
     /// the keys; hover never does, either way.
     func testAClickOpenTakesTheKeysOnlyWhenChosen() throws {
         h = try Harness(displays: 1)
@@ -480,6 +480,15 @@ final class ScenarioTests: XCTestCase {
         XCTAssertNotNil(h.wait(timeout: NotchPresentation.hoverDelay + 2) { _ in p.expanded })
         h.settle("hover")
         XCTAssertFalse(p.keyboardRequested, "hover never takes the keys")
+        p.clickedInside()
+        XCTAssertTrue(p.keyboardRequested, "a click in a panel hover opened takes the keys")
+        p.close()
+        s.keyboard.keysOnClick = false
+        h.model.send(.setSettings(s))
+        XCTAssertNotNil(h.wait { $0.view?.settings.keyboard.keysOnClick == false })
+        p.open()
+        p.clickedInside()
+        XCTAssertFalse(p.keyboardRequested, "shortcut only: a click does not")
         p.hoverChanged(false)
     }
 

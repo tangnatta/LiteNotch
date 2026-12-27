@@ -611,10 +611,14 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   ⌥↓; any modifiers with an arrow, letter or digit, recorded like the
   shortcuts; the core's `normalize_nav_key` cleans them and puts all four
   back when one is unreadable or used twice), checked before the fixed
-  ↑/↓/Return. "Keys work: Shortcut only | Also on click"
+  ↑/↓/Return. "Use keys in the panel: Shortcut only | On click too"
   (`keys_on_click`, off by default): on, a click that opens the panel
-  takes the keys as the shortcut does (`PanelState.clickOpen`); hover never
-  does, so the app in front keeps its typing.
+  takes the keys as the shortcut does (`PanelState.clickOpen`), and so
+  does a click anywhere in a panel that hover opened (`clickedInside`,
+  from the panel's local mouse-down monitor; reported Dec 2026: hover
+  usually opens the panel before the click lands, so the click reached an
+  open panel and the keys never came). Hover alone never takes them, so
+  the app in front keeps its typing.
   **Lost on Calendar** (reported Dec 2026): two causes, both fixed. Pages
   let go of the keyboard in `onDisappear` (Clipboard, Timer's meeting,
   Notes, the Calendar form), so ← → walking from them reached Calendar

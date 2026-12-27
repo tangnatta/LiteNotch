@@ -113,7 +113,7 @@ enum SettingsSearch {
         case .keyboard:
             return [
                 "Open the panel with a shortcut", "Keys", "Open history with a shortcut", "In the open panel",
-                "Keys work", "Previous tab", "Next tab", "Previous page", "Next page", "Reset keys", "Keys inside a page",
+                "Use keys in the panel", "Previous tab", "Next tab", "Previous page", "Next page", "Reset keys", "Keys inside a page",
             ]
         case .privacy:
             return [
@@ -134,8 +134,8 @@ enum SettingsSearch {
         "Open on hover": "Clicking the notch always opens it.",
         "Show on every display": "Off: the built-in or main display only.",
         "Open the panel with a shortcut": "From any app; the same keys close it.",
-        "Keys work":
-            "Shortcut only: after the panel shortcut opened it. Also on click: after a click too. Opening on hover never takes the keys from your app.",
+        "Use keys in the panel":
+            "The arrow keys and tab shortcuts work in the panel after you open it with the shortcut, or, with On click too, after you click the notch or the open panel. Opening by hovering leaves your keys with the app you are in.",
         "Previous page": "Sub-pages, such as Home's cards.",
         "Shortcut": "Opening history from any app is set in Keyboard.",
         "Reset keys": "\u{2190} \u{2192} for tabs, \u{2325}\u{2191} \u{2325}\u{2193} for pages.",
@@ -1136,10 +1136,10 @@ struct SettingsTab: View {
         .dimmedWhenDisabled(!draft.clipboard.enabled && !draft.clipboard.shortcut)
         header("In the open panel")
         panel {
-            row("Keys work", caption: SettingsSearch.help["Keys work"] ?? "") {
+            row("Use keys in the panel", caption: SettingsSearch.help["Use keys in the panel"] ?? "") {
                 SegmentedPill(
-                    options: [(false, "Shortcut only"), (true, "Also on click")],
-                    selection: $draft.keyboard.keysOnClick, label: "Keys work", height: NControl.small)
+                    options: [(false, "Shortcut only"), (true, "On click too")],
+                    selection: $draft.keyboard.keysOnClick, label: "Use keys in the panel", height: NControl.small)
             }
             navKeyRow("Previous tab", \.keyboard.prevTab)
             navKeyRow("Next tab", \.keyboard.nextTab)

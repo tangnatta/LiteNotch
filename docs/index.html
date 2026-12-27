@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="google-site-verification" content="Yi4zV2qFxh7BAY5ycVJZHksxdajlbmCJbonktNkRulM" />
   <title>LiteNotch — Quiet macOS notch for coding agents and daily utilities</title>
-  <meta name="description" content="A lightweight native Rust + SwiftUI macOS notch app for Claude Code, Codex, and Antigravity approvals, usage limits, music, timers, calendar, clipboard history, Apple Notesy. ~15 MB memory, GPL-3.0.">
+  <meta name="description" content="A lightweight native Rust + SwiftUI macOS notch app for Claude Code, Codex, and Antigravity approvals, usage limits, music, timers, calendar, clipboard history, Apple Notes, wellness and Mac utilities. About 15 MB of memory, GPL-3.0.">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -22,8 +22,8 @@
         <span class="brand-badge" id="navBetaBadge" title="Latest beta release" style="color:var(--nt-accent);border-color:rgba(255,159,10,0.35)">Beta · v0.2.13-beta</span>
       </a>
       <nav class="nav-links" aria-label="Primary">
+        <a href="#utilities">Features</a>
         <a href="#agents">Coding agents</a>
-        <a href="#utilities">Utilities</a>
         <a href="#install">Install</a>
         <a href="#security">Privacy &amp; limits</a>
       </nav>
@@ -40,9 +40,9 @@
           <span class="dot"></span>
           <span>Apple silicon · macOS 14+ · Rust + SwiftUI · GPL-3.0</span>
         </div>
-        <h1>Approve coding agents from the notch. Stay in flow.</h1>
+        <h1>Your notch, a small control centre.</h1>
         <p class="hero-sub">
-          LiteNotch turns your MacBook notch into a quiet, ~15 MB control surface for Claude Code, Codex, and Antigravity—alongside music, timers, calendar, clipboard history, Apple Notes, and inbox.
+          Your MacBook's notch as a small control centre for music, focus, your day and your coding agents (Claude Code, Codex, Antigravity), plus calendar, clipboard, Apple Notes, Mac utilities and a file shelf. About 15 MB of memory.
         </p>
         <div class="hero-ctas">
           <a class="btn btn-primary btn-lg" href="#install">Install on macOS</a>
@@ -96,7 +96,7 @@
           <div class="panel-card">
             <div>
               <h3 style="margin:0 0 6px;font-size:18px;letter-spacing:-0.015em">Supported agents &amp; hook parity</h3>
-              <p style="margin:0 0 18px;font-size:13.5px;color:var(--text-2)">Hooks write to each agent's local config (with automatic backup for Claude Code) and run over a local socket.</p>
+              <p style="margin:0 0 18px;font-size:13.5px;color:var(--text-2)">Hooks are written to each agent's own settings file and talk to LiteNotch over a local socket.</p>
               <table class="compat-table">
                 <thead>
                   <tr><th>Agent</th><th>Sessions</th><th>Allow / Deny</th><th>Questions</th><th>Usage limits</th></tr>
@@ -127,7 +127,7 @@
         <div class="section-head">
           <span class="section-kicker">Everyday utilities</span>
           <h2>One compact panel instead of five menu bar apps</h2>
-          <p>Every view follows a single 600 × 280 SF Pro layout—solid in Dark or Light, or translucent with macOS 26 Liquid Glass.</p>
+          <p>Every page shares one panel, solid in Dark or Light or translucent with macOS 26 Liquid Glass. The previews are drawn by the app's own views, in Liquid Glass.</p>
           <div class="layout-switch" role="group" aria-label="Preview for">
             <button type="button" data-layout="notch">MacBook with notch</button>
             <button type="button" data-layout="island">No notch (Island)</button>
@@ -150,8 +150,8 @@
               <img src="preview/music.gif" alt="Now Playing media hero with artwork and equalizer bars" loading="lazy">
             </div>
             <div>
-              <h3>Now Playing</h3>
-              <p>Artwork, scrubbable timeline, and playback controls in the panel, plus mini album art with progress ring and equalizer bars beside the camera.</p>
+              <h3>Music &amp; lyrics</h3>
+              <p>Whatever is playing in any app or browser tab, with controls, and artwork in a progress ring beside the camera. Optional synced lyrics from lrclib.net, filled word by word.</p>
             </div>
           </article>
 
@@ -171,7 +171,7 @@
             </div>
             <div>
               <h3>Calendar</h3>
-              <p>See today's and tomorrow's schedule with color-coded bars, countdowns, and one-click event creation when Calendar Full Access is granted.</p>
+              <p>Reminders, a countdown to your next event in the closed notch, and a tab to browse, add and edit events. Events with guests open in Calendar.</p>
             </div>
           </article>
 
@@ -182,6 +182,26 @@
             <div>
               <h3>Clipboard &amp; Inbox</h3>
               <p>Search recent text, images, and files with source app labels and pins—and triage app notifications strictly on your Mac.</p>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-preview" data-lightbox>
+              <img src="preview/utilities.gif" alt="The Utilities tab: overview, volume mixer, listening ports and startup disk" loading="lazy">
+            </div>
+            <div>
+              <h3>Utilities</h3>
+              <p>Sound devices, a volume mixer with a slider and mute per app, the startup disk, pending updates, what can be cleaned up, and which of your programs listen on which port. Off until you turn it on.</p>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-preview" data-lightbox>
+              <img src="preview/shelf.gif" alt="The Shelf holding four files" loading="lazy">
+            </div>
+            <div>
+              <h3>Shelf</h3>
+              <p>Drag files onto the notch to keep them at hand, then drag them out where you need them. It keeps a reference, not a copy, and follows a file that moves.</p>
             </div>
           </article>
 
@@ -217,7 +237,7 @@
 
           <article class="bento-card">
             <div class="bento-preview" data-lightbox>
-              <img src="video/wellness.jpg" alt="The Wellness tab: screen time, agent time and breaks beside your usual" loading="lazy">
+              <img src="preview/wellness.gif" alt="The Wellness tab: screen time, agent time and breaks beside your usual" loading="lazy">
             </div>
             <div>
               <h3>Wellness &amp; Wander <span class="brand-badge">New in beta</span></h3>
@@ -283,10 +303,11 @@
             <div>
               <h3 style="margin:0 0 14px;font-size:17px">7 optional permissions (0 required)</h3>
               <ul class="kv-list">
-                <li><strong>Accessibility</strong><span>Read notifications from other apps for Inbox; paste from the clipboard shortcut</span></li>
+                <li><strong>Accessibility</strong><span>Other apps' notifications in the Inbox, volume and brightness in the notch, paste from the clipboard shortcut</span></li>
                 <li><strong>Terminal / iTerm2</strong><span>Raise the matching terminal tab on click</span></li>
                 <li><strong>Notes</strong><span>Read and edit your Apple Notes (Notes tab)</span></li>
-                <li><strong>Calendar Full Access</strong><span>Show upcoming meetings and join links</span></li>
+                <li><strong>Calendar Full Access</strong><span>Show, add and edit your events</span></li>
+                <li><strong>Audio recording</strong><span>Mute one app in the volume mixer (nothing is recorded)</span></li>
                 <li><strong>Admin password</strong><span>Keep awake with lid closed (ends after 4–24 h, your choice)</span></li>
                 <li><strong>Keychain access</strong><span>Read Claude Code / Desktop usage limits</span></li>
               </ul>
@@ -301,6 +322,8 @@
                 <li><code>api.github.com</code><span>Update check (daily opt-in or manual, no IDs)</span></li>
                 <li><code>api.anthropic.com</code><span>Claude Code usage limits (≤ every 3 min after Connect)</span></li>
                 <li><code>claude.ai</code><span>Claude Desktop usage limits (≤ every 1 min after Connect)</span></li>
+                <li><code>lrclib.net</code><span>Lyrics, once you turn them on: title, artist, album and length only</span></li>
+                <li><span>Apple software update, Homebrew</span><span>Utilities › Updates, once you turn it on</span></li>
               </ul>
 
               <h3 style="margin:0 0 10px;font-size:17px">Known early-beta limits</h3>

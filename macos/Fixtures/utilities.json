@@ -375,20 +375,8 @@
       "build_root": "/Users/me/code"
     },
     "eq": {
-      "enabled": false,
-      "preset": "flat",
-      "bands": [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ]
+      "all": null,
+      "presets": []
     },
     "mixer": {
       "apps": []

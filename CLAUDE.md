@@ -1694,34 +1694,44 @@ what was Settings › Day, first in the section: two sections overlapped,
   listeners, no polling) so an app is caught when it starts playing. A row's
   Reset (↺, only on a set app) goes back to 100 %, unmuted, and drops the
   entry. A saved mute that macOS refuses is undone and saved so.
-  **Per-app EQ** (Dec 2026): one place to edit EQ. Utilities › Equalizer
-  starts with "Applies to" (`VolumeMixer.eqScope`, not saved): All apps (the
-  system EQ: its switch, presets, bands) or any app in the mixer's list. For
-  one app: Same as all apps (default, `eq` nil), Off for this app (`.flat`),
-  a preset, or Custom with its own ten bands (`AppPref.bands`, saved as
-  `settings.mixer.apps[].bands`; the core clamps each to ±12 dB and drops a
-  custom EQ without exactly 10 bands, `MixerConfig::normalized`). Moving a
-  band on a preset makes it Custom from that preset's bands
-  (`VolumeMixer.moveBand`). Reset (`EqualizerReset`) is the shown scope's
-  only: all apps flat, or the app back to Same as all apps. The mixer page
-  has no EQ switch any more (the user found two On switches confusing):
-  each row has a label ("All apps", "Off", "Bass", "Custom") that opens the
-  Equalizer on that app (`PanelState.openEQ(for:)`). **Off for this app**
-  needs no tap: the global tap is `stereoGlobalTapButExcludeProcesses`, so
-  the app's processes are only added to its exclude list (`tapped`, via
-  `onTaps`) and play untouched; only volume or mute make a tap, at the
-  flat bands (filter skipped). An app with its own preset or Custom gets
-  the per-app tap even at 100 % (`MixerText.needsScale(ownEQ:)`), so the
-  global tap leaves it out
-  and it is never processed twice; an app with a tap and Same as all apps plays
-  the global bands in its own path (`VolumeMixer.setGlobalEQ`, from each
-  view model). The per-app IOProc is now C too (`lneq_mix_ioproc`: the
-  filter, skipped when flat, then the gain, `lneq_set_gain`); muted wins
-  (gain-0 tap only). Nothing set: nothing runs. The per-app path reads the
-  sample rate when the tap is made or its EQ changes, not on a rate change
-  (shortcut, in the code). `MixerE2ETests` Dec 2026, debug build, a quiet
-  `afplay`: scaled to 50 % 0.12 % (the C IOProc; the Swift one measured
-  1.42–2.57 %), at 100 % with its own Loudness EQ 1.45 %. Not heard.
+  **EQ presets and per-app EQ** (Dec 2026; replaced an "Applies to"
+  picker with per-app Custom bands, which the user found confusing):
+  Utilities › Equalizer is a preset library. Five built-ins (Flat, Bass
+  boost, Vocal, Treble boost, Loudness; ids fixed, `EqPreset`, read-only)
+  and the user's own (`settings.eq.presets`: id, name, 10 bands; New,
+  Rename, Duplicate, Delete in two steps, `PanelState.eqDelete`). At the
+  top **All apps**: Off or one preset (`eq.all`, nil = Off). Below it the
+  library is a menu, not a list, with the graph under it (`EQGraph`):
+  220 pt cannot hold a list beside a graph tall enough to drag, and a menu
+  holds 100 long names without growing. Dragging a built-in keeps an
+  unsaved edit (`PanelState.eqDraft`) and offers "Save as new preset"
+  ("Bass boost copy"); the built-in never changes. Editing one of the
+  user's sends it at once. Keys: ← → pick a point, ↑ ↓ move it 1 dB
+  (`PageKeys` `.eqPoint`/`.eqNudge`, only on that page; elsewhere ← →
+  still change tab, so `.arrow` now reaches `PageKeys` first). Each
+  mixer row has a menu: Same as all apps (default), Off, any preset but
+  Flat (the same sound as Off), and Edit "<preset>" (`openEQ(preset:)`,
+  slides to the page with it shown and a Back to the mixer,
+  `eqFromMixer`). The mixer's rows: microphone, then speaker, then apps.
+  **Core** (`core::eq`): ids are `[A-Za-z0-9_-]`, at most 40, never a
+  built-in, `same`, `off` or `custom` (the shell makes `u-` + 20 hex);
+  bands made 10 and clamped; names: control characters to spaces,
+  sanitized, trimmed, at most 40, unique (case ignored, " 2" added); at
+  most 100 presets (the first kept). A choice naming an unknown preset
+  falls back: Off for All apps, Same for an app (then the app entry, at
+  defaults, is dropped). **Migration** of the earlier settings: `eq.enabled`
+  + `preset` become All apps = that preset (off stays off); Custom bands
+  (or a preset this build never knew) become a preset "Custom"; an app's
+  Custom bands a preset named after its bundle id (`com.spotify.client`
+  → "Spotify", deduplicated "Spotify 2"); an app's `flat` becomes `off`;
+  null becomes `same`. The old fields are read once and never written.
+  **Audio**: `VolumeMixer.setLibrary` from every view model; each app's
+  path takes the bands of what it resolves to (`bands(_:)`: all apps'
+  for Same, none for Off, else the preset's), and a library change
+  reloads every path (no remake). Off needs no tap: its processes are only
+  left out of the global tap. A preset needs a per-app tap even at 100 %
+  (`needsScale(ownEQ:)`), so the global tap never takes it twice. All apps
+  Off and every app on Same or Off at 100 %, unmuted: nothing runs.
   **Silent apps** (Dec 2026): every app with a Core Audio process object is
   listed (`VolumeMixer.apps`), not only those playing, so Spotify can be set
   before Play. Playing, tapped or set apps sit above a "Show all (N silent)"
@@ -1760,13 +1770,10 @@ what was Settings › Day, first in the section: two sections overlapped,
   1.42 % while scaled (debug build, so an upper bound). Not checked: that
   the sound really got quieter (no tap-free reading of the output).
   **Equalizer** (`Equalizer.swift`, `settings.eq`, Dec 2026): Utilities ›
-  Equalizer, off by default: a switch, five presets (Flat, Bass, Vocal,
-  Treble, Loudness; the tables are the shell's `EqPreset.gains`, moving a
-  band makes it Custom), ten bands (32 Hz–16 kHz) of ±12 dB in whole dB, and
-  Reset (Flat). The core keeps it valid (`EqConfig::normalized`: exactly 10
-  bands, clamped; an unknown preset loads as Custom with its bands kept;
-  `schema.json` `eq` holds the measured range). Audio: while on with a band
-  away from 0 dB (`EQMath.needsTap`), one muted private global tap
+  Equalizer, All apps Off by default; ten bands (32 Hz–16 kHz) of ±12 dB
+  in whole dB (see EQ presets above; `schema.json` `eq` holds the measured
+  limits). Audio: while All apps is on a preset with a band away from 0 dB
+  (`EqLibrary.allBands`), one muted private global tap
   (`stereoGlobalTapButExcludeProcesses`) into a private aggregate on the
   output, whose IOProc is C (`macos/Sources/CAudioEQ/lneq.c`): ten RBJ
   peaking biquads (Q 1.41, transposed direct form II) per channel, state
@@ -2961,9 +2968,10 @@ Other vendors' undocumented formats and endpoints (see How it works):
   processes, the slider against a real device, and per-app volume's
   aggregate device and IOProc (whether the sound really gets quieter, a
   multi-channel output, a Bluetooth switch while scaled).
-- Per-app EQ scope, Custom bands and Off for this app: unit-tested and
-  drawn off-screen only (Dec 2026); not tried in the running app, and Off
-  was not heard to bypass the system EQ.
+- The EQ preset library, the graph editor and per-app presets:
+  unit-tested and drawn off-screen only (Dec 2026); not tried in the
+  running app (dragging, the menus, Rename's field), and Off was not heard
+  to bypass all apps' EQ.
 - Equalizer: unit-tested (the math, the C filter on a sine, the controller
   against a fake) and run once through the real Core Audio path in
   `EqualizerE2ETests`; not tried in the running app, and nobody has

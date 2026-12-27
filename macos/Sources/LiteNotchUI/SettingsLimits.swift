@@ -29,4 +29,7 @@ enum SettingsLimits {
     /// Utilities › Equalizer: each band's gain in dB, and how many bands.
     static let eqDB = -12...12
     static let eqBands = 10
+    /// The user's presets: how many, the longest name.
+    static let eqMaxPresets = 100
+    static let eqNameMax = 40
 }

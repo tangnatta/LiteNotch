@@ -24,12 +24,7 @@ struct MacTab: View {
         } else if let store = model.app?.mac {
             MacPane(
                 store: store, audio: model.app?.audio, mixer: model.app?.mixer, equalizer: model.app?.equalizer,
-                eq: model.view?.settings.eq ?? .default,
-                sendEq: { eq in
-                    guard var s = model.view?.settings else { return }
-                    s.eq = eq
-                    model.send(.setSettings(s))
-                }, brew: model.view?.settings.mac.brew == true,
+                brew: model.view?.settings.mac.brew == true,
                 battery: model.view?.settings.mac.batteryHealth == true,
                 buildRoot: model.view?.settings.mac.buildFolders == true ? model.view?.settings.mac.buildRoot : nil,
                 sessions: (model.view?.agents.sessions ?? []).filter { $0.status != .ended }.map(\.cwd),
@@ -72,8 +67,6 @@ struct MacPane: View {
     var audio: AudioDevices? = nil
     var mixer: VolumeMixer? = nil
     var equalizer: Equalizer? = nil
-    var eq: EqConfig = .default
-    var sendEq: (EqConfig) -> Void = { _ in }
     var brew = false
     var battery = false
     /// nil: build folders are off. Empty: no folder chosen yet.
@@ -287,13 +280,16 @@ struct MacPane: View {
                 subpage("Volume mixer", total: nil, back: false) {
                     MixerRows(
                         mixer: mixer, selected: rail?.listSelection,
-                        openEQ: rail.flatMap { r in r.utilityPanes.contains(.eq) ? { r.openEQ(for: $0) } : nil })
+                        openEQ: rail.flatMap { r in r.utilityPanes.contains(.eq) ? { r.openEQ(preset: $0) } : nil })
                 }
             }
         case .eq:
-            if let equalizer {
-                subpage("Equalizer", total: nil, back: false, accessory: eqReset) {
-                    EqualizerRows(equalizer: equalizer, eq: eq, send: sendEq, mixer: mixer)
+            if let equalizer, let rail {
+                subpage(
+                    "Equalizer", total: nil, back: false,
+                    onBack: rail.eqFromMixer ? { rail.showPane(forward: false) { rail.utilityPane = .mixer } } : nil
+                ) {
+                    EqualizerRows(equalizer: equalizer, model: rail)
                 }
             }
         case .disk: subpage("Startup disk", total: nil, back: false, accessory: diskRefresh) { diskRows }
@@ -305,8 +301,6 @@ struct MacPane: View {
             subpage("Build folders", total: store.builds.reduce(0) { $0 + $1.bytes }, back: false) { buildFolders(buildRoot ?? "") }
         }
     }
-
-    private var eqReset: some View { EqualizerReset(eq: eq, send: sendEq, mixer: mixer) }
 
     @ViewBuilder private var diskRefresh: some View {
         if !store.measuring && store.update != .checking {
@@ -378,16 +372,20 @@ struct MacPane: View {
 
     /// A list page: back chevron and title, the total on the right, rows on one tile.
     /// `back`: a page opened from a pane (Homebrew), not a pane itself.
-    private func subpage<C: View>(_ title: String, total: Int64?, back: Bool = true, @ViewBuilder rows: () -> C) -> some View {
-        subpage(title, total: total, back: back, accessory: EmptyView(), rows: rows)
+    private func subpage<C: View>(
+        _ title: String, total: Int64?, back: Bool = true, onBack: (() -> Void)? = nil, @ViewBuilder rows: () -> C
+    ) -> some View {
+        subpage(title, total: total, back: back, onBack: onBack, accessory: EmptyView(), rows: rows)
     }
 
     private func subpage<A: View, C: View>(
-        _ title: String, total: Int64?, back: Bool = true, accessory: A, @ViewBuilder rows: () -> C
+        _ title: String, total: Int64?, back: Bool = true, onBack: (() -> Void)? = nil, accessory: A,
+        @ViewBuilder rows: () -> C
     ) -> some View {
         VStack(alignment: .leading, spacing: NSpace.m) {
             HStack(spacing: NSpace.xs) {
                 if back { BackButton(label: "Back to Utilities") { page = .main } }
+                if let onBack { BackButton(label: "Back to Volume mixer", action: onBack) }
                 Text(verbatim: title).nfont(.title).foregroundStyle(NT.text1).lineLimit(1)
                 Spacer(minLength: NSpace.m)
                 if let total, total > 0 {

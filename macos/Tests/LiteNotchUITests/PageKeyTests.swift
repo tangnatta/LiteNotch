@@ -194,11 +194,11 @@ final class PageKeyTests: XCTestCase {
         XCTAssertTrue(p.pageKey(.space), "nothing selected: the output")
         XCTAssertEqual(fake.outMuted, true)
         XCTAssertTrue(p.pageKey(.down))
-        XCTAssertEqual(p.listSelection, MixerText.outputRow)
-        XCTAssertTrue(p.pageKey(.down))
-        XCTAssertEqual(p.listSelection, MixerText.inputRow)
+        XCTAssertEqual(p.listSelection, MixerText.inputRow, "the microphone first")
         XCTAssertTrue(p.pageKey(.space), "Space mutes the microphone")
         XCTAssertEqual(fake.micMuted, true)
+        XCTAssertTrue(p.pageKey(.down))
+        XCTAssertEqual(p.listSelection, MixerText.outputRow, "then the speaker")
         XCTAssertTrue(p.pageKey(.down))
         XCTAssertEqual(p.listSelection, "com.apple.Music")
         XCTAssertTrue(p.pageKey(.space))
@@ -211,19 +211,19 @@ final class PageKeyTests: XCTestCase {
         XCTAssertFalse(p.pageContext.mixer)
         XCTAssertNil(PageKeys.action(.space, p.pageContext))
         p.utilityPane = .mixer
-        p.listSelection = MixerText.outputRow
-        XCTAssertTrue(p.pageKey(.up), "above the output: the page before")
+        p.listSelection = MixerText.inputRow
+        XCTAssertTrue(p.pageKey(.up), "above the microphone: the page before")
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         XCTAssertEqual(p.utilityPane, .overview)
         // Nothing playing: ↑ ↓ still have the output row.
         fake.procs = []
         mixer.read()
         p.utilityPane = .mixer
-        XCTAssertEqual(p.listIDs(), [MixerText.outputRow, MixerText.inputRow])
+        XCTAssertEqual(p.listIDs(), [MixerText.inputRow, MixerText.outputRow])
     }
 
-    /// A mixer row's EQ label opens the Equalizer page on that app; none without an equalizer.
-    func testTheMixerEQLabelOpensTheEqualizerOnThatApp() throws {
+    /// A mixer row's Edit opens the Equalizer on that preset, with a Back to the mixer; none without an equalizer.
+    func testEditFromTheMixerOpensThatPreset() throws {
         let (_, p) = try panel("idle") { $0.settings.mac.enabled = true }
         let fake = FakeMixer()
         fake.app(10, "com.apple.Music", "Music")
@@ -232,14 +232,19 @@ final class PageKeyTests: XCTestCase {
         p.app?.mixer = mixer
         p.selectTab(.mac)
         p.utilityPane = .mixer
-        p.openEQ(for: "com.apple.Music")
+        p.openEQ(preset: "vocal")
         XCTAssertEqual(p.utilityPane, .mixer, "no equalizer: nothing happens")
-        XCTAssertNil(mixer.eqScope)
+        XCTAssertNil(p.eqPreset)
         p.app?.equalizer = Equalizer(system: StandInEqualizer())
-        p.openEQ(for: "com.apple.Music")
+        p.eqDraft = [1]
+        p.openEQ(preset: "vocal")
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         XCTAssertEqual(p.utilityPane, .eq)
-        XCTAssertEqual(mixer.eqScope, "com.apple.Music")
+        XCTAssertEqual(p.eqShown, "vocal")
+        XCTAssertNil(p.eqDraft, "an old edit does not follow")
+        XCTAssertTrue(p.eqFromMixer, "Back goes to the mixer")
+        p.utilityPane = .mixer
+        XCTAssertFalse(p.eqFromMixer, "left the page: no Back next time")
     }
 
     func testUtilitiesKeysAreOffWhileUtilitiesIs() throws {

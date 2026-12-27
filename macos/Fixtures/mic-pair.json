@@ -387,20 +387,8 @@
       "build_root": ""
     },
     "eq": {
-      "enabled": false,
-      "preset": "flat",
-      "bands": [
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0
-      ]
+      "all": null,
+      "presets": []
     },
     "mixer": {
       "apps": []

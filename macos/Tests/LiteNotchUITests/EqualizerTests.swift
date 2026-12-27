@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CAudioEQ
 import CoreAudio
 import SwiftUI
@@ -36,9 +37,11 @@ final class FakeEqualizer: EqualizerSystem {
 
 @MainActor
 final class EqualizerTests: XCTestCase {
-    private func on(_ bands: [Int], preset: EqPreset = .custom) -> EqConfig {
-        EqConfig(enabled: true, preset: preset, bands: bands)
+    /// All apps on a user preset with these bands.
+    private func on(_ bands: [Int]) -> EqConfig {
+        EqConfig(all: "u1", presets: [EqUserPreset(id: "u1", name: "Mine", bands: bands)])
     }
+    private func all(_ p: EqPreset) -> EqConfig { EqConfig(all: p.rawValue, presets: []) }
 
     // MARK: Math
 
@@ -74,36 +77,74 @@ final class EqualizerTests: XCTestCase {
     }
 
     func testThePresetTables() {
-        for p in EqPreset.allCases where p != .custom {
-            let g = try! XCTUnwrap(p.gains)
-            XCTAssertEqual(g.count, SettingsLimits.eqBands, "\(p)")
-            XCTAssertTrue(g.allSatisfy { SettingsLimits.eqDB.contains($0) }, "\(p)")
+        for p in EqPreset.allCases {
+            XCTAssertEqual(p.gains.count, SettingsLimits.eqBands, "\(p)")
+            XCTAssertTrue(p.gains.allSatisfy { SettingsLimits.eqDB.contains($0) }, "\(p)")
         }
         XCTAssertEqual(EqPreset.flat.gains, Array(repeating: 0, count: 10))
-        XCTAssertNil(EqPreset.custom.gains)
-        XCTAssertGreaterThan(EqPreset.bassBoost.gains![0], 0)
-        XCTAssertGreaterThan(EqPreset.trebleBoost.gains![9], 0)
-        XCTAssertEqual(EqPreset.allCases.compactMap(\.gains).count, Set(EqPreset.allCases.compactMap(\.gains)).count, "no two alike")
-        let d = try! JSONDecoder().decode([EqPreset].self, from: Data(#"["vocal","jazz"]"#.utf8))
-        XCTAssertEqual(d, [.vocal, .custom], "unknown loads as custom")
-    }
-
-    func testChoosingAndMovingBands() {
-        let c = EqualizerRows.choose(.vocal, in: .default)
-        XCTAssertEqual(c.bands, EqPreset.vocal.gains)
-        XCTAssertEqual(c.preset, .vocal)
-        let moved = EqualizerRows.move(0, to: 40, in: c)
-        XCTAssertEqual(moved.bands[0], 12)
-        XCTAssertEqual(moved.preset, .custom)
-        XCTAssertEqual(EqualizerRows.move(0, to: -2, in: moved).preset, .vocal, "back on the preset's own value")
-        XCTAssertEqual(EqualizerRows.move(10, to: 3, in: c), c, "no such band")
+        XCTAssertGreaterThan(EqPreset.bassBoost.gains[0], 0)
+        XCTAssertGreaterThan(EqPreset.trebleBoost.gains[9], 0)
+        XCTAssertEqual(Set(EqPreset.allCases.map(\.gains)).count, EqPreset.allCases.count, "no two alike")
     }
 
     func testWhenATapIsNeeded() {
-        XCTAssertFalse(EQMath.needsTap(.default))
-        XCTAssertFalse(EQMath.needsTap(on(Array(repeating: 0, count: 10))), "on but flat")
-        XCTAssertFalse(EQMath.needsTap(EqConfig(enabled: false, preset: .bassBoost, bands: EqPreset.bassBoost.gains!)))
-        XCTAssertTrue(EQMath.needsTap(on([0, 0, 0, 0, 0, 0, 0, 0, 0, -1])))
+        XCTAssertNil(EqLibrary.allBands(.default), "off")
+        XCTAssertNil(EqLibrary.allBands(on(Array(repeating: 0, count: 10))), "on but flat")
+        XCTAssertNil(EqLibrary.allBands(all(.flat)))
+        XCTAssertNil(EqLibrary.allBands(EqConfig(all: "gone", presets: [])), "an unknown preset is off")
+        XCTAssertEqual(EqLibrary.allBands(on([0, 0, 0, 0, 0, 0, 0, 0, 0, -1])), [0, 0, 0, 0, 0, 0, 0, 0, 0, -1])
+    }
+
+    // MARK: Library
+
+    func testCreatingRenamingAndDuplicatingKeepNamesUniqueAndCapped() throws {
+        var c = EqConfig.default
+        let (c1, a) = try XCTUnwrap(EqLibrary.create("Mine", bands: [40, -40], in: c))
+        XCTAssertEqual(c1.presets.first?.bands, [12, -12, 0, 0, 0, 0, 0, 0, 0, 0], "clamped, made ten")
+        XCTAssertTrue(a.hasPrefix("u-") && a.count <= 40 && a.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" })
+        let (c2, b) = try XCTUnwrap(EqLibrary.create("mine", bands: [], in: c1))
+        XCTAssertEqual(c2.presets.last?.name, "mine 2", "unique, case ignored")
+        XCTAssertNotEqual(a, b)
+        c = EqLibrary.rename(b, to: "  " + String(repeating: "x", count: 60), in: c2)
+        XCTAssertEqual(c.presets.last?.name.count, SettingsLimits.eqNameMax)
+        XCTAssertEqual(EqLibrary.rename(b, to: "Mine", in: c).presets.last?.name, "Mine 2", "not the other's name")
+        XCTAssertEqual(EqLibrary.rename(a, to: "Mine", in: c).presets.first?.name, "Mine", "its own name is free")
+        XCTAssertEqual(EqLibrary.rename("vocal", to: "X", in: c), c, "a built-in keeps its name")
+        let (c3, d) = try XCTUnwrap(EqLibrary.duplicate("vocal", in: c))
+        XCTAssertEqual(EqLibrary.name(d, in: c3), "Vocal copy")
+        XCTAssertEqual(EqLibrary.bands(d, in: c3), EqPreset.vocal.gains)
+        XCTAssertNil(EqLibrary.duplicate("gone", in: c))
+        let full = EqConfig(all: nil, presets: (0..<100).map { EqUserPreset(id: "p\($0)", name: "\($0)", bands: []) })
+        XCTAssertNil(EqLibrary.create("One more", bands: [], in: full), "at the cap of 100")
+        XCTAssertNil(EqLibrary.duplicate("vocal", in: full))
+    }
+
+    func testDeletingTurnsAllAppsOffAndBandsStayInRange() {
+        let c = on([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+        XCTAssertEqual(EqLibrary.delete("u1", in: c), .default)
+        XCTAssertEqual(EqLibrary.delete("vocal", in: all(.vocal)), all(.vocal), "a built-in cannot go")
+        XCTAssertEqual(EqLibrary.setBand("u1", 0, to: 99, in: c).presets[0].bands[0], 12)
+        XCTAssertEqual(EqLibrary.setBand("u1", 10, to: 3, in: c), c, "no such band")
+        XCTAssertEqual(EqLibrary.setBand("bass_boost", 0, to: 3, in: c), c, "a built-in never changes")
+    }
+
+    // MARK: Graph
+
+    func testGraphPointsToDBAndBack() {
+        let w: CGFloat = 300
+        let h: CGFloat = 112
+        for db in -12...12 {
+            XCTAssertEqual(EQGraphMath.db(atY: EQGraphMath.y(Double(db), height: h), height: h), db)
+        }
+        for i in 0..<10 { XCTAssertEqual(EQGraphMath.point(atX: EQGraphMath.x(i, width: w), width: w), i) }
+        XCTAssertEqual(EQGraphMath.y(0, height: h), h / 2, "0 dB in the middle")
+        XCTAssertEqual(EQGraphMath.db(atY: -50, height: h), 12, "above the top: clamped")
+        XCTAssertEqual(EQGraphMath.db(atY: h + 50, height: h), -12)
+        XCTAssertEqual(EQGraphMath.point(atX: -20, width: w), 0)
+        XCTAssertEqual(EQGraphMath.point(atX: w + 20, width: w), 9)
+        XCTAssertEqual(EQGraphMath.x(0, width: w), EQGraphMath.inset)
+        XCTAssertEqual(EQGraphMath.x(9, width: w), w - EQGraphMath.inset)
+        XCTAssertFalse(EQGraphMath.curve(EqPreset.vocal.gains, size: CGSize(width: w, height: h)).isEmpty)
     }
 
     /// The C filter itself: a +12 dB band at 1 kHz with the pre-gain is ~0 dB there, and a 0 dB EQ passes samples unchanged.
@@ -140,14 +181,14 @@ final class EqualizerTests: XCTestCase {
     func testOnStartsLoadsAndTurningOffStops() {
         let f = FakeEqualizer()
         let e = Equalizer(system: f)
-        e.set(EqualizerRows.choose(.bassBoost, in: on([])))
+        e.set(all(.bassBoost))
         XCTAssertEqual(f.starts.count, 1)
-        XCTAssertEqual(f.loads.last, EQMath.coefficients(EqPreset.bassBoost.gains!, rate: 48000))
+        XCTAssertEqual(f.loads.last, EQMath.coefficients(EqPreset.bassBoost.gains, rate: 48000))
         XCTAssertNotNil(f.changed, "listens while running")
-        e.set(EqualizerRows.choose(.vocal, in: on([])))
+        e.set(all(.vocal))
         XCTAssertEqual(f.starts.count, 1, "a new preset only reloads")
         XCTAssertEqual(f.loads.count, 2)
-        e.set(EqualizerRows.choose(.flat, in: on([])))
+        e.set(all(.flat))
         XCTAssertFalse(e.running)
         XCTAssertEqual(f.stops, 1)
         XCTAssertNil(f.changed)
@@ -217,95 +258,125 @@ final class EqualizerTests: XCTestCase {
         XCTAssertNil(e.problem, "off clears it")
     }
 
-    // MARK: Scope
+    // MARK: Page
 
-    private func scopedMixer() -> (FakeMixer, VolumeMixer) {
-        let f = FakeMixer()
-        f.app(10, "com.apple.Music", "Music")
-        f.procs = [AudioProcess(object: 1, pid: 10, bundleID: "com.apple.Music", playing: true)]
-        let m = VolumeMixer(system: f, defaults: MixerTests.defaults())
-        m.show()
-        return (f, m)
+    private var keep: [AppModel] = []
+
+    private func page(_ eq: EqConfig? = nil) throws -> (MockBridge, PanelState) {
+        let bridge = MockBridge()
+        let model = AppModel(bridge: bridge)
+        var vm = try fixture("utilities")
+        vm.settings.mac.enabled = true
+        vm.settings.eq = eq ?? on([0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+        model.apply(vm)
+        keep.append(model)
+        model.primary.open()
+        model.primary.app?.equalizer = Equalizer(system: FakeEqualizer())
+        return (bridge, model.primary)
     }
 
-    func testTheScopeIsAllAppsUnlessAListedAppIsChosen() {
-        let (_, m) = scopedMixer()
-        XCTAssertNil(EqualizerRows.scoped(m), "all apps by default")
-        m.eqScope = "com.apple.Music"
-        XCTAssertEqual(EqualizerRows.scoped(m)?.name, "Music")
-        m.eqScope = "com.gone.app"
-        XCTAssertNil(EqualizerRows.scoped(m), "an app no longer listed shows all apps")
+    /// The `eq` of the last settings sent.
+    private func lastEq(_ b: MockBridge) -> EqConfig? {
+        b.sent.compactMap { json -> EqConfig? in
+            guard let o = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+                o["cmd"] as? String == "set_settings", let s = o["settings"] as? [String: Any], let eq = s["eq"],
+                let data = try? JSONSerialization.data(withJSONObject: eq)
+            else { return nil }
+            return try? JSONDecoder().decode(EqConfig.self, from: data)
+        }.last
     }
 
-    func testResetIsPerScope() {
-        let (_, m) = scopedMixer()
-        var sent: EqConfig?
-        let all = EqualizerRows.choose(.bassBoost, in: on([]))
-        m.setEQ("com.apple.Music", .vocal)
-        m.setLevel("com.apple.Music", 0.5)
-        m.eqScope = "com.apple.Music"
-        // The app's Reset: back to all apps', the level kept, the system EQ untouched.
-        m.setEQ("com.apple.Music", nil)
-        XCTAssertNil(m.prefs["com.apple.Music"]?.eq)
-        XCTAssertEqual(m.level("com.apple.Music"), 0.5)
-        XCTAssertNil(sent)
-        // All apps' Reset: flat, the switch kept.
-        let flat = EqualizerRows.choose(.flat, in: all)
-        sent = flat
-        XCTAssertEqual(sent?.bands, Array(repeating: 0, count: 10))
-        XCTAssertTrue(sent?.enabled == true)
-        for scheme in [ColorScheme.dark, .light] {
-            for scope in [nil, "com.apple.Music"] {
-                m.eqScope = scope
-                let image = ImageRenderer(content: EqualizerReset(eq: all, send: { _ in }, mixer: m).environment(\.colorScheme, scheme))
-                XCTAssertNotNil(image.nsImage)
-            }
-        }
+    func testEditingABuiltInMakesACopyAndNeverChangesIt() throws {
+        let (b, p) = try page()
+        p.eqSelect("bass_boost")
+        p.eqSetBand(9, 7)
+        XCTAssertNil(lastEq(b), "nothing sent: a built-in never changes")
+        XCTAssertEqual(p.eqShownBands[9], 7, "the edit shows")
+        p.eqSetBand(9, 0)
+        XCTAssertNil(p.eqDraft, "back on the built-in's own value: no edit")
+        p.eqSetBand(9, 7)
+        p.eqSaveDraft()
+        let c = try XCTUnwrap(lastEq(b))
+        let copy = try XCTUnwrap(c.presets.last)
+        XCTAssertEqual(copy.name, "Bass boost copy")
+        XCTAssertEqual(copy.bands, EqPreset.bassBoost.gains.enumerated().map { $0.offset == 9 ? 7 : $0.element })
+        XCTAssertEqual(p.eqPreset, copy.id, "the copy is shown")
+        XCTAssertNil(p.eqDraft)
+        XCTAssertEqual(EqPreset.bassBoost.gains[9], 0)
     }
 
-    func testThePageHasNoMixerNoteAndTheMixerNoEQSwitch() {
-        let (_, m) = scopedMixer()
-        let rows = MixerRows(mixer: m, selected: nil)
-        XCTAssertNil(rows.openEQ, "no equalizer wired: the label does nothing")
-        XCTAssertFalse(Mirror(reflecting: rows).children.contains { $0.label == "equalizer" }, "the mixer page holds no equalizer switch")
+    func testEditingAUserPresetSendsItAtOnce() throws {
+        let (b, p) = try page()
+        p.eqSelect("u1")
+        p.eqSetBand(3, 40)
+        XCTAssertEqual(lastEq(b)?.presets.first?.bands[3], 12, "clamped")
+        XCTAssertNil(p.eqDraft)
+    }
+
+    func testDeleteTakesTwoSteps() throws {
+        let (b, p) = try page()
+        p.eqSelect("u1")
+        let t = Date()
+        XCTAssertFalse(p.eqDelete(at: t), "the first click arms")
+        XCTAssertTrue(p.eqDeleteArmed)
+        XCTAssertNil(lastEq(b))
+        XCTAssertTrue(p.eqDelete(at: t.addingTimeInterval(1)), "the second deletes")
+        XCTAssertEqual(lastEq(b), .default, "and All apps on it goes Off")
+        XCTAssertNil(p.eqPreset)
+        p.eqSelect("u1")
+        XCTAssertFalse(p.eqDelete(at: t))
+        XCTAssertFalse(p.eqDelete(at: t.addingTimeInterval(ConfirmGate.window + 1)), "too late: armed again, not deleted")
+        p.eqSelect("vocal")
+        XCTAssertFalse(p.eqDelete(at: t), "a built-in cannot be deleted")
+        XCTAssertFalse(p.eqDelete(at: t.addingTimeInterval(1)))
+    }
+
+    func testKeysPickAPointAndMoveIt() throws {
+        let (b, p) = try page()
+        p.selectTab(.mac)
+        p.utilityPane = .eq
+        p.eqSelect("u1")
+        XCTAssertTrue(p.pageContext.eq)
+        XCTAssertEqual(PageKeys.action(.left, p.pageContext), .eqPoint(-1))
+        XCTAssertEqual(PageKeys.action(.up, p.pageContext), .eqNudge(1))
+        XCTAssertTrue(p.pageKey(.left))
+        XCTAssertEqual(p.eqPoint, 0, "clamped at the first")
+        for _ in 0..<12 { _ = p.pageKey(.right) }
+        XCTAssertEqual(p.eqPoint, 9, "clamped at the last")
+        XCTAssertTrue(p.pageKey(.up))
+        XCTAssertEqual(lastEq(b)?.presets.first?.bands[9], 1, "1 dB up")
+        XCTAssertTrue(PageKeys.help(p.pageContext).contains { $0.what == "Pick a point" })
+        p.utilityPane = .mixer
+        XCTAssertNil(PageKeys.action(.left, p.pageContext), "elsewhere ← → still change tab")
+        XCTAssertEqual(PageKeys.key(keyCode: kVK_LeftArrow, characters: nil, flags: []), .left)
+        XCTAssertNil(PageKeys.key(keyCode: kVK_LeftArrow, characters: nil, flags: .command))
     }
 
     // MARK: Drawn
 
     func testThePageDrawsInBothSchemes() throws {
-        let f = FakeEqualizer()
+        let (_, p) = try page(on([3, 0, -2, 0, 5, 0, 0, 4, 0, -6]))
         let refused = FakeEqualizer()
         refused.refuse = .refused(-1)
         let failing = Equalizer(system: refused)
         failing.set(on([1, 0, 0, 0, 0, 0, 0, 0, 0, 0]))
-        let states: [(String, Equalizer, EqConfig)] = [
-            ("off", Equalizer(system: f), .default),
-            ("bass", Equalizer(system: f), EqualizerRows.choose(.bassBoost, in: on([]))),
-            ("failed", failing, on([1, 0, 0, 0, 0, 0, 0, 0, 0, 0])),
-        ]
-        let (_, mixer) = scopedMixer()
-        let scoped: [(String, EqPreset?)] = [("app-same", nil), ("app-off", .flat), ("app-bass", .bassBoost), ("app-custom", .custom)]
-        for (name, preset) in [("all-scope", EqPreset?.none)] + scoped {
-            mixer.eqScope = name == "all-scope" ? nil : "com.apple.Music"
-            mixer.setEQ("com.apple.Music", preset)
-            for scheme in [ColorScheme.dark, .light] {
-                let view = EqualizerRows(equalizer: Equalizer(system: f), eq: on([]), send: { _ in }, mixer: mixer)
-                    .padding(.horizontal, NSpace.l).tileBackground(squircle(NB.radiusTile))
-                    .frame(width: 446).padding(NSpace.l).background(scheme == .dark ? Color.black : Color.white)
-                    .environment(\.colorScheme, scheme)
-                let image = ImageRenderer(content: view)
-                image.scale = 2
-                XCTAssertNotNil(image.nsImage, name)
-                if let dir = ProcessInfo.processInfo.environment["LITENOTCH_SHOT_DIR"], let tiff = image.nsImage?.tiffRepresentation,
-                    let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+        let states: [(String, Equalizer, () -> Void)] = [
+            ("user", Equalizer(system: FakeEqualizer()), { p.eqSelect("u1") }),
+            ("builtin", Equalizer(system: FakeEqualizer()), { p.eqSelect("bass_boost") }),
+            ("draft", Equalizer(system: FakeEqualizer()), { p.eqSetBand(0, 12) }),
+            (
+                "armed", Equalizer(system: FakeEqualizer()),
                 {
-                    try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("eq-\(name)-\(scheme).png"))
+                    p.eqSelect("u1")
+                    p.eqDelete()
                 }
-            }
-        }
-        for (name, e, c) in states {
+            ),
+            ("failed", failing, {}),
+        ]
+        for (name, e, setUp) in states {
+            setUp()
             for scheme in [ColorScheme.dark, .light] {
-                let view = EqualizerRows(equalizer: e, eq: c, send: { _ in }).padding(.horizontal, NSpace.l)
+                let view = EqualizerRows(equalizer: e, model: p).padding(.horizontal, NSpace.l)
                     .tileBackground(squircle(NB.radiusTile))
                     .frame(width: 446).padding(NSpace.l).background(scheme == .dark ? Color.black : Color.white)
                     .environment(\.colorScheme, scheme)

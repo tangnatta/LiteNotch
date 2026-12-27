@@ -686,8 +686,8 @@ public final class AppModel: ObservableObject {
         if let e = equalizer { MainActor.assumeIsolated { e.set(vm.settings.eq) } }
         if let m = mixer {
             MainActor.assumeIsolated {
+                m.setLibrary(vm.settings.eq)
                 m.load(vm.settings.mixer.apps)
-                m.setGlobalEQ(EQMath.needsTap(vm.settings.eq) ? vm.settings.eq.bands : nil)
             }
         }
         if let b = vm.inbox.banner, b.id != latestBanner?.item.id {
@@ -807,7 +807,18 @@ public final class PanelState: ObservableObject {
     @Published public var usagePeriod: UsagePeriod = .now
     @Published var usageGroup: UsageGroup = .projects
     @Published public var timerPane: TimerPane = .focus
-    @Published public var utilityPane: UtilityPane = .overview
+    @Published public var utilityPane: UtilityPane = .overview {
+        didSet { if utilityPane != .eq { eqFromMixer = false } }
+    }
+    /// Utilities › Equalizer: the preset shown (nil: all apps' or Flat), a
+    /// built-in's unsaved edit, the point the keys move, whether a mixer
+    /// row's Edit opened it (a Back to the mixer), and Delete armed.
+    @Published public var eqPreset: String?
+    @Published public var eqDraft: [Int]?
+    @Published public var eqPoint = 0
+    @Published public var eqFromMixer = false
+    @Published var eqDeleteArmed = false
+    var eqDeleteGate = ConfirmGate()
     /// Utilities' sidebar on screen: a swipe there only scrolls it.
     var utilitySidebarFrame: CGRect = .null
     /// The clipboard item shown large instead of the list, if any.

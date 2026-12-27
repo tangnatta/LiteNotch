@@ -75,14 +75,6 @@
       "sun",
       "tree"
     ],
-    "eq_preset": [
-      "flat",
-      "bass_boost",
-      "vocal",
-      "treble_boost",
-      "loudness",
-      "custom"
-    ],
     "gauge_colors": [
       "accent",
       "usage"
@@ -207,10 +199,20 @@
   },
   "eq": {
     "bands": 10,
+    "builtins": [
+      "flat",
+      "bass_boost",
+      "vocal",
+      "treble_boost",
+      "loudness"
+    ],
     "db": [
       -12,
       12
-    ]
+    ],
+    "id_max": 40,
+    "max_presets": 100,
+    "name_max": 40
   },
   "home": {
     "default": [
@@ -519,13 +521,6 @@
     "pomodoro.short_break_secs": [
       10,
       14400
-    ]
-  },
-  "mixer_eq": {
-    "bands": 10,
-    "db": [
-      -12,
-      12
     ]
   },
   "mixer_max_apps": 50,

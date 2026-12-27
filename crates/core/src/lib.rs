@@ -13,6 +13,7 @@ pub mod calendar;
 pub mod clipboard;
 pub mod countdown;
 pub mod day;
+pub mod eq;
 pub mod home;
 pub mod ipc;
 pub mod lyrics;

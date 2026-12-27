@@ -12,50 +12,148 @@ import SwiftUI
 // (`lneq_ioproc`) that filters it and plays it to the output. Off, or flat,
 // none of it exists. Coefficients are computed here and handed over with
 // `lneq_load`. Apps with a mixer tap play these bands in that tap instead
-// (`VolumeMixer.setGlobalEQ`).
+// (`VolumeMixer.setLibrary`).
 
-/// `settings.eq`; the core clamps it.
+/// `settings.eq`: what all apps play (nil is off, else a preset id) and
+/// the user's presets; the core keeps it valid.
 public struct EqConfig: Codable, Equatable {
-    public var enabled: Bool
-    public var preset: EqPreset
-    public var bands: [Int]
-    public static let `default` = EqConfig(
-        enabled: false, preset: .flat, bands: Array(repeating: 0, count: SettingsLimits.eqBands))
+    public var all: String?
+    public var presets: [EqUserPreset]
+    public static let `default` = EqConfig(all: nil, presets: [])
+
+    /// `all` is written as null when off, as the core writes it.
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(all, forKey: .all)
+        try c.encode(presets, forKey: .presets)
+    }
 }
 
-public enum EqPreset: String, Codable, CaseIterable, Equatable {
+public struct EqUserPreset: Codable, Equatable, Identifiable {
+    public var id: String
+    public var name: String
+    public var bands: [Int]
+}
+
+/// The built-in presets; read-only. Their raw values are the core's fixed ids.
+public enum EqPreset: String, CaseIterable, Equatable {
     case flat
     case bassBoost = "bass_boost"
     case vocal
     case trebleBoost = "treble_boost"
     case loudness
-    case custom
-
-    public init(from decoder: Decoder) throws {
-        self = EqPreset(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .custom
-    }
 
     public var title: String {
         switch self {
         case .flat: return "Flat"
-        case .bassBoost: return "Bass"
+        case .bassBoost: return "Bass boost"
         case .vocal: return "Vocal"
-        case .trebleBoost: return "Treble"
+        case .trebleBoost: return "Treble boost"
         case .loudness: return "Loudness"
-        case .custom: return "Custom"
         }
     }
 
-    /// dB per band; nil for Custom.
-    public var gains: [Int]? {
+    /// dB per band.
+    public var gains: [Int] {
         switch self {
         case .flat: return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         case .bassBoost: return [6, 5, 4, 2, 0, 0, 0, 0, 0, 0]
         case .vocal: return [-2, -2, -1, 0, 2, 4, 4, 2, 0, -1]
         case .trebleBoost: return [0, 0, 0, 0, 0, 1, 2, 4, 5, 6]
         case .loudness: return [5, 4, 2, 0, -1, 0, 1, 2, 4, 5]
-        case .custom: return nil
         }
+    }
+}
+
+/// The preset library's rules, pure. The core checks the same again.
+public enum EqLibrary {
+    /// An app's choices besides a preset.
+    public static let same = "same"
+    public static let off = "off"
+
+    public static func builtin(_ id: String) -> EqPreset? { EqPreset(rawValue: id) }
+
+    /// A preset's bands; nil for an unknown id (or same/off).
+    public static func bands(_ id: String?, in c: EqConfig) -> [Int]? {
+        guard let id else { return nil }
+        return builtin(id)?.gains ?? c.presets.first { $0.id == id }?.bands
+    }
+
+    public static func name(_ id: String?, in c: EqConfig) -> String? {
+        guard let id else { return nil }
+        return builtin(id)?.title ?? c.presets.first { $0.id == id }?.name
+    }
+
+    /// Built-ins, then the user's, as (id, name).
+    public static func entries(_ c: EqConfig) -> [(id: String, name: String)] {
+        EqPreset.allCases.map { ($0.rawValue, $0.title) } + c.presets.map { ($0.id, $0.name) }
+    }
+
+    /// The bands all apps play, nil when off or flat (nothing runs).
+    public static func allBands(_ c: EqConfig) -> [Int]? {
+        bands(c.all, in: c).flatMap { $0.contains { $0 != 0 } ? $0 : nil }
+    }
+
+    /// The core's charset and length: letters, digits, `-`, `_`, at most 40.
+    public static func newID() -> String {
+        "u-" + UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: "").prefix(20)
+    }
+
+    /// `base`, else `base 2`, `base 3`…, case ignored, at most `nameMax`.
+    public static func uniqueName(_ base: String, in c: EqConfig, except: String? = nil) -> String {
+        let clean = String(base.trimmingCharacters(in: .whitespacesAndNewlines).prefix(SettingsLimits.eqNameMax))
+        let name = clean.isEmpty ? "Preset" : clean
+        let taken = Set(c.presets.filter { $0.id != except }.map { $0.name.lowercased() })
+        if !taken.contains(name.lowercased()) { return name }
+        for i in 2... {
+            let tail = " \(i)"
+            let n = String(name.prefix(SettingsLimits.eqNameMax - tail.count)).trimmingCharacters(in: .whitespaces) + tail
+            if !taken.contains(n.lowercased()) { return n }
+        }
+        return name
+    }
+
+    /// A new preset; nil at the cap.
+    public static func create(_ name: String, bands: [Int], in c: EqConfig) -> (EqConfig, String)? {
+        guard c.presets.count < SettingsLimits.eqMaxPresets else { return nil }
+        var c = c
+        let id = newID()
+        c.presets.append(EqUserPreset(id: id, name: uniqueName(name, in: c), bands: clamp(bands)))
+        return (c, id)
+    }
+
+    public static func duplicate(_ id: String, in c: EqConfig) -> (EqConfig, String)? {
+        guard let b = bands(id, in: c), let n = name(id, in: c) else { return nil }
+        return create("\(n) copy", bands: b, in: c)
+    }
+
+    /// Renames one of the user's; built-ins keep their names.
+    public static func rename(_ id: String, to name: String, in c: EqConfig) -> EqConfig {
+        var c = c
+        guard let i = c.presets.firstIndex(where: { $0.id == id }) else { return c }
+        c.presets[i].name = uniqueName(name, in: c, except: id)
+        return c
+    }
+
+    /// Deletes one of the user's; All apps on it goes Off (apps on it, the core sends back to Same).
+    public static func delete(_ id: String, in c: EqConfig) -> EqConfig {
+        var c = c
+        guard c.presets.contains(where: { $0.id == id }) else { return c }
+        c.presets.removeAll { $0.id == id }
+        if c.all == id { c.all = nil }
+        return c
+    }
+
+    /// One band of one of the user's presets; a built-in never changes.
+    public static func setBand(_ id: String, _ i: Int, to v: Int, in c: EqConfig) -> EqConfig {
+        var c = c
+        guard let p = c.presets.firstIndex(where: { $0.id == id }), c.presets[p].bands.indices.contains(i) else { return c }
+        c.presets[p].bands[i] = EQMath.clamp(v)
+        return c
+    }
+
+    static func clamp(_ b: [Int]) -> [Int] {
+        (0..<SettingsLimits.eqBands).map { i in i < b.count ? EQMath.clamp(b[i]) : 0 }
     }
 }
 
@@ -97,12 +195,11 @@ public enum EQMath {
     /// Lowers everything by the largest boost, so a full-scale signal cannot clip.
     public static func preGainDB(_ gains: [Int]) -> Double { -Double(max(0, gains.max() ?? 0)) }
 
-    /// A tap runs only when on and some band is away from 0 dB.
-    public static func needsTap(_ c: EqConfig) -> Bool { c.enabled && c.bands.contains { $0 != 0 } }
+    public static func clamp(_ v: Int) -> Int { min(max(v, range.lowerBound), range.upperBound) }
 
     /// What `lneq_load` takes: b0 b1 b2 a1 a2 per band, then the linear pre-gain.
     public static func coefficients(_ gains: [Int], rate: Double) -> [Float] {
-        let g = bands.indices.map { i in i < gains.count ? min(max(gains[i], range.lowerBound), range.upperBound) : 0 }
+        let g = bands.indices.map { i in i < gains.count ? clamp(gains[i]) : 0 }
         var out: [Float] = []
         for (i, f) in bands.enumerated() {
             let b = peaking(Double(g[i]), freq: f, rate: rate)
@@ -137,7 +234,8 @@ public final class Equalizer: ObservableObject {
     @Published public private(set) var problem: String?
     @Published public private(set) var needsPermission = false
     private let system: EqualizerSystem
-    private var config = EqConfig.default
+    /// The bands all apps play; nil is off (`EqLibrary.allBands`).
+    private var config: [Int]?
     private var excluded: [AudioObjectID] = []
     private var device: AudioObjectID?
     public private(set) var rate: Double = 0
@@ -146,8 +244,9 @@ public final class Equalizer: ObservableObject {
 
     /// The saved settings (every view model; acts only on a change).
     public func set(_ c: EqConfig) {
-        guard c != config else { return }
-        config = c
+        let b = EqLibrary.allBands(c)
+        guard b != config else { return }
+        config = b
         update()
     }
 
@@ -160,7 +259,7 @@ public final class Equalizer: ObservableObject {
     }
 
     func update(restart: Bool = false) {
-        guard EQMath.needsTap(config) else {
+        guard let bands = config else {
             stop()
             problem = nil
             needsPermission = false
@@ -189,7 +288,7 @@ public final class Equalizer: ObservableObject {
         } else if let r = system.sampleRate() {
             rate = r
         }
-        system.load(EQMath.coefficients(config.bands, rate: rate))
+        system.load(EQMath.coefficients(bands, rate: rate))
     }
 
     private func halt() {
@@ -209,14 +308,15 @@ public enum EqualizerText {
     public static let tooOld = "The equalizer needs macOS 14.2 or later."
     public static let allApps = "All apps"
     public static let same = "Same as all apps"
-    public static let off = "Off for this app"
+    public static let off = "Off"
+    public static let saveAsNew = "Save as new preset"
 
     /// An app's choice in a word: its mixer row's label.
-    public static func choice(_ eq: EqPreset?) -> String {
+    public static func choice(_ eq: String, in c: EqConfig) -> String {
         switch eq {
-        case nil: return allApps
-        case .flat: return "Off"
-        case let p?: return p.title
+        case EqLibrary.same: return allApps
+        case EqLibrary.off: return off
+        default: return EqLibrary.name(eq, in: c) ?? allApps
         }
     }
 }
@@ -334,157 +434,316 @@ public final class CoreAudioEqualizer: EqualizerSystem {
     }
 }
 
-/// The Equalizer page: what it applies to (all apps or one), then for all
-/// apps the switch, the presets and a row per band; for one app its choice
-/// and, for its own EQ, the bands.
-struct EqualizerRows: View {
-    @ObservedObject var equalizer: Equalizer
-    let eq: EqConfig
-    let send: (EqConfig) -> Void
-    /// The volume mixer, for the per-app scope; nil shows all apps only.
-    var mixer: VolumeMixer? = nil
+/// The graph editor's geometry, pure: ten points evenly across, ±12 dB
+/// up and down from the middle, `inset` kept clear at every edge.
+public enum EQGraphMath {
+    static let inset: CGFloat = 8
+
+    public static func x(_ i: Int, width: CGFloat) -> CGFloat {
+        inset + CGFloat(i) * (width - 2 * inset) / CGFloat(SettingsLimits.eqBands - 1)
+    }
+
+    public static func y(_ db: Double, height: CGFloat) -> CGFloat {
+        height / 2 - CGFloat(db) / CGFloat(EQMath.range.upperBound) * (height / 2 - inset)
+    }
+
+    /// The whole dB at a height, clamped to the range.
+    public static func db(atY y: CGFloat, height: CGFloat) -> Int {
+        let half = max(1, height / 2 - inset)
+        return EQMath.clamp(Int(((height / 2 - y) / half * CGFloat(EQMath.range.upperBound)).rounded()))
+    }
+
+    /// The nearest point to an x, clamped to the first and last.
+    public static func point(atX x: CGFloat, width: CGFloat) -> Int {
+        let step = max(1, (width - 2 * inset) / CGFloat(SettingsLimits.eqBands - 1))
+        return min(max(Int(((x - inset) / step).rounded()), 0), SettingsLimits.eqBands - 1)
+    }
+
+    /// A smooth curve through every point (Catmull-Rom as cubic Béziers).
+    static func curve(_ bands: [Int], size: CGSize) -> Path {
+        let p = bands.indices.map { CGPoint(x: x($0, width: size.width), y: y(Double(bands[$0]), height: size.height)) }
+        var path = Path()
+        guard let first = p.first else { return path }
+        path.move(to: first)
+        for i in 0..<(p.count - 1) {
+            let p0 = p[max(i - 1, 0)], p1 = p[i], p2 = p[i + 1], p3 = p[min(i + 2, p.count - 1)]
+            path.addCurve(
+                to: p2, control1: CGPoint(x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6),
+                control2: CGPoint(x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6))
+        }
+        return path
+    }
+}
+
+/// Ten draggable points on a light grid with a 0 dB line. Drawn by a
+/// Canvas only when it changes: no animation runs.
+struct EQGraph: View {
+    let bands: [Int]
+    /// The point the keys move, drawn in the accent.
+    let selected: Int
+    let set: (Int, Int) -> Void
+    let pick: (Int) -> Void
+    @State private var dragging: Int?
+    static let height: CGFloat = 112
 
     var body: some View {
-        if let mixer {
-            ScopedRows(mixer: mixer, rows: self)
+        GeometryReader { geo in
+            let size = geo.size
+            ZStack(alignment: .topLeading) {
+                Canvas { ctx, size in
+                    var grid = Path()
+                    for db in stride(from: -12, through: 12, by: 6) where db != 0 {
+                        let y = EQGraphMath.y(Double(db), height: size.height)
+                        grid.move(to: CGPoint(x: 0, y: y))
+                        grid.addLine(to: CGPoint(x: size.width, y: y))
+                    }
+                    for i in bands.indices {
+                        let x = EQGraphMath.x(i, width: size.width)
+                        grid.move(to: CGPoint(x: x, y: 0))
+                        grid.addLine(to: CGPoint(x: x, y: size.height))
+                    }
+                    ctx.stroke(grid, with: .color(NT.hairline), lineWidth: 0.5)
+                    var zero = Path()
+                    zero.move(to: CGPoint(x: 0, y: size.height / 2))
+                    zero.addLine(to: CGPoint(x: size.width, y: size.height / 2))
+                    ctx.stroke(zero, with: .color(NT.text3), lineWidth: 1)
+                    ctx.stroke(EQGraphMath.curve(bands, size: size), with: .color(NT.accent), lineWidth: 2)
+                    for i in bands.indices {
+                        let c = CGPoint(x: EQGraphMath.x(i, width: size.width), y: EQGraphMath.y(Double(bands[i]), height: size.height))
+                        let r: CGFloat = i == selected ? 5 : 3.5
+                        ctx.fill(
+                            Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
+                            with: .color(i == selected ? NT.accent : NT.text1))
+                    }
+                }
+                if let i = dragging, bands.indices.contains(i) {
+                    Text(verbatim: EQMath.db(bands[i])).nfont(.caption).monospacedDigit().foregroundStyle(NT.text1)
+                        .fixedSize()
+                        .position(
+                            x: min(max(EQGraphMath.x(i, width: size.width), 24), size.width - 24),
+                            y: max(EQGraphMath.y(Double(bands[i]), height: size.height) - 12, 8))
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { g in
+                        let i = dragging ?? EQGraphMath.point(atX: g.startLocation.x, width: size.width)
+                        if dragging == nil {
+                            dragging = i
+                            pick(i)
+                        }
+                        set(i, EQGraphMath.db(atY: g.location.y, height: size.height))
+                    }
+                    .onEnded { _ in dragging = nil })
+        }
+        .frame(height: Self.height)
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: "\(EQMath.label(EQMath.bands[selected])) band"))
+        .accessibilityValue(Text(verbatim: EQMath.db(bands.indices.contains(selected) ? bands[selected] : 0)))
+        .accessibilityAdjustableAction { d in
+            let v = bands.indices.contains(selected) ? bands[selected] : 0
+            set(selected, v + (d == .increment ? 1 : -1))
+        }
+    }
+}
+
+extension PanelState {
+    var eqConfig: EqConfig { view?.settings.eq ?? .default }
+    /// The preset shown: the one picked, else all apps', else Flat.
+    public var eqShown: String { eqPreset ?? eqConfig.all ?? EqPreset.flat.rawValue }
+    /// Its bands, with a built-in's unsaved edit.
+    public var eqShownBands: [Int] {
+        eqDraft ?? EqLibrary.bands(eqShown, in: eqConfig) ?? EqPreset.flat.gains
+    }
+
+    func sendEq(_ c: EqConfig) {
+        guard var s = view?.settings else { return }
+        s.eq = c
+        send(.setSettings(s))
+    }
+
+    public func eqSelect(_ id: String) {
+        eqPreset = id
+        eqDraft = nil
+        eqDisarm()
+    }
+
+    /// All apps: nil is Off.
+    public func eqSetAll(_ id: String?) {
+        var c = eqConfig
+        c.all = id
+        sendEq(c)
+    }
+
+    /// A point moved. One of the user's changes at once (and every app on it);
+    /// a built-in keeps an unsaved edit, offered as a new preset.
+    public func eqSetBand(_ i: Int, _ v: Int) {
+        guard (0..<SettingsLimits.eqBands).contains(i) else { return }
+        if let b = EqLibrary.builtin(eqShown) {
+            var d = eqShownBands
+            d[i] = EQMath.clamp(v)
+            eqDraft = d == b.gains ? nil : d
         } else {
-            rows(nil)
+            let c = EqLibrary.setBand(eqShown, i, to: v, in: eqConfig)
+            if c != eqConfig { sendEq(c) }
         }
     }
 
-    /// The app shown, if the scope names one still in the list.
-    static func scoped(_ m: VolumeMixer) -> MixerApp? {
-        m.eqScope.flatMap { id in m.apps.first { $0.id == id } }
+    /// ↑ ↓ on the page: the selected point by 1 dB.
+    public func eqNudge(_ d: Int) {
+        let p = min(max(eqPoint, 0), SettingsLimits.eqBands - 1)
+        eqSetBand(p, eqShownBands[p] + d)
     }
 
-    @ViewBuilder func rows(_ mixer: VolumeMixer?) -> some View {
+    /// ← → on the page: the next point, clamped.
+    public func eqPick(_ d: Int) { eqPoint = min(max(eqPoint + d, 0), SettingsLimits.eqBands - 1) }
+
+    /// A built-in's edit becomes a preset of the user's, shown next.
+    public func eqSaveDraft() {
+        guard let d = eqDraft, let name = EqLibrary.name(eqShown, in: eqConfig),
+            let (c, id) = EqLibrary.create("\(name) copy", bands: d, in: eqConfig)
+        else { return }
+        sendEq(c)
+        eqSelect(id)
+    }
+
+    public func eqNew() {
+        guard let (c, id) = EqLibrary.create("New preset", bands: EqPreset.flat.gains, in: eqConfig) else { return }
+        sendEq(c)
+        eqSelect(id)
+    }
+
+    public func eqDuplicate() {
+        guard let (c, id) = EqLibrary.duplicate(eqShown, in: eqConfig) else { return }
+        sendEq(c)
+        eqSelect(id)
+    }
+
+    public func eqRename(_ name: String) { sendEq(EqLibrary.rename(eqShown, to: name, in: eqConfig)) }
+
+    /// Delete takes two clicks within `ConfirmGate.window`; true when it deleted.
+    @discardableResult public func eqDelete(at now: Date = Date()) -> Bool {
+        guard EqLibrary.builtin(eqShown) == nil else { return false }
+        guard eqDeleteGate.tap(at: now) else {
+            eqDeleteArmed = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + ConfirmGate.window) { [weak self] in
+                if self?.eqDeleteGate.isArmed(at: Date()) == false { self?.eqDeleteArmed = false }
+            }
+            return false
+        }
+        eqDeleteArmed = false
+        sendEq(EqLibrary.delete(eqShown, in: eqConfig))
+        eqPreset = nil
+        eqDraft = nil
+        return true
+    }
+
+    func eqDisarm() {
+        eqDeleteGate.disarm()
+        eqDeleteArmed = false
+    }
+}
+
+/// The Equalizer page: All apps (Off or a preset), then the library as a
+/// menu with its actions, then the graph of the preset shown. Stacked, not
+/// a list beside the graph: 220 pt is too short for both, and a menu holds
+/// 100 presets with long names without growing.
+struct EqualizerRows: View {
+    @ObservedObject var equalizer: Equalizer
+    @ObservedObject var model: PanelState
+    @State private var renaming: String?
+
+    var body: some View {
+        let c = model.eqConfig
+        let shown = model.eqShown
+        let builtin = EqLibrary.builtin(shown) != nil
         VStack(alignment: .leading, spacing: 0) {
             if let p = equalizer.problem { problem(p) }
-            if let mixer {
-                scopeRow(mixer)
-                Hairline()
+            HStack(spacing: NSpace.m) {
+                Text(verbatim: EqualizerText.allApps).nfont(.body).foregroundStyle(NT.text1).lineLimit(1).fixedSize()
+                Spacer(minLength: NSpace.m)
+                Menu {
+                    Button(EqualizerText.off) { model.eqSetAll(nil) }
+                    Divider()
+                    ForEach(EqLibrary.entries(c), id: \.id) { e in Button(e.name) { model.eqSetAll(e.id) } }
+                } label: {
+                    menuLabel(EqLibrary.name(c.all, in: c) ?? EqualizerText.off)
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                .accessibilityLabel(Text(verbatim: "All apps EQ, \(EqLibrary.name(c.all, in: c) ?? EqualizerText.off)"))
             }
-            if let mixer, let app = Self.scoped(mixer) {
-                appRows(mixer, app)
-            } else {
-                allRows
+            .frame(minHeight: MacPane.stripHeight)
+            Hairline()
+            HStack(spacing: NSpace.s) {
+                if let text = renaming {
+                    TextField("", text: Binding(get: { text }, set: { renaming = String($0.prefix(SettingsLimits.eqNameMax)) }))
+                        .textFieldStyle(.plain).nfont(.body).foregroundStyle(NT.text1)
+                        .onSubmit {
+                            model.eqRename(text)
+                            renaming = nil
+                        }
+                        .accessibilityLabel(Text(verbatim: "Preset name"))
+                } else {
+                    Menu {
+                        ForEach(EqLibrary.entries(c), id: \.id) { e in Button(e.name) { model.eqSelect(e.id) } }
+                    } label: {
+                        menuLabel(EqLibrary.name(shown, in: c) ?? EqPreset.flat.title)
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden)
+                    .accessibilityLabel(Text(verbatim: "Preset, \(EqLibrary.name(shown, in: c) ?? "")"))
+                }
+                Spacer(minLength: NSpace.s)
+                if model.eqDraft != nil {
+                    TextPill(title: EqualizerText.saveAsNew, height: NControl.small) { model.eqSaveDraft() }
+                        .disabled(c.presets.count >= SettingsLimits.eqMaxPresets)
+                } else if renaming != nil {
+                    TextPill(title: "Done", height: NControl.small) {
+                        model.eqRename(renaming ?? "")
+                        renaming = nil
+                    }
+                } else {
+                    let full = c.presets.count >= SettingsLimits.eqMaxPresets
+                    IconButton(symbol: "plus", label: "New preset", size: NGlyph.small, frame: 22) { model.eqNew() }
+                        .disabled(full)
+                    IconButton(symbol: "plus.square.on.square", label: "Duplicate", size: NGlyph.small, frame: 22) {
+                        model.eqDuplicate()
+                    }
+                    .disabled(full)
+                    if !builtin {
+                        IconButton(symbol: "pencil", label: "Rename", size: NGlyph.small, frame: 22) {
+                            renaming = EqLibrary.name(shown, in: c)
+                        }
+                        if model.eqDeleteArmed {
+                            TextPill(title: "Delete?", tint: NT.deny, height: NControl.small) { model.eqDelete() }
+                        } else {
+                            IconButton(symbol: "trash", label: "Delete", size: NGlyph.small, frame: 22) { model.eqDelete() }
+                        }
+                    }
+                }
             }
+            .frame(minHeight: MacPane.stripHeight)
+            Hairline()
+            EQGraph(bands: model.eqShownBands, selected: model.eqPoint, set: model.eqSetBand, pick: { model.eqPoint = $0 })
+                .padding(.vertical, NSpace.s)
+            HStack {
+                Text(verbatim: EQMath.label(EQMath.bands[0])).nfont(.caption).foregroundStyle(NT.text3)
+                Spacer(minLength: NSpace.s)
+                Text(verbatim: builtin ? "Built in: edits save as a new preset" : "Every app on it follows")
+                    .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+                Spacer(minLength: NSpace.s)
+                Text(verbatim: EQMath.label(EQMath.bands[EQMath.bands.count - 1])).nfont(.caption).foregroundStyle(NT.text3)
+            }
+            .padding(.bottom, NSpace.s)
         }
-    }
-
-    private func scopeRow(_ mixer: VolumeMixer) -> some View {
-        let app = Self.scoped(mixer)
-        let m = mixer
-        let listed = m.apps
-        return HStack(spacing: NSpace.m) {
-            Text(verbatim: "Applies to").nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
-            Spacer(minLength: NSpace.m)
-            Menu {
-                Button(EqualizerText.allApps) { mixer.eqScope = nil }
-                ForEach(listed) { a in Button(a.name) { mixer.eqScope = a.id } }
-            } label: {
-                menuLabel(app?.name ?? EqualizerText.allApps)
-            }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .accessibilityLabel(Text(verbatim: "Applies to \(app?.name ?? EqualizerText.allApps)"))
-        }
-        .frame(minHeight: MacPane.stripHeight)
+        .onChange(of: model.eqShown) { _, _ in renaming = nil }
     }
 
     private func menuLabel(_ title: String) -> some View {
         HStack(spacing: NSpace.xs) {
-            Text(verbatim: title).nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
+            Text(verbatim: title).nfont(.body).foregroundStyle(NT.text1).lineLimit(1).truncationMode(.tail)
             Image(systemName: "chevron.up.chevron.down").glyph(NGlyph.small).foregroundStyle(NT.text3)
         }
-    }
-
-    @ViewBuilder private var allRows: some View {
-        HStack(spacing: NSpace.m) {
-            Text(verbatim: "Equalizer").nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
-            Spacer(minLength: NSpace.m)
-            NotchToggle(
-                isOn: Binding(
-                    get: { eq.enabled },
-                    set: {
-                        var c = eq
-                        c.enabled = $0
-                        send(c)
-                    }), label: "Equalizer")
-        }
-        .frame(minHeight: MacPane.stripHeight)
-        Hairline()
-        SegmentedPill(
-            options: EqPreset.allCases.filter { $0 != .custom }.map { ($0, $0.title) },
-            selection: Binding(get: { eq.preset }, set: { send(Self.choose($0, in: eq)) }),
-            label: "Preset", height: NControl.small
-        )
-        .frame(minHeight: MacPane.stripHeight)
-        ForEach(Array(EQMath.bands.enumerated()), id: \.offset) { i, f in
-            Hairline()
-            band(i, f, value: eq.bands.indices.contains(i) ? eq.bands[i] : 0) { send(Self.move(i, to: $0, in: eq)) }
-        }
-    }
-
-    /// One app: same as all apps, off, a preset or custom; the bands for its own.
-    @ViewBuilder private func appRows(_ mixer: VolumeMixer, _ app: MixerApp) -> some View {
-        let pref = mixer.prefs[app.id]
-        let own = pref?.eq
-        HStack(spacing: NSpace.m) {
-            Text(verbatim: "EQ").nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
-            Spacer(minLength: NSpace.m)
-            Menu {
-                Button(EqualizerText.same) { mixer.setEQ(app.id, nil) }
-                Button(EqualizerText.off) { mixer.setEQ(app.id, .flat) }
-                ForEach(EqPreset.allCases.filter { $0 != .flat }, id: \.self) { p in
-                    Button(p.title) { mixer.setEQ(app.id, p) }
-                }
-            } label: {
-                menuLabel(own == nil ? EqualizerText.same : own == .flat ? EqualizerText.off : own?.title ?? "")
-            }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .accessibilityLabel(Text(verbatim: "\(app.name) EQ, \(EqualizerText.choice(own))"))
-        }
-        .frame(minHeight: MacPane.stripHeight)
-        if let bands = pref?.ownBands {
-            ForEach(Array(EQMath.bands.enumerated()), id: \.offset) { i, f in
-                Hairline()
-                band(i, f, value: bands.indices.contains(i) ? bands[i] : 0) { mixer.moveBand(app.id, i, to: $0) }
-            }
-        }
-    }
-
-    /// A preset puts its gains in every band.
-    static func choose(_ p: EqPreset, in c: EqConfig) -> EqConfig {
-        var c = c
-        c.preset = p
-        if let g = p.gains { c.bands = g }
-        return c
-    }
-
-    /// One band moved by hand: Custom, unless the bands are a preset's.
-    static func move(_ i: Int, to v: Int, in c: EqConfig) -> EqConfig {
-        var c = c
-        guard c.bands.indices.contains(i) else { return c }
-        c.bands[i] = min(max(v, EQMath.range.lowerBound), EQMath.range.upperBound)
-        c.preset = EqPreset.allCases.first { $0.gains == c.bands } ?? .custom
-        return c
-    }
-
-    private func band(_ i: Int, _ f: Double, value v: Int, set: @escaping (Int) -> Void) -> some View {
-        HStack(spacing: NSpace.m) {
-            Text(verbatim: EQMath.label(f)).nfont(.body).foregroundStyle(NT.text1).monospacedDigit()
-                .frame(width: 52, alignment: .leading)
-            Slider(
-                value: Binding(get: { Double(v) }, set: { set(Int($0.rounded())) }),
-                in: Double(EQMath.range.lowerBound)...Double(EQMath.range.upperBound), step: 1
-            )
-            .controlSize(.mini).tint(NT.accent)
-            .accessibilityLabel(Text(verbatim: "\(EQMath.label(f)) band"))
-            Text(verbatim: EQMath.db(v)).nfont(.caption).monospacedDigit().foregroundStyle(NT.text2)
-                .frame(width: 40, alignment: .trailing)
-        }
-        .frame(minHeight: MacPane.stripHeight)
-        .accessibilityElement(children: .contain)
     }
 
     private func problem(_ text: String) -> some View {
@@ -496,51 +755,6 @@ struct EqualizerRows: View {
             }
         }
         .padding(.vertical, NSpace.m)
-    }
-}
-
-/// Observes the mixer, so the page follows the scope and the app's choice.
-private struct ScopedRows: View {
-    @ObservedObject var mixer: VolumeMixer
-    let rows: EqualizerRows
-    var body: some View {
-        rows.rows(mixer)
-            .onAppear { mixer.show() }
-            .onDisappear { mixer.hide() }
-    }
-}
-
-/// The page's Reset: the shown scope only (all apps flat; one app back to all apps').
-struct EqualizerReset: View {
-    let eq: EqConfig
-    let send: (EqConfig) -> Void
-    var mixer: VolumeMixer? = nil
-
-    var body: some View {
-        if let mixer {
-            Scoped(mixer: mixer, eq: eq, send: send)
-        } else {
-            Self.all(eq, send)
-        }
-    }
-
-    static func all(_ eq: EqConfig, _ send: @escaping (EqConfig) -> Void) -> some View {
-        TextPill(title: "Reset", height: NControl.small) { send(EqualizerRows.choose(.flat, in: eq)) }
-            .disabled(eq.bands.allSatisfy { $0 == 0 })
-    }
-
-    private struct Scoped: View {
-        @ObservedObject var mixer: VolumeMixer
-        let eq: EqConfig
-        let send: (EqConfig) -> Void
-        var body: some View {
-            if let app = EqualizerRows.scoped(mixer) {
-                TextPill(title: "Reset", height: NControl.small) { mixer.setEQ(app.id, nil) }
-                    .disabled(mixer.prefs[app.id]?.eq == nil)
-            } else {
-                EqualizerReset.all(eq, send)
-            }
-        }
     }
 }
 

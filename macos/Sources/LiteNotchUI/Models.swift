@@ -826,10 +826,8 @@ public struct MixerAppSetting: Codable, Equatable {
     /// 0...100 %.
     public var level: Int
     public var muted: Bool
-    /// nil: the system EQ. `.flat`: off for this app. `.custom`: `bands`.
-    public var eq: EqPreset? = nil
-    /// dB per band for `.custom` only.
-    public var bands: [Int]? = nil
+    /// `same` (all apps' choice), `off`, or a preset id (`EqLibrary`).
+    public var eq: String = EqLibrary.same
 }
 
 /// Keys in the open panel (`settings.keyboard`; the core repairs what is sent).

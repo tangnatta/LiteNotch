@@ -20,8 +20,8 @@ use crate::home::{TileKind, TileSize};
 use crate::notify::Priority;
 use crate::pomodoro::{Phase, RunState};
 use crate::state::{
-    ActivityKind, BarPage, BarToggle, ClosedNotch, Command, Core, EqPreset, Input, LevelKind,
-    Material, NotchStyle, PeekKind, Settings, Shrink, Tab, ThemeChoice, SOUNDS,
+    ActivityKind, BarPage, BarToggle, ClosedNotch, Command, Core, Input, LevelKind, Material,
+    NotchStyle, PeekKind, Settings, Shrink, Tab, ThemeChoice, SOUNDS,
 };
 use crate::update::{Channel, UpdateStatus, BREW_COMMAND, BREW_COMMAND_BETA};
 
@@ -105,34 +105,16 @@ fn limits() -> Value {
     Value::Object(out)
 }
 
-/// The equalizer's band count and the dB range the core keeps, measured by
-/// saving bands far outside it.
+/// The equalizer's limits as the core keeps them: band count and dB range
+/// (measured by saving a user preset far outside it), the preset cap, the
+/// longest name and id, and the built-in ids.
 fn eq() -> Value {
     let mut core = Core::default();
-    let mut ends = Vec::new();
-    for v in [-1000, 1000] {
-        let mut s = core.settings().clone();
-        s.eq.bands = vec![v; 1];
-        core.apply(
-            Input::Command(Command::SetSettings {
-                settings: Box::new(s),
-            }),
-            0,
-        );
-        ends.push(core.settings().eq.bands.first().copied().unwrap_or(0));
-    }
-    json!({ "bands": core.settings().eq.bands.len(), "db": ends })
-}
-
-/// One app's custom EQ as the core keeps it: the dB range, measured the same way.
-fn mixer_eq() -> Value {
-    let mut core = Core::default();
     let mut s = core.settings().clone();
-    s.mixer.apps = vec![crate::state::MixerApp {
-        bundle_id: "com.example".into(),
-        eq: Some(EqPreset::Custom),
-        bands: Some(vec![-1000, 1000, 0, 0, 0, 0, 0, 0, 0, 0]),
-        ..Default::default()
+    s.eq.presets = vec![crate::eq::EqUserPreset {
+        id: "probe".into(),
+        name: "x".repeat(1000),
+        bands: vec![-1000, 1000],
     }];
     core.apply(
         Input::Command(Command::SetSettings {
@@ -140,14 +122,16 @@ fn mixer_eq() -> Value {
         }),
         0,
     );
-    let b = core
-        .settings()
-        .mixer
-        .apps
-        .first()
-        .and_then(|a| a.bands.clone())
-        .unwrap_or_default();
-    json!({ "bands": b.len(), "db": b.get(..2).unwrap_or_default() })
+    let p = core.settings().eq.presets.first().cloned();
+    let b = p.as_ref().map(|p| p.bands.clone()).unwrap_or_default();
+    json!({
+        "bands": b.len(),
+        "db": b.get(..2).unwrap_or_default(),
+        "max_presets": crate::eq::EQ_MAX_PRESETS,
+        "name_max": p.map(|p| p.name.chars().count()).unwrap_or(0),
+        "id_max": crate::eq::EQ_ID_MAX,
+        "builtins": crate::eq::EQ_BUILTINS,
+    })
 }
 
 /// The whole schema.
@@ -157,7 +141,6 @@ pub fn schema() -> Value {
         "sounds": SOUNDS,
         "eq": eq(),
         "mixer_max_apps": crate::state::MIXER_MAX_APPS,
-        "mixer_eq": mixer_eq(),
         "terminal_apps": crate::state::TERMINAL_APPS,
         "brew_command": BREW_COMMAND,
         "brew_command_beta": BREW_COMMAND_BETA,
@@ -195,7 +178,6 @@ pub fn schema() -> Value {
             "tile_size": variants!(TileSize: Small, Wide, Big, Strip, Unknown),
             "attendee_status": variants!(AttendeeStatus: Accepted, Declined, Tentative, Pending, Unknown),
             "peek_kind": variants!(PeekKind: TrackChanged, TimeWarning, EyeBreak, Move, Quote, StillWorking, Battery, Sound, Thermal, Level),
-            "eq_preset": variants!(EqPreset: Flat, BassBoost, Vocal, TrebleBoost, Loudness, Custom),
             "level_kind": variants!(LevelKind: Volume, Brightness),
             "activity_kind": variants!(ActivityKind: Idle, Approval, Banner, Pomodoro, Media, Caffeine, Agent,
                 Meeting, Timer, Calendar, Nudge, Day, Body, Usage, Mic, Camera, Unknown),
@@ -219,7 +201,9 @@ mod tests {
         assert_eq!(l["caffeine.lid_limit_hours"], json!([1, 24]));
         assert_eq!(l["body.water_mins"], json!([5, 180]));
         assert_eq!(l["body.stretch_mins"], json!([5, 180]));
-        assert_eq!(s["eq"], json!({"bands": 10, "db": [-12, 12]}));
+        assert_eq!(s["eq"]["bands"], json!(10));
+        assert_eq!(s["eq"]["db"], json!([-12, 12]));
+        assert_eq!(s["eq"]["name_max"], json!(40));
         assert_eq!(s["sounds"].as_array().map(Vec::len), Some(SOUNDS.len()));
         // A probe that could not be saved would leave both ends equal.
         for (path, range) in l.as_object().into_iter().flatten() {

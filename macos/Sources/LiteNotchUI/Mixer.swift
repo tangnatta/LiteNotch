@@ -182,7 +182,10 @@ public struct AppPref: Equatable {
 
 @MainActor
 public final class VolumeMixer: ObservableObject {
+    /// Every app with a Core Audio process, playing (or set) first, then by name.
     @Published public private(set) var apps: [MixerApp] = []
+    /// The silent ones are shown too ("Show all").
+    @Published public var showAll = false
     @Published public private(set) var volume: Float?
     @Published public private(set) var outputMuted = false
     @Published public private(set) var outputName: String?
@@ -276,7 +279,7 @@ public final class VolumeMixer: ObservableObject {
             if let t = scalers.removeValue(forKey: id) { system.unscale(t.tap) }
         }
         for app in all { reconcile(app, remake: moved) }
-        apps = all.filter { $0.playing || taps[$0.id] != nil || scalers[$0.id] != nil || prefs[$0.id] != nil }
+        apps = all.filter(isUp) + all.filter { !isUp($0) }
         volume = system.volume().map(MixerText.clamp)
         outputMuted = system.outputMuted() ?? false
         outputName = system.outputName().map(AudioText.clean)
@@ -456,8 +459,16 @@ public final class VolumeMixer: ObservableObject {
         updateWatch()
     }
 
-    /// The rows ↑ ↓ walk: the output, the microphone, then each app.
-    public var rowIDs: [String] { [MixerText.outputRow] + (inputName == nil ? [] : [MixerText.inputRow]) + apps.map(\.id) }
+    /// Above the fold: playing, tapped or set.
+    private func isUp(_ a: MixerApp) -> Bool { a.playing || taps[a.id] != nil || scalers[a.id] != nil || prefs[a.id] != nil }
+
+    /// The app rows on the page: those above the fold, and the rest with Show all.
+    public var shown: [MixerApp] { showAll ? apps : apps.filter(isUp) }
+    /// Silent apps behind the fold.
+    public var folded: Int { apps.count - apps.filter(isUp).count }
+
+    /// The rows ↑ ↓ walk: the output, the microphone, then each app shown.
+    public var rowIDs: [String] { [MixerText.outputRow] + (inputName == nil ? [] : [MixerText.inputRow]) + shown.map(\.id) }
 
     /// The overview card's figure and line.
     public var summary: (String, String) {
@@ -772,14 +783,24 @@ struct MixerRows: View {
                 Hairline()
                 inputRow(name)
             }
-            if mixer.apps.isEmpty {
+            if mixer.shown.isEmpty {
                 Hairline()
                 VStack(alignment: .leading, spacing: 0) { EmptyRowText(title: "Nothing is playing.") }
                     .frame(minHeight: MacPane.stripHeight)
             }
-            ForEach(mixer.apps) { app in
+            ForEach(mixer.shown) { app in
                 Hairline()
                 appRow(app)
+            }
+            if mixer.folded > 0 {
+                Hairline()
+                HStack {
+                    TextPill(
+                        title: mixer.showAll ? "Show fewer" : "Show all (\(mixer.folded) silent)", height: NControl.small
+                    ) { mixer.showAll.toggle() }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: MacPane.stripHeight)
             }
         }
         .onAppear { mixer.show() }

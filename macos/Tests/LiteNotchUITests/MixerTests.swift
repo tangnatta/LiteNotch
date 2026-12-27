@@ -114,7 +114,9 @@ final class MixerTests: XCTestCase {
     func testListsAppsPlayingWithHelpersUnderTheirApp() {
         let (_, m) = setup()
         m.show()
-        XCTAssertEqual(m.apps.map(\.name), ["Google Chrome", "Music"], "by name; silent Safari left out")
+        XCTAssertEqual(m.shown.map(\.name), ["Google Chrome", "Music"], "by name; silent Safari behind the fold")
+        XCTAssertEqual(m.apps.map(\.name), ["Google Chrome", "Music", "Safari"], "every app with a process, playing first")
+        XCTAssertEqual(m.folded, 1)
         XCTAssertEqual(m.apps.first?.objects, [2, 3], "the renderer joins Chrome")
         XCTAssertEqual(m.rowIDs, [MixerText.outputRow, MixerText.inputRow, "com.google.Chrome", "com.apple.Music"])
         XCTAssertEqual(m.outputName, "Device 1", "the device's name is cleaned")
@@ -256,6 +258,30 @@ final class MixerTests: XCTestCase {
         XCTAssertEqual(m.problem, MixerText.inputFailed)
         m.toggle(MixerText.inputRow)
         XCTAssertFalse(m.inputMuted)
+    }
+
+    func testSilentAppsAreBehindShowAllAndCanBeSet() {
+        let (f, m) = setup()
+        m.show()
+        XCTAssertFalse(m.rowIDs.contains("com.apple.Safari"))
+        m.showAll = true
+        XCTAssertEqual(m.shown.map(\.id), ["com.google.Chrome", "com.apple.Music", "com.apple.Safari"], "playing ones stay on top")
+        XCTAssertTrue(m.rowIDs.contains("com.apple.Safari"))
+        m.setLevel("com.apple.Safari", 0.5)
+        XCTAssertTrue(f.scaled.isEmpty, "silent: set, nothing runs")
+        m.showAll = false
+        XCTAssertTrue(m.shown.contains { $0.id == "com.apple.Safari" }, "a set app stays above the fold")
+        f.procs = f.procs.map {
+            var p = $0
+            p.playing = false
+            return p
+        }
+        m.read()
+        XCTAssertEqual(m.shown.map(\.id), ["com.apple.Safari"])
+        XCTAssertEqual(m.folded, 2)
+        f.procs = []
+        m.read()
+        XCTAssertEqual(m.folded, 0, "no processes, no fold")
     }
 
     // MARK: Remembered per app
@@ -568,7 +594,7 @@ final class MixerTests: XCTestCase {
             var p = $0; p.playing = false; return p
         }
         f.changed?()
-        XCTAssertEqual(m.apps.map(\.id), ["com.apple.Music"])
+        XCTAssertEqual(m.shown.map(\.id), ["com.apple.Music"])
     }
 
     func testRefusedScaleSaysWhyAndKeepsListening() {

@@ -1676,6 +1676,11 @@ what was Settings › Day, first in the section: two sections overlapped,
   listeners, no polling) so an app is caught when it starts playing. A row's
   Reset (↺, only on a set app) goes back to 100 %, unmuted, and drops the
   entry. A saved mute that macOS refuses is undone and saved so.
+  **Silent apps** (Dec 2026): every app with a Core Audio process object is
+  listed (`VolumeMixer.apps`), not only those playing, so Spotify can be set
+  before Play. Playing, tapped or set apps sit above a "Show all (N silent)"
+  fold (`shown`, `folded`, `showAll`, not saved), the rest below it, so the
+  list stays short in the 220 pt panel; ↑ ↓ walk only the rows shown.
   **Microphone** (Dec 2026): after the output, a row for the default input
   device: its name, a slider (input-scope
   `kAudioHardwareServiceDeviceProperty_VirtualMainVolume`) and a mute

@@ -63,7 +63,7 @@ enum SettingsSearch {
                 "Show two at once", "Dot when an agent is waiting", "Count the waiting agents", "Countdown ring", "Order",
                 "Preview", "Microphone in use", "Camera in use", "Briefly show a new song", "Briefly show a new speaker",
                 "Briefly show battery changes",
-                "Briefly show when the Mac is hot",
+                "Briefly show when the Mac is hot", "Volume and brightness in the notch", "Already allowed it?",
             ]
         case .agents:
             return [
@@ -150,6 +150,7 @@ enum SettingsSearch {
         "Briefly show a new speaker": "Its name, as when AirPods connect.",
         "Briefly show battery changes": "Charger in or out, and 20% and 10% left.",
         "Briefly show when the Mac is hot": "When macOS reports it running warm or hot.",
+        "Volume and brightness in the notch": "In place of macOS\u{2019}s own overlay. Taking the keys needs Accessibility.",
         "Show Utilities tab": "Sound devices, free space, caches, downloads and macOS updates.",
         "Show Shelf tab": "Drop files on the notch to keep them at hand, then drag them out or send them by AirDrop.",
         "Battery health": "Capacity and charge cycles, under the disk.",
@@ -628,6 +629,21 @@ struct SettingsTab: View {
             toggle(
                 "Briefly show when the Mac is hot", $draft.peek.thermal,
                 caption: "When macOS reports it running warm or hot.")
+            toggle(
+                "Volume and brightness in the notch", $draft.peek.levelHud,
+                caption: "In place of macOS\u{2019}s own overlay. Taking the keys needs Accessibility.")
+            if draft.peek.levelHud && model.levelHudNeedsAccess {
+                warningRow("Allow LiteNotch to take the volume and brightness keys in System Settings") {
+                    TextPill(title: "Open Settings", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
+                        model.app?.onOpenAccessibilitySettings()
+                    }
+                    .help("Opens Privacy & Security \u{203A} Accessibility")
+                }
+                row("Already allowed it?", tint: NT.text2) {
+                    TextPill(title: "Reset and ask again", tint: NT.text1, height: NControl.small) { model.app?.onResetAccessibility() }
+                        .help("macOS forgets the permission when LiteNotch is updated")
+                }
+            }
         }
     }
 

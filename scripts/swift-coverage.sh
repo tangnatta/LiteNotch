@@ -21,6 +21,7 @@ EXCLUDED = {
     "ClipboardHotKey.swift": "a Carbon hot key, a real NSPanel and a posted ⌘V (needs Accessibility)",
     "TerminalWindow.swift": "osascript driving Terminal/iTerm2, needs Automation permission",
     "AppleNotesScript.swift": "osascript driving Notes, needs Automation permission",
+    "LevelSystem.swift": "the real volume (CoreAudio) and brightness (DisplayServices); tests must not change them",
 }
 
 path, root = sys.argv[1], sys.argv[2]

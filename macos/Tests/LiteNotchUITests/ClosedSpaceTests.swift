@@ -210,7 +210,7 @@ final class ClosedSpaceTests: XCTestCase {
     func testEveryPeekClearsTheCameraBesideAnIsland() throws {
         let peeks = [
             "peek-battery", "peek-eye-break", "peek-move", "peek-quote", "peek-sound", "peek-still-working",
-            "peek-thermal", "peek-track", "peek-warning",
+            "peek-thermal", "peek-track", "peek-warning", "peek-level", "peek-level-muted", "peek-level-brightness",
         ]
         for height: CGFloat in [32, 38] {
             let layout = NotchLayout(
@@ -264,6 +264,22 @@ final class ClosedSpaceTests: XCTestCase {
                 check(ClosedContent(primary: a, waiting: true), on: m, "\(a.kind) \(a.value) with the dot")
             }
             check(ClosedContent(primary: nil, waiting: true), on: m, "the dot alone")
+        }
+    }
+
+    /// Volume and brightness: the widest level, muted and brightness fit
+    /// every layout, with and without the dot, and the shape does not
+    /// change with the level.
+    func testTheLevelPeekFitsEveryLayoutAndKeepsItsSize() throws {
+        for m in machines {
+            var sizes: Set<CGFloat> = []
+            for name in ["peek-level", "peek-level-muted", "peek-level-brightness"] {
+                let c = try fixture(name).compact
+                check(ClosedContent(primary: c), on: m, name)
+                check(ClosedContent(primary: c, waiting: true), on: m, "\(name) with the dot")
+                sizes.insert(m.layout.size(for: .closed, content: ClosedContent(primary: c)).width)
+            }
+            XCTAssertEqual(sizes.count, 1, "\(m.name): one size for every level")
         }
     }
 

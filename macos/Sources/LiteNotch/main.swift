@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var camera = CameraUse(system: CoreMediaIOSystem()) { [weak model] in model?.send(.cameraInUse($0)) }
     private lazy var clipboardPopup = ClipboardPopupController(model: model)
     private lazy var panelHotKey = PanelHotKeyController(model: model)
+    private lazy var levelHud = MainActor.assumeIsolated { LevelHUD(model: model) }
     private var started = false
     private var dstWork: DispatchWorkItem?
     private var signalSources: [DispatchSourceSignal] = []
@@ -48,7 +49,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.sendUTCOffset() }
         panel.show()
-        model.onResetAccessibility = { [weak self] in self?.systemNotifications.resetPermission() }
+        model.onResetAccessibility = { [weak self] in
+            self?.systemNotifications.resetPermission()
+            MainActor.assumeIsolated { self?.levelHud.askAgain() }
+        }
         systemNotifications.start()
         attention.start()
         // A benchmark run supplies its own events and must not put up the
@@ -75,6 +79,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         thermal.start()
         clipboardPopup.start()
         panelHotKey.start()
+        // A benchmark run must not take the keys or ask for Accessibility.
+        if !Bench.scripted { MainActor.assumeIsolated { levelHud.start() } }
         Bench.run(model: model)
         // A benchmark measures the closed notch; it must not open by itself.
         if !Bench.enabled { model.welcomeIfFirstRun() }
@@ -104,6 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated { model.audio?.stop() }
         clipboardPopup.stop()
         panelHotKey.stop()
+        MainActor.assumeIsolated { levelHud.stop() }
         ln_stop()
     }
 

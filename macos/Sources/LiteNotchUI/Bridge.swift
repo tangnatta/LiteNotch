@@ -124,6 +124,8 @@ public enum ShellCommand: Equatable {
     case thermal(level: String)
     /// The default output device's name (`AudioDevices`).
     case audioOutput(name: String)
+    /// Volume or brightness is now `pct` (`LevelHUD`); `kind` is `volume` or `brightness`.
+    case level(kind: String, pct: Int, muted: Bool)
     /// Some input device is running (`AudioDevices`).
     case micInUse(Bool)
     /// Some camera is running (`CameraUse`).
@@ -225,6 +227,8 @@ public enum ShellCommand: Equatable {
         case .powerStatus(let p, let plugged): return c("power_status", ["percent": p, "plugged": plugged])
         case .thermal(let level): return c("thermal", ["level": level])
         case .audioOutput(let name): return c("audio_output", ["name": name])
+        case .level(let kind, let pct, let muted):
+            return c("level", ["kind": kind, "pct": min(max(pct, 0), 100), "muted": muted])
         case .micInUse(let on): return c("mic_in_use", ["on": on])
         case .cameraInUse(let on): return c("camera_in_use", ["on": on])
         case .meetingLoad(let id): return c("meeting_load", ["preset": id])
@@ -393,6 +397,9 @@ public final class AppModel: ObservableObject {
     /// True while "show other apps' notifications" is on but LiteNotch has
     /// not been allowed under Privacy & Security › Accessibility.
     @Published public var accessibilityNeeded = false
+    /// True while volume and brightness in the notch is on but the keys
+    /// cannot be taken without Accessibility (`LevelHUD`).
+    @Published public var levelHudNeedsAccess = false
     /// Whether the calendars may be read; set by `CalendarObserver`.
     @Published public var calendarAccess: CalendarAccess = .unknown
     /// Reads one event in full and writes events for the Calendar tab;
@@ -978,6 +985,7 @@ public final class PanelState: ObservableObject {
         return vm
     }
     public var accessibilityNeeded: Bool { app?.accessibilityNeeded ?? false }
+    public var levelHudNeedsAccess: Bool { app?.levelHudNeedsAccess ?? false }
     public var calendarAccess: CalendarAccess { app?.calendarAccess ?? .unknown }
 
     public func send(_ command: ShellCommand) {

@@ -89,6 +89,10 @@
       "auto",
       "body"
     ],
+    "level_kind": [
+      "volume",
+      "brightness"
+    ],
     "lid_state": [
       "off",
       "pending",
@@ -111,7 +115,8 @@
       "still_working",
       "battery",
       "sound",
-      "thermal"
+      "thermal",
+      "level"
     ],
     "phase": [
       "idle",

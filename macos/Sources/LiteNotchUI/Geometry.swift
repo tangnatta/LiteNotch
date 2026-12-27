@@ -83,6 +83,7 @@ public enum NotchGeometry {
         // A symbol on one side, the scrolling line on the other. The eye
         // break's short line takes the `.nudge` width below.
         case .move, .quote, .stillWorking, .eyeBreak, .battery, .sound, .thermal: return 130
+        case .level: return 12 + levelWidth + peekNotchGap
         case .unknown, nil: break
         }
         switch compact.kind {
@@ -183,6 +184,7 @@ extension NotchGeometry {
         // `10:00 left` with the capsule's padding.
         case .timeWarning: return 72
         case .move, .quote, .stillWorking, .eyeBreak, .battery, .sound, .thermal: return 80
+        case .level: return islandWingPadding + levelWidth + peekNotchGap
         case .unknown, nil: break
         }
         switch compact.kind {
@@ -315,6 +317,22 @@ extension NotchGeometry {
             attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: NType.wing.size, weight: .semibold)]
         ).size().width)
 
+    /// The level peek's bar (volume, brightness), and the room for `100%`
+    /// after it, so the shape keeps its size as the level changes.
+    public static let levelBar: CGFloat = 48
+    public static let levelBarHeight: CGFloat = 4
+    /// Room for the widest level symbol (`speaker.wave.3.fill`), so the icon
+    /// side does not change with the level.
+    public static let levelIcon: CGFloat = 20
+    static let levelPercentWidth: CGFloat = ceil(
+        NSAttributedString(
+            string: "100%",
+            attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: NType.emphasis.size, weight: .semibold)]
+        ).size().width)
+
+    /// The bar, the gap and `100%`.
+    public static let levelWidth: CGFloat = levelBar + pairGap + levelPercentWidth
+
     /// Width of a line in the font the scrolling peek text is drawn in.
     static func peekTextWidth(_ s: String) -> CGFloat {
         ceil(NSAttributedString(string: s, attributes: [.font: MarqueeNSView.font]).size().width)
@@ -346,10 +364,14 @@ extension NotchGeometry {
         // padding they came that much closer to the camera.
         case .battery where island: icon = 20
         case .stillWorking where island: icon = 18
+        case .level: icon = levelIcon
         default: icon = 16
         }
         let left = pad + icon + peekNotchGap
         let dot = waiting ? waitingDotSpace : 0
+        if peek == .level {
+            return (left, max(left, peekNotchGap + levelWidth + pad + dot))
+        }
         if peek == .timeWarning {
             // `10:00 left` changes every second: sized for the widest it
             // gets, so the shape does not twitch as the digits change.
@@ -377,6 +399,7 @@ extension NotchGeometry {
         switch c.peek {
         // `10:00 left`.
         case .timeWarning: return 66
+        case .level: return levelWidth
         // A line that scrolls past 200, as wide as it is below that, so
         // "Blink" does not sit in a row made for a song title.
         case .trackChanged, .move, .quote, .stillWorking, .eyeBreak, .battery, .sound, .thermal:

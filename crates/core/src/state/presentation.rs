@@ -54,6 +54,10 @@ pub struct PeekConfig {
     /// Skip the eye break, gauge peeks, the line after a break and the
     /// still-working check while a calendar event is on. Off by default.
     pub quiet_in_meetings: bool,
+    /// Volume and brightness keys show their level in the notch instead
+    /// of macOS's own overlay (`PeekKind::Level`). Off by default: the
+    /// shell needs the Accessibility permission to take the keys.
+    pub level_hud: bool,
 }
 
 impl Default for PeekConfig {
@@ -69,6 +73,7 @@ impl Default for PeekConfig {
             sound_output: false,
             thermal: false,
             quiet_in_meetings: false,
+            level_hud: false,
         }
     }
 }
@@ -107,6 +112,17 @@ pub enum PeekKind {
     Sound,
     /// The Mac got warm or hot (`ActivityKind::Nudge`, `text` says which).
     Thermal,
+    /// Volume or brightness changed (`ActivityKind::Nudge`; `title` is
+    /// Volume, Muted or Brightness, `value` the level as `48%`).
+    Level,
+}
+
+/// What a level peek is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LevelKind {
+    Volume,
+    Brightness,
 }
 
 /// macOS's thermal state, coolest first.
@@ -137,6 +153,7 @@ impl PeekKind {
     fn duration_ms(self) -> u64 {
         match self {
             PeekKind::EyeBreak => EYE_MS,
+            PeekKind::Level => LEVEL_MS,
             kind if kind.is_nudge() => NUDGE_MS,
             _ => PEEK_MS,
         }
@@ -147,6 +164,9 @@ impl PeekKind {
 pub const PEEK_MS: u64 = 4_000;
 /// How long a nudge with a line stays: it scrolls through a narrow wing.
 pub const NUDGE_MS: u64 = 8_000;
+/// How long the volume or brightness level stays after its last change,
+/// about as long as macOS's own overlay.
+pub const LEVEL_MS: u64 = 1_500;
 /// How long the eye break stays: a glance, since it comes every few minutes.
 pub const EYE_MS: u64 = 3_000;
 /// A mark seen this much later than it fell was slept through (the runtime
@@ -163,6 +183,9 @@ const QUOTE_TITLE: &str = "Break over";
 const BATTERY_TITLE: &str = "Battery";
 const SOUND_TITLE: &str = "Sound";
 const THERMAL_TITLE: &str = "Temperature";
+const LEVEL_VOLUME: &str = "Volume";
+const LEVEL_MUTED: &str = "Muted";
+const LEVEL_BRIGHTNESS: &str = "Brightness";
 /// A device name longer than this is cut (it comes from the device).
 const DEVICE_NAME_CHARS: usize = 60;
 
@@ -269,6 +292,8 @@ pub(super) struct Peek {
     /// What wander gained while the user was away; `text` is then made
     /// from it ("+N% while you were away").
     pub gain_pct: u32,
+    /// A level peek's level, 0..=100.
+    pub level_pct: u8,
     pub until_ms: u64,
 }
 
@@ -289,6 +314,7 @@ impl Peek {
             title,
             text,
             gain_pct: 0,
+            level_pct: 0,
             until_ms: 0,
         }
     }
@@ -439,6 +465,11 @@ impl Core {
             ..peek
         };
         match self.peek.filter(|p| p.until_ms > now) {
+            // The level answers a key the user is pressing: nothing cuts it
+            // short, it is gone in a moment.
+            Some(cur) if cur.kind == PeekKind::Level => {
+                self.peek_next = Some(new);
+            }
             // The Mac's own notes (battery, speaker, heat) wait for a nudge too;
             // a gauge still replaces the eye break that falls with it.
             Some(cur)
@@ -527,6 +558,31 @@ impl Core {
         if self.settings.peek.sound_output && !self.is_away() {
             self.start_peek(Peek::nudge(PeekKind::Sound, SOUND_TITLE, ""), now);
         }
+    }
+
+    /// Volume or brightness is now `pct` (the shell applied a key, or
+    /// another app changed it). Shown at once and for `LEVEL_MS` after the
+    /// last change; a peek it covers comes back after it.
+    pub(super) fn level(&mut self, kind: LevelKind, pct: u8, muted: bool, now: u64) {
+        if !self.settings.peek.level_hud {
+            return;
+        }
+        let title = match (kind, muted) {
+            (LevelKind::Brightness, _) => LEVEL_BRIGHTNESS,
+            (LevelKind::Volume, true) => LEVEL_MUTED,
+            (LevelKind::Volume, false) => LEVEL_VOLUME,
+        };
+        if let Some(cur) = self
+            .peek
+            .filter(|p| p.until_ms > now && p.kind != PeekKind::Level)
+        {
+            self.peek_next = Some(cur);
+        }
+        self.peek = Some(Peek {
+            level_pct: pct.min(100),
+            until_ms: now.saturating_add(LEVEL_MS),
+            ..Peek::nudge(PeekKind::Level, title, "")
+        });
     }
 
     /// Records a track change from the media module.
@@ -731,6 +787,11 @@ impl Core {
                 SOUND_TITLE,
                 self.audio_output.as_deref()?,
             ),
+            (PeekKind::Level, _) => view(
+                ActivityKind::Nudge,
+                peek.title,
+                &format!("{}%", peek.level_pct),
+            ),
             (kind, _) if kind.is_nudge() && peek.gain_pct > 0 => view(
                 ActivityKind::Nudge,
                 peek.title,
@@ -892,6 +953,158 @@ mod tests {
         t += MIN;
         assert_eq!(power(&mut c, 15, false, t), None, "nobody there");
         assert_eq!(compact(&c, t).kind, ActivityKind::Idle);
+    }
+
+    fn level(c: &mut Core, kind: LevelKind, pct: u8, muted: bool, now: u64) {
+        cmd(c, Command::Level { kind, pct, muted }, now);
+    }
+
+    fn shown_level(c: &Core, now: u64) -> Option<(String, String)> {
+        let v = compact(c, now);
+        (v.peek == Some(PeekKind::Level)).then_some((v.title, v.value))
+    }
+
+    #[test]
+    fn level_is_off_by_default_and_ignored_then() {
+        let mut c = Core::default();
+        assert!(!c.settings().peek.level_hud);
+        level(&mut c, LevelKind::Volume, 50, false, T0);
+        assert_eq!(shown_level(&c, T0), None);
+        assert_eq!(c.next_deadline(), None, "no wake-up for an ignored level");
+    }
+
+    #[test]
+    fn level_shows_its_kind_and_percent_and_ends_on_its_own() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.peek.level_hud = true, T0);
+        level(&mut c, LevelKind::Volume, 50, false, T0);
+        assert_eq!(shown_level(&c, T0), Some(("Volume".into(), "50%".into())));
+        assert_eq!(compact(&c, T0).kind, ActivityKind::Nudge);
+        assert_eq!(
+            c.next_deadline(),
+            Some(T0 + LEVEL_MS),
+            "its end is a deadline"
+        );
+        level(&mut c, LevelKind::Volume, 50, true, T0 + 1);
+        assert_eq!(
+            shown_level(&c, T0 + 1),
+            Some(("Muted".into(), "50%".into()))
+        );
+        level(&mut c, LevelKind::Brightness, 0, false, T0 + 2);
+        assert_eq!(
+            shown_level(&c, T0 + 2),
+            Some(("Brightness".into(), "0%".into()))
+        );
+        level(&mut c, LevelKind::Brightness, 255, false, T0 + 3);
+        assert_eq!(shown_level(&c, T0 + 3).unwrap().1, "100%", "clamped");
+        c.apply(Input::Tick, T0 + 3 + LEVEL_MS);
+        assert_eq!(shown_level(&c, T0 + 3 + LEVEL_MS), None);
+        assert_eq!(compact(&c, T0 + 3 + LEVEL_MS).kind, ActivityKind::Idle);
+    }
+
+    #[test]
+    fn rapid_level_changes_extend_it() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.peek.level_hud = true, T0);
+        let mut t = T0;
+        for pct in [50u8, 56, 62, 68, 75] {
+            level(&mut c, LevelKind::Volume, pct, false, t);
+            c.apply(Input::Tick, t);
+            assert_eq!(shown_level(&c, t).unwrap().1, format!("{pct}%"));
+            t += LEVEL_MS - 100;
+        }
+        // Long past the first change's end, still shown.
+        assert!(t > T0 + 2 * LEVEL_MS);
+        let last = t - (LEVEL_MS - 100);
+        c.apply(Input::Tick, last + LEVEL_MS - 1);
+        assert!(shown_level(&c, last + LEVEL_MS - 1).is_some());
+        c.apply(Input::Tick, last + LEVEL_MS);
+        assert_eq!(shown_level(&c, last + LEVEL_MS), None);
+    }
+
+    #[test]
+    fn level_covers_a_peek_which_comes_back_after_it() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.peek.level_hud = true, T0);
+        play(&mut c, "One", T0);
+        play(&mut c, "Two", T0 + 1000);
+        assert_eq!(compact(&c, T0 + 1000).peek, Some(PeekKind::TrackChanged));
+        level(&mut c, LevelKind::Volume, 40, false, T0 + 1100);
+        assert!(shown_level(&c, T0 + 1100).is_some(), "the key wins at once");
+        c.apply(Input::Tick, T0 + 1100 + LEVEL_MS);
+        assert_eq!(
+            compact(&c, T0 + 1100 + LEVEL_MS).peek,
+            Some(PeekKind::TrackChanged),
+            "the track comes back"
+        );
+    }
+
+    #[test]
+    fn a_peek_arriving_during_level_waits_for_it() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.peek.level_hud = true, T0);
+        play(&mut c, "One", T0);
+        level(&mut c, LevelKind::Volume, 40, false, T0 + 100);
+        play(&mut c, "Two", T0 + 200);
+        assert!(shown_level(&c, T0 + 200).is_some(), "not cut short");
+        c.apply(Input::Tick, T0 + 100 + LEVEL_MS);
+        assert_eq!(
+            compact(&c, T0 + 100 + LEVEL_MS).peek,
+            Some(PeekKind::TrackChanged)
+        );
+    }
+
+    #[test]
+    fn approvals_and_banners_still_win_over_level() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.peek.level_hud = true, T0);
+        approval(&mut c, T0);
+        level(&mut c, LevelKind::Volume, 40, false, T0 + 1);
+        assert_eq!(compact(&c, T0 + 1).kind, ActivityKind::Approval);
+    }
+
+    #[test]
+    fn level_shows_during_a_focus_session_and_while_away() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.peek.level_hud = true, T0);
+        cmd(&mut c, Command::PomodoroToggle, T0);
+        level(&mut c, LevelKind::Brightness, 80, false, T0 + 1);
+        assert!(
+            shown_level(&c, T0 + 1).is_some(),
+            "focus holds banners, not peeks"
+        );
+        c.apply(Input::Tick, T0 + 1 + LEVEL_MS);
+        assert_eq!(compact(&c, T0 + 1 + LEVEL_MS).kind, ActivityKind::Pomodoro);
+    }
+
+    #[test]
+    fn turning_level_off_ignores_later_changes() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.peek.level_hud = true, T0);
+        with(&mut c, |s| s.peek.level_hud = false, T0 + 1);
+        level(&mut c, LevelKind::Volume, 40, false, T0 + 2);
+        assert_eq!(shown_level(&c, T0 + 2), None);
+    }
+
+    #[test]
+    fn level_command_decodes_from_the_shell_json() {
+        let c: Command =
+            serde_json::from_str(r#"{"cmd":"level","kind":"volume","pct":30}"#).unwrap();
+        assert!(matches!(
+            c,
+            Command::Level {
+                kind: LevelKind::Volume,
+                pct: 30,
+                muted: false
+            }
+        ));
+        assert!(
+            serde_json::from_str::<Command>(r#"{"cmd":"level","kind":"bass","pct":3}"#).is_err()
+        );
+        assert!(
+            serde_json::from_str::<Command>(r#"{"cmd":"level","kind":"volume","pct":300}"#)
+                .is_err()
+        );
     }
 
     #[test]

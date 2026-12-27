@@ -199,6 +199,8 @@ mod tests {
             r#"{"type":"decide","request_id":"req-1","decision":"allow"}"#,
             r#"{"type":"command","cmd":"agent_decide","request_id":"req-1","decision":"allow"}"#,
             r#"{"type":"set_settings","settings":{}}"#,
+            r#"{"type":"level","kind":"volume","pct":100}"#,
+            r#"{"type":"command","cmd":"level","kind":"volume","pct":100}"#,
         ] {
             assert!(Request::parse(forbidden).is_err(), "{forbidden}");
         }

@@ -47,7 +47,8 @@
       "calendar",
       "notes",
       "wellness",
-      "mac"
+      "mac",
+      "shelf"
     ],
     "bar_toggle": [
       "keep_awake",
@@ -145,7 +146,8 @@
       "calendar",
       "notes",
       "mac",
-      "wellness"
+      "wellness",
+      "shelf"
     ],
     "theme": [
       "system",

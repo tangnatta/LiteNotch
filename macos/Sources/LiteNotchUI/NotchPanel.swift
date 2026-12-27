@@ -296,6 +296,43 @@ final class NotchHostingView: NSHostingView<NotchRootView> {
         // nil over its empty areas, and a scroll there went to the app behind.
         return super.hitTest(point) ?? self
     }
+
+    // MARK: Files dragged onto the notch (the Shelf)
+
+    /// The panel this view draws; set by the controller.
+    weak var state: PanelState?
+
+    /// Files over the shape (closed notch or open panel) go to the Shelf;
+    /// anything else (text, a web link, Home's own tile drags) is SwiftUI's.
+    private func fileDrag(_ info: NSDraggingInfo) -> NSDragOperation? {
+        let urls = FileShelf.fileURLs(from: info.draggingPasteboard)
+        guard !urls.isEmpty else { return nil }
+        let inSuper = superview?.convert(info.draggingLocation, from: nil) ?? info.draggingLocation
+        guard hitTest(inSuper) != nil, state?.fileDragEntered() == true else { return [] }
+        return .copy
+    }
+
+    override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation {
+        fileDrag(info) ?? super.draggingEntered(info)
+    }
+
+    override func draggingUpdated(_ info: NSDraggingInfo) -> NSDragOperation {
+        fileDrag(info) ?? super.draggingUpdated(info)
+    }
+
+    override func draggingExited(_ info: NSDraggingInfo?) {
+        if let info, !FileShelf.fileURLs(from: info.draggingPasteboard).isEmpty {
+            state?.fileDragExited()
+            return
+        }
+        super.draggingExited(info)
+    }
+
+    override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
+        let urls = FileShelf.fileURLs(from: info.draggingPasteboard)
+        guard !urls.isEmpty else { return super.performDragOperation(info) }
+        return (state?.filesDropped(urls) ?? 0) > 0
+    }
 }
 
 /// One notch: its window and its presentation state.
@@ -539,6 +576,9 @@ public final class NotchPanelController {
         host.shapeShift = { [weak state] in state?.targetShift ?? 0 }
         host.shapeContains = { [weak state] p in state?.shapeContains(p) ?? false }
         host.autoresizingMask = [.width, .height]
+        host.state = state
+        // Added to SwiftUI's own types (Home's tile drags), not in place of them.
+        host.registerForDraggedTypes(host.registeredDraggedTypes + [.fileURL])
         window.contentView = host
         window.attach(state)
         let entry = PanelEntry(window: window, state: state)

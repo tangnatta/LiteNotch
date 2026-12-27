@@ -415,6 +415,8 @@ public final class AppModel: ObservableObject {
     }
     /// The Mac tab's readings; set by the app, nil in tests and snapshots.
     public var mac: MacStore?
+    /// The Shelf tab's files (`FileShelfStore`); set by the app, nil in tests and snapshots.
+    public var shelf: FileShelfStore?
     /// The screenshot shelf's watcher, set by the app (`clipboard.screenshots`).
     public var screenshots: ScreenshotWatcher?
     /// Speaker and microphone, set by the app.
@@ -900,6 +902,8 @@ public final class PanelState: ObservableObject {
     /// Banners that showed before this have been seen or followed.
     private var bannersSeenUntil: TimeInterval = -.infinity
     private var pointerInside = false
+    /// The panel was opened by files dragged over the notch, not yet dropped.
+    var openedByFileDrag = false
     private var hoverWork: DispatchWorkItem?
     private var wasOpen = false
     /// When the panel was last opened by hovering (see `stripClicked`).
@@ -1341,6 +1345,35 @@ public final class PanelState: ObservableObject {
         hoverWork = nil
         hoverOpenedAt = nil
         setExpanded(true, landing: landing)
+    }
+
+    /// Files dragged over the notch: opens on the Shelf tab so the drop
+    /// lands there. False (refused) while the Shelf is off.
+    @discardableResult
+    public func fileDragEntered() -> Bool {
+        guard view?.settings.shelf.enabled == true else { return false }
+        if !expanded {
+            openedByFileDrag = true
+            open(landing: false)
+        }
+        selectTab(.shelf)
+        return true
+    }
+
+    /// The drag left without a drop: a panel it opened closes as after a hover.
+    public func fileDragExited() {
+        guard openedByFileDrag else { return }
+        openedByFileDrag = false
+        hoverChanged(false)
+    }
+
+    /// Files dropped on the notch or the open panel, given to the Shelf.
+    /// Returns how many were added.
+    @discardableResult
+    public func filesDropped(_ urls: [URL]) -> Int {
+        openedByFileDrag = false
+        guard view?.settings.shelf.enabled == true, let store = app?.shelf else { return 0 }
+        return store.add(urls)
     }
 
     public func close() {

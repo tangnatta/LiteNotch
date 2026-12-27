@@ -106,7 +106,8 @@ enum SettingsSearch {
         case .notes: return ["Show Notes tab", "Shortcuts while typing in a note"]
         case .utilities:
             return [
-                "Show Utilities tab", "Sound devices", "Speaker", "Microphone", "Headphones", "Startup disk", "Battery health",
+                "Show Utilities tab", "Show Shelf tab", "Sound devices", "Speaker", "Microphone", "Headphones", "Startup disk",
+                "Battery health",
                 "Updates", "macOS updates", "Homebrew updates", "Clean up", "Build folders", "Projects folder",
             ]
         case .keyboard:
@@ -150,6 +151,7 @@ enum SettingsSearch {
         "Briefly show battery changes": "Charger in or out, and 20% and 10% left.",
         "Briefly show when the Mac is hot": "When macOS reports it running warm or hot.",
         "Show Utilities tab": "Sound devices, free space, caches, downloads and macOS updates.",
+        "Show Shelf tab": "Drop files on the notch to keep them at hand, then drag them out or send them by AirDrop.",
         "Battery health": "Capacity and charge cycles, under the disk.",
         "macOS updates": "Checked when the tab opens. Software Update installs them.",
         "Homebrew updates": "Lists what Homebrew could upgrade, with its own brew command. LiteNotch never upgrades anything.",
@@ -636,6 +638,9 @@ struct SettingsTab: View {
             toggle(
                 "Show Utilities tab", $draft.mac.enabled,
                 caption: "Sound devices, free space, caches, downloads and macOS updates.")
+            toggle(
+                "Show Shelf tab", $draft.shelf.enabled,
+                caption: "Drop files on the notch to keep them at hand, then drag them out or send them by AirDrop.")
         }
         // Here even with the tab off: the only other place to pick them.
         if let audio = model.app?.audio {

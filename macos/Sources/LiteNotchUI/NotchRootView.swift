@@ -1013,6 +1013,7 @@ struct ExpandedView: View {
                             case .notes: NotesTab(model: model)
                             case .mac: MacTab(model: model)
                             case .wellness: WellnessTab(vm: vm, model: model)
+                            case .shelf: ShelfTab(model: model)
                             }
                         }
                         // Every page fills the area, so the leaving and arriving
@@ -1076,6 +1077,7 @@ extension Tab {
         case .notes: return "note.text"
         case .mac: return "wrench.and.screwdriver"
         case .wellness: return "figure.mind.and.body"
+        case .shelf: return "tray"
         }
     }
 
@@ -1093,6 +1095,7 @@ extension Tab {
         case .notes: return "Notes: your Apple Notes"
         case .mac: return "Utilities: sound devices, disk space, caches and updates"
         case .wellness: return "Wellness: your day; swipe down for all numbers"
+        case .shelf: return "Shelf: files kept at hand"
         }
     }
 
@@ -1109,6 +1112,7 @@ extension Tab {
         case .notes: return "Notes"
         case .mac: return "Utilities"
         case .wellness: return "Wellness"
+        case .shelf: return "Shelf"
         }
     }
 }
@@ -1137,6 +1141,7 @@ struct TabBar: View {
             case .notes: return s?.notes.enabled == true
             case .mac: return s?.mac.enabled == true
             case .wellness: return s?.wellness.enabled == true
+            case .shelf: return s?.shelf.enabled == true
             case .inbox, .settings: return false
             default: return true
             }

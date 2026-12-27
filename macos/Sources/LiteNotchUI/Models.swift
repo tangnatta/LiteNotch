@@ -124,7 +124,7 @@ public enum MediaAction: String, Codable, Equatable {
 }
 
 public enum Tab: String, Codable, CaseIterable, Equatable {
-    case home, music, timer, clipboard, agents, inbox, settings, calendar, notes, mac, wellness
+    case home, music, timer, clipboard, agents, inbox, settings, calendar, notes, mac, wellness, shelf
 }
 
 // MARK: - Settings (sent back whole, so every field is mirrored)
@@ -784,6 +784,7 @@ public struct Settings: Codable, Equatable {
     public var body: BodyConfig = .default
     public var notes: NotesConfig = .default
     public var mac: MacConfig = .default
+    public var shelf: ShelfConfig = .default
     public var keyboard: KeyboardConfig = .default
     public var tabBar: TabBarConfig = .default
     public var home: HomeConfig = .default
@@ -829,7 +830,7 @@ public struct TabBarConfig: Codable, Equatable {
     /// The switches shown, at most `maxToggles`.
     public var toggles: [BarToggle]
     /// Mirrors the core's `BAR_PAGES` and `MAX_BAR_TOGGLES`.
-    public static let allPages: [Tab] = [.home, .music, .timer, .clipboard, .agents, .calendar, .notes, .wellness, .mac]
+    public static let allPages: [Tab] = [.home, .music, .timer, .clipboard, .agents, .calendar, .notes, .wellness, .mac, .shelf]
     public static let maxToggles = 3
     public static let `default` = TabBarConfig(pages: allPages, hidden: [], toggles: [.keepAwake])
 }
@@ -867,6 +868,12 @@ public struct WellnessConfig: Codable, Equatable {
     public static let `default` = WellnessConfig(enabled: false)
 }
 
+/// The Shelf tab (`settings.shelf`); the files themselves are the shell's (`FileShelf`).
+public struct ShelfConfig: Codable, Equatable {
+    public var enabled: Bool
+    public static let `default` = ShelfConfig(enabled: false)
+}
+
 public struct NotesConfig: Codable, Equatable {
     public var enabled: Bool
     public static let `default` = NotesConfig(enabled: false)
@@ -892,6 +899,7 @@ extension Settings {
         body = (try? c.decodeIfPresent(BodyConfig.self, forKey: .body)) ?? .default
         notes = (try? c.decodeIfPresent(NotesConfig.self, forKey: .notes)) ?? .default
         mac = (try? c.decodeIfPresent(MacConfig.self, forKey: .mac)) ?? .default
+        shelf = (try? c.decodeIfPresent(ShelfConfig.self, forKey: .shelf)) ?? .default
         keyboard = (try? c.decodeIfPresent(KeyboardConfig.self, forKey: .keyboard)) ?? .default
         tabBar = (try? c.decodeIfPresent(TabBarConfig.self, forKey: .tabBar)) ?? .default
         home = (try? c.decodeIfPresent(HomeConfig.self, forKey: .home)) ?? .default

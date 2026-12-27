@@ -190,6 +190,7 @@ final class OffscreenViewTests: XCTestCase {
                 ]
                 vm.clipboard.total = 3
             }
+            p.app?.shelf = .sample(count: 6, pick: 2)
             p.open()
             for tab in Tab.allCases {
                 p.selectTab(tab)

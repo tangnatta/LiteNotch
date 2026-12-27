@@ -20,7 +20,7 @@ final class EqualizerE2ETests: XCTestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["LITENOTCH_EQ_E2E"] == "1")
         let play = Process()
         play.executableURL = URL(fileURLWithPath: "/usr/bin/afplay")
-        play.arguments = ["-v", "0.05", try MixerE2ETests.tone(secs: 40).path]
+        play.arguments = ["-v", "0.05", try MixerE2ETests.tone(secs: 50).path]
         try play.run()
         defer { play.terminate() }
         RunLoop.current.run(until: Date().addingTimeInterval(1))
@@ -31,9 +31,15 @@ final class EqualizerE2ETests: XCTestCase {
         let rate = try sys.start(excluding: [])
         XCTAssertGreaterThan(rate, 0)
         sys.load(EQMath.coefficients(EqPreset.loudness.gains, rate: rate, match: true))
+        sys.limiterMode(0)
+        let b0 = cpuSeconds()
+        RunLoop.current.run(until: Date().addingTimeInterval(10))
+        let noLimiter = (cpuSeconds() - b0) / 10 * 100
+        sys.limiterMode(2)
         let t0 = cpuSeconds()
         RunLoop.current.run(until: Date().addingTimeInterval(10))
         let on = (cpuSeconds() - t0) / 10 * 100
+        print("EQ_E2E without the limiter \(String(format: "%.2f", noLimiter)) %")
         sys.load(EQMath.coefficients([12, 0, 0, 0, 0, 0, 0, 0, 0, -12], rate: rate))
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         sys.stop()

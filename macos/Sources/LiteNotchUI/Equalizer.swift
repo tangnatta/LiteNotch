@@ -451,8 +451,18 @@ public final class CoreAudioEqualizer: EqualizerSystem {
         return M.value(aggregate, M.address(kAudioDevicePropertyNominalSampleRate), Float64(0)).flatMap { $0 > 0 ? $0 : nil }
     }
 
+    private var limiterRate: Double = 0
+
+    /// Measurements only (`EqualizerE2ETests`): 0 runs no limiter, 2 the true-peak one.
+    func limiterMode(_ mode: Int32) { if let eq { lneq_bench_mode(eq, mode, 1) } }
+
     public func load(_ coefficients: [Float]) {
         guard let eq, coefficients.count == EQMath.bands.count * 5 + 1 else { return }
+        // A new rate resets the limiter (on the audio thread); a new preset keeps its state.
+        if let r = sampleRate(), r != limiterRate {
+            limiterRate = r
+            lneq_set_rate(eq, r)
+        }
         coefficients.withUnsafeBufferPointer { lneq_load(eq, $0.baseAddress) }
     }
 
@@ -469,6 +479,7 @@ public final class CoreAudioEqualizer: EqualizerSystem {
         tap = AudioObjectID(kAudioObjectUnknown)
         if let eq { lneq_free(eq) }
         eq = nil
+        limiterRate = 0
     }
 
     public func watch(_ changed: @escaping () -> Void) {

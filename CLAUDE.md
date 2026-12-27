@@ -1742,12 +1742,41 @@ what was Settings › Day, first in the section: two sections overlapped,
   slider width (`MixerText.sliderWidth`) and the same trailing room (EQ
   menu and Reset, kept empty where absent), so a long name is cut instead
   of narrowing its slider (`testEverySliderSitsInTheSameColumn`, a hosted
-  window, `SliderFrames`). **Limiter**: every C path (global EQ and each
-  app's) runs EQ, then gain, then `lneq_soft_clip` last: unity for |x| ≤
-  0.9, above it 0.9 + 0.1·tanh((|x|−0.9)/0.1), bounded by 1, monotonic,
-  NaN to 0, no allocation or lock. Always on (speaker protection: a boost
-  or a level over 100 % must never send past full scale); at worst the
-  loudest peaks are softened.
+  window, `SliderFrames`).
+  **Protection chain** (Dec 2026, `lneq.c`), in every LiteNotch path (the
+  global EQ, each app's: gain ≠ 100 %, a preset, mute): EQ → gain and
+  pre-gain → look-ahead true-peak limiter → soft clipper. Limiter:
+  feed-forward, gain computed in dB (Giannoulis, Massberg & Reiss, JAES
+  2012), ceiling −1 dBTP (EBU R 128, AES TD1008), 1.5 ms look-ahead in a
+  preallocated ring (512 frames × 16 channels covers 192 kHz), linked (one
+  gain for all channels); the target's sliding minimum over the look-ahead,
+  an exponential ~100 ms release, then a box average over the look-ahead,
+  so full reduction is reached exactly when the peak plays. Output is
+  delayed by `lneq_latency` (look-ahead + 5; 77 frames, 1.6 ms, at 48 kHz).
+  True peak per ITU-R BS.1770-5 Annex 2: 4× by a 49-tap Blackman-windowed
+  sinc in 3 phases of 12 (designed once in `lneq_new`; phase 0 is the
+  sample), detection only. Blocks whose sample peak is under −6 dBFS skip
+  the oversampling (an inter-sample over is about 3 dB above the sample
+  peak at worst for real signals, a sine at fs/4; 5 dB of margin). Then
+  `lneq_soft_clip` as the backstop: unity for |x| ≤ 0.9, above it 0.9 +
+  0.1·tanh((|x|−0.9)/0.1), bounded by 1, monotonic, NaN and inf to 0;
+  in tests it never acts on the limiter's output (`lneq_clip_count`).
+  Always on, whatever Match loudness says: it is speaker protection, and
+  macOS itself only hard-clips at the device (MacBook speaker protection
+  is Apple's own, out of the app's reach). Realtime: no allocation, lock
+  or runtime call; the state is reset on the audio thread when a new rate
+  arrives (`lneq_set_rate`, picked up at the next buffer); FTZ set for each
+  buffer and put back (left on, it changed SwiftUI layout in a test calling the IOProc on the main thread); bands at 0 dB are skipped. Channels past 16 get the gain and
+  clipper undelayed (shortcut, in the code). Cost (`LimiterTests
+  .testWhatTheChainCosts`, release build, 48 kHz stereo, 512-frame blocks,
+  Bass boost; "EQ only" still runs the delay line): before the
+  optimizations EQ 56 ns/frame (0.27 % of a core), + true peak 78–80
+  (0.38 %); after (identity bands skipped, quiet blocks not oversampled)
+  EQ 25 ns/frame (0.12 %), + sample-peak limiter 26–27, + true peak 26
+  quiet and 49 loud (0.23 %). vDSP was not needed. `EqualizerE2ETests` /
+  `MixerE2ETests` (Dec 2026, one run, debug build, a quiet `afplay`, the
+  whole test process): the global EQ 2.62 % without the limiter, 2.70 %
+  with it; one app at 120 % with Bass boost 1.93 %; scaled to 50 % 1.07 %.
   **Silent apps** (Dec 2026): every app with a Core Audio process object is
   listed (`VolumeMixer.apps`), not only those playing, so Spotify can be set
   before Play. Playing, tapped or set apps sit above a "Show all (N silent)"
@@ -3002,6 +3031,10 @@ Other vendors' undocumented formats and endpoints (see How it works):
   unit-tested and drawn off-screen only (Dec 2026); not tried in the
   running app (dragging, the menus, Rename's field), and Off was not heard
   to bypass all apps' EQ.
+- Mixer up to 120 %, Match loudness and the limiter: unit-tested on
+  synthetic signals and measured once through real Core Audio (CPU only);
+  nobody has listened to them, nor seen the slider's 100 % tick, in the
+  running app.
 - Equalizer: unit-tested (the math, the C filter on a sine, the controller
   against a fake) and run once through the real Core Audio path in
   `EqualizerE2ETests`; not tried in the running app, and nobody has

@@ -36,7 +36,7 @@ final class MixerE2ETests: XCTestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["LITENOTCH_MIXER_E2E"] == "1")
         let play = Process()
         play.executableURL = URL(fileURLWithPath: "/usr/bin/afplay")
-        play.arguments = ["-v", "0.05", try Self.tone(secs: 40).path]
+        play.arguments = ["-v", "0.05", try Self.tone(secs: 55).path]
         try play.run()
         defer { play.terminate() }
         let sys = CoreAudioMixer()
@@ -61,8 +61,13 @@ final class MixerE2ETests: XCTestCase {
         let e0 = cpuSeconds()
         RunLoop.current.run(until: Date().addingTimeInterval(10))
         let withEQ = (cpuSeconds() - e0) / 10 * 100
-        sys.setEQ(own, EqPreset.bassBoost.gains)
         sys.unscale(own)
+        // 120 % with Bass boost: gain over unity, the limiter working.
+        let loud = try sys.scale(objects, gain: MixerText.gain(1.2), eq: EqPreset.bassBoost.gains)
+        let l0 = cpuSeconds()
+        RunLoop.current.run(until: Date().addingTimeInterval(10))
+        print("MIXER_E2E cpu 120 % Bass boost \(String(format: "%.2f", (cpuSeconds() - l0) / 10 * 100)) %")
+        sys.unscale(loud)
         print("MIXER_E2E cpu own EQ \(String(format: "%.2f", withEQ)) %")
         // Mute is the same device at gain 0; it must start without an error.
         let mute = try sys.scale(objects, gain: 0, eq: nil)

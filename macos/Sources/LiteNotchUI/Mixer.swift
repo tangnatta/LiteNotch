@@ -753,6 +753,7 @@ public final class CoreAudioMixer: MixerSystem {
             throw MixerError.refused(status == noErr ? kAudioHardwareUnspecifiedError : status)
         }
         lneq_set_gain(e, min(max(gain, 0), MixerText.gain(MixerText.levelMax)))
+        lneq_set_rate(e, rate(agg))
         load(e, eq, rate: rate(agg))
         var proc: AudioDeviceIOProcID?
         status = AudioDeviceCreateIOProcID(agg, Self.scaleProc, UnsafeMutableRawPointer(e), &proc)

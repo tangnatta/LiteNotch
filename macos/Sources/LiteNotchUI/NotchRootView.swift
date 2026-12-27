@@ -368,9 +368,7 @@ struct ClosedActivityView: View {
             if Self.pomodoroSymbol(title: compact.title) == Self.focusSymbol {
                 FocusTomato(
                     endsAtMs: compact.endsAtMs, totalSecs: compact.totalSecs ?? 0,
-                    remainingSecs: TomatoMath.seconds(compact.value), size: NGlyph.wing
-                )
-                .foregroundStyle(NT.text1)
+                    remainingSecs: TomatoMath.seconds(compact.value), size: NGlyph.wing)
             } else {
                 Image(systemName: Self.pomodoroSymbol(title: compact.title))
                     .font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)

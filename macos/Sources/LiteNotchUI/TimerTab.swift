@@ -154,13 +154,16 @@ struct PomodoroCard: View {
     }
 
     private var dots: some View {
-        // Done rounds are ripe tomatoes, the one being focused on is in the
-        // accent, the rest are grey: how far it is to the long break.
+        // Done rounds are ripe tomatoes, the one being focused on ripens
+        // from the accent as the session goes, the rest are grey: how far
+        // it is to the long break.
         HStack(spacing: NSpace.xs) {
             ForEach(0..<max(1, min(p.roundsBeforeLong, 12)), id: \.self) { i in
-                TomatoIcon(
-                    size: 14,
-                    tint: i < p.round ? nil : (i == p.round && p.phase == .focus ? NT.accentText : NB.control))
+                if i == p.round && p.phase == .focus {
+                    FocusTomato(endsAtMs: p.endsAtMs, totalSecs: p.totalSecs, remainingSecs: p.remainingSecs, size: 14)
+                } else {
+                    TomatoIcon(size: 14, tint: i < p.round ? nil : NB.control)
+                }
             }
         }
         .accessibilityElement(children: .ignore)

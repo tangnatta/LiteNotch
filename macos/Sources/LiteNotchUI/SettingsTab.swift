@@ -747,10 +747,8 @@ struct SettingsTab: View {
         let u = vm.update
         row("LiteNotch \(u.current)", caption: UpdateText.caption(u)) {
             TextPill(
-                title: u.status == .checking ? "Checking\u{2026}" : "Check for updates",
-                tint: NT.text1, height: NControl.small
+                title: "Check for updates", tint: NT.text1, height: NControl.small, loading: u.status == .checking
             ) { send(.updateCheck) }
-            .disabled(u.status == .checking)
             .help("Asks GitHub for the newest release")
         }
         if u.status == .available, let latest = u.latest {

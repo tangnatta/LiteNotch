@@ -1264,14 +1264,20 @@ struct TextPill: View {
     var background: Color = NB.control
     var height: CGFloat = NControl.regular
     var weight: Font.Weight = .medium
+    /// Its own work is running: a `Spinner` in place of the title (same
+    /// width, so nothing moves) and no second press until it ends.
+    var loading = false
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        let act = { if !loading { action() } }
+        Button(action: act) {
             Text(verbatim: title)
                 .font(.system(size: NType.body.size, weight: weight))
                 .foregroundStyle(tint)
                 .lineLimit(1).fixedSize()
+                .opacity(loading ? 0 : 1)
+                .overlay { if loading { Spinner(size: .mini) } }
                 .padding(.horizontal, NSpace.m)
                 .frame(height: height)
                 .background(background, in: squircle(NB.radiusButton))
@@ -1279,7 +1285,41 @@ struct TextPill: View {
                 .contentShape(squircle(NB.radiusButton))
         }
         .buttonStyle(NotchButtonStyle(shape: squircle(NB.radiusButton)))
-        .keyFocus(squircle(NB.radiusButton), action: action)
+        .keyFocus(squircle(NB.radiusButton), action: act)
+        .disabled(loading)
+    }
+}
+
+/// The one loading mark: the system's small spinner, where the content will
+/// appear. It shows only once the wait passes `delay`, so work that ends
+/// sooner never flickers, and it is gone (not hidden) before then and once
+/// the view leaves, so nothing spins while the panel is closed.
+struct Spinner: View {
+    static let delay: Duration = .milliseconds(150)
+    var size: ControlSize = .small
+    var delay: Duration = Spinner.delay
+    @State private var shown = false
+
+    var body: some View {
+        // The native indicator's own sides, so the space is kept before it shows.
+        let side: CGFloat = size == .mini ? 10 : size == .small ? 16 : 32
+        ZStack { if shown { ProgressView().controlSize(size) } }
+            .frame(width: side, height: side)
+            .task {
+                try? await Task.sleep(for: delay)
+                if !Task.isCancelled { shown = true }
+            }
+            .accessibilityLabel(Text(verbatim: "Loading"))
+    }
+}
+
+/// A row with only a `Spinner`: at an end of a list while more is on its way.
+struct LoadingRow: View {
+    var label = "Loading"
+    var body: some View {
+        Spinner().frame(maxWidth: .infinity, minHeight: 30)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: label))
     }
 }
 

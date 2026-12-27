@@ -554,10 +554,21 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   the core and again when the path is built.
   The pomodoro's icon is a tomato while focusing and a leaf during a break
   (`ClosedActivityView.pomodoroSymbol`, from the core's phase label). The
-  tomato (`FocusTomato`, `Tomato.swift`) is outlined in the text colour and
-  fills from the bottom in the accent with the session's progress, redrawn
-  once per whole percent (`TomatoSchedule`; a paused session reads its time
-  left from the closed notch's `value`). It replaced `timer`, which the tab
+  tomato (`FocusTomato` → `RipeningTomato`, `Tomato.swift`) starts as an
+  all-accent silhouette and ripens from the bottom: the red body and green
+  leaves take over below a line placed so their share of the tomato's
+  *area* is the share of the session gone (`TomatoMath.revealY`, a
+  cumulative-area table of the shape's mask made once; by height the
+  round body made the middle of the session look too ripe). Bottom to top
+  because a tomato ripens from the bottom and the leaves come last. Same
+  in the closed notch, Home and the current round's dot on Timer › Focus
+  (the user's idea, Dec 2026). Redrawn once per whole percent
+  (`TomatoSchedule`, at most 100 per session, about a pixel at these
+  sizes; the marks are now worked out in integers, the float level put
+  some a hair early so each came twice); paused draws once (reads its
+  time left from the closed notch's `value`). Not started (idle) is all
+  accent. A break shows the leaf as before. The tab-bar Focus switch and
+  `SymbolIcon` keep the outlined `FillingTomato`. It replaced `timer`, which the tab
   bar's Focus switch shared with the Timer tab (Dec 2026 review); the
   countdown is `hourglass`. Seen in snapshots only, not the running app.
 - **Keys in the panel** (`NotchPanel.onEscape` / `onDigit`): Escape closes
@@ -2374,6 +2385,16 @@ command after changing the core.
   a small pill left of Deny and Allow, never between them. Checked with
   snapshots and tests only, not in the running app (scrolling, VoiceOver,
   the sidebar's scroll to the selection).
+- **Every async wait shows the shared `Spinner`** (`Theme.swift`) where
+  the answer will appear, and a button whose own work runs is
+  `TextPill(loading:)`, so it cannot be pressed twice. It appears only after
+  150 ms (`Spinner.delay`, so quick work never flickers) and is removed when
+  the wait ends or the view leaves, so nothing spins while the panel is
+  closed. First for lyrics (`LyricsText.isLoading`: no answer yet or
+  `.loading`, since lrclib.net is outside our control), then Utilities'
+  checks, Notes' reading and saving, Settings' update check, the calendar
+  form's Save (Dec 2026, `LoadingTests`). Not yet: usage readings, Shelf,
+  artwork and clipboard previews (no in-flight state to show).
 - Every tab must fit the space the open panel gives it (220 pt high);
   anything longer scrolls inside a `NotchScroll`. A fixed column that is
   too tall pushes the whole tab past the bottom edge, and the scroll view

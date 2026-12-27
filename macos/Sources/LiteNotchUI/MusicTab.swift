@@ -144,6 +144,9 @@ enum LyricsText {
         }
     }
 
+    /// Waiting on lrclib.net (or for the first answer): the pane shows the `Spinner`.
+    static func isLoading(_ state: LyricsView.State?) -> Bool { state == nil || state == .loading }
+
     /// The index of the line being sung at `posMs`: the last one started.
     static func current(_ lines: [LyricsView.Line], posMs: Int) -> Int? {
         lines.lastIndex { ($0.atMs ?? .max) <= posMs }
@@ -261,6 +264,7 @@ struct LyricsPage: View {
         } else {
             let (title, line) = LyricsText.message(l?.state)
             VStack(alignment: .leading, spacing: NSpace.s) {
+                if LyricsText.isLoading(l?.state) { Spinner() }
                 Text(verbatim: title).nfont(.heading).foregroundStyle(NT.text2)
                 Text(verbatim: line).nfont(.body).foregroundStyle(NT.text3)
                     .fixedSize(horizontal: false, vertical: true)

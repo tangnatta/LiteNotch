@@ -30,13 +30,13 @@ private func scaled(_ rect: CGRect, _ build: (inout Path) -> Void) -> Path {
             .concatenating(CGAffineTransform(translationX: rect.minX, y: rect.minY)))
 }
 
-private struct TomatoBody: Shape {
+struct TomatoBody: Shape {
     func path(in rect: CGRect) -> Path {
         scaled(rect) { $0.addEllipse(in: CGRect(x: 2.5, y: 5.5, width: 19, height: 17)) }
     }
 }
 
-private struct TomatoLeaves: Shape {
+struct TomatoLeaves: Shape {
     func path(in rect: CGRect) -> Path {
         scaled(rect) { p in
             let c = CGPoint(x: 12, y: 7.2)
@@ -70,11 +70,43 @@ enum TomatoMath {
 
     /// When the whole percent next goes up while running; nil when done.
     static func nextPercentMs(endsAtMs: Int, totalSecs: Int, nowMs: Int) -> Int? {
-        let p = percent(level(endsAtMs: endsAtMs, totalSecs: totalSecs, remainingSecs: 0, nowMs: nowMs))
-        guard p < 100, totalSecs > 0 else { return nil }
+        guard totalSecs > 0 else { return nil }
         let startMs = endsAtMs - totalSecs * 1000
+        // In integers: the float level put some marks a hair early, so each came twice.
+        let p = max(nowMs - startMs, 0) / (totalSecs * 10)
+        guard p < 100 else { return nil }
         return startMs + (p + 1) * totalSecs * 10
     }
+
+    /// The y (24-unit frame, from the top) of the line below which the
+    /// tomato (body and leaves) holds `fraction` of its area: the ripe part
+    /// grows up from the bottom by area, not height.
+    static func revealY(_ fraction: Double) -> Double {
+        let cum = areaTable, target = min(max(fraction, 0), 1) * (cum.last ?? 0)
+        guard let i = cum.firstIndex(where: { $0 >= target }), i > 0 else { return 24 }
+        let below = cum[i - 1], row = cum[i] - below
+        let t = row > 0 ? (target - below) / row : 0
+        return 24 - (Double(i - 1) + t) * areaStep
+    }
+
+    static let areaStep = 0.25
+    /// Cumulative area of the tomato's mask by rows from the bottom, made once.
+    static let areaTable: [Double] = {
+        let shape = TomatoBody().path(in: CGRect(x: 0, y: 0, width: 24, height: 24))
+        let leaves = TomatoLeaves().path(in: CGRect(x: 0, y: 0, width: 24, height: 24))
+        let n = Int(24 / areaStep)
+        var cum = [0.0]
+        for r in 0..<n {
+            let y = 24 - (Double(r) + 0.5) * areaStep
+            var row = 0
+            for c in 0..<n {
+                let pt = CGPoint(x: (Double(c) + 0.5) * areaStep, y: y)
+                if shape.contains(pt) || leaves.contains(pt) { row += 1 }
+            }
+            cum.append(cum[r] + Double(row) * areaStep * areaStep)
+        }
+        return cum
+    }()
 
     /// Seconds in the closed notch's "12:34" (a paused session carries no end time).
     static func seconds(_ mmss: String) -> Int {
@@ -125,6 +157,24 @@ struct FillingTomato: View {
     }
 }
 
+/// The focus session's tomato: all accent at the start, the ripe tomato
+/// (red body, green leaves) taking over from the bottom so its share of
+/// the area is the share of the session gone.
+struct RipeningTomato: View {
+    let level: Double
+    let size: CGFloat
+
+    var body: some View {
+        let ripe = size * (24 - TomatoMath.revealY(level)) / 24
+        ZStack {
+            TomatoIcon(size: size, tint: NT.accentText)
+            TomatoIcon(size: size).mask(alignment: .bottom) { Rectangle().frame(height: ripe) }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
 /// The tomato for a focus session, redrawn once per whole percent while it
 /// runs; a paused or ended session draws once.
 struct FocusTomato: View {
@@ -144,7 +194,7 @@ struct FocusTomato: View {
     }
 
     private var tomato: some View {
-        FillingTomato(
+        RipeningTomato(
             level: TomatoMath.level(endsAtMs: endsAtMs, totalSecs: totalSecs, remainingSecs: remainingSecs, nowMs: clock.ms()),
             size: size)
     }

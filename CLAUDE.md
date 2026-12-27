@@ -1558,10 +1558,51 @@ what was Settings › Day, first in the section: two sections overlapped,
   gone from this tab. Sound shows only with the devices read, Build
   folders only while its setting is on (`UtilityPane.shown`); a page turned
   off while shown gives way to Overview (`UtilityPane.current`).
-  **Adding a utility** (the Volume mixer is next): a case of `UtilityPane`
+  **Adding a utility**: a case of `UtilityPane`
   with its title and symbol, its page in `MacPane.utility`, its card's
   figure in `MacPane.summary`; the sidebar, the overview, the keys and the
-  swipes follow. Eight cards fill the overview (seven today).
+  swipes follow. Eight cards fill the overview (eight today: a ninth needs
+  a third row or a scroll). Sidebar titles must fit the sidebar in its bold
+  weight (`MixerTests.testSidebarTitlesFit`): "Large downloads" was cut to
+  "Large downloa…", now "Downloads".
+  **Volume mixer** (`Mixer.swift`, `VolumeMixer`, Dec 2026): the output's
+  volume (`kAudioHardwareServiceDeviceProperty_VirtualMainVolume`, a
+  slider, clamped 0–1; none for a device without one) and mute, then each
+  app making sound. Apps are Core Audio process objects
+  (`kAudioHardwarePropertyProcessObjectList`) with
+  `kAudioProcessPropertyIsRunningOutput`, grouped under their app
+  (`MixerText.group`): a Dock app itself, else the running app whose bundle
+  id prefixes the process's (Chrome's `…helper.Renderer`), else the nearest
+  Dock app among its parents (`sysctl`, 8 levels), else the process alone
+  (Safari's sound comes from the shared `com.apple.WebKit.GPU`, so it shows
+  under that name). LiteNotch's own processes are left out; names are
+  cleaned like device names. Mute per app is a private process tap
+  (`CATapDescription(stereoMixdownOfProcesses:)`, `muteBehavior = .muted`,
+  macOS 14.2+) over every process of the app, made only while it is muted
+  and never read, so no audio is processed for anyone; removed on unmute,
+  on LiteNotch's quit (`VolumeMixer.stop`; a private tap dies with its
+  process anyway), and when the app's processes are gone. It is remade when
+  the app gains or loses a process (a new helper) and when the default
+  output changes (Bluetooth), and if that remake is refused the app shows
+  unmuted with the reason. A muted app stays listed while silent. Taps
+  need the system audio recording permission (`NSAudioCaptureUsageDescription`
+  in `Info.plist`); there is no public way to ask whether it is granted, so
+  the first mute ever shows what it means first (`pendingMute`, remembered
+  as `mixerExplained` in `UserDefaults`), and a refused tap says where to
+  allow it with an Open button, the card saying "Permission needed".
+  Listeners (process list, default output, each process's running state,
+  the output's volume and mute) are held only while the page or the
+  overview card is on screen (`show`/`hide`, counted) or a tap exists, so
+  an app quitting while muted is still noticed; nothing with the panel
+  closed and nothing muted. No timer, so no bench scenario. Keys on the page:
+  ↑ ↓ walk the output and the apps and past either end go to the next page,
+  Space mutes or unmutes the selected row (the output when none).
+  **Per-app volume (phase 2) was not built**: it needs a tap read through
+  an aggregate device with an IOProc scaling every sample for each app
+  below 100 %, steady audio work while it plays; with the audio recording
+  permission it could not be measured in a bench run (a bench build cannot
+  be granted it unattended), and the old Core Audio tap for the music bars
+  cost about 3 % CPU and 7 MB, three times the music budget.
   **Listening ports** (`Ports.swift`): the TCP ports in LISTEN state of the
   user's own processes (lsof run unprivileged sees no others), with name,
   pid, port and whether only this Mac can reach it. `/usr/sbin/lsof -nP
@@ -2640,6 +2681,11 @@ Other vendors' undocumented formats and endpoints (see How it works):
   Claude Code renews its login (reported every ~8 h, unverified), several
   Claude Code profiles (`CLAUDE_CONFIG_DIR`, treated as one account), and
   the info buttons in the real panel.
+- Volume mixer: unit-tested against a fake (`MixerTests`, `PageKeyTests`)
+  and drawn off-screen only. Not tried in the running app: a real tap
+  muting an app, macOS's audio recording question and a denial, a
+  Bluetooth switch while muted, the browser helper grouping on real
+  processes, the slider against a real device.
 - Shortlist from the Notchy comparison, deliberately not built to keep the
   app small: none left. (Listening ports were built in Utilities and the
   file shelf at the owner's request, both Dec 2026; see Shelf above.)

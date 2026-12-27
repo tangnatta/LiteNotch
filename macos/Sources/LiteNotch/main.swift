@@ -71,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     reportMic: { [weak model] in model?.send(.micInUse($0)) })
                 model.audio = audio
                 audio.start()
+                model.mixer = VolumeMixer(system: CoreAudioMixer())
             }
             camera.start()
         }
@@ -107,7 +108,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         power.stop()
         thermal.stop()
         camera.stop()
-        MainActor.assumeIsolated { model.audio?.stop() }
+        MainActor.assumeIsolated {
+            model.audio?.stop()
+            model.mixer?.stop()
+        }
         clipboardPopup.stop()
         panelHotKey.stop()
         MainActor.assumeIsolated { levelHud.stop() }

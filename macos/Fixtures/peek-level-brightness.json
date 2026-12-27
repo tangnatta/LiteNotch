@@ -374,6 +374,9 @@
       "build_folders": false,
       "build_root": ""
     },
+    "shelf": {
+      "enabled": false
+    },
     "keyboard": {
       "keys_on_click": false,
       "prev_tab": "left",
@@ -391,7 +394,8 @@
         "calendar",
         "notes",
         "wellness",
-        "mac"
+        "mac",
+        "shelf"
       ],
       "hidden": [],
       "toggles": [

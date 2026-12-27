@@ -309,16 +309,17 @@ public enum TimerPane: String, CaseIterable, Equatable {
 /// mixer, say) is a case here, its title and symbol below, its page in
 /// `MacPane.utility` and its card in `MacPane.card`; nothing else.
 public enum UtilityPane: String, CaseIterable, Equatable {
-    case overview, audio, disk, updates, clean, downloads, builds, ports
+    case overview, audio, mixer, disk, updates, clean, downloads, builds, ports
 
     static func title(_ p: UtilityPane) -> String {
         switch p {
         case .overview: return "Overview"
         case .audio: return "Sound"
+        case .mixer: return "Volume mixer"
         case .disk: return "Startup disk"
         case .updates: return "Updates"
         case .clean: return "Can be cleaned"
-        case .downloads: return "Large downloads"
+        case .downloads: return "Downloads"
         case .builds: return "Build folders"
         case .ports: return "Listening ports"
         }
@@ -328,6 +329,7 @@ public enum UtilityPane: String, CaseIterable, Equatable {
         switch self {
         case .overview: return "square.grid.2x2"
         case .audio: return "speaker.wave.2"
+        case .mixer: return "slider.vertical.3"
         case .disk: return "internaldrive"
         case .updates: return "arrow.down.circle"
         case .clean: return "sparkles"
@@ -339,8 +341,8 @@ public enum UtilityPane: String, CaseIterable, Equatable {
 
     /// The pages there is something for: Sound only with the audio devices
     /// read, Build folders only while that setting is on.
-    static func shown(audio: Bool, builds: Bool) -> [UtilityPane] {
-        allCases.filter { ($0 != .audio || audio) && ($0 != .builds || builds) }
+    static func shown(audio: Bool, builds: Bool, mixer: Bool = false) -> [UtilityPane] {
+        allCases.filter { ($0 != .audio || audio) && ($0 != .builds || builds) && ($0 != .mixer || mixer) }
     }
 
     /// `p`, or Overview when `p` has gone (its setting turned off).
@@ -428,6 +430,8 @@ public final class AppModel: ObservableObject {
     public var screenshots: ScreenshotWatcher?
     /// Speaker and microphone, set by the app.
     public var audio: AudioDevices?
+    /// The volume mixer, set by the app.
+    public var mixer: VolumeMixer?
     /// One per notch; the first always exists (tests and snapshots use it).
     @Published public private(set) var panels: [PanelState] = []
     /// Fires whenever any panel goes from closed to open.

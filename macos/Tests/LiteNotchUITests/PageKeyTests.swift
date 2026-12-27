@@ -173,6 +173,51 @@ final class PageKeyTests: XCTestCase {
         XCTAssertFalse(p.expanded)
     }
 
+    /// Volume mixer: ↑ ↓ walk the output and the apps, then on to the next page; Space mutes.
+    func testMixerKeysWalkItsRowsAndSpaceMutes() throws {
+        let (_, p) = try panel("idle") {
+            $0.settings.mac.enabled = true
+            $0.settings.mac.buildFolders = false
+        }
+        let fake = FakeMixer()
+        fake.app(10, "com.apple.Music", "Music")
+        fake.procs = [AudioProcess(object: 1, pid: 10, bundleID: "com.apple.Music", playing: true)]
+        let mixer = VolumeMixer(system: fake, defaults: MixerTests.defaults())
+        mixer.show()
+        p.app?.mixer = mixer
+        p.selectTab(.mac)
+        XCTAssertTrue(p.pageKey(.down))
+        XCTAssertEqual(p.utilityPane, .mixer, "right after Overview without sound devices")
+        XCTAssertTrue(p.pageContext.mixer)
+        XCTAssertEqual(PageKeys.help(p.pageContext).first?.what, "Move through the apps")
+        XCTAssertTrue(PageKeys.help(p.pageContext).contains { $0.what == "Mute or unmute" })
+        XCTAssertTrue(p.pageKey(.space), "nothing selected: the output")
+        XCTAssertEqual(fake.outMuted, true)
+        XCTAssertTrue(p.pageKey(.down))
+        XCTAssertEqual(p.listSelection, MixerText.outputRow)
+        XCTAssertTrue(p.pageKey(.down))
+        XCTAssertEqual(p.listSelection, "com.apple.Music")
+        XCTAssertTrue(p.pageKey(.space))
+        XCTAssertEqual(mixer.muted, ["com.apple.Music"])
+        XCTAssertTrue(p.pageKey(.space))
+        XCTAssertTrue(mixer.muted.isEmpty, "Space again unmutes")
+        XCTAssertNil(PageKeys.action(.enter, p.pageContext), "Return is the focused control's")
+        XCTAssertTrue(p.pageKey(.down), "past the last app: the next page")
+        XCTAssertEqual(p.utilityPane, .disk)
+        XCTAssertFalse(p.pageContext.mixer)
+        XCTAssertNil(PageKeys.action(.space, p.pageContext))
+        p.utilityPane = .mixer
+        p.listSelection = MixerText.outputRow
+        XCTAssertTrue(p.pageKey(.up), "above the output: the page before")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(p.utilityPane, .overview)
+        // Nothing playing: ↑ ↓ still have the output row.
+        fake.procs = []
+        mixer.read()
+        p.utilityPane = .mixer
+        XCTAssertEqual(p.listIDs(), [MixerText.outputRow])
+    }
+
     func testUtilitiesKeysAreOffWhileUtilitiesIs() throws {
         let (_, p) = try panel("idle") { $0.settings.mac.enabled = false }
         p.selectTab(.mac)

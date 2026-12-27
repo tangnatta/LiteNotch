@@ -267,6 +267,7 @@ final class OverflowTests: XCTestCase {
         let (_, p) = try panel("utilities") { OverflowTests.everythingOn(&$0, icons: .sun) }
         p.app?.mac = .sample()
         p.app?.audio = AudioDevices(system: StandInAudio(), report: { _ in })
+        p.app?.mixer = VolumeMixer(system: StandInMixer(), defaults: MixerTests.defaults())
         XCTAssertEqual(p.utilityPanes, UtilityPane.allCases)
         for pane in UtilityPane.allCases {
             p.utilityPane = pane

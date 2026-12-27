@@ -61,14 +61,14 @@ enum PageKeys {
         var list: Bool {
             guard !deeper else { return false }
             switch tab {
-            case .clipboard, .inbox, .notes: return true
+            case .clipboard, .inbox, .notes, .shelf: return true
             case .agents: return agentsPane == .sessions
             case .calendar: return calendarList
             default: return false
             }
         }
-        /// Only Clipboard deletes a row; the inbox's ✕ only marks one read.
-        var deletes: Bool { list && tab == .clipboard }
+        /// Clipboard deletes a row, Shelf takes one off; the inbox's ✕ only marks one read.
+        var deletes: Bool { list && (tab == .clipboard || tab == .shelf) }
         var searches: Bool { !deeper && (tab == .clipboard || tab == .notes || tab == .settings) }
     }
 
@@ -99,11 +99,11 @@ enum PageKeys {
             page.append(("\u{2191} \u{2193}", "Move through the list"))
             let open: [Tab: String] = [
                 .clipboard: "Copy", .agents: "Open the terminal", .inbox: "Open", .calendar: "Open the event",
-                .notes: "Open the note",
+                .notes: "Open the note", .shelf: "Open the file",
             ]
             page.append(("Return", open[c.tab] ?? "Open"))
         }
-        if c.deletes { page.append(("\u{232B} \u{232B}", "Delete")) }
+        if c.deletes { page.append(("\u{232B} \u{232B}", c.tab == .shelf ? "Take off the shelf" : "Delete")) }
         if c.searches { page.append(("/ or a letter", "Search")) }
         if let a = action(.space, c) {
             let what: [PageAction: String] = [
@@ -157,6 +157,7 @@ extension PanelState {
             return events.filter { $0.endMs > nowMs && !$0.allDay }.sorted { $0.startMs < $1.startMs }.map(\.key)
         // shortcut: the whole list even while a search is typed; filter here if that matters.
         case .notes: return MainActor.assumeIsolated { app?.notes?.notes.map(\.id) ?? [] }
+        case .shelf: return app?.shelf?.items.map(\.id) ?? []
         default: return []
         }
     }
@@ -243,12 +244,14 @@ extension PanelState {
             }
         case .calendar: calendarPage = .event(id)
         case .notes: if let store = app?.notes { Task { await store.openNote(id) } }
+        case .shelf: if let url = app?.shelf?.url(id) { NSWorkspace.shared.open(url) }
         default: break
         }
     }
 
     private func deleteRow(_ id: String) {
         if tab == .clipboard, let n = Int(id) { send(.clipRemove(id: n)) }
+        if tab == .shelf { app?.shelf?.remove([id]) }
     }
 
     /// What Esc does next, most inward first; `.close` last.

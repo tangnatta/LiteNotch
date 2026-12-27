@@ -58,6 +58,7 @@ final class OverflowTests: XCTestCase {
         vm.settings.calendar.enabled = true
         vm.settings.notes.enabled = true
         vm.settings.mac.enabled = true
+        vm.settings.shelf.enabled = true
         vm.settings.mac.brew = true
         vm.settings.mac.batteryHealth = true
         vm.settings.mac.buildFolders = true
@@ -272,6 +273,25 @@ final class OverflowTests: XCTestCase {
         }
         p.macPage = .brew
         assertFits(MacTab(model: p), "Utilities › Homebrew")
+    }
+
+    /// The Shelf off, empty, a few files (one missing, one picked) and full, in both styles.
+    func testEveryShelfStateFitsThePanel() throws {
+        for island in [false, true] {
+            let (_, p) = try panel("idle") { $0.settings.appearance.notchStyle = island ? .island : .attached }
+            assertFits(ShelfTab(model: p), "Shelf off, island \(island)")
+            let (_, on) = try panel("idle") {
+                $0.settings.shelf.enabled = true
+                $0.settings.appearance.notchStyle = island ? .island : .attached
+            }
+            for (label, store) in [
+                ("empty", FileShelfStore(file: nil)), ("some", .sample(count: 4, pick: 1)), ("full", .sample(count: FileShelf.cap)),
+            ] {
+                on.app?.shelf = store
+                store.notice = "Shelf is full: \(FileShelf.cap) files at most."
+                assertFits(ShelfTab(model: on), "Shelf \(label), island \(island)")
+            }
+        }
     }
 
     func testEveryCalendarPageFitsThePanel() throws {

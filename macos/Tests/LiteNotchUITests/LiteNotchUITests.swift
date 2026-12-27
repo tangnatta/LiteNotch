@@ -270,6 +270,7 @@ final class CommandTests: XCTestCase {
             [
                 "general", "appearance", "pomodoro", "clipboard", "media", "notify", "caffeine", "agent", "analytics",
                 "calendar", "notch", "peek", "sound", "day", "body", "notes", "mac", "keyboard", "tab_bar", "home", "wellness",
+                "shelf",
             ])
         XCTAssertEqual((inner["general"] as! NSDictionary)["all_screens"] as? Bool, false)
         XCTAssertEqual(
@@ -291,7 +292,7 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual((inner["notify"] as! NSDictionary)["system"] as? Bool, false)
         XCTAssertEqual(
             Tab.allCases.map(\.rawValue),
-            ["home", "music", "timer", "clipboard", "agents", "inbox", "settings", "calendar", "notes", "mac", "wellness"])
+            ["home", "music", "timer", "clipboard", "agents", "inbox", "settings", "calendar", "notes", "mac", "wellness", "shelf"])
         XCTAssertEqual((inner["pomodoro"] as! NSDictionary)["focus_secs"] as? Int, 1800)
         XCTAssertEqual((inner["general"] as! NSDictionary)["persist_clipboard"] as? Bool, false)
         XCTAssertEqual((inner["notify"] as! NSDictionary)["dnd_min_priority"] as? String, "high")

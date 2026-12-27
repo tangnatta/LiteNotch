@@ -25,7 +25,8 @@ public enum SnapshotRenderer {
             timerPane: TimerPane = .focus, clipPreview: Int? = nil,
             calendarPage: CalendarPage = .list, topic: WellnessTopic? = nil,
             accessibilityNeeded: Bool = false, notchless: Bool = false, homeEditing: Bool = false,
-            sessionPage: String? = nil, macPage: MacPage = .main, utilityPane: UtilityPane = .disk
+            sessionPage: String? = nil, macPage: MacPage = .main, utilityPane: UtilityPane = .disk,
+            shelf: FileShelfStore? = nil
         ) throws {
             // A pending approval opens the panel whatever `expanded` says;
             // a short canvas would show it cut off.
@@ -35,7 +36,7 @@ public enum SnapshotRenderer {
                 vm, expanded: expanded, tab: tab, section: section, pane: pane, period: period, group: group,
                 timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage, topic: topic,
                 accessibilityNeeded: accessibilityNeeded, notchless: notchless, homeEditing: homeEditing, sessionPage: sessionPage,
-                macPage: macPage, utilityPane: utilityPane, size: size,
+                macPage: macPage, utilityPane: utilityPane, shelf: shelf, size: size,
                 to: outDir.appendingPathComponent("\(name).png"))
             {
                 written.append(u)
@@ -302,6 +303,19 @@ public enum SnapshotRenderer {
                     w.settings.home.tiles = [HomeTile(.wellness, .strip), HomeTile(.timer, .wide), HomeTile(.awake, .small)]
                     try add("home-\(label)wellness-strip-expanded-home", w)
                 }
+            }
+            if name == "idle" {
+                // The Shelf: empty, a few files (one missing, one picked), full, in both styles.
+                var on = vm
+                on.settings.shelf.enabled = true
+                var island = on
+                island.settings.appearance.notchStyle = .island
+                for (label, v) in [("", on), ("island-", island)] {
+                    try add("shelf-\(label)empty-expanded-shelf", v, tab: .shelf, shelf: FileShelfStore(file: nil))
+                    try add("shelf-\(label)some-expanded-shelf", v, tab: .shelf, shelf: .sample(count: 4, pick: 1))
+                    try add("shelf-\(label)many-expanded-shelf", v, tab: .shelf, shelf: .sample(count: FileShelf.cap))
+                }
+                try add("shelf-off-expanded-shelf", vm, tab: .shelf)
             }
             if name == "utilities" {
                 // Stand-in readings (`MacStore.sample`): every pane, Homebrew's page, Island.
@@ -589,7 +603,7 @@ public enum SnapshotRenderer {
         calendarPage: CalendarPage = .list, topic: WellnessTopic? = nil, accessibilityNeeded: Bool = false, notchless: Bool = false,
         homeEditing: Bool = false,
         sessionPage: String? = nil, macPage: MacPage = .main, utilityPane: UtilityPane = .disk,
-        nowMs: Int = snapshotNowMs, backdrop: Bool = false,
+        shelf: FileShelfStore? = nil, nowMs: Int = snapshotNowMs, backdrop: Bool = false,
         zoom: CGFloat = 1, marqueeShift: Int = 0,
         size: CGSize, to url: URL
     ) throws -> URL? {
@@ -604,6 +618,7 @@ public enum SnapshotRenderer {
             timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage,
             accessibilityNeeded: accessibilityNeeded)
         model.primary.homeEditing = homeEditing
+        if tab == .shelf { model.shelf = shelf ?? FileShelfStore(file: nil) }
         if tab == .mac {
             model.mac = .sample()
             let audio = AudioDevices(system: StandInAudio(), report: { _ in })

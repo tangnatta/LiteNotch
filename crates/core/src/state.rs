@@ -278,6 +278,7 @@ pub struct Settings {
     pub body: BodyConfig,
     pub notes: NotesConfig,
     pub mac: MacConfig,
+    pub shelf: ShelfConfig,
     pub keyboard: KeyboardConfig,
     pub tab_bar: TabBarConfig,
     pub home: crate::home::HomeConfig,
@@ -402,6 +403,16 @@ pub struct NotesConfig {
     pub enabled: bool,
 }
 
+/// The Shelf tab: files dropped on the notch, kept as references in the
+/// shell's own file (`shelf.json` in the data directory). The core only
+/// keeps the choice.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShelfConfig {
+    /// Off by default: with it off a file dragged over the notch is not taken.
+    pub enabled: bool,
+}
+
 /// A page the tab bar can show (`Tab` minus Inbox and Settings, which are
 /// fixed on the right).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -416,12 +427,13 @@ pub enum BarPage {
     Notes,
     Mac,
     Wellness,
+    Shelf,
     /// Saved by a newer version; dropped when loaded.
     #[serde(other)]
     Unknown,
 }
 
-pub const BAR_PAGES: [BarPage; 9] = [
+pub const BAR_PAGES: [BarPage; 10] = [
     BarPage::Home,
     BarPage::Music,
     BarPage::Timer,
@@ -431,6 +443,7 @@ pub const BAR_PAGES: [BarPage; 9] = [
     BarPage::Notes,
     BarPage::Wellness,
     BarPage::Mac,
+    BarPage::Shelf,
 ];
 
 /// A one-click switch on the right of the tab bar. Only behaviour the core
@@ -669,6 +682,7 @@ pub enum Tab {
     Notes,
     Mac,
     Wellness,
+    Shelf,
 }
 
 /// Everything the shell can ask for. Serialized as `{"cmd": "...", ...}`.
@@ -2212,6 +2226,7 @@ impl Core {
                     Tab::Notes => Feature::TabNotes,
                     Tab::Mac => Feature::TabMac,
                     Tab::Wellness => Feature::TabWellness,
+                    Tab::Shelf => Feature::TabShelf,
                 },
                 now,
             ),
@@ -5639,11 +5654,12 @@ mod tests {
             Tab::Notes,
             Tab::Mac,
             Tab::Wellness,
+            Tab::Shelf,
         ] {
             cmd(&mut c, Command::TabOpened { tab }, T0);
         }
         cmd(&mut c, Command::Refresh, T0);
-        assert_eq!(c.view(T0).analytics.len(), 12);
+        assert_eq!(c.view(T0).analytics.len(), 13);
         cmd(&mut c, Command::AnalyticsClear, T0);
         assert!(c.view(T0).analytics.is_empty());
         assert!(c.take_dirty());

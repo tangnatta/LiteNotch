@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // calendar permission question.
         if !Bench.scripted { calendar.start() }
         model.readPermissions = PrivacyText.readSystem
+        model.shelf = FileShelfStore(file: FileShelfStore.file(dataDir: Bench.dataDir))
         // Never in a benchmark run: it would ask to control Notes.
         if !Bench.scripted { model.notes = MainActor.assumeIsolated { NotesStore(source: OsaNotesSource()) } }
         if !Bench.scripted {

@@ -1603,6 +1603,40 @@ what was Settings › Day, first in the section: two sections overlapped,
   pasteboard without decoding it. Reading
   the Desktop may make macOS ask once. Unit-tested; not yet tried in the
   running app.
+- **Shelf** (`settings.shelf.enabled`, off by default, Settings ›
+  Utilities › Show Shelf tab; the tab is last in the bar's order, so beside
+  a hardware notch it is usually under "more"): files dragged onto the notch
+  are kept at hand. All of it is the shell's (`FileShelf.swift`); the core
+  keeps only the choice. A drag carrying file URLs over the shape
+  (`NotchHostingView`'s dragging methods, `.fileURL` added to SwiftUI's own
+  registered types) opens the panel on the Shelf (`PanelState.fileDragEntered`);
+  a drop anywhere on the open panel adds them (`filesDropped`); text, web
+  links and Home's tile drags go to SwiftUI as before; with the Shelf off a
+  file drag is refused and nothing opens. A drag that leaves without
+  dropping closes a panel it opened, as after a hover. **References, not
+  copies**: each item is a bookmark plus the last known path in
+  `<data dir>/shelf.json` (`FileShelfStore`), so a moved or renamed file is
+  followed and its new path saved; a deleted one, or one in the Trash, shows
+  as Missing until taken off. Copying was considered for files in temporary
+  places and not done: the screenshot thumbnail and Photos hand over file
+  promises, not URLs, and are not accepted at all; a file dropped from a
+  temporary folder simply goes Missing when the system cleans it. The same
+  file twice (any symlink to it, any spelling of the path) is one entry; at
+  most `FileShelf.cap` = 50, the rest of a drop refused with a line saying
+  so. A corrupt store file is an empty shelf, replaced at the next change.
+  Remove and Clear (two-step) only take items off; nothing ever deletes,
+  moves or copies a file. Tiles: the Finder icon, name, size (or Folder,
+  App, Package, Missing); click picks one, ⌘ adds, ⇧ a range
+  (`FileShelf.select`). AirDrop (`NSSharingService .sendViaAirDrop`),
+  Share (`NSSharingServicePicker`) and Show in Finder take the selection,
+  or every file when none is picked, never missing ones, and are disabled
+  when that is nothing. Dragging a tile out starts an AppKit dragging
+  session with every picked file (SwiftUI's `onDrag` carries one). Keys
+  (`PageKeys`): ↑ ↓ walk the tiles, Return opens, ⌫ ⌫ takes one off. No
+  network code of LiteNotch's own. No count in the closed notch: the
+  shelf is not something running with a deadline like the rest of
+  `LIVE_ORDER`, and a static count would hold the closed notch open for as
+  long as files sit there. No steady work, so no bench scenario.
 - **Clipboard files**: copied images (`img-*`) and the formatting of rich
   text (`rich-*`, RTF or HTML) are saved in `<data dir>/clips`, named by a
   hash of their content. The runtime deletes any such file the history no
@@ -2530,4 +2564,15 @@ Other vendors' undocumented formats and endpoints (see How it works):
   Claude Code profiles (`CLAUDE_CONFIG_DIR`, treated as one account), and
   the info buttons in the real panel.
 - Shortlist from the Notchy comparison, deliberately not built to keep the
-  app small: file shelf, listening ports.
+  app small: listening ports. (The file shelf was built in Dec 2026 at the
+  owner's request; see Shelf above.)
+- The Shelf (Dec 2026) is unit-tested and drawn off-screen only. Not tried
+  in the running app: a real drag from Finder onto the closed notch (that
+  the transparent part of the panel lets drags through to the apps below,
+  that SwiftUI keeps the `.fileURL` type registered next to Home's own
+  drags), dragging tiles out to another app, AirDrop, the share menu,
+  the context menu, and the hover close after a drag that left. Not
+  built: Quick Look on Space (needs a `QLPreviewPanel` data source in the
+  responder chain of a panel that is rarely key), a count in the closed
+  notch (see Shelf), and LocalSend / Quick Share for Android and Windows
+  (the owner is reviewing the protocols).

@@ -346,6 +346,13 @@ final class AgentAttentionTests: XCTestCase {
         XCTAssertEqual(EditorWindow.folder(in: "api | main.rs", projects: p), "api", "custom title")
         XCTAssertEqual(EditorWindow.folder(in: "LiteNotch-old — Code", projects: p), "", "not a prefix match")
         XCTAssertEqual(EditorWindow.folder(in: "x", projects: [""]), "")
+        XCTAssertEqual(EditorWindow.folder(in: "state.rs — api [SSH: box] — Visual Studio Code", projects: p), "api", "remote")
+        XCTAssertEqual(
+            EditorWindow.folder(in: "state.rs — api [Dev Container: Rust] — Visual Studio Code", projects: p), "api", "container")
+        XCTAssertEqual(EditorWindow.folder(in: "state.rs — api (Workspace) — Visual Studio Code", projects: p), "api", "workspace")
+        XCTAssertEqual(
+            EditorWindow.folder(in: "● main.rs — my - app — Visual Studio Code", projects: ["app", "my - app"]), "my - app",
+            "a separator inside the name")
     }
 
     func testTheFrontVSCodeWindowsFolderIsSentAndNothingWithoutATitle() throws {

@@ -52,10 +52,16 @@ public enum EditorWindow {
     /// The folder `title` names among `projects` (the live sessions' folder
     /// names), else `""`: a window known to be none of theirs.
     public static func folder(in title: String, projects: [String]) -> String {
-        var parts = [title]
-        for sep in [" — ", " – ", " - ", " | ", " · "] { parts = parts.flatMap { $0.components(separatedBy: sep) } }
-        let names = Set(parts.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "●• ").union(.whitespaces)) })
-        return projects.first { !$0.isEmpty && names.contains($0) } ?? ""
+        // Remote and workspace suffixes (`api [SSH: box]`, `api (Workspace)`) are not part of the name.
+        var t = title.replacingOccurrences(of: #"\s*\[[^\]]*\]"#, with: "", options: .regularExpression)
+        t = t.replacingOccurrences(of: " (Workspace)", with: "")
+        t = t.trimmingCharacters(in: CharacterSet(charactersIn: "●• ").union(.whitespaces))
+        let seps = [" — ", " – ", " - ", " | ", " · "]
+        let padded = " — " + t + " — "
+        // A whole segment between separators; longest first, so `my - app` is not taken for `app`.
+        return projects.filter { !$0.isEmpty }.sorted { $0.count > $1.count }.first { p in
+            seps.contains { a in seps.contains { b in padded.contains(a + p + b) } }
+        } ?? ""
     }
 
     /// The focused window's title of the front `bundleId`, only when

@@ -2360,8 +2360,8 @@ command after changing the core.
   `main.swift`, Dec 2026): no LiteNotch field takes a password or address, and
   AppKit otherwise started the system AutoFill service (~23 MB, shown as
   "AutoFill (LiteNotch)") the first time a field got the keys. Undocumented
-  default; whether it stops the service was checked by the user in Activity
-  Monitor, not by a test. AirDrop and Share's services start only on their
+  default; not yet confirmed in Activity Monitor that it stops the
+  service, and no test can show it. AirDrop and Share's services start only on their
   buttons (`ShelfShare`), and macOS keeps them a while after.
 
 ## Rules that are easy to break

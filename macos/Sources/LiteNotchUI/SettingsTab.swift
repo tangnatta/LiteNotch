@@ -50,7 +50,7 @@ enum SettingsSearch {
         switch s {
         case .general:
             return [
-                "Launch at login", "Open on hover", "Show on every display", "Show welcome again", "Quit LiteNotch", "Updates",
+                "Launch at login", "Open on hover", "Show on every display", "Start tour again", "Quit LiteNotch", "Updates",
                 "Check for updates", "Check automatically",
             ]
         case .look:
@@ -142,7 +142,7 @@ enum SettingsSearch {
         "Keys inside a page":
             "Tab moves between buttons, \u{2191} \u{2193} through a list, Return opens a row, Space plays or starts, a letter searches, Esc goes back. Press ? on any page for its keys.",
         "Announce for VoiceOver": "Says when an agent needs approval (name and tool) or a notification shows (title only).",
-        "Show welcome again": "What the notch is and how to open it, on Home.",
+        "Start tour again": "A short hands-on tour of the notch, step by step.",
         "Style": "Attached hangs from the top. Island floats in the menu bar.",
         "Shrink": "A thin strip instead of the closed notch. Nothing beside the notch; notes still show.",
         "Shrink in full screen": "A thin strip in full screen; notes still show.",
@@ -478,9 +478,9 @@ struct SettingsTab: View {
                 caption: "Off: the built-in or main display only.")
         }
         panel {
-            row("Show welcome again", caption: "What the notch is and how to open it, on Home.") {
-                TextPill(title: "Show", tint: NT.text1, height: NControl.small) { model.app?.welcomeAgain(on: model) }
-                    .help("Show the welcome on Home")
+            row("Start tour again", caption: "A short hands-on tour of the notch, step by step.") {
+                TextPill(title: "Start", tint: NT.text1, height: NControl.small) { model.app?.startTour(on: model) }
+                    .help("Start the guided tour")
             }
         }
         header("Updates")

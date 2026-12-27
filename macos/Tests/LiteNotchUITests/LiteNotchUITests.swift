@@ -2027,55 +2027,11 @@ final class PanelStateTests: XCTestCase {
         }
     }
 
-    func testTheWelcomeCanBeShownAgain() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "litenotch-welcome-again-test"))
-        defer { defaults.removePersistentDomain(forName: "litenotch-welcome-again-test") }
-        defaults.set(true, forKey: AppModel.welcomedKey)
-        let app = AppModel(bridge: MockBridge())
-        let second = app.addPanel()
-        app.welcomeAgain(on: second, defaults: defaults)
-        XCTAssertTrue(second.welcome)
-        XCTAssertFalse(app.primary.welcome, "only the panel that asked")
-        XCTAssertTrue(defaults.bool(forKey: AppModel.welcomedKey), "shown, so not again at launch")
-    }
-
     func testAConnectedAgentAsksForASessionUntilOneIsHeard() {
         for (name, id) in [("Claude Code", "abc"), ("Codex", "codex:abc"), ("Antigravity", "antigravity:abc")] {
             XCTAssertEqual(AccountsText.connected(name, sessionIds: []), "Connected \u{00B7} start a new \(name) session")
             XCTAssertEqual(AccountsText.connected(name, sessionIds: [id]), "Connected \u{00B7} sessions, approvals, limits")
         }
-    }
-
-    func testTheWelcomeFitsTheMacAndItsShortcut() {
-        let plain = WelcomeCard.lines(hasNotch: true, shortcut: nil)[0].text
-        XCTAssertTrue(plain.contains("the notch"))
-        XCTAssertFalse(plain.contains("press"))
-        let other = WelcomeCard.lines(hasNotch: false, shortcut: "\u{2303}\u{2325}N")[0].text
-        XCTAssertTrue(other.contains("the black shape at the top of the screen"))
-        XCTAssertTrue(other.contains("\u{2303}\u{2325}N"))
-    }
-
-    func testTheFirstLaunchOpensOnTheWelcomeOnce() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "litenotch-welcome-test"))
-        defaults.removePersistentDomain(forName: "litenotch-welcome-test")
-        defer { defaults.removePersistentDomain(forName: "litenotch-welcome-test") }
-
-        let app = try makeApp()
-        app.primary.selectTab(.timer)
-        app.welcomeIfFirstRun(defaults: defaults, after: 0)
-        spin(0.05)
-        XCTAssertTrue(app.primary.welcome)
-        XCTAssertTrue(app.primary.expanded)
-        XCTAssertEqual(app.primary.tab, .home)
-        app.dismissWelcome()
-        XCTAssertFalse(app.primary.welcome)
-
-        // Seen once is enough, even without "Got it".
-        let again = try makeApp()
-        again.welcomeIfFirstRun(defaults: defaults, after: 0)
-        spin(0.05)
-        XCTAssertFalse(again.primary.welcome)
-        XCTAssertFalse(again.primary.expanded)
     }
 
     func testHoverAndClicksOnlyAffectTheirOwnPanel() throws {

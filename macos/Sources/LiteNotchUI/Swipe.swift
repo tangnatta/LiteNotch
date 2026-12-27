@@ -121,10 +121,10 @@ extension PanelState {
     /// A finished step from `SwipeTracker`: left/right anywhere in the open
     /// panel moves one tab, round from Settings to Home and back; up/down
     /// that began over a Home stack moves that stack one card and stops at
-    /// the ends, and on Wellness changes its page. Nothing while an approval or the welcome is showing or a text
+    /// the ends, and on Wellness changes its page. Nothing while an approval is showing or a text
     /// field has the keyboard.
     public func swiped(_ step: SwipeTracker.Step, from start: CGPoint?, room: SwipeTracker.Room = .init()) {
-        guard expanded, !keyboardRequested, !welcome, view?.agents.pending.isEmpty ?? true else { return }
+        guard expanded, !keyboardRequested, view?.agents.pending.isEmpty ?? true else { return }
         switch step.axis {
         case .horizontal:
             if tab == .calendar, let start, calendarStripFrame.contains(start) { return }
@@ -183,7 +183,7 @@ extension PanelState {
 
     /// ⌥↑ ⌥↓ from the panel's keys: the same step as a swipe, with no list to wait for.
     public func pagePressed(_ d: Int) {
-        guard expanded, !welcome, view?.agents.pending.isEmpty ?? true else { return }
+        guard expanded, view?.agents.pending.isEmpty ?? true else { return }
         stepSubPage(forward: d > 0)
     }
 

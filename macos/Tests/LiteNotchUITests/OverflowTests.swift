@@ -357,15 +357,6 @@ final class OverflowTests: XCTestCase {
         }
     }
 
-    func testTheWelcomeFitsThePanel() {
-        // Its own height, not the room it is offered: nothing here scrolls.
-        // The longest text: no notch, with the shortcut.
-        for (hasNotch, shortcut) in [(true, nil), (false, "\u{2303}\u{2325}\u{21E7}\u{2318}N")] as [(Bool, String?)] {
-            let card = WelcomeCard(hasNotch: hasNotch, shortcut: shortcut) {}.frame(width: room.width)
-            assertFits(card.fixedSize(horizontal: false, vertical: true), "\(hasNotch)")
-        }
-    }
-
     func testTheCheckNoticesAViewThatIsTooTall() {
         // Guards the test itself: a fixed column taller than the room must
         // be reported, and the same column in a scroll view must not.

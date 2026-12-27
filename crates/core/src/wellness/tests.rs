@@ -29,6 +29,7 @@ fn front(c: &mut Core, app: &str, now: u64) {
         Command::FrontApp {
             bundle_id,
             tty: None,
+            window: None,
         },
         now,
     );

@@ -821,6 +821,11 @@ pub enum Command {
         /// ask the terminal (Terminal, iTerm2, control already allowed).
         #[serde(default)]
         tty: Option<String>,
+        /// The folder name read from the front editor window's title (VS
+        /// Code, with Accessibility already allowed); `""` for a window known
+        /// to have none of the sessions' folders. Memory only, never logged.
+        #[serde(default)]
+        window: Option<String>,
     },
     /// What Anthropic's usage endpoint answered for Claude Code's own login
     /// (the terminal's account): the body, or why there is none. The token
@@ -1341,6 +1346,7 @@ pub struct Core {
     front_app: Option<String>,
     /// The front tab's device, when the shell could tell; memory only.
     front_tty: Option<String>,
+    front_window: Option<String>,
     /// Claude.ai readings by account id. Not saved.
     web_usage: BTreeMap<String, WebReading>,
     /// The desktop app's own status line, if it runs one. Not saved.
@@ -1509,6 +1515,7 @@ impl Core {
             other_copies: (0, 0),
             front_app: None,
             front_tty: None,
+            front_window: None,
             web_usage: BTreeMap::new(),
             desktop_status: None,
             oauth_usage: None,
@@ -2076,7 +2083,11 @@ impl Core {
                     fx.push(Effect::CheckUpdate);
                 }
             }
-            Command::FrontApp { bundle_id, tty } => {
+            Command::FrontApp {
+                bundle_id,
+                tty,
+                window,
+            } => {
                 // Only a plausible bundle id is kept; it never leaves memory.
                 let before = self.front_app.take();
                 self.front_app = bundle_id.filter(|b| {
@@ -2089,6 +2100,13 @@ impl Core {
                     self.dirty |= self.wellness.app_switch(now, self.utc_offset_secs);
                 }
                 self.front_tty = tty.filter(|t| crate::agent::valid_tty(t));
+                // A title is anyone's text: anything a session's folder name
+                // could not be (control or bidi characters, too long) is dropped.
+                self.front_window = window.filter(|w| {
+                    w.chars().count() <= 60
+                        && !w.chars().any(char::is_control)
+                        && crate::agent::sanitize(w) == *w
+                });
             }
             Command::ClaudeOauthUsage { body, error } => {
                 if self.settings.agent.oauth_usage {
@@ -3207,6 +3225,14 @@ impl Core {
             // With the front tab known, only a session on that tab counts: a
             // plain shell tab beside a Claude tab shows the normal notch.
             .filter(|s| self.front_tty.is_none() || s.tty == self.front_tty)
+            // An editor window names its folder; match it against the cwd's
+            // last component. shortcut: two windows on same-named folders
+            // both match; a per-window id would need the editor's help.
+            .filter(|s| {
+                self.front_window
+                    .as_ref()
+                    .is_none_or(|w| !w.is_empty() && s.project == *w)
+            })
             .max_by_key(|s| s.last_event_ms);
         // A terminal with no session heard from shows nothing: falling back
         // to Claude put Claude's gauges over every terminal (reported Dec 2026).
@@ -6843,6 +6869,7 @@ mod tests {
             Command::FrontApp {
                 bundle_id: Some("com.google.antigravity".into()),
                 tty: None,
+                window: None,
             },
             now,
         );
@@ -6883,6 +6910,7 @@ mod tests {
             Command::FrontApp {
                 bundle_id: Some("com.google.GeminiMacOS".into()),
                 tty: None,
+                window: None,
             },
             now,
         );
@@ -7045,6 +7073,7 @@ mod tests {
             Command::FrontApp {
                 bundle_id: Some(app.into()),
                 tty: None,
+                window: None,
             },
             T0,
         );
@@ -7278,6 +7307,7 @@ mod tests {
             Command::FrontApp {
                 bundle_id: None,
                 tty: None,
+                window: None,
             },
             T0,
         );
@@ -7356,6 +7386,7 @@ mod tests {
             Command::FrontApp {
                 bundle_id: Some(app.into()),
                 tty: tty.map(Into::into),
+                window: None,
             },
             T0,
         );
@@ -7412,6 +7443,67 @@ mod tests {
             Some(Agent::Claude),
             "app rule, latest is s3"
         );
+    }
+
+    const VSCODE: &str = "com.microsoft.VSCode";
+
+    fn front_window(c: &mut Core, window: Option<&str>) {
+        front(c, VSCODE);
+        cmd(
+            c,
+            Command::FrontApp {
+                bundle_id: Some(VSCODE.into()),
+                tty: None,
+                window: window.map(Into::into),
+            },
+            T0,
+        );
+    }
+
+    fn editor_session(c: &mut Core, id: &str, cwd: &str, at: u64) {
+        c.hook(
+            &json!({"hook_event_name":"UserPromptSubmit","session_id":id,"cwd":cwd,
+                    "litenotch_app":VSCODE})
+            .to_string(),
+            at,
+        );
+    }
+
+    #[test]
+    fn the_gauges_follow_the_front_vscode_window() {
+        let mut c = core();
+        set(&mut c, |s| s.agent.codex_usage = true);
+        editor_session(&mut c, "s1", "/w/LiteNotch", T0);
+        editor_session(&mut c, "codex:s2", "/w/api", T0 + 10);
+        front_window(&mut c, Some("LiteNotch"));
+        assert_eq!(c.gauge_agent(), Some(Agent::Claude), "Claude's folder");
+        front_window(&mut c, Some("api"));
+        assert_eq!(c.gauge_agent(), Some(Agent::Codex), "Codex's folder");
+        front_window(&mut c, Some("notes"));
+        assert_eq!(c.gauge_agent(), None, "a window with no session");
+        front_window(&mut c, Some(""));
+        assert_eq!(c.gauge_agent(), None, "a window with no folder");
+        front_window(&mut c, None);
+        assert_eq!(
+            c.gauge_agent(),
+            Some(Agent::Codex),
+            "window unknown (no permission): the app's latest session"
+        );
+        for hostile in ["Lite\u{202E}Notch", "LiteNotch\n", &"x".repeat(61)] {
+            front_window(&mut c, Some(hostile));
+            assert_eq!(c.gauge_agent(), Some(Agent::Codex), "dropped: {hostile:?}");
+        }
+        front_window(&mut c, Some("LiteNotch"));
+        c.hook(
+            &json!({"hook_event_name":"SessionEnd","session_id":"s1","cwd":"/w/LiteNotch"})
+                .to_string(),
+            T0 + 20,
+        );
+        assert_eq!(c.gauge_agent(), None, "the folder's session ended");
+        // Another app in front forgets the window.
+        front(&mut c, "com.apple.Terminal");
+        front(&mut c, VSCODE);
+        assert_eq!(c.gauge_agent(), Some(Agent::Codex));
     }
 
     #[test]
@@ -7629,6 +7721,7 @@ mod tests {
             Command::FrontApp {
                 bundle_id: Some("com.apple.Terminal".into()),
                 tty: None,
+                window: None,
             },
             T0,
         );

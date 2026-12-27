@@ -96,7 +96,8 @@ public enum ShellCommand: Equatable {
     case agentActivityClose
     /// The app now in front, so the closed notch can show its usage gauges.
     /// `tty`: the front tab's device, when the terminal could be asked.
-    case frontApp(bundleId: String?, tty: String? = nil)
+    /// `window`: the folder an editor's front window names (`""`: none).
+    case frontApp(bundleId: String?, tty: String? = nil, window: String? = nil)
     /// Antigravity's quota summary, read from its local process.
     case antigravityQuota(body: String)
     /// Antigravity's permission preset; on Turbo its commands are not held.
@@ -198,8 +199,9 @@ public enum ShellCommand: Equatable {
         case .agentSeen(let id): return c("agent_seen", ["session_id": id])
         case .agentActivity(let id): return c("agent_activity", ["session_id": id ?? NSNull()])
         case .agentActivityClose: return c("agent_activity_close")
-        case .frontApp(let id, let tty):
-            return c("front_app", ["bundle_id": id ?? NSNull(), "tty": tty ?? NSNull()])
+        case .frontApp(let id, let tty, let window):
+            return c(
+                "front_app", ["bundle_id": id ?? NSNull(), "tty": tty ?? NSNull(), "window": window ?? NSNull()])
         case .antigravityQuota(let body): return c("antigravity_quota", ["body": body])
         case .antigravityPermissions(let preset): return c("antigravity_permissions", ["preset": preset])
         case .claudeWebUsage(let account, let body, let error):

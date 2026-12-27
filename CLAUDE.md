@@ -1986,7 +1986,21 @@ what was Settings › Day, first in the section: two sections overlapped,
   when sessions start or end, never on a timer. Where the tab cannot be
   told (another terminal, control not yet allowed) the app-level rule
   stays. Switching tabs inside a terminal already in front is not noticed
-  (the same limit as `agent_seen`). The closed notch then
+  (the same limit as `agent_seen`). VS Code (`EditorWindow.apps`, plain
+  and Insiders) has no tab or device to ask, so only when Accessibility is
+  already allowed (`AXIsProcessTrusted`, never asked) the shell reads its
+  focused window's title, finds the folder name a live VS Code session's
+  `project` (the cwd's last component) appears as between separators
+  (`EditorWindow.folder`: ` — `, ` - `, ` | `, … and the `●` dirty marker)
+  and resends `front_app` with `window` (that name, or `""` for a window
+  with none of them). The core drops a window over 60 chars or with
+  control, bidi or invisible characters (then the app rule applies), keeps
+  it in memory only, and counts only sessions whose `project` equals it;
+  `""` shows the normal notch. A heuristic: two windows on folders of the
+  same name both match, and a custom title that leaves the folder out
+  shows no gauges. Read on activation and when sessions change; switching
+  VS Code windows while it stays in front is not noticed (no AX observer,
+  no polling). The closed notch then
   shows `ActivityKind::Usage` alone: two gauges, the short window left and
   the long one right (`UsageGauge.swift`), a ring with the percentage or a
   bar (`gauge_style`), each marked with its window (`UsageGauge.mark`:
@@ -2754,6 +2768,9 @@ Other vendors' undocumented formats and endpoints (see How it works):
 - Usage gauges following the front terminal tab are unit-tested only
   (core and shell); not yet tried in the running app with real Terminal
   or iTerm2 tabs.
+- Usage gauges following the front VS Code window are unit-tested only
+  (title parsing and the observer with fakes, the core's rule); the real
+  Accessibility read of VS Code's title has not been tried in the running app.
 - Shortlist from the Notchy comparison, deliberately not built to keep the
   app small: none left. (Listening ports were built in Utilities and the
   file shelf at the owner's request, both Dec 2026; see Shelf above.)

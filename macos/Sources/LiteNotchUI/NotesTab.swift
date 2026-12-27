@@ -69,6 +69,7 @@ struct NotesPane: View {
                 content = search.trimmingCharacters(in: .whitespaces).count >= 2 ? nil : []
                 if let ids = await NotesText.searchContent(store.source, search) { content = ids }
             }
+            if store.loading || content == nil { Spinner(size: .mini) }
             Text(
                 verbatim: store.loading && store.notes.isEmpty
                     ? "Reading Notes\u{2026}" : content == nil ? "Searching\u{2026}" : NotesText.count(store.notes.count)
@@ -81,8 +82,7 @@ struct NotesPane: View {
             HStack(spacing: NSpace.m) {
                 WarningText(text: error)
                 Spacer(minLength: NSpace.xs)
-                TextPill(title: "Try again", height: NControl.small) { Task { await store.refresh() } }
-                    .disabled(store.loading)
+                TextPill(title: "Try again", height: NControl.small, loading: store.loading) { Task { await store.refresh() } }
             }
         }
         let found = NotesText.matching(store.notes, search, content: content ?? [])
@@ -130,6 +130,7 @@ struct NotesPane: View {
             BackButton { Task { await store.close() } }
             VText(open.text.components(separatedBy: "\n").first ?? "").nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
             Spacer(minLength: NSpace.xs)
+            if store.saving { Spinner(size: .mini) }
             if store.saving || store.saved {
                 Text(verbatim: store.saving ? "Saving\u{2026}" : "Saved").nfont(.caption).foregroundStyle(NT.text3).fixedSize()
             }

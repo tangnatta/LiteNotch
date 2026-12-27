@@ -296,7 +296,7 @@ struct MacPane: View {
                     Task { await store.refresh(force: true, brew: brew, battery: battery, builds: buildRoot ?? "") }
                 }
             } else {
-                ProgressView().controlSize(.mini)
+                Spinner(size: .mini)
             }
         } content: {
             VStack(alignment: .leading, spacing: NSpace.xs) {
@@ -320,7 +320,9 @@ struct MacPane: View {
 
     private var updatesTile: some View {
         tile("arrow.down.circle", "macOS updates", height: .infinity) {
-            figure(updateLine, store.update == .checking || store.update == .failed ? nil : store.checkedAt)
+            figure(
+                updateLine, store.update == .checking || store.update == .failed ? nil : store.checkedAt,
+                loading: [.unknown, .checking].contains(store.update))
             if store.update == .failed {
                 TextPill(title: "Try again", height: NControl.small) { Task { await store.checkUpdates() } }
             } else {
@@ -331,7 +333,7 @@ struct MacPane: View {
 
     private var brewTile: some View {
         tile("mug", "Homebrew", height: .infinity) {
-            figure(brewLine, store.brew == .checking ? nil : store.brewCheckedAt)
+            figure(brewLine, store.brew == .checking ? nil : store.brewCheckedAt, loading: store.brew == .checking)
             if case .outdated(let p) = store.brew, !p.isEmpty {
                 TextPill(title: "Review", height: NControl.small) { page = .brew }
             }
@@ -357,8 +359,9 @@ struct MacPane: View {
     }
 
     /// A tile's main line and, when known, when it was read.
-    private func figure(_ text: String, _ at: Date?) -> some View {
+    private func figure(_ text: String, _ at: Date?, loading: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
+            if loading { Spinner(size: .mini) }
             Text(verbatim: text).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
             if let at {
                 Text(verbatim: MacText.checked(at, now: Date(ms: clock.ms()))).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
@@ -465,7 +468,7 @@ struct MacPane: View {
             root.isEmpty ? "No folder chosen" : MacText.visible((root as NSString).abbreviatingWithTildeInPath), "Where your projects are",
             nil
         ) {
-            if store.findingBuilds { ProgressView().controlSize(.mini) }
+            if store.findingBuilds { Spinner(size: .mini) }
             TextPill(title: "Choose folder", height: NControl.small) { chooseRoot() }
         }
         if !root.isEmpty {
@@ -489,6 +492,7 @@ struct MacPane: View {
 
     @ViewBuilder private var homebrew: some View {
         row(brewLine, store.brewCheckedAt.map { "Checked \(MacText.checked($0, now: Date(ms: clock.ms())))" }, nil) {
+            if store.brew == .checking { Spinner(size: .mini) }
             if case .outdated(let p) = store.brew, !p.isEmpty {
                 TextPill(title: "Copy command", height: NControl.small) {
                     NSPasteboard.general.clearContents()
@@ -511,7 +515,7 @@ struct MacPane: View {
 
     @ViewBuilder private var portsRefresh: some View {
         if store.readingPorts {
-            ProgressView().controlSize(.mini)
+            Spinner(size: .mini)
         } else {
             IconButton(symbol: "arrow.clockwise", label: "Refresh", size: NGlyph.small, frame: 18) {
                 Task { await store.readPorts() }

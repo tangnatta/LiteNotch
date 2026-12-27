@@ -2356,6 +2356,16 @@ command after changing the core.
   a small pill left of Deny and Allow, never between them. Checked with
   snapshots and tests only, not in the running app (scrolling, VoiceOver,
   the sidebar's scroll to the selection).
+- **Every async wait shows the shared `Spinner`** (`Theme.swift`) where
+  the answer will appear, and a button whose own work runs is
+  `TextPill(loading:)`, so it cannot be pressed twice. It appears only after
+  150 ms (`Spinner.delay`, so quick work never flickers) and is removed when
+  the wait ends or the view leaves, so nothing spins while the panel is
+  closed. First for lyrics (`LyricsText.isLoading`: no answer yet or
+  `.loading`, since lrclib.net is outside our control), then Utilities'
+  checks, Notes' reading and saving, Settings' update check, the calendar
+  form's Save (Dec 2026, `LoadingTests`). Not yet: usage readings, Shelf,
+  artwork and clipboard previews (no in-flight state to show).
 - Every tab must fit the space the open panel gives it (220 pt high);
   anything longer scrolls inside a `NotchScroll`. A fixed column that is
   too tall pushes the whole tab past the bottom edge, and the scroll view

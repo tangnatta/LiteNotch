@@ -171,14 +171,14 @@ private struct CalendarList: View {
             .padding(.horizontal, NSpace.xs)
             NotchScroll {
                 LazyVStack(alignment: .leading, spacing: NSpace.xxs) {
-                    if loading(back: true) { LoadingRow() }
+                    if loading(back: true) { LoadingRow(label: "Loading more days") }
                     ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
                         DaySection(day: day, first: i == 0, now: now, loaded: loaded, selected: model.listSelection, model: model)
                             .equatable()
                             .id(day.id)
                             .background(FrameReporter(id: day.id, report: moved))
                     }
-                    if loading(back: false) { LoadingRow() }
+                    if loading(back: false) { LoadingRow(label: "Loading more days") }
                     if vm.calendar.range?.truncated == true {
                         TextPill(title: "More in Calendar", height: NControl.small) {
                             model.app?.calendarEditor?.showInCalendar(startMs: days.last?.startMs ?? now)
@@ -300,15 +300,6 @@ private struct DaySection: View, Equatable {
                     .keySelected(selected == e.key, inset: 0)
             }
         }
-    }
-}
-
-/// Shown at an end of the list while more days are on their way there.
-private struct LoadingRow: View {
-    var body: some View {
-        ProgressView().controlSize(.small)
-            .frame(maxWidth: .infinity, minHeight: 30)
-            .accessibilityLabel(Text(verbatim: "Loading more days"))
     }
 }
 
@@ -858,10 +849,10 @@ private struct EventForm: View {
                     Text(verbatim: why).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
                 }
                 TextPill(
-                    title: busy ? "Saving\u{2026}" : (draft.isNew ? "Add" : "Save"),
+                    title: draft.isNew ? "Add" : "Save",
                     tint: canSave ? NT.onAccent : NT.text2,
                     background: canSave ? NT.accent : NT.accent.opacity(0.22),
-                    height: NControl.small, weight: .semibold, action: save
+                    height: NControl.small, weight: .semibold, loading: busy, action: save
                 )
                 .disabled(!canSave)
                 .help(blocked ?? (draft.isNew ? "Add it to your calendar" : "Save the changes"))

@@ -878,6 +878,8 @@ public final class PanelState: ObservableObject {
     /// The Wellness tab shows All numbers, on this topic.
     @Published public var wellnessNumbers = false
     @Published public var wellnessTopic: WellnessTopic = .screen
+    /// The topics All numbers lists, in its order, for ↑ ↓ (`stepTopic`).
+    var wellnessTopics: [WellnessTopic] = []
     /// Its list of topics on screen: a swipe there only scrolls.
     var wellnessSidebarFrame: CGRect = .null
     /// Where Timer's or Agents' pane is (`PaneRail`); not published.

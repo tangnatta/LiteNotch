@@ -381,6 +381,7 @@ struct SettingsTab: View {
                 .rowHover(inset: 0)
             }
             .buttonStyle(.plain)
+            .keyFocus(squircle(NB.radiusButton)) { open(hit) }
             .accessibilityLabel(Text(verbatim: [hit.label, hit.section.title].compactMap { $0 }.joined(separator: ", ")))
         }
     }
@@ -419,6 +420,10 @@ struct SettingsTab: View {
                 .rowHover(inset: 0)
             }
             .buttonStyle(.plain)
+            .keyFocus(squircle(NB.radiusButton)) {
+                model.settingsSection = s
+                model.settingsFocus = nil
+            }
             .accessibilityAddTraits(on ? .isSelected : [])
             .id(s)
         }

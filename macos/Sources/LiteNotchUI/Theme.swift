@@ -1475,6 +1475,7 @@ struct SegmentedPill<Value: Hashable>: View {
                     .contentShape(Capsule())
                 }
                 .buttonStyle(NotchButtonStyle(shape: Capsule()))
+                .keyFocus(Capsule()) { selection = o.value }
                 .help(i < helps.count ? helps[i] : "")
                 .accessibilityAddTraits(on ? .isSelected : [])
             }

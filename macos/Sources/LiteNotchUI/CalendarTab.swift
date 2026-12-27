@@ -104,6 +104,11 @@ private struct CalendarList: View {
                 .onAppear { place(today) }
                 .onChange(of: loaded) { _, _ in place(today) }
         }
+        // ↑ ↓ moved to a day off screen: bring it to the top.
+        .onChange(of: model.listSelection) { _, id in
+            guard model.tab == .calendar, let d = id.flatMap(CalendarText.row)?.day, !lit.shown.contains(d) else { return }
+            withAnimation(NMotion.base) { top = d }
+        }
         .onChange(of: top) { _, t in
             guard let t else { return }
             model.calendarTopDay = t
@@ -297,7 +302,7 @@ private struct DaySection: View, Equatable {
             }
             ForEach(day.events, id: \.key) { e in
                 EventRow(event: e, nowMs: now) { model.calendarPage = .event(e.key) }
-                    .keySelected(selected == e.key, inset: 0)
+                    .keySelected(selected == CalendarText.rowID(day: day.id, key: e.key), inset: 0)
             }
         }
     }
@@ -1094,6 +1099,19 @@ extension CalendarText {
         let i = out.firstIndex { $0.startMs > today } ?? out.count
         out.insert(Day(startMs: today, title: "Today", events: []), at: i)
         return out
+    }
+
+    /// A drawn row's id for ↑ ↓: an event over several days has a row on each,
+    /// and one id per event lit every one of them.
+    static func rowID(day: Int, key: String) -> String { "\(day)/\(key)" }
+    /// The day and the event of a row id.
+    static func row(_ id: String) -> (day: Int, key: String)? {
+        guard let slash = id.firstIndex(of: "/"), let day = Int(id[..<slash]) else { return nil }
+        return (day, String(id[id.index(after: slash)...]))
+    }
+    /// Every drawn row, in list order.
+    static func rowIDs(_ days: [Day]) -> [String] {
+        days.flatMap { d in d.events.map { rowID(day: d.id, key: $0.key) } }
     }
 
     /// Local midnight that starts the day of `ms`.

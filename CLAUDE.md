@@ -631,6 +631,24 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   navigation setting; list rows are reached by ↑ ↓ instead. Under an
   approval `\.panelKeysOff` keeps every control out of focus (the
   decision buttons never had it), so no key can answer a request.
+  Sidebars (reported Dec 2026: ↑ ↓ did nothing in Settings, Wellness and
+  Agents › Usage, and Tab never reached a sidebar row): those pages set
+  `Context.sidebar`, so ↑ ↓ are `.pane`: Settings steps `settingsSection`
+  (`stepSettings`, clamped), Wellness opens All numbers and then steps the
+  topics in the sidebar's order (`wellnessTopics`, set by the view; up
+  from the first is Overview), Usage goes back to Sessions, and past the
+  last session ↓ goes to Usage (as the mixer's rows do). Tab: the cause
+  was that only the four controls above had `.keyFocus`; `SidebarRow`,
+  Settings' section and search rows, `SegmentedPill`'s segments and the
+  Wellness/Utilities overview cards now carry it too. Calendar: ↑ ↓
+  walked event keys from the upcoming list, but the list draws a long
+  event under each of its days (and ended and all-day ones), so one key
+  lit several rows and some drawn rows were never reached; ids are now one
+  per drawn row (`CalendarText.rowID`, `<day>/<key>`, from the same
+  `days` grouping), the first ↓ starts at today, and a row off screen
+  scrolls its day to the top. The Settings search field did not take Tab
+  in the probe, so it was left alone. `SidebarKeyTests`; not yet tried in
+  the running app.
   Clipboard's kind filter moved to `PanelState.clipFilter` so the keys walk
   the rows shown. A search field's editor stayed first responder after
   its page was gone, which turned every later page key into "typing";

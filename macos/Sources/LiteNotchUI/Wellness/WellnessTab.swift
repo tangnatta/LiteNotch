@@ -80,6 +80,9 @@ struct WellnessTab: View {
             .wellnessCard()
         }
         .buttonStyle(CardPress())
+        .keyFocus(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous)) {
+            model.openSettings(connected ? .wellness : .agents)
+        }
     }
 
     private func open(_ t: WellnessTopic) { model.showWellness(numbers: true, topic: t) }
@@ -114,6 +117,7 @@ struct WellnessTab: View {
             .wellnessCard()
         }
         .buttonStyle(CardPress())
+        .keyFocus(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous)) { open(f.topic) }
         .help(i.say.line)
     }
 
@@ -138,6 +142,7 @@ struct WellnessTab: View {
             .wellnessCard()
         }
         .buttonStyle(CardPress())
+        .keyFocus(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous)) { open(f.topic) }
         .help(i.say.line)
     }
 
@@ -161,6 +166,7 @@ struct WellnessTab: View {
                     .rowHover()
                 }
                 .buttonStyle(.plain)
+                .keyFocus(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous)) { open(i.fact.topic) }
                 .help(i.say.line)
             }
         }
@@ -185,6 +191,8 @@ private struct AllNumbers: View {
         let shown = facts.first { $0.topic == model.wellnessTopic } ?? facts.first
         return HStack(spacing: 0) {
             sidebar(shown?.topic).frame(width: NPanel.topicListWidth)
+                .onAppear { model.wellnessTopics = listed }
+                .onChange(of: listed) { _, t in model.wellnessTopics = t }
             Rectangle().fill(NT.hairline).frame(width: 1).accessibilityHidden(true)
             if let shown {
                 detail(shown).id(shown.topic)
@@ -193,6 +201,11 @@ private struct AllNumbers: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// The topics as the sidebar lists them: yours, then the agents'.
+    private var listed: [WellnessTopic] {
+        facts.filter { !$0.topic.isAgents }.map(\.topic) + facts.filter { $0.topic.isAgents }.map(\.topic)
     }
 
     private func sidebar(_ on: WellnessTopic?) -> some View {
@@ -226,6 +239,7 @@ private struct AllNumbers: View {
                     }
                 }
                 .onAppear { if let on { proxy.scrollTo(on) } }
+                .onChange(of: on) { _, t in if let t { proxy.scrollTo(t) } }
             }
             .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
             .clipped()
@@ -353,6 +367,7 @@ struct SidebarRow<Icon: View>: View {
             .rowHover(inset: 0)
         }
         .buttonStyle(.plain)
+        .keyFocus(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous), action: go)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

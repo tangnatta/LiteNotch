@@ -64,6 +64,8 @@ enum PageKeys {
         var utilities = false
         /// The volume mixer's page: ↑ ↓ walk its rows, then on to the next page.
         var mixer = false
+        /// A page with a sidebar and no list (Settings, Wellness, Agents › Usage): ↑ ↓ walk the sidebar.
+        var sidebar = false
 
         /// A page whose rows ↑ ↓ walk.
         var list: Bool {
@@ -83,8 +85,8 @@ enum PageKeys {
     static func action(_ key: PageKey, _ c: Context) -> PageAction? {
         switch key {
         case .help: return .help
-        case .up: return c.list || c.mixer ? .select(-1) : c.utilities ? .pane(-1) : nil
-        case .down: return c.list || c.mixer ? .select(1) : c.utilities ? .pane(1) : nil
+        case .up: return c.list || c.mixer ? .select(-1) : c.utilities || c.sidebar ? .pane(-1) : nil
+        case .down: return c.list || c.mixer ? .select(1) : c.utilities || c.sidebar ? .pane(1) : nil
         case .enter: return c.list ? .open : nil
         case .delete: return c.deletes ? .delete : nil
         case .type(let s): return c.searches ? .search(s) : nil
@@ -116,6 +118,8 @@ enum PageKeys {
             page.append(("\u{2191} \u{2193}", "Move through the apps"))
         } else if c.utilities {
             page.append(("\u{2191} \u{2193}", "Other utilities"))
+        } else if c.sidebar {
+            page.append(("\u{2191} \u{2193}", c.tab == .agents ? "Back to the sessions" : "Other sections"))
         }
         if c.deletes { page.append(("\u{232B} \u{232B}", c.tab == .shelf ? "Take off the shelf" : "Delete")) }
         if c.searches { page.append(("/ or a letter", "Search")) }
@@ -159,7 +163,8 @@ extension PanelState {
             tab: tab, timerPane: timerPane, agentsPane: agentsPane, deeper: deeper, calendarList: calendarPage == .list,
             utilities: tab == .mac && macPage == .main && view?.settings.mac.enabled == true,
             mixer: tab == .mac && macPage == .main && view?.settings.mac.enabled == true
-                && UtilityPane.current(utilityPane, in: utilityPanes) == .mixer)
+                && UtilityPane.current(utilityPane, in: utilityPanes) == .mixer,
+            sidebar: tab == .settings || tab == .wellness || (tab == .agents && agentsPane == .usage))
     }
 
     /// The rows ↑ ↓ walk on this page, as ids, in the order shown.
@@ -169,9 +174,8 @@ extension PanelState {
         case .clipboard: return clipFilter.apply(vm.clipboard.items).map { String($0.id) }
         case .agents: return vm.agents.sessions.map(\.id)
         case .inbox: return inboxRows.map { String($0.id) }
-        case .calendar:
-            let events = vm.calendar.range?.events ?? vm.calendar.events
-            return events.filter { $0.endMs > nowMs && !$0.allDay }.sorted { $0.startMs < $1.startMs }.map(\.key)
+        // The rows as drawn (`CalendarList`): ended, all-day and every day of a long event too.
+        case .calendar: return CalendarText.rowIDs(CalendarText.days(CalendarText.listed(vm.calendar, nowMs: nowMs), nowMs: nowMs))
         // shortcut: the whole list even while a search is typed; filter here if that matters.
         case .notes: return MainActor.assumeIsolated { app?.notes?.notes.map(\.id) ?? [] }
         case .shelf: return app?.shelf?.items.map(\.id) ?? []
@@ -212,8 +216,8 @@ extension PanelState {
         case .help: keysHelp.toggle()
         case .select(let d):
             let ids = listIDs()
-            if tab == .mac {
-                // Past the mixer's first or last row: the sidebar's next page.
+            if tab == .mac || tab == .agents {
+                // Past the first or last row: the next page (the mixer's sidebar, Agents › Usage).
                 let i = selection.flatMap { ids.firstIndex(of: $0) }
                 if ids.isEmpty || (d < 0 && i == 0) || (d > 0 && i == ids.count - 1) {
                     selection = nil
@@ -221,6 +225,12 @@ extension PanelState {
                 }
             }
             guard !ids.isEmpty else { return false }
+            // The list opens on today, two weeks below its first row: start there.
+            if tab == .calendar, selection.flatMap(CalendarText.row) == nil {
+                let today = CalendarText.dayStart(Int(Date().timeIntervalSince1970 * 1000))
+                selection = ids.first { (CalendarText.row($0)?.day ?? 0) >= today } ?? ids.last
+                return true
+            }
             selection = Self.step(ids, from: selection, by: d)
         case .open:
             guard let id = selection, listIDs().contains(id) else { return false }
@@ -249,7 +259,12 @@ extension PanelState {
             guard let mixer = MainActor.assumeIsolated({ app?.mixer }) else { return false }
             let id = selection.flatMap { listIDs().contains($0) ? $0 : nil } ?? MixerText.outputRow
             MainActor.assumeIsolated { mixer.toggle(id) }
-        case .pane(let d): return stepSubPage(forward: d > 0)
+        case .pane(let d):
+            switch tab {
+            case .settings: return stepSettings(d)
+            case .wellness where wellnessNumbers: return stepTopic(d)
+            default: return stepSubPage(forward: d > 0)
+            }
         case .search(let s):
             searchRequest = SearchRequest(serial: (searchRequest?.serial ?? 0) + 1, text: s)
             requestKeyboard(true)
@@ -264,6 +279,29 @@ extension PanelState {
         return ids[min(max(i, 0), ids.count - 1)]
     }
 
+    /// ↑ ↓ on Settings: the sidebar's next section, stopping at the ends.
+    private func stepSettings(_ d: Int) -> Bool {
+        let all = SettingsSection.allCases
+        guard let i = all.firstIndex(of: settingsSection), all.indices.contains(i + d) else { return false }
+        settingsSection = all[i + d]
+        settingsFocus = nil
+        return true
+    }
+
+    /// ↑ ↓ on Wellness › All numbers: the next topic as listed; up from the first is Overview.
+    private func stepTopic(_ d: Int) -> Bool {
+        let topics = wellnessTopics.isEmpty ? WellnessTopic.allCases : wellnessTopics
+        let j = (topics.firstIndex(of: wellnessTopic) ?? 0) + d
+        if j < 0 {
+            showWellness(numbers: false)
+        } else if j < topics.count {
+            wellnessTopic = topics[j]
+        } else {
+            return false
+        }
+        return true
+    }
+
     private func openRow(_ id: String) {
         switch tab {
         case .clipboard: if let n = Int(id) { send(.clipCopy(id: n)) }
@@ -273,7 +311,7 @@ extension PanelState {
             if let n = inboxRows.first(where: { String($0.id) == id }) {
                 openNotification(n, isBanner: n.id == view?.inbox.banner?.id)
             }
-        case .calendar: calendarPage = .event(id)
+        case .calendar: if let key = CalendarText.row(id)?.key { calendarPage = .event(key) }
         case .notes: if let store = app?.notes { Task { await store.openNote(id) } }
         case .shelf: if let url = app?.shelf?.url(id) { NSWorkspace.shared.open(url) }
         default: break

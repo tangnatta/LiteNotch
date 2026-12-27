@@ -218,6 +218,7 @@ struct MacPane: View {
             .wellnessCard()
         }
         .buttonStyle(CardPress())
+        .keyFocus(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous)) { go(p) }
         .accessibilityElement(children: .combine)
     }
 

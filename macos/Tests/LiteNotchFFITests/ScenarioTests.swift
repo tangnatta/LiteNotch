@@ -406,7 +406,7 @@ final class ScenarioTests: XCTestCase {
         try press(kVK_DownArrow, down)
         try press(kVK_DownArrow, down)
         try press(kVK_Return, "\r")
-        XCTAssertEqual(p.calendarPage, .event(p.listIDs()[1]))
+        XCTAssertEqual(p.calendarPage, CalendarText.row(p.listIDs()[1]).map { .event($0.key) })
         try press(kVK_Escape, "\u{1b}")
         XCTAssertEqual(p.calendarPage, .list)
         XCTAssertTrue(p.expanded, "Esc went back, not closed")

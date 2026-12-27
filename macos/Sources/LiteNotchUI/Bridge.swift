@@ -985,6 +985,8 @@ public final class PanelState: ObservableObject {
     /// elsewhere. Pages let go of the keyboard as they disappear; without
     /// this, ← → from Clipboard or Timer reached Calendar with no keys left.
     private var heldByKeys = false
+    /// Whether a text view (a field's editor, the note editor) has the keys; tests swap it.
+    var fieldHasKeys: () -> Bool = { NSApp.keyWindow?.firstResponder is NSTextView }
     /// The tab bar's pin: the panel stays open when the pointer leaves or
     /// a click lands elsewhere. Not saved; closing the panel drops it.
     @Published public private(set) var pinned = false

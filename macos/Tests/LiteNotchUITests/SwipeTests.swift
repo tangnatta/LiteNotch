@@ -215,6 +215,7 @@ final class CardSwipeTests: XCTestCase {
 
     func testNothingTurnsWhileTypingOrClosed() throws {
         let p = try panel()
+        p.fieldHasKeys = { true }
         p.requestKeyboard(true)
         p.swiped(.init(axis: .horizontal, forward: true), from: nil)
         XCTAssertEqual(p.tab, .home)
@@ -222,6 +223,16 @@ final class CardSwipeTests: XCTestCase {
         p.close()
         p.swiped(.init(axis: .horizontal, forward: true), from: nil)
         XCTAssertEqual(p.tab, .home)
+    }
+
+    /// Reported Dec 2026: with the keys taken (shortcut or click) swipes still turn tabs.
+    func testSwipesWorkWhileThePanelHasTheKeys() throws {
+        let p = try panel()
+        p.fieldHasKeys = { false }
+        p.openByKeys()
+        XCTAssertTrue(p.keyboardRequested)
+        p.swiped(.init(axis: .horizontal, forward: true), from: nil)
+        XCTAssertNotEqual(p.tab, .home)
     }
 
     /// Reported wish (Dec 2026): up/down switches Timer's and Agents' panes.

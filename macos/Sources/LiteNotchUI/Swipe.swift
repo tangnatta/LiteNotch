@@ -124,7 +124,7 @@ extension PanelState {
     /// the ends, and on Wellness changes its page. Nothing while an approval is showing or a text
     /// field has the keyboard.
     public func swiped(_ step: SwipeTracker.Step, from start: CGPoint?, room: SwipeTracker.Room = .init()) {
-        guard expanded, !keyboardRequested, view?.agents.pending.isEmpty ?? true else { return }
+        guard expanded, !typingInField, view?.agents.pending.isEmpty ?? true else { return }
         switch step.axis {
         case .horizontal:
             if tab == .calendar, let start, calendarStripFrame.contains(start) { return }
@@ -143,6 +143,12 @@ extension PanelState {
                 return
             }
         }
+    }
+
+    /// A text field or the note editor has the keys. Keys taken by the
+    /// shortcut or a click alone leave swipes working (reported Dec 2026).
+    var typingInField: Bool {
+        keyboardRequested && fieldHasKeys()
     }
 
     /// One page of the stack whose first kind is `first`, stopping at the ends.

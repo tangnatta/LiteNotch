@@ -392,7 +392,7 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   VoiceOver as "Page 2 of 3" with an adjustable action (Dec 2026 review).
   No card a stack holds scrolls inside, so a vertical swipe never fights a
   scroll view; a scrolling card would have to page only at its edge. None while an approval or a
-  text field is up. Direction follows the system's natural scrolling.
+  text field is being typed in (`typingInField`: keys taken by the shortcut or a click leave swipes working, reported Dec 2026). Direction follows the system's natural scrolling.
   **Sub-pages** (Dec 2026, user's wish): a tab with panes (Timer: Focus |
   Meeting | Timer; Agents: Sessions | Usage; Wellness: Overview then each
   topic in its sidebar's order, `wellnessTopics`, set by the tab on either page;

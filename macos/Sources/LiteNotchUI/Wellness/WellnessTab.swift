@@ -22,6 +22,9 @@ struct WellnessTab: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Here, not in All numbers: a swipe from Overview steps to the first topic listed.
+                .onAppear { model.wellnessTopics = AllNumbers.listed(facts) }
+                .onChange(of: AllNumbers.listed(facts)) { _, t in model.wellnessTopics = t }
             }
         } else {
             OffState(symbol: "figure.mind.and.body", title: "Wellness is off", hint: "Your day at a glance, kept on this Mac.") {
@@ -186,16 +189,16 @@ private struct AllNumbers: View {
     let wander: [WanderDay.Bin]
     let connected: Bool
     @ObservedObject var model: PanelState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let shown = facts.first { $0.topic == model.wellnessTopic } ?? facts.first
         return HStack(spacing: 0) {
             sidebar(shown?.topic).frame(width: NPanel.topicListWidth)
-                .onAppear { model.wellnessTopics = listed }
-                .onChange(of: listed) { _, t in model.wellnessTopics = t }
             Rectangle().fill(NT.hairline).frame(width: 1).accessibilityHidden(true)
             if let shown {
                 detail(shown).id(shown.topic)
+                    .paneSlide(model, reduceMotion: reduceMotion)
                     .padding(.vertical, NSpace.xs)
                     .padding(.leading, NSpace.l)
             }
@@ -204,7 +207,7 @@ private struct AllNumbers: View {
     }
 
     /// The topics as the sidebar lists them: yours, then the agents'.
-    private var listed: [WellnessTopic] {
+    static func listed(_ facts: [WellnessFact]) -> [WellnessTopic] {
         facts.filter { !$0.topic.isAgents }.map(\.topic) + facts.filter { $0.topic.isAgents }.map(\.topic)
     }
 

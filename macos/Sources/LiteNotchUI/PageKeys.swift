@@ -259,12 +259,7 @@ extension PanelState {
             guard let mixer = MainActor.assumeIsolated({ app?.mixer }) else { return false }
             let id = selection.flatMap { listIDs().contains($0) ? $0 : nil } ?? MixerText.outputRow
             MainActor.assumeIsolated { mixer.toggle(id) }
-        case .pane(let d):
-            switch tab {
-            case .settings: return stepSettings(d)
-            case .wellness where wellnessNumbers: return stepTopic(d)
-            default: return stepSubPage(forward: d > 0)
-            }
+        case .pane(let d): return stepSubPage(forward: d > 0)
         case .search(let s):
             searchRequest = SearchRequest(serial: (searchRequest?.serial ?? 0) + 1, text: s)
             requestKeyboard(true)
@@ -277,29 +272,6 @@ extension PanelState {
         guard !ids.isEmpty else { return nil }
         let i = from.flatMap { ids.firstIndex(of: $0) }.map { $0 + d } ?? (d > 0 ? 0 : ids.count - 1)
         return ids[min(max(i, 0), ids.count - 1)]
-    }
-
-    /// ↑ ↓ on Settings: the sidebar's next section, stopping at the ends.
-    private func stepSettings(_ d: Int) -> Bool {
-        let all = SettingsSection.allCases
-        guard let i = all.firstIndex(of: settingsSection), all.indices.contains(i + d) else { return false }
-        settingsSection = all[i + d]
-        settingsFocus = nil
-        return true
-    }
-
-    /// ↑ ↓ on Wellness › All numbers: the next topic as listed; up from the first is Overview.
-    private func stepTopic(_ d: Int) -> Bool {
-        let topics = wellnessTopics.isEmpty ? WellnessTopic.allCases : wellnessTopics
-        let j = (topics.firstIndex(of: wellnessTopic) ?? 0) + d
-        if j < 0 {
-            showWellness(numbers: false)
-        } else if j < topics.count {
-            wellnessTopic = topics[j]
-        } else {
-            return false
-        }
-        return true
     }
 
     private func openRow(_ id: String) {

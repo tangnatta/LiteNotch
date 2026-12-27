@@ -44,7 +44,7 @@ final class LyricsTests: XCTestCase {
         XCTAssertNil(LyricsText.current([LyricsView.Line(atMs: nil, text: "plain")], posMs: 5))
     }
 
-    /// Asked for (Dec 2026): before the first line a grey ♪ stands where the
+    /// Asked for (Dec 2026): before the first line a ♪ stands where the
     /// current line goes, so the user sees the lyrics are working.
     func testTheIntroShowsANoteUntilTheFirstLine() throws {
         let intro = LyricsText.withIntro(lines)
@@ -97,7 +97,7 @@ final class LyricsTests: XCTestCase {
         let content = try XCTUnwrap(v.layer?.sublayers?.first)
         let layers = try XCTUnwrap(content.sublayers as? [CATextLayer])
         let note = try XCTUnwrap(layers.first { ($0.string as? String) == "\u{266A}" })
-        XCTAssertEqual(note.foregroundColor, grey, "grey like a line still to come")
+        XCTAssertEqual(note.foregroundColor, white, "lit like any current line, as a gap's ♪ is")
         XCTAssertTrue(CATransform3DIsIdentity(note.transform), "where the current line sits")
         XCTAssertTrue(note.sublayers?.isEmpty ?? true, "no word fill on the note")
 

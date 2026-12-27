@@ -1108,8 +1108,9 @@ what was Settings › Day, first in the section: two sections overlapped,
   size (`SyncedLyrics.dimScale`), so nothing reflows. The current line sits
   30 % down (`target`). **Intro note** (asked for, Dec 2026): when the
   first line starts after 0 ms, `LyricsText.withIntro` puts an empty line
-  at 0 ms in front, drawn as a grey ♪ at full size where the current line
-  sits (an empty current line keeps the grey, `color`), so the intro shows
+  at 0 ms in front, drawn as a ♪ lit like any current line (a grey one
+  was tried first; the user found the step to the first line looked off
+  next to a gap's lit ♪), so the intro shows
   the lyrics are working; the first line then glides in as any other.
   Shell only, no extra wake-up. Intro only: gaps between lines get no note
   of their own, since the line end is not in the shell (`end_ms` is not

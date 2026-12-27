@@ -288,7 +288,7 @@ struct SyncedLyrics: View {
                 ForEach(from..<min(lines.count, from + 8), id: \.self) { i in
                     VText(lines[i].text.isEmpty ? "\u{266A}" : lines[i].text)
                         .nfont(.lyric)
-                        .foregroundStyle(i == current && !lines[i].text.isEmpty ? NT.text1 : NT.text3)
+                        .foregroundStyle(i == current ? NT.text1 : NT.text3)
                         .fixedSize(horizontal: false, vertical: true)
                         .scaleEffect(i == current ? 1 : Self.dimScale, anchor: .leading)
                 }
@@ -505,8 +505,9 @@ final class LyricsStackNSView: NSView {
     /// A current line with word stamps is drawn whole by `WordFillLayer`
     /// (grey and the sung copy from one TextKit layout), so its own text goes clear.
     private static func color(_ i: Int, _ s: Spec) -> CGColor {
-        // A ♪ line (empty text) stays grey even when current: nothing is sung yet.
-        guard i == s.current, !s.lines[i].text.isEmpty else { return s.off }
+        // A ♪ line (the intro's too) is lit like any current line, so the glide
+        // to the first line looks the same as from a gap's ♪ (grey looked off).
+        guard i == s.current else { return s.off }
         return s.lines[i].words.isEmpty ? s.on : .clear
     }
 

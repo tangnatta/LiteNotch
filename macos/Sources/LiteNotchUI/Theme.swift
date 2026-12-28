@@ -799,6 +799,14 @@ extension View {
         disabled(off).opacity(off ? NT.disabledOpacity : 1)
     }
 
+    /// Filled while selected or on (tab bar, sidebars, more), outlined
+    /// otherwise; symbols with no filled form stay as they are.
+    func activeSymbol(_ on: Bool) -> some View { symbolVariant(on ? .fill : .none) }
+
+    /// Hierarchical shading for the larger icons on cards and tiles; the
+    /// closed notch's small icons stay monochrome for legibility.
+    func cardSymbol() -> some View { symbolRenderingMode(.hierarchical) }
+
     /// A symbol's size and weight.
     func glyph(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> some View {
         font(.system(size: size, weight: weight))

@@ -352,7 +352,7 @@ struct SidebarRow<Icon: View>: View {
     var body: some View {
         Button(action: go) {
             HStack(spacing: NSpace.s) {
-                icon.frame(width: 16).foregroundStyle(NT.text2).accessibilityHidden(true)
+                icon.activeSymbol(on).frame(width: 16).foregroundStyle(NT.text2).accessibilityHidden(true)
                 Text(verbatim: title).nfont(on ? .emphasis : .body).lineLimit(1)
                 Spacer(minLength: 0)
                 if let tone, tone != .calm {

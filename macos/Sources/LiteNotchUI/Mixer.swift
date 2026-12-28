@@ -968,7 +968,7 @@ struct MixerRows: View {
                 if let icon = mixer.icon(app) {
                     Image(nsImage: icon).resizable()
                 } else {
-                    Image(systemName: "app").glyph(NGlyph.large).foregroundStyle(NT.text3)
+                    Image(systemName: "app").glyph(NGlyph.large).cardSymbol().foregroundStyle(NT.text3)
                 }
             }
             .frame(width: NGlyph.large, height: NGlyph.large).accessibilityHidden(true)

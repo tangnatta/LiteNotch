@@ -904,7 +904,7 @@ private struct HomeRow<Lines: View, Trailing: View>: View {
                 FocusTomato(endsAtMs: p.endsAtMs, totalSecs: p.totalSecs, remainingSecs: p.remainingSecs, size: NGlyph.regular)
                     .foregroundStyle(tint)
             } else {
-                Image(systemName: symbol).glyph(NGlyph.regular).foregroundStyle(tint)
+                Image(systemName: symbol).glyph(NGlyph.regular).cardSymbol().foregroundStyle(tint)
             }
         }
         .frame(width: 22, height: 22)
@@ -1229,7 +1229,7 @@ struct StackEditor: View {
                                 model.setHome { $0.unstack(index, k) }
                                 if t.kinds.count == 1 { model.homeStackEdit = nil }
                             }
-                            Image(systemName: k.symbol).glyph(NGlyph.regular).foregroundStyle(NT.text2).frame(width: 22)
+                            Image(systemName: k.symbol).glyph(NGlyph.regular).cardSymbol().foregroundStyle(NT.text2).frame(width: 22)
                             Text(verbatim: k.title).nfont(.emphasis).foregroundStyle(NT.text1)
                             Spacer(minLength: 0)
                             IconButton(symbol: "chevron.up", label: "Move \(k.title) up", size: NGlyph.small, tint: NT.text2, frame: 24) {
@@ -1341,7 +1341,7 @@ struct HomeCatalogue: View {
                     if let preview, k.shows(vm) {
                         preview(k, size)
                     } else {
-                        Image(systemName: k.symbol).glyph(NGlyph.regular).foregroundStyle(NT.text3)
+                        Image(systemName: k.symbol).glyph(NGlyph.regular).cardSymbol().foregroundStyle(NT.text3)
                             .frame(maxWidth: .infinity, maxHeight: .infinity).tileBackground(squircle(NB.radiusTile))
                     }
                 }

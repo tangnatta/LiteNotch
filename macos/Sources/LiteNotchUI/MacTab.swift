@@ -208,7 +208,7 @@ struct MacPane: View {
         } label: {
             VStack(alignment: .leading, spacing: NSpace.xxs) {
                 HStack(spacing: NSpace.xs) {
-                    Image(systemName: p.symbol).glyph(NGlyph.small).accessibilityHidden(true)
+                    Image(systemName: p.symbol).glyph(NGlyph.small).cardSymbol().accessibilityHidden(true)
                     Text(verbatim: UtilityPane.title(p)).nfont(.bodyMedium).lineLimit(1).minimumScaleFactor(0.85)
                 }
                 .foregroundStyle(NT.text2)

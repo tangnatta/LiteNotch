@@ -200,7 +200,7 @@ struct AgentList: View {
         let reading = showLimits ? kind.limits.map { AccountsText.reading($0, vm.usage) } : nil
         return VStack(alignment: .leading, spacing: NSpace.xs) {
             HStack(spacing: NSpace.m) {
-                Image(systemName: kind.symbol).font(.system(size: 12, weight: .semibold))
+                Image(systemName: kind.symbol).glyph(NGlyph.regular)
                     .foregroundStyle(dim ? NT.text3 : NT.text2).frame(width: 18)
                 VStack(alignment: .leading, spacing: NSpace.xxs) {
                     HStack(spacing: NSpace.xs) {
@@ -249,7 +249,7 @@ struct AgentList: View {
             info = info == kind ? nil : kind
         } label: {
             Image(systemName: info == kind ? "info.circle.fill" : "info.circle")
-                .font(.system(size: 11)).foregroundStyle(NT.text3).contentShape(Rectangle())
+                .glyph(NGlyph.small, .regular).foregroundStyle(NT.text3).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help("What macOS will ask, and why")

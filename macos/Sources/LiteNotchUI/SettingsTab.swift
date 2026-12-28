@@ -33,8 +33,8 @@ extension SettingsSection {
         case .calendar: return "calendar"
         case .notes: return "note.text"
         case .wellness: return "figure.mind.and.body"
-        case .clipboard: return "doc.on.clipboard"
-        case .agents: return "terminal"
+        case .clipboard: return "list.clipboard"
+        case .agents: return "apple.terminal"
         case .keepAwake: return "cup.and.heat.waves"
         case .utilities: return "wrench.and.screwdriver"
         case .keyboard: return "keyboard"
@@ -411,7 +411,7 @@ struct SettingsTab: View {
                 model.settingsFocus = nil
             } label: {
                 HStack(spacing: NSpace.s) {
-                    Image(systemName: s.symbol).glyph(NB.sidebarGlyph)
+                    Image(systemName: s.symbol).glyph(NB.sidebarGlyph).activeSymbol(on)
                         .foregroundStyle(on ? NB.text1 : NB.text3)
                         .frame(width: 20)
                     // Two lines for the long names; cut off, "Timer & brea\u{2026}" said nothing.

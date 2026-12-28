@@ -649,7 +649,7 @@ struct BodyIcon: View {
                     WanderBulb(level: BodyMath.level(g, nowMs: now), size: NGlyph.wing)
                 }
             } else {
-                Image(systemName: kind.closedSymbol).font(.system(size: NGlyph.wing, weight: .semibold))
+                Image(systemName: kind.closedSymbol).glyph(NGlyph.wing)
             }
         }
         .foregroundStyle(Color(nsColor: kind.color))

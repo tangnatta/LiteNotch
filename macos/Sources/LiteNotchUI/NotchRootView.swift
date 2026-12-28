@@ -371,7 +371,7 @@ struct ClosedActivityView: View {
                     remainingSecs: TomatoMath.seconds(compact.value), size: NGlyph.wing)
             } else {
                 Image(systemName: Self.pomodoroSymbol(title: compact.title))
-                    .font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
+                    .glyph(NGlyph.wing).foregroundStyle(NT.accentText)
             }
         case .media:
             ClosedArtwork(path: artworkPath, size: artworkSize, round: artworkInset != nil, media: ring)
@@ -390,15 +390,15 @@ struct ClosedActivityView: View {
         case .camera:
             Self.cameraGlyph.accessibilityLabel(Text(verbatim: "Camera in use"))
         case .caffeine:
-            Image(systemName: "cup.and.heat.waves.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.text1)
+            Image(systemName: "cup.and.heat.waves.fill").glyph(NGlyph.wing).foregroundStyle(NT.text1)
         case .agent:
-            Image(systemName: "terminal.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "terminal.fill").glyph(NGlyph.wing).foregroundStyle(NT.accentText)
         case .timer:
-            Image(systemName: "hourglass").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "hourglass").glyph(NGlyph.wing).foregroundStyle(NT.accentText)
         case .meeting:
-            Image(systemName: "person.2.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "person.2.fill").glyph(NGlyph.wing).foregroundStyle(NT.accentText)
         case .calendar:
-            Image(systemName: "calendar").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "calendar").glyph(NGlyph.wing).foregroundStyle(NT.accentText)
         case .day:
             DayIcon(compact: compact)
         case .body:
@@ -408,7 +408,7 @@ struct ClosedActivityView: View {
         case .approval:
             ClosedApprovalDot(compact: compact)
         case .banner:
-            Image(systemName: "bell.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "bell.fill").glyph(NGlyph.wing).foregroundStyle(NT.accentText)
         case .nudge:
             if compact.peek == .eyeBreak {
                 BlinkingFace()
@@ -419,7 +419,7 @@ struct ClosedActivityView: View {
                     .frame(width: NotchGeometry.levelIcon, alignment: .leading)
             } else {
                 Image(systemName: Self.nudgeSymbol(compact))
-                    .font(.system(size: NGlyph.wing, weight: .semibold))
+                    .glyph(NGlyph.wing)
                     .foregroundStyle(compact.peek == .thermal ? NT.warning : NT.accentText)
             }
         case .idle, .unknown:
@@ -502,7 +502,7 @@ struct ClosedActivityView: View {
                     VText(Format.signedCountdown(left)).wingText(mono: true, tint: left < 0 ? NT.deny : NT.text1)
                 }
             } else if paired {
-                Image(systemName: "pause.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(NT.text1)
+                Image(systemName: "pause.fill").glyph(NGlyph.tiny, .bold).foregroundStyle(NT.text1)
             } else {
                 VText(compact.value).wingText(mono: false)
             }
@@ -1087,7 +1087,7 @@ extension Tab {
         case .music: return "music.note"
         case .timer: return "timer"
         case .clipboard: return "list.clipboard"
-        case .agents: return "terminal"
+        case .agents: return "apple.terminal"
         case .inbox: return "bell"
         case .settings: return "gearshape"
         case .calendar: return "calendar"
@@ -1261,7 +1261,7 @@ struct TabBar: View {
             withAnimation(NMotion.fast) { model.moreOpen.toggle() }
         } label: {
             Image(systemName: "square.grid.2x2")
-                .glyph(NB.barGlyph)
+                .glyph(NB.barGlyph).activeSymbol(lit)
                 .foregroundStyle(lit ? NB.text1 : NB.text3)
                 .frame(width: NB.barMoreWidth, height: NB.barButton)
                 // The same pill as a selected tab: the accent alone said "open".
@@ -1350,7 +1350,7 @@ struct TabBar: View {
         return Button {
             model.selectTab(t)
         } label: {
-            Image(systemName: t.symbol).glyph(NB.barGlyph)
+            Image(systemName: t.symbol).glyph(NB.barGlyph).activeSymbol(selected)
                 .foregroundStyle(selected ? NB.text1 : NB.text3)
                 .frame(width: NB.barButton, height: NB.barButton)
                 .background {

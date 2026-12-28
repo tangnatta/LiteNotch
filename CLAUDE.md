@@ -2503,6 +2503,9 @@ agents, so it rarely needs redrawing.
   It removes the quarantine flag in `postflight` because the app is not
   notarized; notarization needs a Developer ID certificate.
 - Only Apple silicon is built: every Mac with a notch is Apple silicon.
+- The app shows its full version, suffix included (`CFBundleShortVersionString` =
+  `0.3.0-beta`, Dec 2026, the user's choice); only `CFBundleVersion` drops the
+  suffix, since macOS wants plain numbers there (`build-app.sh`).
 - **Signing** (Dec 2026): `build-app.sh` signs with `LITENOTCH_SIGN_ID` (a
   code-signing identity in the keychain; a self-signed certificate is enough),
   else ad-hoc. macOS keeps permissions per signing identity: an ad-hoc build's

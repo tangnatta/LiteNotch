@@ -104,10 +104,10 @@ for SIZE in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$(dirname "$ICONSET")"
-# macOS wants plain numbers in the bundle version; a pre-release suffix such
-# as -beta.1 stays in the release name and the Homebrew cask.
+# CFBundleVersion must be plain numbers; the version shown (About, Finder)
+# keeps the pre-release suffix, so a beta says 0.3.0-beta, not 0.3.0.
 BUNDLE_VERSION=${VERSION%%-*}
-sed "s/@VERSION@/$BUNDLE_VERSION/g" macos/Info.plist > "$APP/Contents/Info.plist"
+sed -e "s/@FULL_VERSION@/$VERSION/g" -e "s/@VERSION@/$BUNDLE_VERSION/g" macos/Info.plist > "$APP/Contents/Info.plist"
 # LITENOTCH_NO_STRIP=1 keeps the symbols, so `sample` names Swift callers.
 if [ "$PROFILE" = release ] && [ -z "${LITENOTCH_NO_STRIP:-}" ]; then
     strip -x "$APP/Contents/MacOS/LiteNotch"

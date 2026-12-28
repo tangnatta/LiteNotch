@@ -39,6 +39,9 @@ way asks once more.
   Return presses, Esc closes; a guided tour on first launch.
 
 ### Improved
+- **Icons**: the selected tab and sidebar rows show filled icons, the larger
+  icons on Home and Utilities cards have two-tone shading, and icon sizes
+  follow one scale.
 - The tab bar puts Shelf before Wellness by default.
 - Limits in the notch follow the terminal tab or VS Code window in front,
   not the whole app.

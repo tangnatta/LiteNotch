@@ -601,6 +601,18 @@ public enum SnapshotRenderer {
         return v
     }
 
+    /// Every Utilities store with fixed stand-ins: nothing on this Mac is read
+    /// (disk, ports, updates, Downloads, build folders, sound devices, apps).
+    @MainActor
+    static func standInUtilities(_ model: AppModel) {
+        model.mac = .sample()
+        let audio = AudioDevices(system: StandInAudio(), report: { _ in })
+        audio.start()
+        model.audio = audio
+        model.mixer = VolumeMixer(system: StandInMixer(), defaults: UserDefaults(suiteName: "litenotch.snapshot") ?? .standard)
+        model.equalizer = Equalizer(system: StandInEqualizer())
+    }
+
     @MainActor
     static func write(
         _ vm: ViewModel, expanded: Bool, tab: Tab, section: SettingsSection = .general,
@@ -626,12 +638,7 @@ public enum SnapshotRenderer {
         model.primary.homeEditing = homeEditing
         if tab == .shelf { model.shelf = shelf ?? FileShelfStore(file: nil) }
         if tab == .mac {
-            model.mac = .sample()
-            let audio = AudioDevices(system: StandInAudio(), report: { _ in })
-            audio.start()
-            model.audio = audio
-            model.mixer = VolumeMixer(system: StandInMixer(), defaults: UserDefaults(suiteName: "litenotch.snapshot") ?? .standard)
-            model.equalizer = Equalizer(system: StandInEqualizer())
+            standInUtilities(model)
             model.primary.macPage = macPage
             model.primary.utilityPane = utilityPane
         }
@@ -666,7 +673,7 @@ public enum SnapshotRenderer {
             .background(backdrop ? AnyView(PreviewRenderer.backdrop) : AnyView(Color(white: 0.5)))
         let cg: CGImage
         if liveGlass {
-            guard let shot = WindowShot.capture(root, size: size) else { return nil }
+            guard let shot = WindowShot.capture(root, size: size, theme: vm.settings.appearance.theme) else { return nil }
             cg = shot
         } else {
             let renderer = ImageRenderer(content: root)
@@ -686,19 +693,38 @@ public enum SnapshotRenderer {
 /// captured from there. The same trick as the social card's `CardShots`.
 @MainActor
 enum WindowShot {
-    static func capture<V: View>(_ view: V, size: CGSize) -> CGImage? {
+    /// Glass follows the window's NSAppearance, not SwiftUI's colorScheme,
+    /// so the window takes the theme as the panel's does (`NotchPanel`);
+    /// System is dark here, as the previews are.
+    static func window<V: View>(_ view: V, size: CGSize, theme: ThemeChoice) -> NSWindow {
         let win = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        win.appearance = NSAppearance(named: theme == .light ? .aqua : .darkAqua)
         win.ignoresMouseEvents = true
+        win.isReleasedWhenClosed = false
         win.contentView = NSHostingView(rootView: view)
+        return win
+    }
+
+    static func capture<V: View>(_ view: V, size: CGSize, theme: ThemeChoice) -> CGImage? {
+        let win = window(view, size: size, theme: theme)
         let x = (NSScreen.screens.map(\.frame.maxX).max() ?? 0) + 4000
         win.setFrameOrigin(CGPoint(x: x, y: 0))
         win.orderFrontRegardless()
         defer { win.orderOut(nil) }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
         // Gone from the SDK headers, still the one call that captures our own window at once.
         typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
-        return unsafeBitCast(sym, to: Capture.self)(.null, 1 << 3, UInt32(win.windowNumber), 1 | 1 << 3)?.takeRetainedValue()
+        // The window server sometimes has no full picture yet (the first
+        // frames of a run went missing, and a GIF ends at its first gap): wait longer and ask again.
+        for attempt in 1...4 {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.4 * Double(attempt)))
+            if let shot = unsafeBitCast(sym, to: Capture.self)(.null, 1 << 3, UInt32(win.windowNumber), 1 | 1 << 3)?.takeRetainedValue(),
+                shot.width == Int(size.width * win.backingScaleFactor), shot.height == Int(size.height * win.backingScaleFactor)
+            {
+                return shot
+            }
+        }
+        return nil
     }
 }
 
@@ -716,8 +742,8 @@ struct NotchOutline: View {
 final class StandInAudio: AudioSystem {
     func devices() -> [AudioDevice] {
         [
-            AudioDevice(id: 1, name: "MacBook Pro Speakers", output: true, input: false, hidden: false),
-            AudioDevice(id: 2, name: "MacBook Pro Microphone", output: false, input: true, hidden: false),
+            AudioDevice(id: 1, name: "Studio Display Speakers", output: true, input: false, hidden: false),
+            AudioDevice(id: 2, name: "Studio Display Microphone", output: false, input: true, hidden: false),
         ]
     }
     func current(output: Bool) -> AudioObjectID? { output ? 1 : 2 }

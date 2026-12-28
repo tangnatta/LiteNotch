@@ -100,7 +100,7 @@ public enum PreviewRenderer {
                     QuestionForm.previewDraft = shot.draft
                     defer { QuestionForm.previewDraft = nil }
                     let open = NotchPresentation.mode(expanded: shot.expanded, view: shot.vm) == .expanded
-                    _ = try SnapshotRenderer.write(
+                    let wrote = try SnapshotRenderer.write(
                         shot.vm, expanded: shot.expanded, tab: shot.tab, section: shot.section,
                         pane: shot.pane, timerPane: shot.timerPane, clipPreview: shot.clipPreview,
                         calendarPage: shot.calendarPage, topic: shot.topic, notchless: shot.notchless,
@@ -108,6 +108,8 @@ public enum PreviewRenderer {
                         nowMs: clock, backdrop: true,
                         zoom: open ? 1 : scene.zoom, marqueeShift: shot.scroll * i, liveGlass: glass,
                         size: CGSize(width: 680, height: scene.height), to: url)
+                    // A missing frame would end the GIF there without a word.
+                    if wrote == nil { throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: url.path]) }
                 }
             }
             written.append(dir)

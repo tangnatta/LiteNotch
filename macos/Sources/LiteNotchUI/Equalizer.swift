@@ -291,7 +291,7 @@ public final class Equalizer: ObservableObject {
     @Published public private(set) var running = false
     @Published public private(set) var problem: String?
     @Published public private(set) var needsPermission = false
-    private let system: EqualizerSystem
+    let system: EqualizerSystem
     /// The bands all apps play; nil is off (`EqLibrary.allBands`).
     private var config: [Int]?
     private var match = true

@@ -58,7 +58,7 @@ public final class AudioDevices: ObservableObject {
     @Published public private(set) var all: [AudioDevice] = []
     @Published public private(set) var output: AudioObjectID?
     @Published public private(set) var input: AudioObjectID?
-    private let system: AudioSystem
+    let system: AudioSystem
     private let report: (String) -> Void
     private let reportMic: (Bool) -> Void
     private var mic: Bool?

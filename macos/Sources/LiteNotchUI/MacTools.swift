@@ -260,33 +260,21 @@ public final class MacStore: ObservableObject {
 
     public init(probe: MacProbe) { self.probe = probe }
 
-    /// Stand-in readings for snapshots (`LiteNotchSnapshot`); nothing is read.
-    static func sample() -> MacStore {
-        let home = URL(fileURLWithPath: "/Users/me")
-        let s = MacStore(probe: SystemMacProbe(home: home))
-        let gb: Int64 = 1_000_000_000
-        s.disk = DiskSpace(free: 212 * gb, total: 494 * gb)
-        s.battery = BatteryHealth(percent: 92, cycles: 214)
-        s.sizes = ["caches": 4_100_000_000, "derived": 1_600_000_000, "npm": 420_000_000, "cargo": 210_000_000, "gradle": 90_000_000]
-        s.bigFiles = [
-            BigFile(url: home.appendingPathComponent("Downloads/Xcode_27.xip"), bytes: 2_400_000_000),
-            BigFile(url: home.appendingPathComponent("Downloads/recording.mov"), bytes: 700_000_000),
-        ]
-        s.builds = [
-            BigFile(url: home.appendingPathComponent("code/litenotch/target"), bytes: 1_500_000_000),
-            BigFile(url: home.appendingPathComponent("code/site/node_modules"), bytes: 500_000_000),
-        ]
-        s.update = .upToDate
-        s.ports = .listed([
-            ListeningPort(pid: 4120, name: "node", port: 3000, local: true),
-            ListeningPort(pid: 812, name: "postgres", port: 5432, local: true),
-            ListeningPort(pid: 985, name: "ControlCenter", port: 7000, local: false),
-        ])
-        s.brew = .outdated([
-            BrewPackage(name: "node", installed: "24.1.0", current: "24.2.0"),
-            BrewPackage(name: "ripgrep", installed: "14.1.1", current: "15.0.0"),
-            BrewPackage(name: "oven-sh/bun/bun", installed: "1.4.4", current: "1.5.0"),
-        ])
+    /// Stand-in readings for snapshots, previews and the video; nothing on
+    /// this Mac is read, and every reading is settled (dated now), so no
+    /// "Checking" shows and a refresh only reads the stand-ins again.
+    static func sample(now: Date = Date()) -> MacStore {
+        let probe = StandInMacProbe()
+        let s = MacStore(probe: probe)
+        s.disk = probe.disk()
+        s.battery = probe.battery()
+        s.sizes = probe.sizes
+        s.bigFiles = probe.bigFiles(in: s.downloads, min: 0, limit: MacText.bigFileLimit)
+        s.builds = probe.builds
+        s.update = probe.updates
+        s.ports = probe.ports
+        s.brew = probe.brew
+        (s.measuredAt, s.updateAt, s.checkedAt, s.portsAt, s.brewAt, s.brewCheckedAt) = (now, now, now, now, now, now)
         return s
     }
 
@@ -464,6 +452,51 @@ public final class MacStore: ObservableObject {
         guard let v = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]) else { return false }
         return v.isDirectory == true && v.isSymbolicLink != true
     }
+}
+
+/// Fixed answers for `MacStore.sample`: never the disk, `lsof` or `softwareupdate`.
+struct StandInMacProbe: MacProbe {
+    let home = URL(fileURLWithPath: "/Users/me")
+    static let gb: Int64 = 1_000_000_000
+    let sizes: [String: Int64] = [
+        "caches": 4_100_000_000, "derived": 1_600_000_000, "npm": 420_000_000, "cargo": 210_000_000, "gradle": 90_000_000,
+    ]
+    var builds: [BigFile] {
+        [
+            BigFile(url: home.appendingPathComponent("code/litenotch/target"), bytes: 1_500_000_000),
+            BigFile(url: home.appendingPathComponent("code/site/node_modules"), bytes: 500_000_000),
+        ]
+    }
+    var updates: UpdateState { .available(["macOS Tahoe 26.3", "Safari 26.3", "Command Line Tools 26.3"]) }
+    let ports = PortsState.listed([
+        ListeningPort(pid: 4120, name: "node", port: 3000, local: true),
+        ListeningPort(pid: 812, name: "postgres", port: 5432, local: true),
+        ListeningPort(pid: 985, name: "ControlCenter", port: 7000, local: false),
+    ])
+    var brew: BrewState {
+        .outdated([
+            BrewPackage(name: "node", installed: "24.1.0", current: "24.2.0"),
+            BrewPackage(name: "ripgrep", installed: "14.1.1", current: "15.0.0"),
+            BrewPackage(name: "oven-sh/bun/bun", installed: "1.4.4", current: "1.5.0"),
+        ])
+    }
+
+    func disk() -> DiskSpace? { DiskSpace(free: 312 * Self.gb, total: 1000 * Self.gb) }
+    func battery() -> BatteryHealth? { BatteryHealth(percent: 92, cycles: 214) }
+    func size(of url: URL) -> Int64? { sizes.first { home.appendingPathComponent(spotPath($0.key)) == url }?.value }
+    private func spotPath(_ id: String) -> String { CacheSpot.all.first { $0.id == id }?.path ?? "" }
+    func bigFiles(in dir: URL, min: Int64, limit: Int) -> [BigFile] {
+        [
+            BigFile(url: home.appendingPathComponent("Downloads/Xcode_27.xip"), bytes: 2_400_000_000),
+            BigFile(url: home.appendingPathComponent("Downloads/recording.mov"), bytes: 700_000_000),
+        ]
+    }
+    func buildFolders(in root: URL, limit: Int) -> [BigFile] { builds }
+    func systemUpdates() async -> UpdateState { updates }
+    func brewOutdated() async -> BrewState { brew }
+    func trash(_ url: URL) throws { throw CocoaError(.featureUnsupported) }
+    func isRunning(_ bundleId: String) -> Bool { false }
+    func listeningPorts() async -> PortsState { ports }
 }
 
 /// The real disk and `softwareupdate`.

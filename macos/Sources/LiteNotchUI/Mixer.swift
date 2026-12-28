@@ -244,7 +244,7 @@ public final class VolumeMixer: ObservableObject {
         var gain: Float
         var eq: [Int]?
     }
-    private let system: MixerSystem
+    let system: MixerSystem
     private let defaults: UserDefaults
     /// Gain-0 taps of muted apps; `scalers`, of apps below 100 %.
     private var taps: [String: Tap] = [:]
@@ -1105,7 +1105,7 @@ final class StandInMixer: MixerSystem {
     func runningApps() -> [AppIdentity] { Array(ids.values) }
     func icon(_ pid: pid_t) -> NSImage? { nil }
     func outputDevice() -> AudioObjectID? { 1 }
-    func outputName() -> String? { "MacBook Pro Speakers" }
+    func outputName() -> String? { "Studio Display Speakers" }
     func volume() -> Float? { vol }
     func setVolume(_ v: Float) { vol = v }
     func outputMuted() -> Bool? { outMuted }
@@ -1113,7 +1113,7 @@ final class StandInMixer: MixerSystem {
     var micVol: Float? = 0.7
     var micMuted = false
     func inputDevice() -> AudioObjectID? { 2 }
-    func inputName() -> String? { "MacBook Pro Microphone" }
+    func inputName() -> String? { "Studio Display Microphone" }
     func inputVolume() -> Float? { micVol }
     func setInputVolume(_ v: Float) -> Bool {
         micVol = v

@@ -3041,6 +3041,27 @@ Other vendors' undocumented formats and endpoints (see How it works):
 
 ## Not done yet
 
+- **Over budget at 0.3.0-beta (Dec 2026, shipped as known issues; no budget
+  was raised).** Measured alone with the display on:
+  - `notestyping` memory 85–101 MB (budget 40): TextKit 1 drawing keeps
+    about 20 Core Animation surfaces of the editor's visible area while
+    keys arrive. The only fix found, TextKit 2 for notes without tables,
+    was built and dropped because it draws strikethrough, underlines,
+    the selection edge and mixed-script lines slightly differently (stash
+    "textkit2-hybrid (declined)"; details in the Budgets table). Next try:
+    a cheaper way to make TextKit 1 reuse its surfaces, or TextKit 2
+    again if a pixel-identical setting is found.
+  - `calendarpanel` memory 39–46 MB (budget 40): mostly the list's SwiftUI
+    view state (~165k allocations) plus freed pages xzone malloc keeps;
+    `malloc_zone_pressure_relief` after a window arrives helps little.
+    Next try: build fewer day sections up front.
+  - `glass`, `glassisland`, `notes`, `settingsbrowse`, `dayanim`,
+    `treeanim` were 1–5 MB over in one run on a loaded Mac (idle itself 3 MB
+    higher) and within budget in earlier runs; not confirmed as real.
+    Re-measure on an idle Mac before working on them.
+  - Fixed then: `notesbrowse` CPU (17.8 % → 6.6–14.7 %, budget 15) by
+    reparsing only the edited line.
+
 - A session page's conversation history and its Copy as Markdown are
   unit-tested with made-up transcripts (`crates/core/tests/fixtures/
   transcripts`) and drawn off-screen (`agent-history` fixture); not yet

@@ -58,7 +58,7 @@ jobs:
           P12: ${{ secrets.SIGNING_P12 }}
           P12_PASSWORD: ${{ secrets.SIGNING_P12_PASSWORD }}
         run: |
-          if [ -z "$P12" ]; then echo "::warning::No SIGNING_P12 secret: ad-hoc signing"; exit 0; fi
+          if [ -z "$P12" ]; then echo "::error::No SIGNING_P12 secret: an ad-hoc release would reset every user's permissions"; exit 1; fi
           KC="$RUNNER_TEMP/signing.keychain-db"
           KC_PASS=$(openssl rand -hex 24)
           echo "$P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"

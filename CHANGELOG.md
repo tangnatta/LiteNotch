@@ -4,7 +4,7 @@ What changed in each release. The release workflow copies the section whose
 heading is the version (`## 0.2.4`) into the GitHub release notes, so add
 the section in the pull request that bumps the version in `Cargo.toml`.
 
-## 0.2.14-beta
+## 0.3.0-beta
 
 LiteNotch is now signed with a stable certificate when the release has
 one, so macOS keeps the permissions you gave it (Calendar, Accessibility,

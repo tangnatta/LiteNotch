@@ -2510,8 +2510,8 @@ agents, so it rarely needs redrawing.
   Calendar, Automation, audio capture and Accessibility. The release job imports
   one fixed self-signed certificate from secrets `SIGNING_P12` (base64 .p12) and
   `SIGNING_P12_PASSWORD` into a throwaway keychain, checks the signature is no
-  longer cdhash-bound, and deletes the keychain; without the secrets it stays
-  ad-hoc with a warning. The first release signed this way asks users once more;
+  longer cdhash-bound, and deletes the keychain; without the secrets the job fails (Dec 2026: once
+  releases are signed, one ad-hoc release would reset everyone's permissions). The first release signed this way asks users once more;
   after that, never for an update. Losing the key means one more round for every
   user; a leaked key lets someone sign an app macOS treats as LiteNotch for those
   permissions, so it lives only in the secret and the owner's password manager.

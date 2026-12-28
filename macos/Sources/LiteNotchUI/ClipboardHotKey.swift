@@ -100,6 +100,18 @@ public final class ClipboardPopupController {
 }
 
 /// A borderless panel that can still take the keyboard.
-private final class KeyPanel: NSPanel {
+final class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
+
+    /// A key nothing took, because the search did not hold the focus: give
+    /// the search the focus and the key, so ↓ and Return still pick.
+    override func keyDown(with event: NSEvent) {
+        guard !(firstResponder is NSText), let field = contentView.flatMap(Self.field(in:)), makeFirstResponder(field)
+        else { return super.keyDown(with: event) }
+        sendEvent(event)
+    }
+
+    private static func field(in view: NSView) -> NSTextField? {
+        view as? NSTextField ?? view.subviews.lazy.compactMap { field(in: $0) }.first
+    }
 }

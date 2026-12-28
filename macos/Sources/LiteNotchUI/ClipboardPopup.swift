@@ -137,6 +137,9 @@ struct ClipboardPopupView: View {
         // Drawn like the open panel: its theme, accent and Solid or Liquid Glass.
         .background(PanelFill(shape: squircle(NB.radiusTile), glass: appearance.drawsGlass(approvalPending: false)))
         .environment(\.colorScheme, appearance.theme.scheme(system: systemScheme))
+        // Only the search takes the keys: with focus off it, ↓ moved it to the
+        // eyedropper and Return opened the colour picker instead of pasting.
+        .environment(\.panelKeysOff, true)
         .id(NT.accentHex)
         .onKeyPress(.escape) {
             close()

@@ -146,4 +146,73 @@ final class ClipboardPopupTests: XCTestCase {
             XCTAssertNotNil(untrusted.nsImage)
         }
     }
+
+    /// Reported: ⇧⌘V, ↓, Return over images copied from Discord opened the
+    /// colour picker instead of pasting. With the search not holding the
+    /// focus, ↓ moved it to the first control, the eyedropper, and Return
+    /// pressed it. Now no control in the window takes the focus, and a key
+    /// nothing took goes to the search.
+    @MainActor func testDownAndReturnWithTheFocusOffTheSearchPastesNotThePicker() throws {
+        final class Sampler: ColorSampling {
+            var calls = 0
+            func sample(_ done: @escaping (String?) -> Void) { calls += 1 }
+        }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("clips-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let png = try XCTUnwrap(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: 216, pixelsHigh: 288, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+            )?.representation(using: .png, properties: [:]))
+        let items = (1...3).map { id -> ClipView in
+            let path = dir.appendingPathComponent("img-\(id).png").path
+            FileManager.default.createFile(atPath: path, contents: png)
+            return ClipView(
+                id: id, kind: .image, preview: "PNG image", sourceApp: "Discord", createdMs: 0, pinned: false,
+                imagePath: path, files: [], rich: false)
+        }
+        let bridge = MockBridge()
+        let sampler = Sampler()
+        let app = AppModel(bridge: bridge, sampler: sampler)
+        var vm = try fixture("idle")
+        vm.clipboard.items = items
+        app.apply(vm)
+        var copied = false
+        // The controller's own panel; `copied` stands in for its close and ⌘V.
+        let window = KeyPanel(
+            contentRect: NSRect(origin: CGPoint(x: 200, y: 200), size: ClipboardPopupView.size),
+            styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(
+            rootView: ClipboardPopupView(
+                model: app, panel: PanelState(app: app), copied: { copied = true }, close: {}))
+        window.makeKeyAndOrderFront(nil)
+        defer {
+            window.contentView = nil
+            window.close()
+        }
+        spin(0.5)  // the thumbnails load
+        if !window.isKeyWindow {
+            let why = "the test window never became key"
+            if ProcessInfo.processInfo.environment["CI"] != nil { return XCTFail(why) }
+            throw XCTSkip(why)
+        }
+        window.makeFirstResponder(nil)  // the search lost the focus
+        func key(_ chars: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) throws {
+            window.sendEvent(
+                try XCTUnwrap(
+                    NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                        windowNumber: window.windowNumber, context: nil, characters: chars,
+                        charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)))
+            spin(0.3)
+        }
+        try key(String(UnicodeScalar(NSDownArrowFunctionKey)!), 125, [.numericPad, .function])
+        XCTAssertTrue(window.firstResponder is NSTextView, "the search has the keys again")
+        try key("\r", 36)
+        XCTAssertEqual(sampler.calls, 0, "Return opened the colour picker")
+        let copies = bridge.sentObjects.filter { $0["cmd"] as? String == "clip_copy" }
+        XCTAssertEqual(copies.map { $0["id"] as? Int }, [2])
+        XCTAssertTrue(copied)
+    }
 }

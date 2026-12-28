@@ -2034,6 +2034,17 @@ what was Settings › Day, first in the section: two sections overlapped,
   (`clipboard::normalize_shortcut`), else the default. Unit tests and an
   off-screen render only; the hot key, the panel and the paste have not been
   tried in the running app.
+  **Return opened the colour picker** (reported Dec 2026, ⇧⌘V ↓ Return
+  over images from Discord; a `#26272D` from Discord in the history is the
+  picker's result): when the search did not hold the focus, ↓ moved
+  SwiftUI's focus to the first `.keyFocus` control, the eyedropper, and
+  Return pressed it. Reproduced in a test only by keeping the search
+  from taking the focus; why it lost it in the running app is not known.
+  Now the window sets `\.panelKeysOff` (no control takes the focus there)
+  and `KeyPanel.keyDown` gives a key nothing took back to the search, so
+  ↓ and Return pick wherever the focus was
+  (`testDownAndReturnWithTheFocusOffTheSearchPastesNotThePicker`). Tab no
+  longer walks the window's buttons. Not yet tried in the running app.
   The window is drawn like the open panel (Dec 2026, it was always dark
   and solid): the theme, the accent and Solid or Liquid Glass, through the
   panel's own `PanelFill` and `Theme.scheme`. Off-screen render only.

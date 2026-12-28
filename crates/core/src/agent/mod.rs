@@ -1,5 +1,6 @@
 //! Sessions and approvals for coding agents, driven by Claude Code hook payloads.
 
+pub mod activity;
 pub mod connector;
 #[cfg(test)]
 mod connector_tests;
@@ -202,6 +203,9 @@ pub enum Decision {
 pub struct AgentConfig {
     pub enabled: bool,
     pub approval_timeout_secs: u64,
+    /// A thin ring round the approval dot that drains to the request's
+    /// expiry. Off by default.
+    pub approval_ring: bool,
     /// A session that is shown as working but has sent no hook event for this
     /// long is shown as idle: it is most likely waiting on a long tool or on
     /// the user, and `Stop` never came (idle compaction, a sleeping Mac).
@@ -235,7 +239,25 @@ pub struct AgentConfig {
     /// Antigravity's limits are read from its own local process (Connect in
     /// Settings › Agents). Off by default.
     pub antigravity_usage: bool,
+    /// What estimated costs are shown in (Agents › Usage).
+    pub currency: Currency,
+    /// Baht to one US dollar, set by the user (no rate is fetched);
+    /// [`MIN_THB_PER_USD`] to [`MAX_THB_PER_USD`].
+    pub thb_per_usd: u32,
 }
+
+/// What estimated costs are shown in. Prices are in dollars; baht is
+/// dollars times the user's own rate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Currency {
+    #[default]
+    Usd,
+    Thb,
+}
+
+pub const MIN_THB_PER_USD: u32 = 10;
+pub const MAX_THB_PER_USD: u32 = 100;
 
 /// A Claude.ai account the user added (Settings › Agents).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -284,6 +306,7 @@ impl Default for AgentConfig {
         AgentConfig {
             enabled: true,
             approval_timeout_secs: 120,
+            approval_ring: false,
             session_ttl_secs: 1800,
             session_keep_secs: 12 * 3600,
             auto_allow_tools: Vec::new(),
@@ -297,6 +320,8 @@ impl Default for AgentConfig {
             oauth_usage: false,
             codex_usage: false,
             antigravity_usage: false,
+            currency: Currency::Usd,
+            thb_per_usd: 33,
         }
     }
 }
@@ -340,6 +365,7 @@ fn clamp_cfg(mut cfg: AgentConfig) -> AgentConfig {
         .approval_timeout_secs
         .clamp(MIN_APPROVAL_TIMEOUT_SECS, MAX_APPROVAL_TIMEOUT_SECS);
     cfg.session_keep_secs = cfg.session_keep_secs.max(cfg.session_ttl_secs);
+    cfg.thb_per_usd = cfg.thb_per_usd.clamp(MIN_THB_PER_USD, MAX_THB_PER_USD);
     let mut accounts: Vec<WebAccount> = Vec::new();
     for a in cfg.web_accounts {
         if valid_web_id(&a.id)

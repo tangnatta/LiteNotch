@@ -163,14 +163,14 @@ struct ClipPreview: View {
         VStack(spacing: NSpace.s) {
             HStack(spacing: NSpace.s) {
                 BackButton(action: close)
-                VText(caption).nfont(.body).foregroundStyle(NT.text2).lineLimit(1).truncationMode(.middle)
-                    .frame(maxWidth: .infinity)
+                VText(caption).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1).truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 TextPill(
                     title: "Copy", tint: NT.onAccent, background: NT.accent, height: NControl.regular, weight: .semibold,
                     action: copy)
             }
             ZStack {
-                RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous).fill(NT.fill)
+                squircle(NB.radiusTile).fill(NB.tile)
                 ClipThumb(source: source, size: 120, radius: 8, px: Thumbnails.previewPixels, fit: true)
                     .padding(NSpace.m)
             }

@@ -19,6 +19,16 @@ enum NT {
     /// The accent for text and icons: on the light panel a pale accent
     /// (the default orange is one) is darkened until it reads.
     private(set) static var accentText = accentForeground(AppearanceConfig.defaultAccent)
+    /// A 1 pt edge on accent fills, on the light panel, when the accent is
+    /// too pale there (under 3:1) for the shape to be seen; clear otherwise.
+    private(set) static var accentEdge = accentOutline(AppearanceConfig.defaultAccent)
+    /// Behind a Settings row that a search result opened, so the eye lands on it.
+    static var foundWash: Color { accent.opacity(0.18) }
+    /// System Settings › Accessibility. Tests replace them.
+    static var increaseContrast: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
+    static var differentiateWithoutColor: () -> Bool = {
+        NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor
+    }
 
     /// Sets the accent from a settings string: a colour, `system` (the
     /// operating system's accent, as it is now) or `mono`; an invalid one
@@ -33,6 +43,7 @@ enum NT {
             // The primary text colour of each scheme, and its opposite on it.
             accent = text1
             accentText = text1
+            accentEdge = .clear
             onAccent = dynamic(dark: .black, light: .white)
             return true
         case .system: hex = systemAccent().flatMap(ColorMath.normalize) ?? AppearanceConfig.defaultAccent
@@ -44,26 +55,24 @@ enum NT {
         let dark = ColorMath.parse(hex).map { ColorMath.prefersDarkText(on: $0) } ?? true
         onAccent = dark ? .black : .white
         accentText = accentForeground(hex)
+        accentEdge = accentOutline(hex)
         return true
     }
 
+    /// The accent mixed toward white (dark) or black (light) until it reads
+    /// at 4.5:1 on the hardest surface of that scheme: a control on the panel.
     private static func accentForeground(_ hex: String) -> Color {
         let c = ColorMath.parse(hex) ?? ColorMath.RGB(r: 1, g: 0.62, b: 0.04)
-        let base = NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1)
-        // Darken toward black until the colour has at least 4.5:1 contrast
-        // with the light panel (WCAG AA for text).
-        var light = base
-        for step in stride(from: 0.0, through: 0.8, by: 0.05) {
-            let k = 1 - step
-            light = NSColor(srgbRed: c.r * k, green: c.g * k, blue: c.b * k, alpha: 1)
-            if ColorMath.contrast(
-                ColorMath.RGB(r: c.r * k, g: c.g * k, b: c.b * k),
-                ColorMath.RGB(r: 0.965, g: 0.965, b: 0.965)) >= 4.5
-            {
-                break
-            }
-        }
-        return dynamic(dark: base, light: light)
+        func ns(_ c: ColorMath.RGB) -> NSColor { NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1) }
+        return dynamic(
+            dark: ns(ColorMath.readable(c, on: NB.darkControlRGB)),
+            light: ns(ColorMath.readable(c, on: NB.lightControlRGB)))
+    }
+
+    private static func accentOutline(_ hex: String) -> Color {
+        let c = ColorMath.parse(hex) ?? ColorMath.RGB(r: 1, g: 0.62, b: 0.04)
+        let pale = ColorMath.contrast(c, NB.lightPanelRGB) < 3
+        return dynamic(dark: .clear, light: pale ? NSColor(white: 0, alpha: 0.25) : .clear)
     }
 
     static func color(_ hex: String) -> Color {
@@ -71,7 +80,13 @@ enum NT {
         return Color(.sRGB, red: c.r, green: c.g, blue: c.b, opacity: 1)
     }
 
-    static let allow = Color(red: 0.20, green: 0.80, blue: 0.40)
+    /// The Allow button's fill, under black text, in both schemes.
+    static let allowFill = Color(red: 0.20, green: 0.80, blue: 0.40)
+    /// Green for marks, gauges and glyphs; darker on the light panel.
+    static let allow = dynamic(dark: rgb(0x33CC66), light: rgb(0x1B7F3F))
+    /// Amber for gauge rings: the light `warning` is made for text and
+    /// reads brown on a ring.
+    static let warningFill = dynamic(dark: rgb(0xFFB840), light: rgb(0xB45F00))
     static let deny = dynamic(
         dark: NSColor(srgbRed: denyRGB.dark.r, green: denyRGB.dark.g, blue: denyRGB.dark.b, alpha: 1),
         light: NSColor(srgbRed: denyRGB.light.r, green: denyRGB.light.g, blue: denyRGB.light.b, alpha: 1))
@@ -88,7 +103,7 @@ enum NT {
     /// Over-time and destructive text; `denyRGB` is what the test checks.
     static let denyRGB = (
         dark: ColorMath.RGB(r: 1.0, g: 0.40, b: 0.36),
-        light: ColorMath.RGB(r: 0.80, g: 0.13, b: 0.10)
+        light: ColorMath.RGB(r: 0.66, g: 0.10, b: 0.08)
     )
 
     /// Primary text: titles, values.
@@ -105,6 +120,9 @@ enum NT {
         case .antigravity: return Color(nsColor: .systemBlue)
         }
     }
+    /// The parts of a chart that are not the one pointed at or picked: far
+    /// enough back to read the chosen series, still there as context.
+    static let chartDim: Double = 0.25
     /// A takeaway's tone on a `StatusTag`: green for good news, blue for an
     /// invitation; darker on the light panel to read there (4.5:1).
     static let cheer = dynamic(dark: rgb(0x30D158), light: rgb(0x0B6B2B))
@@ -120,6 +138,7 @@ enum NT {
         case .wander: return levelFull
         case .breaks: hex = 0x66D4CF
         case .water: hex = 0x40C8E0
+        case .stretch: hex = 0xFFB340
         case .decisions: hex = 0xBF5AF2
         case .switches: hex = 0x7D7AFF
         case .run: hex = 0xFF9F0A
@@ -152,6 +171,18 @@ enum NT {
     /// Tint of Liquid Glass in the dark scheme only (`PanelFill`): untinted
     /// dark glass let a bright window behind wash out the panel's text.
     static let glassDarkTint = Color(white: 0.08).opacity(0.4)
+    /// Its light twin: untinted light glass over a dark desktop read grey
+    /// and let dark text behind show through the tab bar (Dec 2026).
+    static let glassLightTint = Color.white.opacity(0.15)
+    /// Stars, words and handles drawn on a sky picture (`DayHoursPicker`),
+    /// which is opaque and so the same in both schemes.
+    static let skyInk = Color.white
+    /// A dune on that sky; two overlap under the words so they read on day blue.
+    static let skyShade = Color.black.opacity(0.25)
+    /// Knob of a switched-on toggle: white on any accent, as macOS draws it
+    /// (it was `onAccent`, black on orange); `onAccent` only for mono, whose
+    /// accent is white in the dark scheme.
+    static var knobOn: Color { accentHex == "mono" ? onAccent : .white }
     /// Knob of a switched-off toggle.
     static let knob = dynamic(dark: NSColor(white: 1, alpha: 0.85), light: .white)
 
@@ -159,9 +190,17 @@ enum NT {
     /// approval detail) and a control or row (fields, hover fills, tiles).
     static let radiusContainer: CGFloat = 14
     static let radiusControl: CGFloat = 8
+    /// The corners of a chart bar: a control's 8 would round a thin one away.
+    static let radiusBar: CGFloat = 3
+    /// The second activity sharing the closed notch.
+    static let secondaryDim: Double = 0.7
+    /// The unfilled part of a progress ring.
+    static let ringTrack: Double = 0.2
     /// Opacity of a control or row that cannot be used right now (was
     /// 0.35, 0.4 or 0.5 by screen).
     static let disabledOpacity: Double = 0.4
+    /// Home's tiles while edited: live but dimmed, as macOS widgets are.
+    static let editDimmed: Double = 0.6
 
     /// The neutral tokens as grey levels with alpha, per scheme. The colours
     /// are built from this table and the contrast test reads it.
@@ -184,7 +223,20 @@ enum NT {
             case (.hairline, true): return (1, 0.12)
             case (.hairline, false): return (0, 0.10)
             case (.panel, true): return (0, 1)
-            case (.panel, false): return (0.965, 1)
+            case (.panel, false): return (0.949, 1)
+            }
+        }
+
+        /// With Increase Contrast: quiet text reads as secondary, and the
+        /// fills and lines that separate things are twice as strong.
+        func increased(dark: Bool) -> (white: Double, alpha: Double) {
+            switch self {
+            case .text3: return Tone.text2.value(dark: dark)
+            case .text2: return (dark ? 1 : 0, 0.86)
+            case .fill, .fillHi, .hairline:
+                let v = value(dark: dark)
+                return (v.white, v.alpha * 2)
+            default: return value(dark: dark)
             }
         }
 
@@ -196,11 +248,12 @@ enum NT {
     }
 
     private static func dynamic(_ t: Tone) -> Color {
-        let d = t.value(dark: true)
-        let l = t.value(dark: false)
-        return dynamic(
-            dark: NSColor(srgbRed: d.white, green: d.white, blue: d.white, alpha: d.alpha),
-            light: NSColor(srgbRed: l.white, green: l.white, blue: l.white, alpha: l.alpha))
+        Color(
+            nsColor: NSColor(name: nil) { a in
+                let dark = a.bestMatch(from: [.darkAqua, .aqua]) != .aqua
+                let v = increaseContrast() ? t.increased(dark: dark) : t.value(dark: dark)
+                return NSColor(srgbRed: v.white, green: v.white, blue: v.white, alpha: v.alpha)
+            })
     }
 
     private static func dynamic(dark: NSColor, light: NSColor) -> Color {
@@ -251,7 +304,7 @@ extension AppearanceConfig {
 // MARK: - Environment
 
 private struct SnapshotKey: EnvironmentKey { static let defaultValue = false }
-private struct ClockOffsetKey: EnvironmentKey { static let defaultValue = 0 }
+private struct ClockKey: EnvironmentKey { static let defaultValue = NotchClock() }
 private struct DayIconsKey: EnvironmentKey { static let defaultValue = DayIcons.sun }
 private struct MarqueeShiftKey: EnvironmentKey { static let defaultValue = 0 }
 private struct KeyboardRequestKey: EnvironmentKey {
@@ -267,10 +320,10 @@ extension EnvironmentValues {
         get { self[SnapshotKey.self] }
         set { self[SnapshotKey.self] = newValue }
     }
-    /// Added to the wall clock; lets snapshots pin "now" to the fixtures' time.
-    var clockOffsetMs: Int {
-        get { self[ClockOffsetKey.self] }
-        set { self[ClockOffsetKey.self] = newValue }
+    /// What views read as "now"; snapshots pin it to the fixtures' time.
+    var clock: NotchClock {
+        get { self[ClockKey.self] }
+        set { self[ClockKey.self] = newValue }
     }
     /// How many leading words a scrolling title has moved past, for
     /// snapshots only: the README's previews step it per frame so a long
@@ -297,24 +350,30 @@ extension EnvironmentValues {
     }
 }
 
-func nowMs(_ date: Date, offset: Int) -> Int {
-    Int(date.timeIntervalSince1970 * 1000) + offset
+/// The wall clock, or one instant held still: an offset alone let the time a
+/// render took show up as "1m ago" in one run and "2m ago" in the next.
+struct NotchClock {
+    var frozenMs: Int?
+
+    func ms(_ date: Date = Date()) -> Int {
+        frozenMs ?? Int(date.timeIntervalSince1970 * 1000)
+    }
 }
 
 /// A view that re-renders once a second, and only while it is on screen.
 /// Idle notch = no instance exists = zero wakeups.
 struct EverySecond<Content: View>: View {
     @Environment(\.isSnapshot) private var snapshot
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
     var interval: TimeInterval = 1
     @ViewBuilder var content: (_ nowMs: Int) -> Content
 
     var body: some View {
         if snapshot {
-            content(nowMs(Date(), offset: offset))
+            content(clock.ms())
         } else {
             TimelineView(.periodic(from: .now, by: interval)) { ctx in
-                content(nowMs(ctx.date, offset: offset))
+                content(clock.ms(ctx.date))
             }
         }
     }
@@ -331,9 +390,12 @@ struct NotchScroll<Content: View>: View {
             // scroll view: proposed the panel's height, a long page squeezed
             // its rows on top of each other.
             VStack(spacing: 0) { content }
+                .padding(.bottom, NB.scrollFade)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // `minHeight: 0`: without it a tall page was centred and cut at both ends.
+                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
                 .clipped()
+                .mask(fade)
         } else {
             // The content shapes make the gaps between rows, and the space
             // below a short list, part of the scroll view for the pointer:
@@ -342,7 +404,19 @@ struct NotchScroll<Content: View>: View {
                 content.frame(maxWidth: .infinity, alignment: .topLeading)
                     .contentShape(Rectangle())
             }
+            // A margin, not padding, so `scrollTo` stops above the fade.
+            .contentMargins(.bottom, NB.scrollFade, for: .scrollContent)
             .contentShape(Rectangle())
+            .mask(fade)
+        }
+    }
+
+    /// The last row fades out instead of being cut through its letters.
+    private var fade: some View {
+        VStack(spacing: 0) {
+            Color.black
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: NB.scrollFade)
         }
     }
 }
@@ -462,28 +536,40 @@ enum NType: CaseIterable {
     /// A hero number in a card half as wide (two gauges side by side).
     case heroSmall
     case heroSmallUnit
+    /// Code in an agent's reply (blocks and inline), monospaced at caption size.
+    case code
+    /// The line being sung in the lyrics view.
+    case lyric
+    /// The other lines of the lyrics view.
+    case lyricDim
+
+    /// A sung word's extra weight: a stroke in percent of the font size,
+    /// negative so it fills too. A heavier font would change the advances.
+    static let lyricSungStroke: CGFloat = -3
 
     var size: CGFloat {
         switch self {
-        case .caption, .captionStrong: return 10.5
+        case .caption, .captionStrong, .code: return 10.5
         case .body, .bodyMedium, .emphasis: return 12
         case .title: return 13.5
         case .heading: return 17
-        case .display: return 26
+        case .display: return 30
         case .badge: return 9
         case .wing: return 12
         case .hero: return 52
         case .heroUnit: return 26
         case .heroSmall: return 36
         case .heroSmallUnit: return 18
+        case .lyric: return 15
+        case .lyricDim: return 13
         }
     }
 
     var weight: Font.Weight {
         switch self {
-        case .caption, .body: return .regular
+        case .caption, .body, .code, .lyricDim: return .regular
         case .bodyMedium: return .medium
-        case .captionStrong, .emphasis, .title, .heading, .display, .wing: return .semibold
+        case .captionStrong, .emphasis, .title, .heading, .display, .wing, .lyric: return .semibold
         case .badge: return .bold
         case .hero, .heroUnit, .heroSmall, .heroSmallUnit: return .light
         }
@@ -493,9 +579,101 @@ enum NType: CaseIterable {
         let f = Font.system(size: size, weight: weight)
         switch self {
         case .display, .badge, .wing, .hero, .heroSmall: return f.monospacedDigit()
+        case .code: return .system(size: size, weight: weight, design: .monospaced)
         default: return f
         }
     }
+}
+
+/// Direction B, "Cards on black" (chosen Dec 2026): opaque greys on a black
+/// panel instead of white at low alpha, so tiles and controls read the same
+/// over any wallpaper and under glass. Dark values are the design's exact
+/// colours; the light scheme keeps the old neutral look until every page
+/// moves to B. Being adopted page by page: the tab bar first.
+enum NB {
+    /// Height of the fade at the foot of every `NotchScroll`, and the space
+    /// under its content so the last row can be scrolled clear of it.
+    static let scrollFade: CGFloat = NSpace.xl
+    private static func grey(_ hex: Int) -> NSColor {
+        NSColor(
+            srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+    /// `hiDark` / `hiLight` replace the colour with Increase Contrast on.
+    private static func dynamic(_ dark: Int, light: NSColor, hiDark: Int? = nil, hiLight: NSColor? = nil) -> Color {
+        Color(
+            nsColor: NSColor(name: nil) { a in
+                let hi = NT.increaseContrast()
+                return a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                    ? grey(hi ? hiDark ?? dark : dark) : (hi ? hiLight ?? light : light)
+            })
+    }
+    /// The hardest surfaces accent text sits on, and the light panel, as
+    /// numbers: a control on the panel in each scheme.
+    static let darkControlRGB = ColorMath.parse("#2C2C2E")!
+    static let lightPanelRGB = ColorMath.parse("#F2F2F4")!
+    static let lightControlRGB = ColorMath.over(ColorMath.RGB(r: 0, g: 0, b: 0), alpha: 0.10, lightPanelRGB)
+    /// The open panel.
+    static let panel = dynamic(0x000000, light: grey(0xF2F2F4))
+    /// A tile or popover on the panel. Under light glass a translucent
+    /// white (`setGlass`): an opaque white slab on the glass read as pasted
+    /// on (Dec 2026). Dark keeps its grey either way.
+    private(set) static var tile = solidTile
+    private static let solidTile = dynamic(0x1C1C1E, light: .white)
+    private static let glassTile = dynamic(0x1C1C1E, light: NSColor(white: 1, alpha: 0.3))
+    /// Set with the accent from each view model: whether the panel is glass.
+    static func setGlass(_ on: Bool) { tile = on ? glassTile : solidTile }
+    /// The hairline round a light tile (`tileBackground`); none on black.
+    static let edge = Color(
+        nsColor: NSColor(name: nil) { a in
+            a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? .clear : NSColor(white: 0, alpha: NT.increaseContrast() ? 0.3 : 0.08)
+        })
+    /// A control on a tile, a selected tab, a hovered row; also the hairline.
+    static let control = dynamic(
+        0x2C2C2E, light: NSColor(white: 0, alpha: 0.10), hiDark: 0x48484A, hiLight: NSColor(white: 0, alpha: 0.18))
+    /// The selected segment, a strong outline.
+    static let border = dynamic(
+        0x48484A, light: NSColor(white: 0, alpha: 0.18), hiDark: 0x6E6E73, hiLight: NSColor(white: 0, alpha: 0.35))
+    static let text1 = dynamic(0xFFFFFF, light: NSColor(white: 0.07, alpha: 1))
+    static let text2 = dynamic(
+        0xB8B8BD, light: NSColor(white: 0, alpha: 0.72), hiDark: 0xDCDCE0, hiLight: NSColor(white: 0, alpha: 0.86))
+    static let text3 = dynamic(
+        0x94949A, light: NSColor(white: 0, alpha: 0.58), hiDark: 0xB8B8BD, hiLight: NSColor(white: 0, alpha: 0.72))
+
+    /// Radii, all drawn with `.continuous` corners (the Mac's squircle).
+    static let radiusTile: CGFloat = 16
+    static let radiusPopover: CGFloat = 12
+    /// A popover's shadow, so it reads as above the page it covers (the
+    /// "more" menu over Home's big card had no edge, Dec 2026 review).
+    static let popoverShadow = Color.black.opacity(0.35)
+    static let popoverShadowRadius: CGFloat = 12
+    static let radiusCell: CGFloat = 10
+    static let radiusButton: CGFloat = 8
+    /// The keyboard's ring (accent) round the focused control and the row
+    /// the arrow keys are on: 2 pt, so it reads on the accent-filled pills too.
+    static let focusRing: CGFloat = 2
+    /// A Settings panel: a group of rows on the tile colour.
+    static let radiusPanel: CGFloat = 12
+
+    /// Settings' sidebar: 150 pt wide, 28 pt rows, 15 pt icons (the
+    /// mockup's; the old 132 pt column with 11 pt icons read cramped).
+    static let sidebarWidth: CGFloat = 150
+    static let sidebarRow: CGFloat = 28
+    static let sidebarGlyph: CGFloat = 15
+
+    /// A tab-bar button: 26 pt square, the "more" grid 24 wide.
+    static let barButton: CGFloat = 26
+    static let barMoreWidth: CGFloat = 24
+    /// A row in the "more" popover.
+    static let menuRow: CGFloat = 32
+    /// Each icon in the bar and the popover.
+    static let barGlyph: CGFloat = 13
+}
+
+/// A rounded box with the Mac's continuous corners.
+func squircle(_ radius: CGFloat) -> RoundedRectangle {
+    RoundedRectangle(cornerRadius: radius, style: .continuous)
 }
 
 /// The spacing scale for stacks and padding in the panel, the toast and
@@ -521,22 +699,63 @@ enum NControl {
     static let small: CGFloat = 22
     static let regular: CGFloat = 24
     static let decision: CGFloat = 34
+    /// A right-aligned value (`100%`) after a slider, so the sliders line up (the volume mixer's rows).
+    static let valueColumn: CGFloat = 32
 }
 
 /// Three motions for the whole shell, each off when the user asks macOS to
 /// reduce motion (`nil` means no animation): fast for hover, toggles and
 /// tab changes; base for things that slide or scroll into place; spring
 /// for the notch opening and closing. Was eight durations from 0.12 to
-/// 0.3 s. The float of a Drink or Stretch label (1.1 s) is an effect of
-/// its own and keeps its time.
+/// 0.3 s. The float of a Drink or Stretch label and the water's rise are
+/// effects of their own, with their own times.
 enum NMotion {
     static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     static var fast: Animation? { reduced ? nil : .easeOut(duration: 0.15) }
     static var base: Animation? { reduced ? nil : .snappy(duration: 0.25) }
     static var spring: Animation? { reduced ? nil : NotchPresentation.spring }
+    /// The lyrics moving to the next line: one eased glide, no bounce, run by
+    /// Core Animation (`LyricsStackNSView`). Under Reduce Motion the list
+    /// jumps and only the colours cross-fade (`fadeSecs`).
+    static let lyricSecs: CFTimeInterval = 0.4
+    static let lyricCurve = CAMediaTimingFunction(name: .default)
+    static let fadeSecs: CFTimeInterval = 0.2
+    /// The "+200 ml" label rising from a gauge's button.
+    static let floatSecs = 1.1
+    static var float: Animation? { reduced ? nil : .easeOut(duration: floatSecs) }
+    /// The water rising after a tap (Core Animation).
+    static let riseSecs: CFTimeInterval = 0.6
     /// A chart's bars rising from the baseline, once, left to right.
     static func grow(_ index: Int) -> Animation? {
         reduced ? nil : .timingCurve(0.2, 0.9, 0.2, 1, duration: 0.45).delay(0.025 * Double(index))
+    }
+}
+
+/// `NMotion.reduced`, published: the Core Animation views stop or start as
+/// soon as the user changes Reduce Motion, from the system's notification.
+final class ReduceMotion: ObservableObject {
+    /// Replaced only by tests.
+    static var shared = ReduceMotion()
+    @Published private(set) var on: Bool
+    private var observer: NSObjectProtocol?
+    private let center: NotificationCenter
+
+    init(
+        center: NotificationCenter = NSWorkspace.shared.notificationCenter,
+        read: @escaping () -> Bool = { NMotion.reduced }
+    ) {
+        self.center = center
+        on = read()
+        observer = center.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            let now = read()
+            if now != self?.on { self?.on = now }
+        }
+    }
+
+    deinit {
+        if let observer { center.removeObserver(observer) }
     }
 }
 
@@ -549,10 +768,8 @@ enum NPanel {
     static let leadCardGap: CGFloat = NSpace.l
     /// Space under a tab's content, the approval's included (it used 18).
     static let bottomInset: CGFloat = 20
-    /// Text on a wellness card, whose bars run to the edges under it.
+    /// Inside a wide wellness card.
     static let insightInset = EdgeInsets(top: 11, leading: 14, bottom: 8, trailing: 12)
-    /// The bars at such a card's foot.
-    static let insightChartHeight: CGFloat = 70
     /// A quarter of the 552 pt content less the three gaps.
     static let smallCardWidth: CGFloat = 129
     /// Wellness › All numbers: the list of topics.
@@ -577,6 +794,19 @@ enum NGlyph {
 extension View {
     func nfont(_ t: NType) -> some View { font(t.font) }
 
+    /// Disabled, and dimmed to say so.
+    func dimmedWhenDisabled(_ off: Bool) -> some View {
+        disabled(off).opacity(off ? NT.disabledOpacity : 1)
+    }
+
+    /// Filled while selected or on (tab bar, sidebars, more), outlined
+    /// otherwise; symbols with no filled form stay as they are.
+    func activeSymbol(_ on: Bool) -> some View { symbolVariant(on ? .fill : .none) }
+
+    /// Hierarchical shading for the larger icons on cards and tiles; the
+    /// closed notch's small icons stay monochrome for legibility.
+    func cardSymbol() -> some View { symbolRenderingMode(.hierarchical) }
+
     /// A symbol's size and weight.
     func glyph(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> some View {
         font(.system(size: size, weight: weight))
@@ -585,6 +815,75 @@ extension View {
     /// A subtle fill under the pointer for a clickable row. The fill reaches
     /// `inset` past the row's edges so text stays aligned with its header.
     func rowHover(inset: CGFloat = 6) -> some View { modifier(RowHover(inset: inset)) }
+}
+
+extension View {
+    /// The row ↑ ↓ are on (`PanelState.listSelection`, or the clipboard
+    /// pop-up's pick): the `NB.control` fill, the same in the panel and the
+    /// pop-up (an accent ring in the panel looked unlike the pop-up's fill);
+    /// a red ring while ⌫ waits for its second press.
+    func keySelected(_ on: Bool, armed: Bool = false, inset: CGFloat = 6) -> some View {
+        background(
+            squircle(NB.radiusButton).fill(on ? NB.control : Color.clear)
+                .padding(.horizontal, -inset)
+                .allowsHitTesting(false)
+        )
+        .overlay(
+            squircle(NB.radiusButton)
+                .strokeBorder(NT.deny, lineWidth: NB.focusRing)
+                .padding(.horizontal, -inset)
+                .opacity(on && armed ? 1 : 0)
+                .allowsHitTesting(false))
+    }
+
+    /// Puts a control in Tab's loop with the accent ring, and Space/Return
+    /// press it. Off under `\.panelKeysOff` (an approval: no key decides one).
+    func keyFocus<S: InsettableShape>(_ shape: S, action: @escaping () -> Void) -> some View {
+        modifier(KeyFocus(shape: shape, action: action))
+    }
+}
+
+extension EnvironmentValues {
+    /// True inside an approval or question: its controls take no keyboard focus.
+    @Entry var panelKeysOff = false
+}
+
+/// Whether a control that just took focus draws the ring: only when a key
+/// moved focus there. A click focuses the control too, and its ring then
+/// stood around Next until the view was rebuilt (reported, Dec 2026).
+enum FocusRing {
+    static func shows(focused: Bool, by event: NSEvent.EventType?) -> Bool {
+        focused && event == .keyDown
+    }
+}
+
+private struct KeyFocus<S: InsettableShape>: ViewModifier {
+    let shape: S
+    let action: () -> Void
+    @FocusState private var focused: Bool
+    @State private var ring = false
+    @Environment(\.panelKeysOff) private var off
+    @Environment(\.isEnabled) private var enabled
+
+    func body(content: Content) -> some View {
+        if off {
+            content
+        } else {
+            content
+                .focusable(enabled)
+                .focused($focused)
+                .focusEffectDisabled()
+                .onChange(of: focused) { _, f in ring = FocusRing.shows(focused: f, by: NSApp.currentEvent?.type) }
+                .overlay(
+                    shape.strokeBorder(NT.accent, lineWidth: NB.focusRing).opacity(ring ? 1 : 0)
+                        .allowsHitTesting(false)
+                )
+                .onKeyPress(keys: [.space, .return]) { _ in
+                    action()
+                    return .handled
+                }
+        }
+    }
 }
 
 private struct RowHover: ViewModifier {
@@ -602,20 +901,54 @@ private struct RowHover: ViewModifier {
     }
 }
 
-/// Fill shown under a control while the pointer is on it.
+/// What shows over a control under the pointer, and while it is held: the
+/// text colour at a tenth, so it is seen on accent fills and in both schemes.
+enum NPress {
+    static let hover: Double = 0.10
+    static let pressed: Double = 0.18
+    static let scale: CGFloat = 0.97
+}
+
 private struct ControlHover<S: Shape>: ViewModifier {
     let shape: S
+    var pressed = false
     @State private var hover = false
+    @Environment(\.isEnabled) private var enabled
 
     func body(content: Content) -> some View {
         content
-            .overlay(shape.fill(hover ? NT.fill : Color.clear).allowsHitTesting(false))
+            .overlay(
+                shape.fill(NT.text1.opacity(!enabled ? 0 : pressed ? NPress.pressed : hover ? NPress.hover : 0))
+                    .allowsHitTesting(false)
+            )
+            .scaleEffect(pressed && !NMotion.reduced ? NPress.scale : 1)
             .onHover { h in withAnimation(NMotion.fast) { hover = h } }
     }
 }
 
+/// The one button look: hover and pressed over the control's own shape.
+/// Unlike `.plain` it does not dim a disabled label; the control does.
+struct NotchButtonStyle<S: Shape>: ButtonStyle {
+    let shape: S
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.modifier(ControlHover(shape: shape, pressed: configuration.isPressed))
+    }
+}
+
 extension View {
+    /// Hover only, for what is not a `Button`'s label.
     func controlHover<S: Shape>(_ shape: S) -> some View { modifier(ControlHover(shape: shape)) }
+
+    /// The edge of an accent fill that would otherwise be lost on the light
+    /// panel (`NT.accentEdge`).
+    func accentEdged<S: InsettableShape>(_ shape: S, _ on: Bool = true) -> some View {
+        overlay(shape.strokeBorder(on ? NT.accentEdge : Color.clear, lineWidth: 1).allowsHitTesting(false))
+    }
+
+    /// A tile's background, with its hairline on the light panel.
+    func tileBackground<S: InsettableShape>(_ shape: S, _ fill: Color = NB.tile) -> some View {
+        background(shape.fill(fill).overlay(shape.strokeBorder(fill == .clear ? .clear : NB.edge, lineWidth: 1)))
+    }
 }
 
 // MARK: - Controls
@@ -630,14 +963,15 @@ struct NotchToggle: View {
             isOn.toggle()
         } label: {
             ZStack(alignment: isOn ? .trailing : .leading) {
-                Capsule().fill(isOn ? NT.accent : NT.fillHi)
-                Circle().fill(isOn ? NT.onAccent : NT.knob)
+                Capsule().fill(isOn ? NT.accent : NT.fillHi).accentEdged(Capsule(), isOn)
+                Circle().fill(isOn ? NT.knobOn : NT.knob)
                     .padding(NSpace.xxs)
             }
             .frame(width: 30, height: 18)
             .animation(NMotion.fast, value: isOn)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NotchButtonStyle(shape: Capsule()))
+        .keyFocus(Capsule()) { isOn.toggle() }
         .accessibilityLabel(Text(verbatim: label))
         .accessibilityValue(Text(verbatim: isOn ? "On" : "Off"))
         .accessibilityAddTraits(.isToggle)
@@ -854,12 +1188,19 @@ struct StatusTag: View {
 
     let title: String
     var tone: Tone = .neutral
+    var symbol: String?
 
     var body: some View {
-        Text(verbatim: title).nfont(.captionStrong).foregroundStyle(foreground)
-            .padding(.horizontal, NSpace.s).frame(height: 17)
-            .background(background, in: Capsule())
-            .overlay { if tone == .accentOutline { Capsule().stroke(NT.accent, lineWidth: 1) } }
+        HStack(spacing: NSpace.xxs) {
+            if let symbol { Image(systemName: symbol).glyph(NGlyph.tiny).scaleEffect(symbol == "circle.fill" ? 0.6 : 1) }
+            Text(verbatim: title).nfont(.captionStrong)
+        }
+        .foregroundStyle(foreground)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: title))
+        .padding(.horizontal, NSpace.s).frame(height: 17)
+        .background(background, in: Capsule())
+        .overlay { if tone == .accentOutline { Capsule().stroke(NT.accentText, lineWidth: 1) } }
     }
 
     private var foreground: Color {
@@ -876,8 +1217,8 @@ struct StatusTag: View {
 
     private var background: Color {
         switch tone {
-        case .neutral: return NT.fill
-        case .strong: return NT.fillHi
+        case .neutral: return NB.control
+        case .strong: return NB.border
         case .accent: return NT.accent
         case .accentOutline: return .clear
         case .warning: return NT.warning.opacity(0.16)
@@ -905,6 +1246,8 @@ struct IconButton: View {
     var tint: Color = NT.text2
     var frame: CGFloat = 28
     var help: String?
+    /// A toggle that is on: a filled circle, so colour is not the only sign.
+    var selected = false
     let action: () -> Void
 
     var body: some View {
@@ -914,10 +1257,12 @@ struct IconButton: View {
                 .glyph(size)
                 .foregroundStyle(tint)
                 .frame(width: side, height: side)
+                .background(selected ? NB.control : Color.clear, in: Circle())
                 .contentShape(Rectangle())
-                .controlHover(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NotchButtonStyle(shape: Circle()))
+        .keyFocus(Circle(), action: action)
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .help(help ?? label)
         .accessibilityLabel(Text(verbatim: label))
     }
@@ -926,24 +1271,65 @@ struct IconButton: View {
 struct TextPill: View {
     let title: String
     var tint: Color = NT.text1
-    var background: Color = NT.fill
+    var background: Color = NB.control
     var height: CGFloat = NControl.regular
     var weight: Font.Weight = .medium
+    /// Its own work is running: a `Spinner` in place of the title (same
+    /// width, so nothing moves) and no second press until it ends.
+    var loading = false
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        let act = { if !loading { action() } }
+        Button(action: act) {
             Text(verbatim: title)
                 .font(.system(size: NType.body.size, weight: weight))
                 .foregroundStyle(tint)
                 .lineLimit(1).fixedSize()
+                .opacity(loading ? 0 : 1)
+                .overlay { if loading { Spinner(size: .mini) } }
                 .padding(.horizontal, NSpace.m)
                 .frame(height: height)
-                .background(background, in: Capsule())
-                .contentShape(Capsule())
-                .controlHover(Capsule())
+                .background(background, in: squircle(NB.radiusButton))
+                .accentEdged(squircle(NB.radiusButton), background == NT.accent)
+                .contentShape(squircle(NB.radiusButton))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NotchButtonStyle(shape: squircle(NB.radiusButton)))
+        .keyFocus(squircle(NB.radiusButton), action: act)
+        .disabled(loading)
+    }
+}
+
+/// The one loading mark: the system's small spinner, where the content will
+/// appear. It shows only once the wait passes `delay`, so work that ends
+/// sooner never flickers, and it is gone (not hidden) before then and once
+/// the view leaves, so nothing spins while the panel is closed.
+struct Spinner: View {
+    static let delay: Duration = .milliseconds(150)
+    var size: ControlSize = .small
+    var delay: Duration = Spinner.delay
+    @State private var shown = false
+
+    var body: some View {
+        // The native indicator's own sides, so the space is kept before it shows.
+        let side: CGFloat = size == .mini ? 10 : size == .small ? 16 : 32
+        ZStack { if shown { ProgressView().controlSize(size) } }
+            .frame(width: side, height: side)
+            .task {
+                try? await Task.sleep(for: delay)
+                if !Task.isCancelled { shown = true }
+            }
+            .accessibilityLabel(Text(verbatim: "Loading"))
+    }
+}
+
+/// A row with only a `Spinner`: at an end of a list while more is on its way.
+struct LoadingRow: View {
+    var label = "Loading"
+    var body: some View {
+        Spinner().frame(maxWidth: .infinity, minHeight: 30)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: label))
     }
 }
 
@@ -1003,11 +1389,12 @@ struct ConfirmPill: View {
                 .lineLimit(1).fixedSize()
                 .padding(.horizontal, NSpace.m)
                 .frame(height: height)
-                .background(armed ? NT.deny.opacity(0.16) : Color.clear, in: Capsule())
-                .contentShape(Capsule())
-                .controlHover(Capsule())
+                // A fill like every other pill: bare text did not read as a button.
+                .background(armed ? NT.deny.opacity(0.16) : NB.control, in: squircle(NB.radiusButton))
+                .contentShape(squircle(NB.radiusButton))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NotchButtonStyle(shape: squircle(NB.radiusButton)))
+        .keyFocus(squircle(NB.radiusButton), action: tap)
         .disabled(!enabled)
         .help(armed ? "Click again to confirm" : help)
         .accessibilityLabel(Text(verbatim: armed ? "\(question) Activate again to confirm." : title))
@@ -1046,7 +1433,7 @@ struct ProgressBar: View {
     var body: some View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
-                Capsule().fill(NT.fillHi)
+                Capsule().fill(NB.control)
                 Capsule().fill(tint)
                     .frame(width: max(height, g.size.width * min(max(value, 0), 1)))
                     .opacity(value > 0 ? 1 : 0)
@@ -1081,19 +1468,21 @@ struct SectionLabel: View {
 struct Card<Content: View>: View {
     var padding: CGFloat = 12
     var expand = false
+    /// Off when the caller draws its own background (Home's day sky).
+    var tile = true
     @ViewBuilder var content: Content
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: expand ? .infinity : nil)
             .padding(padding)
-            .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+            .tileBackground(squircle(NB.radiusTile), tile ? NB.tile : .clear)
     }
 }
 
 /// A hairline between rows.
 struct Hairline: View {
     var body: some View {
-        Rectangle().fill(NT.hairline).frame(height: 1).accessibilityHidden(true)
+        Rectangle().fill(NB.control).frame(height: 1).accessibilityHidden(true)
     }
 }
 
@@ -1108,6 +1497,8 @@ struct SegmentedPill<Value: Hashable>: View {
     /// An SF Symbol before each title, in the same order; none if empty.
     /// `optionIcon` wins when both are given.
     var symbols: [String] = []
+    /// A hover explanation for each option, in the same order; none if empty.
+    var helps: [String] = []
 
     var body: some View {
         HStack(spacing: NSpace.xxs) {
@@ -1130,16 +1521,17 @@ struct SegmentedPill<Value: Hashable>: View {
                     .lineLimit(1).fixedSize()
                     .padding(.horizontal, NSpace.m)
                     .frame(height: height - 4)
-                    .background(on ? NT.fillHi : Color.clear, in: Capsule())
+                    .background(on ? NB.border : Color.clear, in: Capsule())
                     .contentShape(Capsule())
-                    .controlHover(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NotchButtonStyle(shape: Capsule()))
+                .keyFocus(Capsule()) { selection = o.value }
+                .help(i < helps.count ? helps[i] : "")
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
         .padding(NSpace.xxs)
-        .background(NT.fill, in: Capsule())
+        .background(NB.control, in: Capsule())
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: label))
     }
@@ -1155,6 +1547,75 @@ extension SegmentedPill {
         self.init(
             options: options, selection: selection, label: label, height: height,
             optionIcon: { AnyView(icon($0)) })
+    }
+}
+
+/// A choice written as plain words, the chosen one in bold: for a choice
+/// inside a page that already has pills above it.
+struct TextSwitch<Value: Hashable>: View {
+    let options: [(value: Value, title: String)]
+    @Binding var selection: Value
+    var label: String = ""
+
+    var body: some View {
+        HStack(spacing: NSpace.l) {
+            ForEach(options, id: \.value) { o in
+                let on = o.value == selection
+                Button {
+                    selection = o.value
+                } label: {
+                    Text(verbatim: o.title)
+                        .nfont(on ? .emphasis : .bodyMedium)
+                        .foregroundStyle(on ? NT.text1 : NT.text3)
+                        .lineLimit(1).fixedSize()
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: label))
+    }
+}
+
+/// The one search box (Clipboard, Settings). The caller focuses it and asks
+/// the panel for the keyboard.
+struct SearchField: View {
+    let prompt: String
+    @Binding var text: String
+    var focused: FocusState<Bool>.Binding
+    var height: CGFloat = 30
+    let onTap: () -> Void
+    var onSubmit: () -> Void = {}
+
+    @Environment(\.isSnapshot) private var snapshot
+
+    var body: some View {
+        HStack(spacing: NSpace.s) {
+            Image(systemName: "magnifyingglass").glyph(NGlyph.small)
+                .foregroundStyle(NT.text3)
+            if snapshot {
+                Text(verbatim: text.isEmpty ? prompt : text)
+                    .nfont(.body).foregroundStyle(NT.text3).lineLimit(1)
+                Spacer(minLength: 0)
+            } else {
+                TextField("", text: $text, prompt: Text(verbatim: prompt).foregroundColor(NT.text3))
+                    .textFieldStyle(.plain)
+                    .font(NType.body.font)
+                    .foregroundStyle(NT.text1)
+                    .focused(focused)
+                    .onSubmit(onSubmit)
+                    .simultaneousGesture(TapGesture().onEnded { onTap() })
+                    .accessibilityLabel(Text(verbatim: prompt))
+            }
+            if !text.isEmpty && !snapshot {
+                IconButton(symbol: "xmark.circle.fill", label: "Clear search", size: NGlyph.small, frame: height - 6) { text = "" }
+            }
+        }
+        .padding(.horizontal, NSpace.m)
+        .frame(height: height)
+        .tileBackground(squircle(NB.radiusButton))
     }
 }
 
@@ -1203,6 +1664,20 @@ extension EmptyState where Action == EmptyView {
     }
 }
 
+/// A page whose feature is off: the one way to say so, with the one way on.
+struct OffState: View {
+    let symbol: String
+    let title: String
+    let hint: String
+    let turnOn: () -> Void
+
+    var body: some View {
+        EmptyState(symbol: symbol, title: title, hint: hint) {
+            TextPill(title: "Turn on", tint: NT.onAccent, background: NT.accent, weight: .semibold, action: turnOn)
+        }
+    }
+}
+
 /// A warning line: amber icon and text, never the accent.
 struct WarningText: View {
     let text: String
@@ -1213,4 +1688,32 @@ struct WarningText: View {
         }
         .foregroundStyle(NT.warning)
     }
+}
+
+/// The "opens a page" arrow at the end of a row.
+struct Chevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right").glyph(NGlyph.small)
+            .foregroundStyle(NT.text3)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A filled round icon button (Timer, Meeting): glyph at 38 % of the size.
+func roundButton(
+    _ symbol: String, label: String, size: CGFloat, fill: Color, tint: Color,
+    action: @escaping () -> Void
+) -> some View {
+    Button(action: action) {
+        Image(systemName: symbol)
+            .glyph(size * 0.38, .bold)
+            .foregroundStyle(tint)
+            .frame(width: size, height: size)
+            .background(fill, in: Circle())
+            .accentEdged(Circle(), fill == NT.accent)
+            .contentShape(Circle())
+    }
+    .buttonStyle(NotchButtonStyle(shape: Circle()))
+    .help(label)
+    .accessibilityLabel(Text(verbatim: label))
 }

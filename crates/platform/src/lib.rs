@@ -7,6 +7,7 @@ pub mod clipboard;
 pub mod display;
 pub mod idle;
 pub mod lid;
+pub mod lyrics;
 pub mod nowplaying;
 pub mod power;
 pub mod script;

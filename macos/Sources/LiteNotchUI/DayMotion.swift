@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The day icon moving (Settings › Day › Animate, `day.motion`). The
+/// The day icon moving (Settings › Wellness › Animate, `day.motion`). The
 /// glyph is drawn once into a bitmap and a Core Animation layer moves that
 /// bitmap (the rule for anything that moves continuously), so SwiftUI
 /// never redraws per frame.

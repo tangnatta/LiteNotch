@@ -428,6 +428,16 @@ impl Body {
         }
     }
 
+    /// Still at or below `LOW_PCT`: a mark held through a meeting is still worth saying.
+    pub fn is_low(&self, which: Which, now: u64) -> bool {
+        let g = match which {
+            Which::Water => self.water,
+            Which::Stretch => self.stretch,
+            Which::Wander => self.wander,
+        };
+        g.is_some_and(|g| g.left(now) <= g.low_ms())
+    }
+
     /// Brings both to `now`. Returns the gauges that fell past `LOW_PCT` or
     /// ran empty since the last call, with when.
     pub fn sync(&mut self, counting: bool, now: u64) -> Vec<(Which, u64)> {

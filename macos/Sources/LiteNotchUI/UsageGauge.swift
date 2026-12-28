@@ -72,8 +72,18 @@ struct UsageGauge: View {
     /// the reset time unknown, green until full.
     static func usageTint(usedPct: Double, elapsed: Double?) -> Color {
         if usedPct >= 100 { return NT.deny }
-        if let elapsed, usedPct / 100 > elapsed { return NT.warning }
+        if let elapsed, usedPct / 100 > elapsed { return NT.warningFill }
         return NT.allow
+    }
+
+    /// A real warning, said by shape too: a line under the ring's percentage
+    /// or around the bar. Being ahead of pace is said by colour alone.
+    static func flagged(usedPct: Double, elapsed: Double?, colors: GaugeColors) -> Bool {
+        usedPct >= (colors == .usage ? 100 : 90)
+    }
+
+    private func flagged(_ elapsed: Double?) -> Bool {
+        Self.flagged(usedPct: gauge.usedPct, elapsed: elapsed, colors: colors)
     }
 
     private func ring(_ elapsed: Double?) -> some View {
@@ -101,6 +111,10 @@ struct UsageGauge: View {
                 .foregroundStyle(NT.text2)
                 .lineLimit(1)
                 .fixedSize()
+                .overlay(alignment: .bottom) {
+                    // An overlay: the closed notch's measured width does not move.
+                    if flagged(elapsed) { Capsule().fill(NT.text1).frame(height: 1).offset(y: 1) }
+                }
         }
     }
 
@@ -123,7 +137,22 @@ struct UsageGauge: View {
             }
         }
         .frame(width: w, height: 7)
+        .overlay {
+            if flagged(elapsed) { Capsule().stroke(NT.text1, lineWidth: 1).padding(-1.5) }
+        }
         .frame(height: 11)
+    }
+}
+
+private struct ApprovalRingKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// `settings.agent.approval_ring`, for the closed notch's approval dot.
+    var approvalRing: Bool {
+        get { self[ApprovalRingKey.self] }
+        set { self[ApprovalRingKey.self] = newValue }
     }
 }
 

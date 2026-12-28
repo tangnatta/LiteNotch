@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Day progress drawn as a plant (Settings › Day › Icon: Grow a tree):
+/// Day progress drawn as a plant (Settings › Wellness › Icon: Grow a tree):
 /// a seed before office hours, then two leaves, a sapling, a young tree,
 /// and a full tree once they end. It never withers: the evening is not a
 /// failure, the tree is simply grown.
@@ -122,11 +122,12 @@ struct DayGlyph: View {
     var plantSize: CGFloat
     var color: Color
 
-    /// Settings › Day › Animate. Off: exactly the still icon, no layer.
+    /// Settings › Wellness › Animate. Off: exactly the still icon, no layer.
     var motion = false
+    @ObservedObject private var reduceMotion = ReduceMotion.shared
 
     var body: some View {
-        if motion {
+        if motion && !reduceMotion.on {
             moving
         } else {
             still

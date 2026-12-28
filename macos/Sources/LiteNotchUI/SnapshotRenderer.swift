@@ -1,3 +1,4 @@
+import CoreAudio
 import AppKit
 import SwiftUI
 
@@ -9,7 +10,7 @@ public enum SnapshotRenderer {
     @MainActor
     public static func renderAll(fixturesDir: URL, outDir: URL) throws -> [URL] {
         try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
-        // Draw every control of Settings › General, folded ones too.
+        // Draw every control of Settings, folded ones too.
         let files = try FileManager.default.contentsOfDirectory(at: fixturesDir, includingPropertiesForKeys: nil)
             // schema.json is the core's limits for ParityTests, not a view model.
             .filter { $0.pathExtension == "json" && $0.lastPathComponent != "schema.json" }.sorted {
@@ -20,18 +21,22 @@ public enum SnapshotRenderer {
         func add(
             _ name: String, _ vm: ViewModel, expanded: Bool = true, tab: Tab = .home,
             section: SettingsSection = .general, pane: AgentsPane = .sessions,
+            period: UsagePeriod = .now, group: UsageGroup = .projects,
             timerPane: TimerPane = .focus, clipPreview: Int? = nil,
             calendarPage: CalendarPage = .list, topic: WellnessTopic? = nil,
-            accessibilityNeeded: Bool = false, notchless: Bool = false
+            accessibilityNeeded: Bool = false, notchless: Bool = false, homeEditing: Bool = false,
+            sessionPage: String? = nil, macPage: MacPage = .main, utilityPane: UtilityPane = .overview,
+            shelf: FileShelfStore? = nil
         ) throws {
             // A pending approval opens the panel whatever `expanded` says;
             // a short canvas would show it cut off.
             let open = NotchPresentation.mode(expanded: expanded, view: vm) == .expanded
             let size = open ? canvas : CGSize(width: canvas.width, height: 110)
             if let u = try write(
-                vm, expanded: expanded, tab: tab, section: section, pane: pane,
+                vm, expanded: expanded, tab: tab, section: section, pane: pane, period: period, group: group,
                 timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage, topic: topic,
-                accessibilityNeeded: accessibilityNeeded, notchless: notchless, size: size,
+                accessibilityNeeded: accessibilityNeeded, notchless: notchless, homeEditing: homeEditing, sessionPage: sessionPage,
+                macPage: macPage, utilityPane: utilityPane, shelf: shelf, size: size,
                 to: outDir.appendingPathComponent("\(name).png"))
             {
                 written.append(u)
@@ -94,9 +99,21 @@ public enum SnapshotRenderer {
                 try add("island-notchless-pair-expanded-settings-notch", island, tab: .settings, section: .notch, notchless: true)
                 try add("notchless-pair-expanded-settings-notch", vm, tab: .settings, section: .notch, notchless: true)
             }
+            if name == "lyrics" {
+                var island = vm
+                island.settings.appearance.notchStyle = .island
+                for (prefix, v, notchless) in [
+                    ("", vm, false), ("notchless-", vm, true), ("island-", island, false), ("island-notchless-", island, true),
+                ] {
+                    try add("\(prefix)lyrics-expanded-music", v, tab: .music, notchless: notchless)
+                }
+            }
             if name == "calendar" {
                 try add("calendar-expanded-settings-calendar", vm, tab: .settings, section: .calendar)
                 try add("calendar-expanded-calendar", vm, tab: .calendar)
+                var islandCal = vm
+                islandCal.settings.appearance.notchStyle = .island
+                try add("island-calendar-expanded-home", islandCal)
                 // Seven pages: five icons, moved along with the page.
                 var seven = vm
                 seven.settings.notes.enabled = true
@@ -156,7 +173,7 @@ public enum SnapshotRenderer {
                 treeSettings.settings.day.icons = .tree
                 try add("day-expanded-settings-day", treeSettings, tab: .settings, section: .day)
                 var music = vm
-                music.settings.day.homeCard = .media
+                music.settings.home.tiles = [.cardStack(.media), HomeTile(.list, .big)]
                 try add("day-music-card-expanded-home", music)
             }
             if name == "body" || name == "body-water" || name == "body-wander" {
@@ -209,6 +226,7 @@ public enum SnapshotRenderer {
                     light.settings.appearance.theme = .light
                     try add("body-draining-light-expanded-home", light)
                     try add("body-draining-expanded-settings-day", at, tab: .settings, section: .day)
+                    try add("body-draining-expanded-settings-wellbeing", at, tab: .settings, section: .wellness)
                 }
             }
             if name == "approval" {
@@ -269,6 +287,93 @@ public enum SnapshotRenderer {
                 try add("\(name)-expanded-\(tab.rawValue)", vm, tab: tab)
             }
             try add("\(name)-expanded-agents-usage", vm, tab: .agents, pane: .usage)
+            if name == "agent-activity" {
+                try add("agent-activity-page-working", vm, tab: .agents, sessionPage: "s1")
+                try add("agent-activity-page-reply", vm, tab: .agents, sessionPage: "s2")
+                try add("agent-activity-page-codex", vm, tab: .agents, sessionPage: "codex:c1")
+            }
+            if name == "agent-history" {
+                try add("agent-history-page", vm, tab: .agents, sessionPage: "s2")
+            }
+            if name == "wellness" {
+                // Home's Wellness tile, small, wide and strip, in both styles.
+                var island = vm
+                island.settings.appearance.notchStyle = .island
+                for (label, v) in [("", vm), ("island-", island)] {
+                    var w = v
+                    w.settings.home.tiles = [HomeTile.cardStack(), HomeTile(.wellness, .wide), HomeTile(.awake, .small)]
+                    try add("home-\(label)wellness-wide-expanded-home", w)
+                    w.settings.home.tiles = [HomeTile(.wellness, .strip), HomeTile(.timer, .wide), HomeTile(.awake, .small)]
+                    try add("home-\(label)wellness-strip-expanded-home", w)
+                }
+            }
+            if name == "idle" {
+                // The Shelf: empty, a few files (one missing, one picked), full, in both styles.
+                var on = vm
+                on.settings.shelf.enabled = true
+                var island = on
+                island.settings.appearance.notchStyle = .island
+                for (label, v) in [("", on), ("island-", island)] {
+                    try add("shelf-\(label)empty-expanded-shelf", v, tab: .shelf, shelf: FileShelfStore(file: nil))
+                    try add("shelf-\(label)some-expanded-shelf", v, tab: .shelf, shelf: .sample(count: 4, pick: 1))
+                    try add("shelf-\(label)many-expanded-shelf", v, tab: .shelf, shelf: .sample(count: FileShelf.cap))
+                }
+                try add("shelf-off-expanded-shelf", vm, tab: .shelf)
+            }
+            if name == "utilities" {
+                // Stand-in readings (`MacStore.sample`): every pane, Homebrew's page, Island.
+                var all = vm
+                all.settings.mac.buildFolders = true
+                try add("utilities-expanded-mac", vm, tab: .mac)
+                for p in UtilityPane.allCases {
+                    try add("utilities-expanded-mac-\(p.rawValue)", all, tab: .mac, utilityPane: p)
+                }
+                try add("utilities-expanded-mac-brew", vm, tab: .mac, macPage: .brew)
+                var island = vm
+                island.settings.appearance.notchStyle = .island
+                island.settings.mac.buildFolders = true
+                try add("island-utilities-expanded-mac", island, tab: .mac)
+                try add("island-utilities-expanded-mac-ports", island, tab: .mac, utilityPane: .ports)
+                try add("island-utilities-expanded-mac-clean", island, tab: .mac, utilityPane: .clean)
+            }
+            if name == "media" {
+                // Home's tiles: a preset, edit mode, in the four layouts.
+                var island = vm
+                island.settings.appearance.notchStyle = .island
+                for (label, v) in [("", vm), ("island-", island)] {
+                    for (preset, tiles) in HomeConfig.presets {
+                        var p = v
+                        p.settings.home.tiles = tiles
+                        try add("home-\(label)\(preset)-expanded-home", p)
+                    }
+                    try add("home-\(label)edit-expanded-home", v, homeEditing: true)
+                    try add("home-\(label)notchless-edit-expanded-home", v, notchless: true, homeEditing: true)
+                    try add("home-\(label)notchless-default-expanded-home", v, notchless: true)
+                }
+                var strip = vm
+                strip.settings.home.tiles = [
+                    HomeTile(.nowPlaying, .strip), HomeTile(.usage, .wide), HomeTile(.awake, .small), HomeTile(.clipboard, .small),
+                ]
+                try add("home-strip-expanded-home", strip)
+                // A stack of three beside the card, shown and in edit mode.
+                for (label, v) in [("", vm), ("island-", island)] {
+                    var stack = v
+                    stack.settings.home.tiles = [
+                        HomeTile.cardStack(), HomeTile([.timer, .agents, .notification], .wide, auto: true),
+                        HomeTile(.awake, .small), HomeTile(.usage, .small),
+                    ]
+                    try add("home-\(label)stack-expanded-home", stack)
+                    try add("home-\(label)stack-edit-expanded-home", stack, homeEditing: true)
+                }
+                for (period, group) in [(UsagePeriod.week, UsageGroup.projects), (.month, .projects), (.month, .models)] {
+                    try add(
+                        "media-expanded-agents-usage-\(period.rawValue)d-\(group.title.lowercased())", vm, tab: .agents,
+                        pane: .usage, period: period, group: group)
+                }
+                var baht = vm
+                baht.settings.agent.currency = .thb
+                try add("media-expanded-agents-usage-baht", baht, tab: .agents, pane: .usage, period: .week)
+            }
             if name == "pomodoro" {
                 try add("pomodoro-expanded-timer-meeting", vm, tab: .timer, timerPane: .meeting)
                 try add("timer-stopped-expanded-timer", vm, tab: .timer, timerPane: .countdown)
@@ -340,12 +445,12 @@ public enum SnapshotRenderer {
                 }
                 try add("light-media-expanded-agents-usage", light, tab: .agents, pane: .usage)
                 try add("light-media-expanded-agents", light, tab: .agents)
-                try add("light-media-expanded-settings-general", light, tab: .settings, section: .general)
+                try add("light-media-expanded-settings-look", light, tab: .settings, section: .look)
                 try add("light-media-expanded-settings-keepAwake", light, tab: .settings, section: .keepAwake)
                 try add("light-media-closed", light, expanded: false)
                 var blue = vm
                 blue.settings.appearance.accent = "#0A84FF"
-                try add("accent-blue-expanded-settings-general", blue, tab: .settings, section: .general)
+                try add("accent-blue-expanded-settings-look", blue, tab: .settings, section: .look)
                 try add("accent-blue-expanded-home", blue)
                 var purpleLight = light
                 purpleLight.settings.appearance.accent = "#BF5AF2"
@@ -353,15 +458,31 @@ public enum SnapshotRenderer {
                 // A colour that is no preset: the hue strip shows, knob on purple.
                 var custom = vm
                 custom.settings.appearance.accent = "#BF5AF2"
-                try add("accent-custom-expanded-settings-general", custom, tab: .settings, section: .general)
+                try add("accent-custom-expanded-settings-look", custom, tab: .settings, section: .look)
                 // Black/white: white on the dark panel, black on the light one.
                 var mono = vm
                 mono.settings.appearance.accent = "mono"
-                try add("accent-mono-expanded-settings-general", mono, tab: .settings, section: .general)
+                try add("accent-mono-expanded-settings-look", mono, tab: .settings, section: .look)
                 try add("accent-mono-expanded-home", mono)
+                // The awkward accents in both themes, panel and closed notch.
+                for (label, hex) in [
+                    ("orange", "#FF9E0A"), ("navy", "#0A1F5C"), ("yellow", "#FFFF26"), ("strip", "#2626FF"), ("green", "#30D158"),
+                ] {
+                    for theme: ThemeChoice in [.dark, .light] {
+                        var v = vm
+                        v.settings.appearance.accent = hex
+                        v.settings.appearance.theme = theme
+                        let n = "accent-\(label)-\(theme == .dark ? "dark" : "light")"
+                        try add("\(n)-home", v)
+                        try add("\(n)-timer", v, tab: .timer)
+                        try add("\(n)-settings", v, tab: .settings)
+                        try add("\(n)-usage", v, tab: .agents, pane: .usage)
+                        try add("\(n)-closed", v, expanded: false)
+                    }
+                }
                 var monoLight = light
                 monoLight.settings.appearance.accent = "mono"
-                try add("accent-mono-light-expanded-settings-general", monoLight, tab: .settings, section: .general)
+                try add("accent-mono-light-expanded-settings-look", monoLight, tab: .settings, section: .look)
                 try add("accent-mono-light-expanded-home", monoLight)
                 // Liquid Glass chosen. ImageRenderer draws no glass (the
                 // window server makes it), so these show the Solid fallback
@@ -369,7 +490,7 @@ public enum SnapshotRenderer {
                 var glass = vm
                 glass.settings.appearance.material = .glass
                 try add("glass-media-expanded-home", glass)
-                try add("glass-media-expanded-settings-general", glass, tab: .settings, section: .general)
+                try add("glass-media-expanded-settings-look", glass, tab: .settings, section: .look)
                 try add("glass-media-closed", glass, expanded: false)
                 var bad = vm
                 bad.settings.appearance.accent = "not a colour"
@@ -480,14 +601,28 @@ public enum SnapshotRenderer {
         return v
     }
 
+    /// Every Utilities store with fixed stand-ins: nothing on this Mac is read
+    /// (disk, ports, updates, Downloads, build folders, sound devices, apps).
+    @MainActor
+    static func standInUtilities(_ model: AppModel) {
+        model.mac = .sample()
+        let audio = AudioDevices(system: StandInAudio(), report: { _ in })
+        audio.start()
+        model.audio = audio
+        model.mixer = VolumeMixer(system: StandInMixer(), defaults: UserDefaults(suiteName: "litenotch.snapshot") ?? .standard)
+        model.equalizer = Equalizer(system: StandInEqualizer())
+    }
+
     @MainActor
     static func write(
         _ vm: ViewModel, expanded: Bool, tab: Tab, section: SettingsSection = .general,
-        pane: AgentsPane = .sessions, timerPane: TimerPane = .focus, clipPreview: Int? = nil,
-        calendarPage: CalendarPage = .list, topic: WellnessTopic? = nil,
-        accessibilityNeeded: Bool = false, notchless: Bool = false,
-        nowMs: Int = snapshotNowMs, backdrop: Bool = false,
-        zoom: CGFloat = 1, marqueeShift: Int = 0,
+        pane: AgentsPane = .sessions, period: UsagePeriod = .now, group: UsageGroup = .projects,
+        timerPane: TimerPane = .focus, clipPreview: Int? = nil,
+        calendarPage: CalendarPage = .list, topic: WellnessTopic? = nil, accessibilityNeeded: Bool = false, notchless: Bool = false,
+        homeEditing: Bool = false,
+        sessionPage: String? = nil, macPage: MacPage = .main, utilityPane: UtilityPane = .overview,
+        shelf: FileShelfStore? = nil, nowMs: Int = snapshotNowMs, backdrop: Bool = false,
+        zoom: CGFloat = 1, marqueeShift: Int = 0, liveGlass: Bool = false,
         size: CGSize, to url: URL
     ) throws -> URL? {
         let model = AppModel(bridge: MockBridge())
@@ -500,17 +635,29 @@ public enum SnapshotRenderer {
             vm, expanded: expanded, tab: tab, section: section, pane: pane,
             timerPane: timerPane, clipPreview: clipPreview, calendarPage: calendarPage,
             accessibilityNeeded: accessibilityNeeded)
+        model.primary.homeEditing = homeEditing
+        if tab == .shelf { model.shelf = shelf ?? FileShelfStore(file: nil) }
+        if tab == .mac {
+            standInUtilities(model)
+            model.primary.macPage = macPage
+            model.primary.utilityPane = utilityPane
+        }
+        // A view model carries lyrics only while their view is on screen.
+        // Set either way: the choice is saved, so a render must not inherit the last one.
+        model.primary.setLyrics(vm.lyrics != nil && tab == .music)
+        model.primary.sessionPage = sessionPage
+        model.primary.usagePeriod = period
+        model.primary.usageGroup = group
         if let topic {
             model.primary.wellnessTopic = topic
             model.primary.wellnessNumbers = true
         }
-        let offset = nowMs - Int(Date().timeIntervalSince1970 * 1000)
         // "System" renders dark; light variants set the theme explicitly.
         let scheme: ColorScheme = vm.settings.appearance.theme == .light ? .light : .dark
         let root = NotchRootView(model: model.primary)
             .environment(\.colorScheme, scheme)
             .environment(\.isSnapshot, true)
-            .environment(\.clockOffsetMs, offset)
+            .environment(\.clock, NotchClock(frozenMs: nowMs))
             .environment(\.marqueeShift, marqueeShift)
             // Laid out at its real size, then enlarged from the top edge.
             .frame(width: size.width / zoom, height: size.height / zoom, alignment: .top)
@@ -524,13 +671,60 @@ public enum SnapshotRenderer {
             .scaleEffect(zoom, anchor: .top)
             .frame(width: size.width, height: size.height, alignment: .top)
             .background(backdrop ? AnyView(PreviewRenderer.backdrop) : AnyView(Color(white: 0.5)))
-        let renderer = ImageRenderer(content: root)
-        renderer.scale = 2
-        guard let cg = renderer.cgImage else { return nil }
+        let cg: CGImage
+        if liveGlass {
+            guard let shot = WindowShot.capture(root, size: size, theme: vm.settings.appearance.theme) else { return nil }
+            cg = shot
+        } else {
+            let renderer = ImageRenderer(content: root)
+            renderer.scale = 2
+            guard let shot = renderer.cgImage else { return nil }
+            cg = shot
+        }
         let rep = NSBitmapImageRep(cgImage: cg)
         guard let data = rep.representation(using: .png, properties: [:]) else { return nil }
         try data.write(to: url)
         return url
+    }
+}
+
+/// A view drawn by the window server, so Liquid Glass shows (`ImageRenderer`
+/// never draws it): hosted in a window past the edge of every display and
+/// captured from there. The same trick as the social card's `CardShots`.
+@MainActor
+enum WindowShot {
+    /// Glass follows the window's NSAppearance, not SwiftUI's colorScheme,
+    /// so the window takes the theme as the panel's does (`NotchPanel`);
+    /// System is dark here, as the previews are.
+    static func window<V: View>(_ view: V, size: CGSize, theme: ThemeChoice) -> NSWindow {
+        let win = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        win.appearance = NSAppearance(named: theme == .light ? .aqua : .darkAqua)
+        win.ignoresMouseEvents = true
+        win.isReleasedWhenClosed = false
+        win.contentView = NSHostingView(rootView: view)
+        return win
+    }
+
+    static func capture<V: View>(_ view: V, size: CGSize, theme: ThemeChoice) -> CGImage? {
+        let win = window(view, size: size, theme: theme)
+        let x = (NSScreen.screens.map(\.frame.maxX).max() ?? 0) + 4000
+        win.setFrameOrigin(CGPoint(x: x, y: 0))
+        win.orderFrontRegardless()
+        defer { win.orderOut(nil) }
+        // Gone from the SDK headers, still the one call that captures our own window at once.
+        typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
+        // The window server sometimes has no full picture yet (the first
+        // frames of a run went missing, and a GIF ends at its first gap): wait longer and ask again.
+        for attempt in 1...4 {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.4 * Double(attempt)))
+            if let shot = unsafeBitCast(sym, to: Capture.self)(.null, 1 << 3, UInt32(win.windowNumber), 1 | 1 << 3)?.takeRetainedValue(),
+                shot.width == Int(size.width * win.backingScaleFactor), shot.height == Int(size.height * win.backingScaleFactor)
+            {
+                return shot
+            }
+        }
+        return nil
     }
 }
 
@@ -542,4 +736,19 @@ struct NotchOutline: View {
             .padding(.horizontal, 0.5)
             .allowsHitTesting(false)
     }
+}
+
+/// Two devices for the Utilities snapshots; nothing is read or set.
+final class StandInAudio: AudioSystem {
+    func devices() -> [AudioDevice] {
+        [
+            AudioDevice(id: 1, name: "Studio Display Speakers", output: true, input: false, hidden: false),
+            AudioDevice(id: 2, name: "Studio Display Microphone", output: false, input: true, hidden: false),
+        ]
+    }
+    func current(output: Bool) -> AudioObjectID? { output ? 1 : 2 }
+    func setCurrent(_ id: AudioObjectID, output: Bool) {}
+    func micInUse() -> Bool { false }
+    func watch(_ changed: @escaping () -> Void) {}
+    func unwatch() {}
 }

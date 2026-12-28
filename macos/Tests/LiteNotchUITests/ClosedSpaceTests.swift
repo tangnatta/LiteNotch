@@ -55,6 +55,11 @@ final class ClosedSpaceTests: XCTestCase {
             c(.caffeine, "Awake", ends: now + 3_590_000),
             c(.caffeine, "Awake", "lid"),
             c(.agent, "api", "working", count: 3),
+            c(.mic, "Microphone"),
+            c(.camera, "Camera"),
+            CompactView(
+                kind: .mic, title: "Microphone and camera", value: "", endsAtMs: nil, totalSecs: nil, count: 0,
+                cameraToo: true),
             // Midnight before a 10:00 start, and two hours over.
             CompactView(
                 kind: .day, title: "Day", value: "", endsAtMs: now + 18 * 3_600_000,
@@ -78,10 +83,13 @@ final class ClosedSpaceTests: XCTestCase {
     }
 
     /// The wider of the two day icon styles (sun or plant).
-    private func width<V: View>(_ view: V) -> CGFloat {
+    private func width<V: View>(_ view: V, ring: Bool = false) -> CGFloat {
         DayIcons.allCases.map { icons in
-            NSHostingController(rootView: view.fixedSize().environment(\.colorScheme, .dark).environment(\.dayIcons, icons))
-                .sizeThatFits(in: CGSize(width: 2000, height: 100)).width
+            NSHostingController(
+                rootView: view.fixedSize().environment(\.colorScheme, .dark).environment(\.dayIcons, icons)
+                    .environment(\.approvalRing, ring)
+            )
+            .sizeThatFits(in: CGSize(width: 2000, height: 100)).width
         }.max() ?? 0
     }
 
@@ -91,8 +99,8 @@ final class ClosedSpaceTests: XCTestCase {
                 content: content, notchWidth: layout.centerWidth, ear: 0,
                 wing: layout.wingWidth(for: content),
                 edgePadding: NotchGeometry.islandWingPadding,
-                artworkSize: min(20, layout.capsuleHeight - 4),
-                artworkInset: (layout.capsuleHeight - min(20, layout.capsuleHeight - 4)) / 2,
+                artworkSize: layout.artworkSize,
+                artworkInset: layout.artworkInset,
                 oneRow: layout.oneRow)
         }
         let w = layout.wings(for: content)
@@ -114,6 +122,49 @@ final class ClosedSpaceTests: XCTestCase {
             XCTAssertEqual(
                 shape, m.layout.centerWidth + w.left + w.right, accuracy: 0.5,
                 "\(m.name): the shape is the middle plus both sides for \(what)")
+        }
+    }
+
+    /// Reported: the approval row was wider than the shape in the Island
+    /// style without a notch: the tool's name was estimated, not measured.
+    func testTheApprovalRowFitsItsShapeForAnyToolName() {
+        // Beside a camera housing the wings are another rule, and stay as they are.
+        for m in machines where m.layout.oneRow {
+            for tool in [
+                "Bash", "Write", "WebFetch", "WebSearch", "AskUserQuestion", "mcp__Gmail__WWWW",
+                "mcp__claude_ai_Google_Drive__get_shared_drive_metadata_and_every_file_permission",
+            ] {
+                for count in [1, 2, 12] {
+                    let a = CompactView(kind: .approval, title: "api", value: tool, endsAtMs: nil, totalSecs: nil, count: count)
+                    check(ClosedContent(primary: a), on: m, "approval \(tool) x\(count)")
+                    check(ClosedContent(primary: a, waiting: true), on: m, "approval \(tool) x\(count) with the dot")
+                }
+            }
+        }
+    }
+
+    func testALongToolNamesWidthIsCapped() {
+        func row(_ tool: String) -> CGFloat {
+            NotchGeometry.rowValueWidth(
+                CompactView(kind: .approval, title: "api", value: tool, endsAtMs: nil, totalSecs: nil, count: 1))
+        }
+        XCTAssertLessThan(row("Bash"), NotchGeometry.approvalNameMax)
+        XCTAssertEqual(row(String(repeating: "mcp__tool", count: 20)), NotchGeometry.approvalNameMax)
+    }
+
+    /// The dot with its countdown ring takes a wider frame than the dot
+    /// alone, and still fits: a row's icon slot and a wing both hold it.
+    func testTheApprovalRingFitsInEveryLayout() {
+        let ends = Int(Date().timeIntervalSince1970 * 1000) + 90_000
+        let approval = CompactView(kind: .approval, title: "api", value: "Bash", endsAtMs: ends, totalSecs: 120, count: 1)
+        for m in machines {
+            let v = view(ClosedContent(primary: approval), m.layout)
+            if m.layout.oneRow {
+                XCTAssertEqual(width(v.row, ring: true), width(v.row), accuracy: 0.5, m.name)
+            } else {
+                XCTAssertGreaterThan(width(v.left, ring: true), width(v.left), m.name)
+                XCTAssertLessThanOrEqual(width(v.left, ring: true), m.layout.wings(for: v.content).left + 0.5, m.name)
+            }
         }
     }
 
@@ -154,6 +205,58 @@ final class ClosedSpaceTests: XCTestCase {
         }
     }
 
+    /// The camera is in the middle of the screen, the shape `shift` from it:
+    /// what a peek draws on either side stays the island's padding clear.
+    func testEveryPeekClearsTheCameraBesideAnIsland() throws {
+        let peeks = [
+            "peek-battery", "peek-eye-break", "peek-move", "peek-quote", "peek-sound", "peek-still-working",
+            "peek-thermal", "peek-track", "peek-warning", "peek-level", "peek-level-muted", "peek-level-brightness",
+        ]
+        for height: CGFloat in [32, 38] {
+            let layout = NotchLayout(
+                style: .island, notch: CGSize(width: 185, height: height), hasNotch: true, menuBarHeight: height)
+            for name in peeks {
+                let shown = ClosedContent(view: try fixture(name))
+                for waiting in [false, true] {
+                    let content = ClosedContent(primary: shown.primary, waiting: waiting)
+                    let w = layout.wings(for: content)
+                    let v = ClosedActivityView(
+                        content: content, notchWidth: layout.centerWidth, ear: 0, wing: w.left, rightWing: w.right,
+                        edgePadding: NotchGeometry.islandWingPadding, artworkSize: layout.artworkSize,
+                        artworkInset: layout.artworkInset)
+                    let size = layout.size(for: .closed, content: content)
+                    let minX = layout.shift(for: .closed, content: content) - size.width / 2
+                    let cameraLeft = -layout.notch.width / 2
+                    let what = "\(name) on a \(height) pt notch, dot \(waiting)"
+                    XCTAssertGreaterThanOrEqual(
+                        cameraLeft - (minX + width(v.left)), NotchGeometry.islandWingPadding - 0.5, "left of \(what)")
+                    // Fitted text starts `peekNotchGap` from the camera;
+                    // otherwise it ends at the outer edge.
+                    let right = w.left != w.right ? NotchGeometry.peekNotchGap : w.right - width(v.right)
+                    XCTAssertGreaterThanOrEqual(right, NotchGeometry.islandWingPadding - 0.5, "right of \(what)")
+                }
+            }
+        }
+    }
+
+    /// Music beside an island: artwork and equaliser keep off the camera,
+    /// alone or sharing, on either notch height.
+    func testMusicKeepsOffTheCameraBesideAnIsland() {
+        let music = CompactView(kind: .media, title: "Song", value: "Artist", endsAtMs: nil, totalSecs: nil, count: 0)
+        for height: CGFloat in [32, 38] {
+            let layout = NotchLayout(
+                style: .island, notch: CGSize(width: 185, height: height), hasNotch: true, menuBarHeight: height)
+            for content in [ClosedContent(primary: music), ClosedContent(primary: music, secondary: music)] {
+                let w = layout.wings(for: content)
+                let v = ClosedActivityView(
+                    content: content, notchWidth: layout.centerWidth, ear: 0, wing: w.left, rightWing: w.right,
+                    edgePadding: NotchGeometry.islandWingPadding, artworkSize: layout.artworkSize,
+                    artworkInset: layout.artworkInset)
+                XCTAssertGreaterThanOrEqual(w.left - width(v.left), 4, "\(height), pair \(content.secondary != nil)")
+            }
+        }
+    }
+
     func testOneActivityFitsItsShapeOnEveryMachineAndStyle() {
         for m in machines {
             for a in activities {
@@ -161,6 +264,22 @@ final class ClosedSpaceTests: XCTestCase {
                 check(ClosedContent(primary: a, waiting: true), on: m, "\(a.kind) \(a.value) with the dot")
             }
             check(ClosedContent(primary: nil, waiting: true), on: m, "the dot alone")
+        }
+    }
+
+    /// Volume and brightness: the widest level, muted and brightness fit
+    /// every layout, with and without the dot, and the shape does not
+    /// change with the level.
+    func testTheLevelPeekFitsEveryLayoutAndKeepsItsSize() throws {
+        for m in machines {
+            var sizes: Set<CGFloat> = []
+            for name in ["peek-level", "peek-level-muted", "peek-level-brightness"] {
+                let c = try fixture(name).compact
+                check(ClosedContent(primary: c), on: m, name)
+                check(ClosedContent(primary: c, waiting: true), on: m, "\(name) with the dot")
+                sizes.insert(m.layout.size(for: .closed, content: ClosedContent(primary: c)).width)
+            }
+            XCTAssertEqual(sizes.count, 1, "\(m.name): one size for every level")
         }
     }
 
@@ -174,6 +293,40 @@ final class ClosedSpaceTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// The count after the dot: fits without a notch in both styles, and
+    /// changes nothing beside a camera housing.
+    func testTheWaitingCountFitsWithoutANotchAndLeavesTheNotchAlone() {
+        for m in machines {
+            for a in activities.map(Optional.some) + [nil] {
+                let plain = ClosedContent(primary: a, waiting: true)
+                let counted = ClosedContent(primary: a, waiting: true, waitingCount: 12)
+                check(counted, on: m, "\(a.map { "\($0.kind) \($0.value)" } ?? "the dot alone") with 12 waiting")
+                let before = m.layout.size(for: .closed, content: plain).width
+                let after = m.layout.size(for: .closed, content: counted).width
+                if m.layout.hasNotch {
+                    XCTAssertEqual(before, after, m.name)
+                    XCTAssertEqual(width(view(plain, m.layout)), width(view(counted, m.layout)), m.name)
+                } else if a != nil {
+                    XCTAssertGreaterThan(width(view(counted, m.layout).row), width(view(plain, m.layout).row), m.name)
+                }
+            }
+        }
+        XCTAssertEqual(ClosedContent(primary: nil, waiting: true, waitingCount: 1).waitingCount, 0)
+        XCTAssertEqual(ClosedContent(primary: nil, waiting: false, waitingCount: 3).waitingCount, 0)
+    }
+
+    /// Paused digits are dimmed; running ones and the preview's stand-ins are not.
+    func testOnlyAPausedCountdownIsPaused() {
+        func c(_ kind: ActivityKind, ends: Int? = nil, total: Int? = 1500) -> CompactView {
+            CompactView(kind: kind, title: "", value: "9:59", endsAtMs: ends, totalSecs: total, count: 1)
+        }
+        XCTAssertTrue(ClosedActivityView.isPaused(c(.pomodoro)))
+        XCTAssertTrue(ClosedActivityView.isPaused(c(.timer)))
+        XCTAssertFalse(ClosedActivityView.isPaused(c(.timer, ends: 1)))
+        XCTAssertFalse(ClosedActivityView.isPaused(c(.timer, total: nil)))
+        XCTAssertFalse(ClosedActivityView.isPaused(c(.meeting)))
     }
 
     func testTheSettingsPreviewDrawsInsideItsShapeInEveryLayout() {
@@ -248,8 +401,8 @@ final class ClosedSpaceTests: XCTestCase {
     }
 
     func testFocusAndBreakHaveDifferentIcons() {
-        XCTAssertEqual(ClosedActivityView.pomodoroSymbol(title: "Focus"), "timer")
-        XCTAssertEqual(ClosedActivityView.pomodoroSymbol(title: "Pomodoro"), "timer")
+        XCTAssertEqual(ClosedActivityView.pomodoroSymbol(title: "Focus"), "tomato")
+        XCTAssertEqual(ClosedActivityView.pomodoroSymbol(title: "Pomodoro"), "tomato")
         XCTAssertEqual(ClosedActivityView.pomodoroSymbol(title: "Break"), "leaf.fill")
         XCTAssertEqual(ClosedActivityView.pomodoroSymbol(title: "Long break"), "leaf.fill")
     }

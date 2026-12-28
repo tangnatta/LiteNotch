@@ -27,10 +27,12 @@ enum SkyPhase: Equatable {
 
 struct DaySky: View {
     let phase: SkyPhase
+    /// Home's card sits behind text; the hours strip is the picture itself.
+    var strength = 0.5
     var body: some View {
         LinearGradient(colors: phase.colors, startPoint: .top, endPoint: .bottom)
             .overlay(Rectangle().fill(ImagePaint(image: Image(nsImage: Grain.tile), scale: 0.5)))
-            .opacity(0.5)
+            .opacity(strength)
             .accessibilityHidden(true)
     }
 }

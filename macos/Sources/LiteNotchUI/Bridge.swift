@@ -71,6 +71,10 @@ public enum ShellCommand: Equatable {
     case notifyOpened(id: Int)
     case notifyClear
     case media(MediaAction)
+    case mediaSeek(secs: Double)
+    /// The Music page's lyrics view is on screen or not (`lyrics_show`).
+    case lyricsShow(on: Bool)
+    case lyricsRetry
     /// Another app's notification, captured by `SystemNotificationObserver`.
     case notifySystem(app: String, title: String, body: String)
     /// The upcoming events, read by `CalendarObserver`; replaces the last list.
@@ -86,8 +90,14 @@ public enum ShellCommand: Equatable {
     case agentAnswer(requestId: String, answers: [[String]])
     /// The user went to this session: it no longer needs the waiting dot.
     case agentSeen(sessionId: String)
+    /// Read sessions' steps and replies: one (its page) or, with nil, all (the list).
+    case agentActivity(sessionId: String?)
+    /// The session page closed.
+    case agentActivityClose
     /// The app now in front, so the closed notch can show its usage gauges.
-    case frontApp(bundleId: String?)
+    /// `tty`: the front tab's device, when the terminal could be asked.
+    /// `window`: the folder an editor's front window names (`""`: none).
+    case frontApp(bundleId: String?, tty: String? = nil, window: String? = nil)
     /// Antigravity's quota summary, read from its local process.
     case antigravityQuota(body: String)
     /// Antigravity's permission preset; on Turbo its commands are not held.
@@ -110,6 +120,18 @@ public enum ShellCommand: Equatable {
     case refresh
     /// The screen locked or slept, or the user is back (`ScreenPresence`).
     case screenAway(Bool)
+    /// The battery's charge and whether the charger is in (`PowerObserver`).
+    case powerStatus(percent: Int, plugged: Bool)
+    /// macOS's thermal state (`ThermalObserver`).
+    case thermal(level: String)
+    /// The default output device's name (`AudioDevices`).
+    case audioOutput(name: String)
+    /// Volume or brightness is now `pct` (`LevelHUD`); `kind` is `volume` or `brightness`.
+    case level(kind: String, pct: Int, muted: Bool)
+    /// Some input device is running (`AudioDevices`).
+    case micInUse(Bool)
+    /// Some camera is running (`CameraUse`).
+    case cameraInUse(Bool)
     case meetingLoad(preset: String)
     /// The whole agenda; the core honours it only while no meeting runs.
     case meetingSet(title: String, items: [AgendaLine])
@@ -125,6 +147,7 @@ public enum ShellCommand: Equatable {
     case hooksInstall, hooksUninstall
     /// Removes the hooks of other copies of LiteNotch from Claude Code's settings.
     case hooksClean
+    case restoreSleep
     /// Makes LiteNotch Claude Code's status line (wrapping the one there),
     /// which is where usage limits come from; and the reverse.
     case statuslineInstall, statuslineUninstall
@@ -163,6 +186,9 @@ public enum ShellCommand: Equatable {
         case .notifyOpened(let id): return c("notify_opened", ["id": id])
         case .notifyClear: return c("notify_clear")
         case .media(let a): return c("media", ["action": a.rawValue])
+        case .mediaSeek(let secs): return c("media_seek", ["secs": secs])
+        case .lyricsShow(let on): return c("lyrics_show", ["on": on])
+        case .lyricsRetry: return c("lyrics_retry")
         case .notifySystem(let app, let title, let body):
             return c("notify_system", ["app": app, "title": title, "body": body])
         case .calendarEvents(let events): return c("calendar_events", ["events": events.map(\.object)])
@@ -172,7 +198,11 @@ public enum ShellCommand: Equatable {
             return c("calendar_range", ["from_ms": from, "to_ms": to, "events": events.map(\.object)])
         case .calendarRangeClose: return c("calendar_range_close")
         case .agentSeen(let id): return c("agent_seen", ["session_id": id])
-        case .frontApp(let id): return c("front_app", ["bundle_id": id ?? NSNull()])
+        case .agentActivity(let id): return c("agent_activity", ["session_id": id ?? NSNull()])
+        case .agentActivityClose: return c("agent_activity_close")
+        case .frontApp(let id, let tty, let window):
+            return c(
+                "front_app", ["bundle_id": id ?? NSNull(), "tty": tty ?? NSNull(), "window": window ?? NSNull()])
         case .antigravityQuota(let body): return c("antigravity_quota", ["body": body])
         case .antigravityPermissions(let preset): return c("antigravity_permissions", ["preset": preset])
         case .claudeWebUsage(let account, let body, let error):
@@ -199,6 +229,13 @@ public enum ShellCommand: Equatable {
         case .setUtcOffset(let s): return c("set_utc_offset", ["secs": s])
         case .refresh: return c("refresh")
         case .screenAway(let away): return c("screen_away", ["away": away])
+        case .powerStatus(let p, let plugged): return c("power_status", ["percent": p, "plugged": plugged])
+        case .thermal(let level): return c("thermal", ["level": level])
+        case .audioOutput(let name): return c("audio_output", ["name": name])
+        case .level(let kind, let pct, let muted):
+            return c("level", ["kind": kind, "pct": min(max(pct, 0), 100), "muted": muted])
+        case .micInUse(let on): return c("mic_in_use", ["on": on])
+        case .cameraInUse(let on): return c("camera_in_use", ["on": on])
         case .meetingLoad(let id): return c("meeting_load", ["preset": id])
         case .meetingSet(let title, let items):
             return c(
@@ -214,6 +251,7 @@ public enum ShellCommand: Equatable {
         case .hooksInstall: return c("hooks_install")
         case .hooksUninstall: return c("hooks_uninstall")
         case .hooksClean: return c("hooks_clean")
+        case .restoreSleep: return c("restore_sleep")
         case .statuslineInstall: return c("statusline_install")
         case .statuslineUninstall: return c("statusline_uninstall")
         case .connectorInstall(let agent): return c("connector_install", ["agent": agent])
@@ -231,9 +269,14 @@ public enum ShellCommand: Equatable {
 
 /// Categories of the Settings tab.
 public enum SettingsSection: String, CaseIterable, Equatable {
-    // Most used first: with more sections than the panel's height, the
-    // last ones sit below the fold. Home's one choice lives under Day.
-    case general, notch, wellness, timer, music, calendar, notes, clipboard, agents, notifications, keepAwake, day, privacy
+    // Grouped by task, most used first: with more sections than the panel's
+    // height, the last ones sit below the fold. Raw values are deep-link
+    // names (`OpenTarget`), so renaming a title does not rename a case.
+    case general, look, notch, agents, notifications, timer, wellness, music, calendar, clipboard, keepAwake
+    case notes, utilities, keyboard, privacy
+
+    /// Day was a section of its own; its links land in Wellness.
+    static var day: SettingsSection { .wellness }
 }
 
 /// What the Calendar tab shows.
@@ -250,11 +293,77 @@ public enum CalendarPage: Equatable {
 /// The two halves of the Agents tab.
 public enum AgentsPane: String, CaseIterable, Equatable {
     case sessions, usage
+
+    static func title(_ p: AgentsPane) -> String { p == .sessions ? "Sessions" : "Usage" }
+}
+
+/// Agents › Usage shows one at a time: the limits and today, or a history.
+public enum UsagePeriod: Int, CaseIterable, Equatable {
+    case now = 0, week = 7, month = 30
 }
 
 /// The two halves of the Timer tab.
 public enum TimerPane: String, CaseIterable, Equatable {
     case focus, meeting, countdown
+
+    static func title(_ p: TimerPane) -> String { ["Focus", "Meeting", "Timer"][p.index] }
+    var index: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+}
+
+/// The Utilities tab's pages: Overview (a card per utility), then one page
+/// per utility, listed in the sidebar in this order. A new utility (a volume
+/// mixer, say) is a case here, its title and symbol below, its page in
+/// `MacPane.utility` and its card in `MacPane.card`; nothing else.
+public enum UtilityPane: String, CaseIterable, Equatable {
+    case overview, audio, mixer, eq, disk, updates, clean, downloads, builds, ports
+
+    static func title(_ p: UtilityPane) -> String {
+        switch p {
+        case .overview: return "Overview"
+        case .audio: return "Sound"
+        case .mixer: return "Volume mixer"
+        case .eq: return "Equalizer"
+        case .disk: return "Startup disk"
+        case .updates: return "Updates"
+        case .clean: return "Can be cleaned"
+        case .downloads: return "Downloads"
+        case .builds: return "Build folders"
+        case .ports: return "Listening ports"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .overview: return "square.grid.2x2"
+        case .audio: return "speaker.wave.2"
+        case .mixer: return "slider.vertical.3"
+        case .eq: return "slider.horizontal.3"
+        case .disk: return "internaldrive"
+        case .updates: return "arrow.down.circle"
+        case .clean: return "sparkles"
+        case .downloads: return "arrow.down.doc"
+        case .builds: return "hammer"
+        case .ports: return "network"
+        }
+    }
+
+    /// The pages there is something for: Sound only with the audio devices
+    /// read, Build folders only while that setting is on.
+    static func shown(audio: Bool, builds: Bool, mixer: Bool = false, eq: Bool = false) -> [UtilityPane] {
+        allCases.filter { ($0 != .audio || audio) && ($0 != .builds || builds) && ($0 != .mixer || mixer) && ($0 != .eq || eq) }
+    }
+
+    /// `p`, or Overview when `p` has gone (its setting turned off).
+    static func current(_ p: UtilityPane, in panes: [UtilityPane]) -> UtilityPane {
+        panes.contains(p) ? p : .overview
+    }
+}
+
+/// Music's two sub-pages; which one shows is `PanelState.lyricsOpen`.
+public enum MusicPane: CaseIterable, Equatable {
+    case cover, lyrics
+
+    static func title(_ p: MusicPane) -> String { p == .cover ? "Cover" : "Lyrics" }
 }
 
 // MARK: - Screen colour sampler
@@ -298,6 +407,9 @@ public final class AppModel: ObservableObject {
     /// True while "show other apps' notifications" is on but LiteNotch has
     /// not been allowed under Privacy & Security › Accessibility.
     @Published public var accessibilityNeeded = false
+    /// True while volume and brightness in the notch is on but the keys
+    /// cannot be taken without Accessibility (`LevelHUD`).
+    @Published public var levelHudNeedsAccess = false
     /// Whether the calendars may be read; set by `CalendarObserver`.
     @Published public var calendarAccess: CalendarAccess = .unknown
     /// Reads one event in full and writes events for the Calendar tab;
@@ -305,29 +417,109 @@ public final class AppModel: ObservableObject {
     public weak var calendarEditor: CalendarEditing?
     /// The Notes tab's notes; set by the app, nil in tests and snapshots.
     public var notes: NotesStore?
+    /// Settings › Privacy's permission states (`PrivacyText.readSystem`);
+    /// the reader is set by the app only, so tests read nothing real.
+    @Published public var permissions = PermissionSnapshot()
+    public var readPermissions: (() -> PermissionSnapshot)?
+
+    /// Never asks: only reads what macOS already knows.
+    public func refreshPermissions() {
+        guard let read = readPermissions else { return }
+        DispatchQueue.global(qos: .utility).async {
+            let snap = read()
+            DispatchQueue.main.async { [weak self] in if self?.permissions != snap { self?.permissions = snap } }
+        }
+    }
+    /// The Mac tab's readings; set by the app, nil in tests and snapshots.
+    public var mac: MacStore?
+    /// The Shelf tab's files (`FileShelfStore`); set by the app, nil in tests and snapshots.
+    public var shelf: FileShelfStore?
+    /// The screenshot shelf's watcher, set by the app (`clipboard.screenshots`).
+    public var screenshots: ScreenshotWatcher?
+    /// Speaker and microphone, set by the app.
+    public var audio: AudioDevices?
+    /// The volume mixer, set by the app.
+    public var mixer: VolumeMixer?
+    /// The equalizer, set by the app; follows `settings.eq`.
+    public var equalizer: Equalizer?
     /// One per notch; the first always exists (tests and snapshots use it).
     @Published public private(set) var panels: [PanelState] = []
     /// Fires whenever any panel goes from closed to open.
     public let panelOpened = PassthroughSubject<Void, Never>()
 
     static let welcomedKey = "welcomed"
+    /// The step a tour was paused on (`TourStep` raw value), kept across a quit.
+    static let tourStepKey = "tour.step"
+    /// Skipped or finished: never shown again by itself.
+    static let tourOverKey = "tour.over"
 
-    /// The first launch opens the panel once on a short welcome on Home,
-    /// since a black notch alone does not say it can be opened. Remembered
-    /// as soon as it shows, so it never comes back after a quit.
-    public func welcomeIfFirstRun(defaults: UserDefaults = .standard, after delay: TimeInterval = 1) {
+    /// The guided tour while it runs; drawn over every open panel (`TourCard`).
+    @Published public private(set) var tour: Tour?
+    private var tourDefaults: UserDefaults = .standard
+
+    /// The first launch opens the panel once and starts the tour, since a
+    /// black notch alone does not say it can be opened. Remembered as soon as
+    /// it shows; a tour left mid-way resumes on that step at the next launch,
+    /// without opening the panel. Never in a benchmark run (`main.swift`).
+    public func welcomeIfFirstRun(
+        on panel: PanelState? = nil, defaults: UserDefaults = .standard, after delay: TimeInterval = 1
+    ) {
+        tourDefaults = defaults
+        guard !defaults.bool(forKey: Self.tourOverKey) else { return }
+        if let raw = defaults.string(forKey: Self.tourStepKey), let step = TourStep(rawValue: raw) {
+            tour = Tour(step: step)
+            return
+        }
         guard !defaults.bool(forKey: Self.welcomedKey) else { return }
         defaults.set(true, forKey: Self.welcomedKey)
-        primary.welcome = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            guard let p = self?.primary else { return }
+        let p = panel ?? primary
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak p] in
+            guard let self, let p else { return }
             p.selectTab(.home)
             p.open()
+            // After the open, so that open does not count as step one.
+            self.setTour(Tour())
         }
     }
 
-    public func dismissWelcome() {
-        for p in panels { p.welcome = false }
+    /// Settings › General › Start tour again, on the panel it was clicked in.
+    public func startTour(on panel: PanelState, defaults: UserDefaults = .standard) {
+        tourDefaults = defaults
+        defaults.removeObject(forKey: Self.tourOverKey)
+        defaults.set(true, forKey: Self.welcomedKey)
+        panel.open()
+        setTour(Tour())
+    }
+
+    /// Something the user did; moves the tour on if its step asked for it.
+    public func tourEvent(_ e: TourEvent) {
+        guard var t = tour, t.handle(e) else { return }
+        setTour(t)
+    }
+
+    public func tourBack() {
+        guard var t = tour else { return }
+        t.back()
+        setTour(t)
+    }
+
+    /// Next, or Finish on the last card.
+    public func tourNext() {
+        guard var t = tour else { return }
+        setTour(t.next() ? t : nil)
+    }
+
+    /// Ends it for good.
+    public func tourSkip() { setTour(nil) }
+
+    private func setTour(_ t: Tour?) {
+        tour = t
+        if let t {
+            tourDefaults.set(t.step.rawValue, forKey: Self.tourStepKey)
+        } else {
+            tourDefaults.removeObject(forKey: Self.tourStepKey)
+            tourDefaults.set(true, forKey: Self.tourOverKey)
+        }
     }
 
     /// What "Quit" does. Defaults to `NSApplication.terminate`.
@@ -449,6 +641,9 @@ public final class AppModel: ObservableObject {
         view = vm
     }
 
+    /// The panel of the display the pointer is on; set by the panel controller.
+    public var panelUnderPointer: (() -> PanelState?)?
+
     /// The first panel: the built-in (or main) display's.
     public var primary: PanelState { panels[0] }
 
@@ -465,6 +660,7 @@ public final class AppModel: ObservableObject {
         p.detach()
         panels.removeAll { $0 === p }
         openPanels.remove(ObjectIdentifier(p))
+        lyricsShown(by: p, false)
     }
 
     // MARK: Core to UI
@@ -483,9 +679,21 @@ public final class AppModel: ObservableObject {
         let before = panels.map(\.mode)
         let after = panels.map { NotchPresentation.mode(expanded: $0.expanded, view: vm) }
         NT.setAccent(vm.settings.appearance.accent)
+        NB.setGlass(vm.settings.appearance.usesGlass)
+        if let w = screenshots, w.isOn != vm.settings.clipboard.screenshots {
+            MainActor.assumeIsolated { w.set(on: vm.settings.clipboard.screenshots) }
+        }
+        if let e = equalizer { MainActor.assumeIsolated { e.set(vm.settings.eq) } }
+        if let m = mixer {
+            MainActor.assumeIsolated {
+                m.setLibrary(vm.settings.eq)
+                m.load(vm.settings.mixer.apps)
+            }
+        }
         if let b = vm.inbox.banner, b.id != latestBanner?.item.id {
             latestBanner = (b, uptime())
         }
+        if vm.pomodoro.runState == .running && vm.pomodoro.phase == .focus { tourEvent(.focusRunning) }
         if before != after {
             withAnimation(NMotion.spring) { view = vm }
         } else {
@@ -498,6 +706,17 @@ public final class AppModel: ObservableObject {
 
     public func send(_ command: ShellCommand) {
         bridge.send(command.encode())
+    }
+
+    /// Panels showing the lyrics. The core has one switch, so it is on while
+    /// any panel shows them: one display's panel turning it off sent the other
+    /// back to "Looking for lyrics".
+    private var lyricsPanels: Set<ObjectIdentifier> = []
+
+    func lyricsShown(by panel: PanelState, _ on: Bool) {
+        let was = !lyricsPanels.isEmpty
+        if on { lyricsPanels.insert(ObjectIdentifier(panel)) } else { lyricsPanels.remove(ObjectIdentifier(panel)) }
+        if was != !lyricsPanels.isEmpty { send(.lyricsShow(on: !was)) }
     }
 
     /// Runs the screen sampler; the colour is copied and remembered by the core.
@@ -539,6 +758,7 @@ public final class AppModel: ObservableObject {
         calendarPage: CalendarPage = .list, accessibilityNeeded: Bool = false
     ) {
         NT.setAccent(vm.settings.appearance.accent)
+        NB.setGlass(vm.settings.appearance.usesGlass)
         view = vm
         let p = primary
         p.expanded = expanded
@@ -561,30 +781,51 @@ public final class AppModel: ObservableObject {
 public final class PanelState: ObservableObject {
     @Published public var expanded = false
     @Published public var tab: Tab = .home {
-        didSet { if !tabIconsHeld { followTab() } }
+        // A page's row and its "?" sheet are its own.
+        didSet { if tab != oldValue { listSelection = nil; deleteArmed = nil; keysHelp = false } }
     }
-    /// The first page icon the tab bar shows (`TabBar.visible`).
-    @Published private(set) var tabStart = 0
-    /// After a click the icons wait for the pointer to leave them: moving at
-    /// once would put another page under it, and a double click would open it.
-    var tabIconsHeld = false {
-        didSet { if !tabIconsHeld { followTab() } }
-    }
-
-    private func followTab() {
-        let start = TabBar.start(tabStart, showing: tab, of: TabBar.pages(view?.settings))
-        if start != tabStart { tabStart = start }
-    }
-    /// Home shows the first-run welcome instead of the dashboard.
-    @Published public var welcome = false
     /// Which Settings category is showing; other tabs deep-link through
     /// `openSettings(_:)`.
     @Published public var settingsSection: SettingsSection = .general
+    /// The row a Settings search result opened: scrolled to and lit for a moment.
+    @Published public var settingsFocus: String?
     @Published public var agentsPane: AgentsPane = .sessions
+    /// The session whose page Agents › Sessions shows; nil for the list.
+    @Published public var sessionPage: String?
+    /// The row the arrow keys are on in the sessions list.
+    @Published var sessionSelection: String?
+    /// The row ↑ ↓ are on in Clipboard, Inbox, Calendar or Notes (`PageKeys`).
+    @Published var listSelection: String?
+    /// The row a first ⌫ armed; a second within `ConfirmGate.window` deletes it.
+    @Published var deleteArmed: String?
+    /// The "?" sheet of the page's keys.
+    @Published public var keysHelp = false
+    /// "/" or a letter outside a field: the page's search takes the keyboard.
+    @Published var searchRequest: SearchRequest?
+    /// Clipboard's kind filter, here so the arrow keys walk the rows shown.
+    @Published var clipFilter = ClipFilter.all
+    @Published public var usagePeriod: UsagePeriod = .now
+    @Published var usageGroup: UsageGroup = .projects
     @Published public var timerPane: TimerPane = .focus
+    @Published public var utilityPane: UtilityPane = .overview {
+        didSet { if utilityPane != .eq { eqFromMixer = false } }
+    }
+    /// Utilities › Equalizer: the preset shown (nil: all apps' or Flat), a
+    /// built-in's unsaved edit, the point the keys move, whether a mixer
+    /// row's Edit opened it (a Back to the mixer), and Delete armed.
+    @Published public var eqPreset: String?
+    @Published public var eqDraft: [Int]?
+    @Published public var eqPoint = 0
+    @Published public var eqFromMixer = false
+    @Published var eqDeleteArmed = false
+    var eqDeleteGate = ConfirmGate()
+    /// Utilities' sidebar on screen: a swipe there only scrolls it.
+    var utilitySidebarFrame: CGRect = .null
     /// The clipboard item shown large instead of the list, if any.
     @Published public var clipPreview: Int?
     @Published public var calendarPage: CalendarPage = .list
+    /// The Utilities tab's page (its summary or one list).
+    @Published public var macPage: MacPage = .main
     /// The days the Calendar tab is browsing; nil while it is not shown.
     @Published public var calendarWindow: CalendarWindow?
     /// The day at the top of the Calendar list, so the list comes back
@@ -594,19 +835,89 @@ public final class PanelState: ObservableObject {
     /// The days the Calendar strip lights, as last worked out. Not
     /// published (layout only); tests read it.
     var calendarLit: [Int] = []
-    /// Home's big card chosen by a swipe, a dot or a button on the card;
-    /// kept until the panel closes, then Auto (or the fixed choice) again.
-    @Published public var homeCardHeld: HomeCardShown?
+    /// The card each Home stack shows, chosen by a swipe, a dot or a button
+    /// on it, by the stack's first kind; kept until the panel closes.
+    @Published public var homeStackHeld: [TileKind: TileKind] = [:]
+    /// Where each stack is (global), for `swiped`. Not published: layout only.
+    var homeStackFrames: [TileKind: CGRect] = [:]
+    /// Which reporter set each frame. After an edit the old copy of a stack
+    /// can leave after the new one arrived (a branch swapped with animation);
+    /// its leaving cleared the new frame and the stack stopped taking swipes.
+    private var homeStackFrameOwners: [TileKind: UUID] = [:]
+    func reportStackFrame(_ stack: TileKind, _ frame: CGRect, owner: UUID) {
+        homeStackFrames[stack] = frame
+        homeStackFrameOwners[stack] = owner
+    }
+    /// Forgets the frame only if `owner` set it last.
+    func dropStackFrame(_ stack: TileKind, owner: UUID) {
+        guard homeStackFrameOwners[stack] == owner else { return }
+        homeStackFrames[stack] = nil
+        homeStackFrameOwners[stack] = nil
+    }
+    /// Whether a Home tile of `kind` can draw now: built, its feature on, its data there.
+    public func homeShown(_ kind: TileKind) -> Bool {
+        view.map(kind.shows) ?? false
+    }
+    /// Home's edit mode, and its Add tile catalogue. Closing the panel ends both.
+    @Published public var homeEditing = false
+    @Published public var homeCatalogue = false
+    /// Edit Stack's page, by the stack's first kind (indices move as tiles do).
+    @Published public var homeStackEdit: TileKind?
+    /// Home before the last Layout pick, for its Undo; gone at Done.
+    @Published public var homeUndo: [HomeTile]?
+
+    /// The tab bar's "Edit Home" and Home's right click.
+    public func editHome() {
+        moreOpen = false
+        selectTab(.home)
+        homeEditing = true
+        homeCatalogue = false
+        homeStackEdit = nil
+    }
+
+    public func endHomeEdit() {
+        homeEditing = false
+        homeCatalogue = false
+        homeStackEdit = nil
+        homeUndo = nil
+    }
+
+    /// The Layout menu: replaces Home with a preset, keeping what was there for Undo.
+    public func applyHomeLayout(_ layout: HomeLayout) {
+        guard let new = layout.tiles, let old = view?.settings.home.tiles, new != old else { return }
+        if homeUndo == nil { homeUndo = old }
+        setHome { $0.tiles = new }
+    }
+
+    public func undoHomeLayout() {
+        guard let old = homeUndo else { return }
+        homeUndo = nil
+        setHome { $0.tiles = old }
+    }
+
+    /// Saves a changed tile list (the core repairs it).
+    public func setHome(_ change: (inout HomeConfig) -> Void) {
+        guard var s = view?.settings else { return }
+        change(&s.home)
+        // Picks are keyed by a stack's first card, which an edit may change.
+        homeStackHeld = [:]
+        send(.setSettings(s))
+    }
     /// The Wellness tab shows All numbers, on this topic.
     @Published public var wellnessNumbers = false
     @Published public var wellnessTopic: WellnessTopic = .screen
+    /// The topics All numbers lists, in its order, for ↑ ↓ (`stepTopic`).
+    var wellnessTopics: [WellnessTopic] = []
     /// Its list of topics on screen: a swipe there only scrolls.
     var wellnessSidebarFrame: CGRect = .null
+    /// Settings' search and section list on screen: a swipe there only scrolls.
+    var settingsSidebarFrame: CGRect = .null
+    /// Where Timer's or Agents' pane is (`PaneRail`); not published.
+    var paneFrame: CGRect = .null
+    /// Which way the last pane change went, for its slide.
+    @Published public var paneForward = true
     /// Which way the last card change went, for its slide.
     @Published public var homeCardForward = true
-    /// Where Home's big card is, in the hosting view (top-left origin), so
-    /// an up/down swipe counts only over it. Not published: layout only.
-    var homeCardFrame: CGRect = .null
     /// Where the Calendar tab's date strip is while it scrolls sideways
     /// (`.null` when it fits), so a sideways swipe there scrolls it
     /// instead of changing tab. Not published: layout only.
@@ -679,6 +990,10 @@ public final class PanelState: ObservableObject {
     /// Banners that showed before this have been seen or followed.
     private var bannersSeenUntil: TimeInterval = -.infinity
     private var pointerInside = false
+    /// The panel was opened by files dragged over the notch, not yet dropped.
+    var openedByFileDrag = false
+    /// Files are over the notch now: the Shelf draws its drop zone.
+    @Published public private(set) var fileDragging = false
     private var hoverWork: DispatchWorkItem?
     private var wasOpen = false
     /// When the panel was last opened by hovering (see `stripClicked`).
@@ -686,11 +1001,71 @@ public final class PanelState: ObservableObject {
     /// Set by a click that closed the panel: the pointer is still on the
     /// notch, and hovering must not reopen it until it has left once.
     private var hoverSuppressed = false
+    /// ⌘1…⌘9 changed the tab: the keyboard stays for the next key although the
+    /// old page gives it back, until the pointer leaves or a field asks for it.
+    private var keptByKeys = false
+    /// Opened by the shortcut (or a click with Settings › Keyboard › Also on
+    /// click): the keys stay until the panel closes or a click lands
+    /// elsewhere. Pages let go of the keyboard as they disappear; without
+    /// this, ← → from Clipboard or Timer reached Calendar with no keys left.
+    private var heldByKeys = false
+    /// Whether a text view (a field's editor, the note editor) has the keys; tests swap it.
+    var fieldHasKeys: () -> Bool = { NSApp.keyWindow?.firstResponder is NSTextView }
+    /// The tab bar's pin: the panel stays open when the pointer leaves or
+    /// a click lands elsewhere. Not saved; closing the panel drops it.
+    @Published public private(set) var pinned = false
+    /// The tab bar's "more" popover is showing.
+    @Published public var moreOpen = false
+
+    public func togglePin() { pinned.toggle() }
+
+    /// The Music page shows its lyrics view. Not saved;
+    /// closing the panel, leaving the page or Esc ends it.
+    /// The Music page's Cover | Lyrics choice. It stays until the user picks
+    /// Cover again (kept in `lyricsDefaults`); the core is told the lyrics
+    /// show only while the panel is open on Music (`syncLyrics`).
+    @Published public private(set) var lyricsOpen = PanelState.lyricsDefaults.bool(forKey: PanelState.lyricsKey)
+    private var lyricsShown = false
+    /// Replaced only by tests.
+    static var lyricsDefaults = UserDefaults.standard
+    static let lyricsKey = "musicLyrics"
+
+    public func setLyrics(_ on: Bool) {
+        guard on != lyricsOpen else { return }
+        lyricsOpen = on
+        Self.lyricsDefaults.set(on, forKey: Self.lyricsKey)
+        syncLyrics()
+    }
+
+    private func syncLyrics() {
+        let show = lyricsOpen && expanded && tab == .music
+        guard show != lyricsShown else { return }
+        lyricsShown = show
+        app?.lyricsShown(by: self, show)
+    }
 
     init(app: AppModel) {
         self.app = app
         uptime = { [weak app] in app?.uptime() ?? ProcessInfo.processInfo.systemUptime }
         forward = app.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        watchTour()
+    }
+
+    private var tourWatch: [AnyCancellable] = []
+
+    /// Feeds the tour what this panel sees (`TourEvent`). `@Published` sends
+    /// before the change, with the new value; the first value is the initial one.
+    private func watchTour() {
+        let event: (TourEvent) -> Void = { [weak self] e in self?.app?.tourEvent(e) }
+        tourWatch = [
+            $expanded.removeDuplicates().dropFirst().filter { $0 }.sink { _ in event(.opened) },
+            $tab.removeDuplicates().dropFirst().sink { event(.tab($0)) },
+            $timerPane.removeDuplicates().dropFirst().sink { _ in event(.subPage) },
+            $agentsPane.removeDuplicates().dropFirst().sink { _ in event(.subPage) },
+            $utilityPane.removeDuplicates().dropFirst().sink { _ in event(.subPage) },
+            $keysHelp.filter { $0 }.sink { _ in event(.keysShown) },
+            $lyricsOpen.removeDuplicates().dropFirst().sink { _ in event(.lyrics) },
+        ]
     }
 
     fileprivate func detach() {
@@ -701,8 +1076,19 @@ public final class PanelState: ObservableObject {
 
     // MARK: Shared state, passed through
 
-    public var view: ViewModel? { app?.view }
+    /// This display holds the front app's window (set by the panel
+    /// controller). Only it shows that app's usage gauges; the others show
+    /// what they would without them (`compactElsewhere`).
+    @Published public var showsFrontApp = true
+
+    public var view: ViewModel? {
+        guard var vm = app?.view, !showsFrontApp, let other = vm.compactElsewhere else { return app?.view }
+        vm.compact = other.compact
+        vm.compactSecondary = other.compactSecondary
+        return vm
+    }
     public var accessibilityNeeded: Bool { app?.accessibilityNeeded ?? false }
+    public var levelHudNeedsAccess: Bool { app?.levelHudNeedsAccess ?? false }
     public var calendarAccess: CalendarAccess { app?.calendarAccess ?? .unknown }
 
     public func send(_ command: ShellCommand) {
@@ -730,7 +1116,7 @@ public final class PanelState: ObservableObject {
         let shrunk =
             mode == .closed
             && NotchLayout.shrinks(
-                fullScreen && !hasNotch ? .always : view?.settings.appearance.shrink ?? .off,
+                fullScreen ? .always : view?.settings.appearance.shrink ?? .off,
                 content: ClosedContent(view: view),
                 peek: view?.compact.peek != nil, hasNotch: hasNotch)
         return NotchLayout(
@@ -762,13 +1148,19 @@ public final class PanelState: ObservableObject {
 
     /// `forward`: the slide's direction; by default the bar's order (a
     /// swipe passes its own, so Settings → Home still slides on).
+    /// Ends typing in the page being left (set by `NotchPanel.attach`).
+    var endTyping: () -> Void = {}
+
     public func selectTab(_ t: Tab, forward: Bool? = nil) {
         guard t != tab else { return }
         let tabs = swipeTabs
         let fwd = forward ?? ((tabs.firstIndex(of: t) ?? 0) > (tabs.firstIndex(of: tab) ?? 0))
         tabForward = fwd
+        endTyping()
         tab = t
+        moreOpen = false
         clipPreview = nil
+        syncLyrics()
         send(.tabOpened(t))
     }
 
@@ -866,10 +1258,36 @@ public final class PanelState: ObservableObject {
         switch action {
         case .pauseFocus: send(.pomodoroPause)
         case .skipBreak: send(.pomodoroSkip)
+        // Offered only while the countdown is done, where toggle restarts it.
+        case .timerAgain: send(.timerToggle)
+        case .restoreSleep: send(.restoreSleep)
+        case .readReply:
+            send(.notifyOpened(id: n.id))
+            send(.notifyDismissBanner)
+            if let id = AgentAttention.session(of: n) { openSessionPage(id) }
+            return
         case .unknown: return
         }
         send(.notifyOpened(id: n.id))
         send(.notifyDismissBanner)
+    }
+
+    /// A session's page in Agents › Sessions (a row, the finished notice's
+    /// Read reply): its steps and last reply are read as it opens.
+    public func openSessionPage(_ id: String) {
+        send(.agentSeen(sessionId: id))
+        agentsPane = .sessions
+        sessionPage = id
+        sessionSelection = id
+        if !expanded { open(landing: false) }
+        selectTab(.agents)
+        send(.agentActivity(sessionId: id))
+    }
+
+    /// Back from a session page to the list, which reads every session again.
+    public func closeSessionPage() {
+        sessionPage = nil
+        send(.agentActivity(sessionId: nil))
     }
 
     /// A click on a session row: brings its terminal forward when known.
@@ -889,16 +1307,117 @@ public final class PanelState: ObservableObject {
     }
 
     public func requestKeyboard(_ on: Bool) {
-        guard keyboardRequested != on else { return }
+        if on { keptByKeys = false }
+        guard keyboardRequested != on, on || (!keptByKeys && !heldByKeys) else { return }
         keyboardRequested = on
+        // One panel holds the keyboard, as one window is key: taking it here
+        // (a field, a typed search, the shortcut, a click) drops it elsewhere.
+        if on {
+            for other in app?.panels ?? [] where other !== self {
+                other.keptByKeys = false
+                other.heldByKeys = false
+                other.requestKeyboard(false)
+            }
+        }
         // Typing kept the panel open; if the pointer has left meanwhile,
         // no hover event will come to close it.
         if !on && !pointerInside { hoverChanged(false) }
     }
 
+    // MARK: Approvals
+
+    /// The request picked with the header's arrows or ←/→, and the list it
+    /// was picked from.
+    @Published private var approvalPick: (id: String, among: [String])?
+
+    /// Which of `pending` is shown. Once the picked one is answered, the one
+    /// that was after it takes its place, else the one before.
+    func approvalIndex(_ pending: [PermissionRequest]) -> Int {
+        guard let pick = approvalPick, let at = pick.among.firstIndex(of: pick.id) else { return 0 }
+        for id in pick.among[at...] + pick.among[..<at].reversed() {
+            if let i = pending.firstIndex(where: { $0.id == id }) { return i }
+        }
+        return 0
+    }
+
+    /// Looks at the previous or next request. Never answers one.
+    public func stepApproval(_ d: Int) {
+        let pending = view?.agents.pending ?? []
+        guard expanded, pending.count > 1 else { return }
+        let i = min(max(approvalIndex(pending) + d, 0), pending.count - 1)
+        approvalPick = (pending[i].id, pending.map(\.id))
+    }
+
+    // MARK: Keys
+    //
+    // Only while the panel holds the keyboard (`NotchPanel.allowsKey`). On an
+    // approval only ←/→ work: no key decides or hides one.
+
+    public func escapePressed() {
+        guard expanded, view?.agents.pending.isEmpty ?? true else { return }
+        // Esc goes back one level (`backStep`); the last one closes.
+        switch backStep {
+        case .help: keysHelp = false
+        case .homeEdit: endHomeEdit()
+        case .lyrics: setLyrics(false)
+        case .disarm: deleteArmed = nil
+        case .preview: clipPreview = nil
+        case .session: closeSessionPage()
+        case .calendar(let page): calendarPage = page
+        case .note: if let store = app?.notes { Task { await store.close() } }
+        case .macPage: macPage = .main
+        case .utilityOverview: showPane(forward: false) { self.utilityPane = .overview }
+        case .numbers: wellnessNumbers = false
+        case .popover:
+            moreOpen = false
+            pinned = false
+        case .close:
+            // As in `stripClicked`: the pointer may still be over the notch.
+            hoverSuppressed = pointerInside
+            close()
+        }
+    }
+
+    /// ← →: the previous or next request while one waits, else the
+    /// previous or next tab in the bar's order, round the ends.
+    public func arrowPressed(_ d: Int) {
+        guard expanded else { return }
+        guard view?.agents.pending.isEmpty ?? true else { return stepApproval(d) }
+        let tabs = swipeTabs
+        guard let i = tabs.firstIndex(of: tab) else { return }
+        selectTab(tabs[(i + d + tabs.count) % tabs.count], forward: d > 0)
+    }
+
+    /// The open shortcut: opens with the keyboard, so the keys work at once.
+    /// Hover never takes it, the app in front keeps its typing.
+    public func openByKeys() {
+        open()
+        requestKeyboard(true)
+        heldByKeys = true
+    }
+
+    /// ⌘`number`: that tab, counted along the tab bar from 1.
+    public func pickTab(number: Int) {
+        let tabs = swipeTabs
+        guard expanded, view?.agents.pending.isEmpty ?? true, tabs.indices.contains(number - 1),
+            tabs[number - 1] != tab
+        else { return }
+        keptByKeys = true
+        selectTab(tabs[number - 1])
+    }
+
     /// A click somewhere else on screen (another app or another panel).
+    /// A click anywhere in the open panel. With "On click too" it takes the
+    /// keys, so a panel that hover opened answers the keys after a click.
+    public func clickedInside() {
+        guard expanded, !keyboardRequested, view?.settings.keyboard.keysOnClick == true else { return }
+        requestKeyboard(true)
+        heldByKeys = true
+    }
+
     public func clickedOutside() {
-        guard expanded, !(view?.agents.pending.isEmpty == false) else { return }
+        guard expanded, !pinned, !(view?.agents.pending.isEmpty == false) else { return }
+        heldByKeys = false
         requestKeyboard(false)
         close()
     }
@@ -916,6 +1435,10 @@ public final class PanelState: ObservableObject {
 
     public func hoverChanged(_ inside: Bool) {
         pointerInside = inside
+        if !inside && keptByKeys {
+            keptByKeys = false
+            keyboardRequested = false
+        }
         hoverWork?.cancel()
         hoverWork = nil
         if inside {
@@ -927,9 +1450,9 @@ public final class PanelState: ObservableObject {
             }
         } else {
             hoverSuppressed = false
-            guard expanded, !keyboardRequested else { return }
+            guard expanded, !keyboardRequested, !pinned else { return }
             schedule(after: NotchPresentation.collapseDelay) { [weak self] in
-                guard let self, !self.pointerInside, !self.keyboardRequested else { return }
+                guard let self, !self.pointerInside, !self.keyboardRequested, !self.pinned else { return }
                 self.setExpanded(false)
             }
         }
@@ -939,11 +1462,52 @@ public final class PanelState: ObservableObject {
     /// not a hover is pending.
     public func open() { open(landing: true) }
 
+    /// A click on the closed shape. With Settings › Keyboard › Always the
+    /// panel takes the keys as after the shortcut; hover never does.
+    public func clickOpen() {
+        open()
+        if view?.settings.keyboard.keysOnClick == true { openByKeys() }
+    }
+
     private func open(landing: Bool) {
         hoverWork?.cancel()
         hoverWork = nil
         hoverOpenedAt = nil
         setExpanded(true, landing: landing)
+    }
+
+    /// Files dragged over the notch: opens on the Shelf tab so the drop
+    /// lands there. False (refused) while the Shelf is off.
+    @discardableResult
+    public func fileDragEntered() -> Bool {
+        guard view?.settings.shelf.enabled == true else { return false }
+        if !fileDragging { fileDragging = true }
+        if !expanded {
+            openedByFileDrag = true
+            open(landing: false)
+        }
+        selectTab(.shelf)
+        return true
+    }
+
+    /// The drag left without a drop: a panel it opened closes as after a hover.
+    public func fileDragExited() {
+        fileDragging = false
+        guard openedByFileDrag else { return }
+        openedByFileDrag = false
+        hoverChanged(false)
+    }
+
+    /// Files dropped on the notch or the open panel, given to the Shelf.
+    /// Returns how many were added.
+    @discardableResult
+    public func filesDropped(_ urls: [URL]) -> Int {
+        openedByFileDrag = false
+        fileDragging = false
+        guard view?.settings.shelf.enabled == true, let store = app?.shelf else { return 0 }
+        let n = store.add(urls)
+        if n > 0 { app?.tourEvent(.fileDropped) }
+        return n
     }
 
     public func close() {
@@ -955,7 +1519,7 @@ public final class PanelState: ObservableObject {
     /// Click on the open panel's top strip (not on one of its buttons).
     public func stripClicked() {
         guard expanded else {
-            open()
+            clickOpen()
             return
         }
         // An approval keeps the panel open until it is answered.
@@ -989,16 +1553,22 @@ public final class PanelState: ObservableObject {
 
     private func setExpanded(_ value: Bool, landing land: Bool = true) {
         guard expanded != value else { return }
-        if value {
-            tabStart = 0
-            if land { landing() }
-            tabIconsHeld = false
-        }
+        if value && land { landing() }
         withAnimation(NMotion.spring) { expanded = value }
+        syncLyrics()
         if !value {
             keyboardRequested = false
+            keptByKeys = false
+            heldByKeys = false
+            pinned = false
+            moreOpen = false
             hoverOpenedAt = nil
-            homeCardHeld = nil
+            homeStackHeld = [:]
+            macPage = .main
+            utilityPane = .overview
+            keysHelp = false
+            deleteArmed = nil
+            endHomeEdit()
             wellnessNumbers = false
             // An unsaved Calendar form is dropped: a later hover must not
             // land on it with a field ready to take the keyboard.

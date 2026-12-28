@@ -88,6 +88,8 @@ struct MediaProgress: View {
     let media: MediaView
     var showTimes = true
     var height: CGFloat = 4
+    /// Set where a click or the end of a drag on the bar may move the track.
+    var seek: ((Double) -> Void)? = nil
 
     var body: some View {
         if media.durationMs != nil, media.positionMs != nil {
@@ -104,6 +106,9 @@ struct MediaProgress: View {
         let dur = media.durationMs ?? 0
         return VStack(spacing: 4) {
             ProgressBar(value: dur > 0 ? Double(pos) / Double(dur) : 0, height: height)
+                .overlay {
+                    if let seek, dur > 0 { SeekArea(posMs: pos, durationMs: dur, seek: seek) }
+                }
             if showTimes {
                 HStack {
                     Text(verbatim: Format.clock(ms: pos))
@@ -112,6 +117,48 @@ struct MediaProgress: View {
                 }
                 .nfont(.caption).monospacedDigit().foregroundStyle(NT.text3)
             }
+        }
+    }
+}
+
+/// The invisible, taller hit area over the progress bar. One command per
+/// click or drag, sent when the button lifts.
+private struct SeekArea: View {
+    let posMs: Int
+    let durationMs: Int
+    let seek: (Double) -> Void
+
+    var body: some View {
+        GeometryReader { g in
+            Color.clear
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0).onEnded {
+                        seek(Format.seekSecs(x: $0.location.x, width: g.size.width, durationMs: durationMs))
+                    })
+        }
+        .frame(height: 14)
+        .help("Click or drag to move in the track")
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: "Position"))
+        .accessibilityValue(Text(verbatim: "\(Format.clock(ms: posMs)) of \(Format.clock(ms: durationMs))"))
+        .accessibilityAdjustableAction { direction in
+            let step = direction == .increment ? 10_000 : -10_000
+            seek(Double(min(max(posMs + step, 0), durationMs)) / 1000)
+        }
+    }
+}
+
+/// Playing or paused, and where, for a player that takes no controls.
+struct MediaStateLine: View {
+    let media: MediaView
+
+    var body: some View {
+        HStack(spacing: NSpace.s) {
+            Image(systemName: media.playing ? "play.fill" : "pause.fill")
+                .glyph(NGlyph.tiny, .bold).foregroundStyle(NT.text3)
+            VText(media.playing ? "Playing in \(media.app)" : "Paused in \(media.app)")
+                .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
         }
     }
 }
@@ -134,9 +181,10 @@ struct MediaControls: View {
                 send(.media(.playPause))
             } label: {
                 Image(systemName: media.playing ? "pause.fill" : "play.fill")
-                    .glyph(size * 0.42, .bold).foregroundStyle(NT.panel)
+                    .glyph(size * 0.42, .bold).foregroundStyle(NT.onAccent)
                     .frame(width: size, height: size)
-                    .background(NT.text1, in: Circle())
+                    .background(NT.accent, in: Circle())
+                    .accentEdged(Circle())
                     .contentShape(Circle())
                     .controlHover(Circle())
             }
@@ -227,26 +275,33 @@ struct ProgressRing: View {
     /// Outer corner radius of the ring.
     let radius: CGFloat
     let line: CGFloat
+    @ObservedObject private var motion = ReduceMotion.shared
     @Environment(\.isSnapshot) private var snapshot
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let now = nowMs(Date(), offset: offset)
         if snapshot {
-            ZStack {
-                RingShape(radius: radius - line / 2).stroke(NT.text1.opacity(0.2), lineWidth: line)
-                RingShape(radius: radius - line / 2)
-                    .trim(from: 0, to: mediaFraction(media, nowMs: now))
-                    .stroke(NT.accentText, lineWidth: line)
-            }
-            .padding(line / 2)
+            still(clock.ms())
+        } else if motion.on {
+            // Reduce Motion: a still ring, redrawn now and then to stay true.
+            EverySecond(interval: 5) { still($0) }
         } else {
             ProgressRingLayer(
-                media: media, nowMs: now, radius: radius, line: line,
+                media: media, nowMs: clock.ms(), radius: radius, line: line,
                 fill: NSColor(NT.accentText).resolved(dark: scheme == .dark),
                 track: NSColor(NT.text1).resolved(dark: scheme == .dark).copy(alpha: 0.2) ?? .clear)
         }
+    }
+
+    private func still(_ now: Int) -> some View {
+        ZStack {
+            RingShape(radius: radius - line / 2).stroke(NT.text1.opacity(NT.ringTrack), lineWidth: line)
+            RingShape(radius: radius - line / 2)
+                .trim(from: 0, to: mediaFraction(media, nowMs: now))
+                .stroke(NT.accentText, lineWidth: line)
+        }
+        .padding(line / 2)
     }
 }
 
@@ -292,6 +347,42 @@ final class ProgressRingNSView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     func configure(media: MediaView, nowMs: Int, radius: CGFloat, line: CGFloat, fill: CGColor, track: CGColor) {
+        let start = mediaFraction(media, nowMs: nowMs)
+        let left = Double(media.durationMs ?? 0) * (1 - start) / 1000
+        configure(
+            key: [media.positionMs ?? -1, media.positionAtMs, media.durationMs ?? -1, media.playing ? 1 : 0],
+            from: start, to: 1, seconds: media.playing ? left : 0,
+            radius: radius, line: line, fill: fill, track: track)
+    }
+
+    /// The countdown drawn last: its level then, and when it ends.
+    private var drained: (level: Double, atMs: Int, endsAtMs: Int)?
+
+    /// Drains to empty at `endsAtMs`. A later expiry slows the drain from
+    /// where it is; the ring never refills.
+    func countDown(
+        endsAtMs: Int, totalSecs: Int, nowMs: Int, radius: CGFloat, line: CGFloat, fill: CGColor, track: CGColor
+    ) {
+        let key = [endsAtMs, totalSecs]
+        var from = countdownFraction(endsAtMs: endsAtMs, totalSecs: totalSecs, nowMs: nowMs)
+        if key != anchor {
+            if let d = drained {
+                let left = Double(max(0, d.endsAtMs - nowMs)) / Double(max(1, d.endsAtMs - d.atMs))
+                from = min(from, d.level * left)
+            }
+            drained = (from, nowMs, endsAtMs)
+        }
+        configure(
+            key: key, from: from, to: 0, seconds: Double(endsAtMs - nowMs) / 1000,
+            radius: radius, line: line, fill: fill, track: track)
+    }
+
+    /// Fills (or drains) the ring from `from` to `to` over `seconds`, once
+    /// per `key`; under 0.05 s it stands still at `from`.
+    func configure(
+        key: [Int], from start: Double, to end: Double, seconds: Double,
+        radius: CGFloat, line: CGFloat, fill: CGColor, track: CGColor
+    ) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
@@ -302,20 +393,16 @@ final class ProgressRingNSView: NSView {
             self.line = line
             needsLayout = true
         }
-        let key = [media.positionMs ?? -1, media.positionAtMs, media.durationMs ?? -1, media.playing ? 1 : 0]
         guard key != anchor else { return }
         anchor = key
 
-        let start = mediaFraction(media, nowMs: nowMs)
         fillLayer.removeAnimation(forKey: "progress")
-        let dur = media.durationMs ?? 0
-        let left = Double(dur) * (1 - start) / 1000
-        if media.playing, left > 0.05 {
-            fillLayer.strokeEnd = 1
+        if seconds > 0.05 {
+            fillLayer.strokeEnd = end
             let a = CABasicAnimation(keyPath: "strokeEnd")
             a.fromValue = start
-            a.toValue = 1
-            a.duration = left
+            a.toValue = end
+            a.duration = seconds
             a.timingFunction = CAMediaTimingFunction(name: .linear)
             fillLayer.add(a, forKey: "progress")
         } else {
@@ -339,5 +426,82 @@ final class ProgressRingNSView: NSView {
             l.path = cg
         }
         CATransaction.commit()
+    }
+}
+
+// MARK: - Approval countdown ring
+
+/// The approval's dot, with `agent.approval_ring` wearing a ring that drains
+/// to the request's expiry. With the ring the dot takes the ring's frame.
+struct ApprovalDot: View {
+    let size: CGFloat
+    let color: Color
+    /// Nil draws the dot alone.
+    var countdown: (endsAtMs: Int, totalSecs: Int)?
+
+    static let ring: CGFloat = 15
+    static let line: CGFloat = 1.5
+
+    var body: some View {
+        let frame = countdown == nil ? size : Self.ring
+        Circle().fill(color).frame(width: size, height: size)
+            .frame(width: frame, height: frame)
+            .overlay {
+                if let countdown {
+                    CountdownRing(endsAtMs: countdown.endsAtMs, totalSecs: countdown.totalSecs, color: color)
+                        .frame(width: Self.ring, height: Self.ring)
+                }
+            }
+    }
+}
+
+/// The part of the wait still left, 0...1.
+func countdownFraction(endsAtMs: Int, totalSecs: Int, nowMs: Int) -> Double {
+    guard totalSecs > 0 else { return 0 }
+    return min(1, max(0, Double(endsAtMs - nowMs) / Double(totalSecs * 1000)))
+}
+
+/// Core Animation like `ProgressRing`, started again only when the expiry
+/// changes.
+private struct CountdownRing: View {
+    let endsAtMs: Int
+    let totalSecs: Int
+    let color: Color
+    @Environment(\.isSnapshot) private var snapshot
+    @Environment(\.clock) private var clock
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let now = clock.ms()
+        if snapshot {
+            ZStack {
+                Circle().stroke(NT.text1.opacity(NT.ringTrack), lineWidth: ApprovalDot.line)
+                Circle().trim(from: 0, to: countdownFraction(endsAtMs: endsAtMs, totalSecs: totalSecs, nowMs: now))
+                    .stroke(color, lineWidth: ApprovalDot.line)
+                    .rotationEffect(.degrees(-90))
+            }
+            .padding(ApprovalDot.line / 2)
+        } else {
+            CountdownRingLayer(
+                endsAtMs: endsAtMs, totalSecs: totalSecs, nowMs: now,
+                fill: NSColor(color).resolved(dark: scheme == .dark),
+                track: NSColor(NT.text1).resolved(dark: scheme == .dark).copy(alpha: 0.2) ?? .clear)
+        }
+    }
+}
+
+private struct CountdownRingLayer: NSViewRepresentable {
+    let endsAtMs: Int
+    let totalSecs: Int
+    let nowMs: Int
+    let fill: CGColor
+    let track: CGColor
+
+    func makeNSView(context: Context) -> ProgressRingNSView { ProgressRingNSView(frame: .zero) }
+
+    func updateNSView(_ view: ProgressRingNSView, context: Context) {
+        view.countDown(
+            endsAtMs: endsAtMs, totalSecs: totalSecs, nowMs: nowMs,
+            radius: ApprovalDot.ring / 2, line: ApprovalDot.line, fill: fill, track: track)
     }
 }

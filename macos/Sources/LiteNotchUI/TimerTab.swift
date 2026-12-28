@@ -6,15 +6,26 @@ import SwiftUI
 struct TimerTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: NSpace.m) {
             TimerHeader(vm: vm, model: model)
-            switch model.timerPane {
-            case .focus: focus
-            case .meeting: MeetingPane(vm: vm, model: model)
-            case .countdown: CountdownPane(t: vm.timer, model: model)
+            ZStack {
+                switch model.timerPane {
+                case .focus: focus
+                case .meeting: MeetingPane(vm: vm, model: model)
+                case .countdown: CountdownPane(t: vm.timer, model: model)
+                }
             }
+            .id(model.timerPane)
+            .paneSlide(model, reduceMotion: reduceMotion)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .clipped()
+            .modifier(
+                PaneRail(shown: model.timerPane, name: TimerPane.title, model: model) { to in
+                    model.showPane(forward: to.index > model.timerPane.index) { model.timerPane = to }
+                })
         }
     }
 
@@ -69,7 +80,7 @@ struct TimerTab: View {
             }
             Spacer(minLength: 4)
             TextPill(title: "Edit", tint: NT.text1, height: NControl.small) { model.openSettings(.timer) }
-                .help("Change the lengths in Settings \u{203A} Timer")
+                .help("Change the lengths in Settings \u{203A} Timer & breaks")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -84,10 +95,7 @@ struct TimerHeader: View {
     var body: some View {
         HStack(spacing: NSpace.m) {
             SegmentedPill(
-                options: [
-                    (TimerPane.focus, "Focus"), (TimerPane.meeting, "Meeting"),
-                    (TimerPane.countdown, "Timer"),
-                ],
+                options: TimerPane.allCases.map { ($0, TimerPane.title($0)) },
                 selection: $model.timerPane, label: "Timer view")
             Spacer(minLength: 4)
             if model.timerPane == .meeting
@@ -117,16 +125,15 @@ struct PomodoroCard: View {
         }
     }
 
-    private var tint: Color { p.phase == .focus ? NT.accent : NT.text1 }
+    private var tint: Color { p.phase == .focus ? NT.accentText : NT.text1 }
 
     private var ring: some View {
         EverySecond { now in
-            let left =
-                p.runState == .running && p.endsAtMs != nil
-                ? Format.secondsLeft(until: p.endsAtMs ?? now, nowMs: now) : p.remainingSecs
+            let left = Format.secondsLeft(
+                running: p.runState == .running, endsAtMs: p.endsAtMs, remaining: p.remainingSecs, nowMs: now)
             let progress = p.phase == .idle || p.totalSecs <= 0 ? 0 : 1 - Double(left) / Double(p.totalSecs)
             ZStack {
-                Circle().stroke(NT.fillHi, lineWidth: 5)
+                Circle().stroke(NB.control, lineWidth: 5)
                 Circle().trim(from: 0, to: max(0, min(1, progress)))
                     .stroke(tint, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                     .rotationEffect(.degrees(-90))
@@ -134,66 +141,64 @@ struct PomodoroCard: View {
                     Text(verbatim: Format.countdown(seconds: left))
                         .nfont(.display)
                         .foregroundStyle(NT.text1)
-                    Text(verbatim: p.runState == .paused ? "Paused" : Format.phaseLabel(p.phase))
+                    Text(verbatim: Format.pomodoroCaption(p.phase, p.runState))
                         .nfont(.caption).foregroundStyle(NT.text2)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .padding(.horizontal, NSpace.s)
                 }
             }
             .frame(width: 100, height: 100)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: "\(Format.phaseLabel(p.phase)), \(Format.countdown(seconds: left)) left"))
+            .accessibilityLabel(Text(verbatim: "\(Format.pomodoroCaption(p.phase, p.runState)), \(Format.countdown(seconds: left)) left"))
         }
     }
 
     private var dots: some View {
-        // Done rounds are ripe tomatoes, the one being focused on is in the
-        // accent, the rest are grey: how far it is to the long break.
+        // Done rounds are ripe tomatoes, the one being focused on ripens
+        // from the accent as the session goes, the rest are grey: how far
+        // it is to the long break.
         HStack(spacing: NSpace.xs) {
             ForEach(0..<max(1, min(p.roundsBeforeLong, 12)), id: \.self) { i in
-                TomatoIcon(
-                    size: 14,
-                    tint: i < p.round ? nil : (i == p.round && p.phase == .focus ? NT.accent : NT.fillHi))
+                if i == p.round && p.phase == .focus {
+                    FocusTomato(endsAtMs: p.endsAtMs, totalSecs: p.totalSecs, remainingSecs: p.remainingSecs, size: 14)
+                } else {
+                    TomatoIcon(size: 14, tint: i < p.round ? nil : NB.control)
+                }
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "Round \(p.round) of \(p.roundsBeforeLong)"))
     }
 
+    /// Nothing to reset or skip: the core ignores both.
+    private var idle: Bool { p.phase == .idle }
+
     private var controls: some View {
         HStack(spacing: NSpace.m) {
-            circleButton("arrow.counterclockwise", label: "Reset", size: 28, fill: NT.fill, tint: NT.text2) {
+            roundButton("arrow.counterclockwise", label: "Reset", size: 28, fill: NB.tile, tint: NT.text2) {
                 send(.pomodoroReset)
             }
-            circleButton(
+            .dimmedWhenDisabled(idle)
+            roundButton(
                 p.runState == .running ? "pause.fill" : "play.fill",
                 label: p.runState == .running ? "Pause" : "Start",
                 size: 36, fill: NT.accent, tint: NT.onAccent
             ) { send(.pomodoroToggle) }
-            circleButton("forward.end.fill", label: "Skip to the next phase", size: 28, fill: NT.fill, tint: NT.text2) {
-                send(.pomodoroSkip)
-            }
+            roundButton(
+                "forward.end.fill", label: Format.pomodoroSkipLabel(p.phase), size: 28, fill: NB.tile, tint: NT.text2
+            ) { send(.pomodoroSkip) }
+            .dimmedWhenDisabled(idle)
         }
     }
 
-    private func circleButton(
-        _ symbol: String, label: String, size: CGFloat, fill: Color,
-        tint: Color, action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .glyph(size * 0.38, .bold)
-                .foregroundStyle(tint)
-                .frame(width: size, height: size)
-                .background(fill, in: Circle())
-                .contentShape(Circle())
-                .controlHover(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(label)
-        .accessibilityLabel(Text(verbatim: label))
-    }
 }
 
 // MARK: - Countdown
+
+extension CountdownView {
+    /// Stopped at its full set length, so Reset would change nothing.
+    var resetDoesNothing: Bool { runState == .stopped && remainingSecs == durationSecs }
+}
 
 struct CountdownPane: View {
     let t: CountdownView
@@ -219,6 +224,10 @@ struct CountdownPane: View {
                     VStack(alignment: .leading, spacing: NSpace.xxs) {
                         Text(verbatim: "Set for \(Format.timerPreset(t.durationSecs))")
                             .nfont(.title).foregroundStyle(NT.text1)
+                        if t.runState == .running, let end = t.endsAtMs {
+                            Text(verbatim: Format.timerEnd(endsAtMs: end))
+                                .nfont(.body).foregroundStyle(NT.text2)
+                        }
                         Text(verbatim: "Reset the timer to change its length.")
                             .nfont(.caption).foregroundStyle(NT.text3)
                     }
@@ -226,13 +235,12 @@ struct CountdownPane: View {
                 Spacer(minLength: 0)
             }
             .padding(.top, NSpace.s)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
     private func left(_ now: Int) -> Int {
-        if t.runState == .running, let end = t.endsAtMs { return Format.secondsLeft(until: end, nowMs: now) }
-        return t.remainingSecs
+        Format.secondsLeft(running: t.runState == .running, endsAtMs: t.endsAtMs, remaining: t.remainingSecs, nowMs: now)
     }
 
     private var clock: some View {
@@ -242,9 +250,9 @@ struct CountdownPane: View {
                     let l = left(now)
                     let progress = t.durationSecs > 0 ? 1 - Double(l) / Double(t.durationSecs) : 0
                     ZStack {
-                        Circle().stroke(NT.fillHi, lineWidth: 5)
+                        Circle().stroke(NB.control, lineWidth: 5)
                         Circle().trim(from: 0, to: max(0, min(1, progress)))
-                            .stroke(NT.accent, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                            .stroke(NT.accentText, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                             .rotationEffect(.degrees(-90))
                         VStack(spacing: NSpace.xxs) {
                             if typed != nil {
@@ -278,10 +286,11 @@ struct CountdownPane: View {
                     .accessibilityLabel(Text(verbatim: "Timer, \(Format.countdown(seconds: l)) left, \(status)"))
                 }
                 HStack(spacing: NSpace.m) {
-                    round("arrow.counterclockwise", "Reset", 28, NT.fill, NT.text2) { send(.timerReset) }
-                    round(
+                    roundButton("arrow.counterclockwise", label: "Reset", size: 28, fill: NB.tile, tint: NT.text2) { send(.timerReset) }
+                        .dimmedWhenDisabled(t.resetDoesNothing)
+                    roundButton(
                         t.runState == .running ? "pause.fill" : "play.fill",
-                        t.runState == .running ? "Pause" : "Start", 36, NT.accent, NT.onAccent
+                        label: t.runState == .running ? "Pause" : "Start", size: 36, fill: NT.accent, tint: NT.onAccent
                     ) {
                         send(.timerToggle)
                     }
@@ -290,7 +299,7 @@ struct CountdownPane: View {
                     } label: {
                         Text(verbatim: "+1m").nfont(.captionStrong).foregroundStyle(NT.text2)
                             .frame(width: 28, height: 28)
-                            .background(NT.fill, in: Circle())
+                            .background(NB.tile, in: Circle())
                             .contentShape(Circle())
                             .controlHover(Circle())
                     }
@@ -370,7 +379,7 @@ struct CountdownPane: View {
                         .nfont(selected ? .emphasis : .bodyMedium)
                         .foregroundStyle(selected ? NT.text1 : NT.text2)
                         .frame(maxWidth: .infinity, minHeight: 28)
-                        .background(selected ? NT.fillHi : NT.fill, in: Capsule())
+                        .background(selected ? NB.control : NB.tile, in: Capsule())
                         .overlay(Capsule().strokeBorder(selected ? NT.text3 : Color.clear, lineWidth: 1))
                         .contentShape(Capsule())
                         .controlHover(Capsule())
@@ -400,21 +409,4 @@ struct CountdownPane: View {
         }
     }
 
-    private func round(
-        _ symbol: String, _ label: String, _ size: CGFloat, _ fill: Color, _ tint: Color,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .glyph(size * 0.38, .bold)
-                .foregroundStyle(tint)
-                .frame(width: size, height: size)
-                .background(fill, in: Circle())
-                .contentShape(Circle())
-                .controlHover(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(label)
-        .accessibilityLabel(Text(verbatim: label))
-    }
 }

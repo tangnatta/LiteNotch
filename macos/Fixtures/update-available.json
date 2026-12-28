@@ -9,7 +9,9 @@
     "peek": null
   },
   "compact_secondary": null,
+  "compact_elsewhere": null,
   "waiting": false,
+  "waiting_count": 0,
   "attention": false,
   "pomodoro": {
     "phase": "idle",
@@ -312,6 +314,298 @@
         ]
       }
     ],
+    "month": [
+      {
+        "day_start_ms": 1791849600000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1791936000000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1792022400000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1792108800000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1792195200000,
+        "tokens": 300000,
+        "messages": 1,
+        "cost_micros": 3495000,
+        "agents": [
+          {
+            "agent": "codex",
+            "tokens": 300000,
+            "cost_micros": 3495000
+          }
+        ]
+      },
+      {
+        "day_start_ms": 1792281600000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1792368000000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1792454400000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1792540800000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1792627200000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1792713600000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1792800000000,
+        "tokens": 400000,
+        "messages": 1,
+        "cost_micros": 4420000,
+        "agents": [
+          {
+            "agent": "claude",
+            "tokens": 400000,
+            "cost_micros": 4420000
+          }
+        ]
+      },
+      {
+        "day_start_ms": 1792886400000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1792972800000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1793059200000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1793145600000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1793232000000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1793318400000,
+        "tokens": 700000,
+        "messages": 1,
+        "cost_micros": 30100000,
+        "agents": [
+          {
+            "agent": "claude",
+            "tokens": 700000,
+            "cost_micros": 30100000
+          }
+        ]
+      },
+      {
+        "day_start_ms": 1793404800000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1793491200000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1793577600000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1793664000000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1793750400000,
+        "tokens": 0,
+        "messages": 0,
+        "cost_micros": 0,
+        "agents": []
+      },
+      {
+        "day_start_ms": 1793836800000,
+        "tokens": 410000,
+        "messages": 1,
+        "cost_micros": 17630000,
+        "agents": [
+          {
+            "agent": "claude",
+            "tokens": 410000,
+            "cost_micros": 17630000
+          }
+        ]
+      },
+      {
+        "day_start_ms": 1793923200000,
+        "tokens": 690000,
+        "messages": 1,
+        "cost_micros": 29670000,
+        "agents": [
+          {
+            "agent": "claude",
+            "tokens": 690000,
+            "cost_micros": 29670000
+          }
+        ]
+      },
+      {
+        "day_start_ms": 1794009600000,
+        "tokens": 540000,
+        "messages": 2,
+        "cost_micros": 6147000,
+        "agents": [
+          {
+            "agent": "claude",
+            "tokens": 240000,
+            "cost_micros": 2652000
+          },
+          {
+            "agent": "codex",
+            "tokens": 300000,
+            "cost_micros": 3495000
+          }
+        ]
+      },
+      {
+        "day_start_ms": 1794096000000,
+        "tokens": 880000,
+        "messages": 1,
+        "cost_micros": 37840000,
+        "agents": [
+          {
+            "agent": "claude",
+            "tokens": 880000,
+            "cost_micros": 37840000
+          }
+        ]
+      },
+      {
+        "day_start_ms": 1794182400000,
+        "tokens": 150000,
+        "messages": 1,
+        "cost_micros": 6450000,
+        "agents": [
+          {
+            "agent": "claude",
+            "tokens": 150000,
+            "cost_micros": 6450000
+          }
+        ]
+      },
+      {
+        "day_start_ms": 1794268800000,
+        "tokens": 780000,
+        "messages": 2,
+        "cost_micros": 25389000,
+        "agents": [
+          {
+            "agent": "claude",
+            "tokens": 520000,
+            "cost_micros": 22360000
+          },
+          {
+            "agent": "codex",
+            "tokens": 260000,
+            "cost_micros": 3029000
+          }
+        ]
+      },
+      {
+        "day_start_ms": 1794355200000,
+        "tokens": 1192000,
+        "messages": 5,
+        "cost_micros": 30806465,
+        "agents": [
+          {
+            "agent": "claude",
+            "tokens": 832000,
+            "cost_micros": 28243465
+          },
+          {
+            "agent": "codex",
+            "tokens": 220000,
+            "cost_micros": 2563000
+          },
+          {
+            "agent": "antigravity",
+            "tokens": 140000,
+            "cost_micros": 0
+          }
+        ]
+      }
+    ],
     "models": [
       {
         "name": "fable-5-2",
@@ -332,6 +626,11 @@
         "name": "gemini-3-pro",
         "tokens": 140000,
         "cost_micros": 0
+      },
+      {
+        "name": "haiku-5-5",
+        "tokens": 42000,
+        "cost_micros": 24465
       }
     ],
     "projects": [
@@ -371,6 +670,11 @@
         "name": "gemini-3-pro",
         "tokens": 140000,
         "cost_micros": 0
+      },
+      {
+        "name": "haiku-5-5",
+        "tokens": 42000,
+        "cost_micros": 24465
       }
     ],
     "week_projects": [
@@ -383,6 +687,60 @@
         "name": "api-gateway",
         "tokens": 1200000,
         "cost_micros": 13728000
+      },
+      {
+        "name": "docs",
+        "tokens": 192000,
+        "cost_micros": 6474465
+      }
+    ],
+    "month_models": [
+      {
+        "name": "fable-5-2",
+        "tokens": 3960000,
+        "cost_micros": 170280000
+      },
+      {
+        "name": "gpt-6-sol",
+        "tokens": 1080000,
+        "cost_micros": 12582000
+      },
+      {
+        "name": "sonnet-5-5",
+        "tokens": 820000,
+        "cost_micros": 9061000
+      },
+      {
+        "name": "gemini-3-pro",
+        "tokens": 140000,
+        "cost_micros": 0
+      },
+      {
+        "name": "haiku-5-5",
+        "tokens": 42000,
+        "cost_micros": 24465
+      }
+    ],
+    "month_projects": [
+      {
+        "name": "litenotch",
+        "tokens": 3110000,
+        "cost_micros": 133730000
+      },
+      {
+        "name": "api-gateway",
+        "tokens": 1200000,
+        "cost_micros": 13728000
+      },
+      {
+        "name": "website",
+        "tokens": 1100000,
+        "cost_micros": 34520000
+      },
+      {
+        "name": "scripts",
+        "tokens": 300000,
+        "cost_micros": 3495000
       },
       {
         "name": "docs",
@@ -549,14 +907,15 @@
     }
   ],
   "update": {
-    "current": "0.2.12-beta",
+    "current": "0.3.0-beta",
     "status": "available",
-    "latest": "0.3.0-beta",
-    "url": "https://github.com/tangnatta/LiteNotch/releases/tag/v0.3.0-beta",
+    "latest": "9.9.0-beta",
+    "url": "https://github.com/tangnatta/LiteNotch/releases/tag/v9.9.0-beta",
     "checked_ms": 1794400000002,
     "channel": "beta",
     "command": "brew update && brew upgrade --cask litenotch@beta && open -a LiteNotch"
   },
+  "lyrics": null,
   "settings": {
     "general": {
       "persist_clipboard": false,
@@ -564,7 +923,9 @@
       "usage_alerts": true,
       "all_screens": false,
       "shrink_full_screen": false,
-      "check_updates": false
+      "check_updates": false,
+      "panel_shortcut": false,
+      "panel_shortcut_key": "ctrl+opt+n"
     },
     "appearance": {
       "theme": "system",
@@ -576,7 +937,8 @@
     },
     "media": {
       "enabled": true,
-      "progress_ring": true
+      "progress_ring": true,
+      "lyrics": false
     },
     "pomodoro": {
       "focus_secs": 1500,
@@ -595,7 +957,8 @@
       "ignore_concealed": true,
       "excluded_apps": [],
       "shortcut": false,
-      "shortcut_key": "shift+cmd+v"
+      "shortcut_key": "shift+cmd+v",
+      "screenshots": false
     },
     "notify": {
       "enabled": true,
@@ -614,6 +977,7 @@
     "agent": {
       "enabled": true,
       "approval_timeout_secs": 120,
+      "approval_ring": false,
       "session_ttl_secs": 1800,
       "session_keep_secs": 43200,
       "auto_allow_tools": [],
@@ -624,7 +988,9 @@
       "web_active": null,
       "oauth_usage": false,
       "codex_usage": false,
-      "antigravity_usage": true
+      "antigravity_usage": true,
+      "currency": "usd",
+      "thb_per_usd": 33
     },
     "analytics": {
       "enabled": true,
@@ -637,6 +1003,8 @@
     },
     "notch": {
       "order": [
+        "mic",
+        "camera",
         "meeting",
         "calendar",
         "timer",
@@ -649,7 +1017,10 @@
       ],
       "hidden": [],
       "two_places": true,
-      "waiting_dot": true
+      "waiting_dot": true,
+      "waiting_count": false,
+      "mic_in_use": false,
+      "camera_in_use": false
     },
     "sound": {
       "enabled": true,
@@ -660,7 +1031,12 @@
       "time_warning_secs": 300,
       "eye_break_mins": 0,
       "break_quote": true,
-      "still_working": true
+      "still_working": true,
+      "battery": false,
+      "sound_output": false,
+      "thermal": false,
+      "quiet_in_meetings": false,
+      "level_hud": false
     },
     "day": {
       "enabled": false,
@@ -679,6 +1055,69 @@
     },
     "notes": {
       "enabled": false
+    },
+    "mac": {
+      "enabled": false,
+      "brew": false,
+      "battery_health": false,
+      "build_folders": false,
+      "build_root": ""
+    },
+    "eq": {
+      "all": null,
+      "match_loudness": true,
+      "presets": []
+    },
+    "mixer": {
+      "apps": []
+    },
+    "shelf": {
+      "enabled": false
+    },
+    "keyboard": {
+      "keys_on_click": false,
+      "prev_tab": "left",
+      "next_tab": "right",
+      "prev_page": "opt+up",
+      "next_page": "opt+down"
+    },
+    "tab_bar": {
+      "pages": [
+        "home",
+        "music",
+        "timer",
+        "clipboard",
+        "agents",
+        "calendar",
+        "notes",
+        "shelf",
+        "wellness",
+        "mac"
+      ],
+      "hidden": [],
+      "toggles": [
+        "keep_awake"
+      ]
+    },
+    "home": {
+      "tiles": [
+        {
+          "kinds": [
+            "day",
+            "body",
+            "now_playing"
+          ],
+          "size": "big",
+          "auto": true
+        },
+        {
+          "kinds": [
+            "list"
+          ],
+          "size": "big",
+          "auto": false
+        }
+      ]
     },
     "wellness": {
       "enabled": false

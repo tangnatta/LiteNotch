@@ -4,21 +4,38 @@ import XCTest
 
 @testable import LiteNotchUI
 
-private func fixture(_ name: String) throws -> ViewModel {
-    let url = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/\(name).json")
-    return try ViewModel.decode(Data(contentsOf: url))
-}
-
 final class WellnessModelTests: XCTestCase {
+    func testScreenTimeNeverPassesTheDayAndTheWeekEndsOnTodayLive() {
+        let day = 1_000_000_000
+        var w = WellnessView(
+            dayMs: day, screenMs: 3_600_000, screenSinceMs: day, presence: [],
+            series: [WellnessSeries(metric: "screen", values: [nil, 100, 200, 300, 400, 500, 600, 700, 0])])
+        // Counting since the day began, read 3 days later: one day at most.
+        XCTAssertEqual(WellnessText.screenMs(w, nowMs: day + 3 * 86_400_000), 86_400_000)
+        // Ten minutes in: the counted hour cannot pass the ten minutes.
+        XCTAssertEqual(WellnessText.screenMs(w, nowMs: day + 600_000), 600_000)
+        w.screenSinceMs = nil
+        let week = WellnessText.screenWeek(w, nowMs: day + 7_200_000)
+        XCTAssertEqual(week, [200, 300, 400, 500, 600, 700, 60])
+    }
+
+    func testHomesWellnessTileShowsOnlyWhileWellnessIsOn() throws {
+        var vm = try fixture("wellness")
+        XCTAssertTrue(TileKind.wellness.shows(vm))
+        XCTAssertEqual(HomeConfig.sizes(.wellness), [.small, .wide, .strip])
+        vm.settings.wellness.enabled = false
+        XCTAssertEqual(TileKind.wellness.needs(vm.settings), "Wellness")
+        vm.wellness = nil
+        XCTAssertFalse(TileKind.wellness.shows(vm))
+    }
+
     func testTheCoresWellnessDecodes() throws {
         let vm = try fixture("wellness")
         let w = try XCTUnwrap(vm.wellness)
         XCTAssertEqual(
             w.series.map(\.metric),
             [
-                "screen", "breaks", "refills", "switches", "decisions", "agent_run", "agent_alone", "agent_time",
+                "screen", "breaks", "water", "stretch", "switches", "decisions", "agent_run", "agent_alone", "agent_time",
                 "agent_output", "agent_commits",
             ])
         XCTAssertTrue(w.series.allSatisfy { $0.values.count == 14 })
@@ -55,9 +72,9 @@ final class WellnessViewTests: XCTestCase {
         return (vm, model.primary, bridge)
     }
 
-    func testTheWellnessTabSitsBeforeMusicOnlyWhileWellnessIsOn() throws {
+    func testTheWellnessPageIsInTheBarOnlyWhileWellnessIsOn() throws {
         let (_, p, _) = try panel("wellness")
-        XCTAssertEqual(Array(p.swipeTabs.prefix(3)), [.home, .wellness, .music])
+        XCTAssertEqual(TabBar.pages(p.view?.settings).last, .wellness, "appended, so nobody's bar order changes")
         let (_, off, _) = try panel("idle")
         XCTAssertFalse(off.swipeTabs.contains(.wellness))
     }
@@ -190,6 +207,25 @@ final class WellnessPagesTests: XCTestCase {
         let alone = try XCTUnwrap(WellnessPages.facts(w, body: nil, agents: true, nowMs: now).first { $0.topic == .alone })
         XCTAssertEqual(alone.values, [nil, 60, 70, 40, 50, 60, 90])
         XCTAssertEqual(alone.usual, 56)
+    }
+
+    func testWaterAndStretchAreTwoTopicsEachShownWhileItsGaugeIsOn() throws {
+        let vm = try fixture("wellness")
+        let w = try XCTUnwrap(vm.wellness)
+        let g = try XCTUnwrap(vm.body?.water ?? vm.body?.stretch)
+        let topics = { (b: BodyView?) in
+            WellnessPages.facts(w, body: b, agents: false, nowMs: w.dayMs).map(\.topic).filter { $0 == .water || $0 == .stretch }
+        }
+        XCTAssertEqual(topics(BodyView(water: g, stretch: g, wander: nil)), [.water, .stretch])
+        XCTAssertEqual(topics(BodyView(water: g, stretch: nil, wander: nil)), [.water], "stretch off")
+        XCTAssertEqual(topics(BodyView(water: nil, stretch: g, wander: nil)), [.stretch], "water off")
+        XCTAssertEqual(topics(BodyView(water: nil, stretch: nil, wander: nil)), [], "both off")
+        XCTAssertEqual(topics(nil), [], "no gauges at all")
+        let facts = WellnessPages.facts(w, body: BodyView(water: g, stretch: g, wander: nil), agents: false, nowMs: w.dayMs)
+        let water = try XCTUnwrap(facts.first { $0.topic == .water }).values
+        let stretch = try XCTUnwrap(facts.first { $0.topic == .stretch }).values
+        XCTAssertNotEqual(water, stretch, "each from its own series")
+        XCTAssertNotEqual(WellnessTopic.water.name, WellnessTopic.stretch.name)
     }
 
     func testAgentTopicsNeedAConnectedAgentAndSomethingToShow() throws {

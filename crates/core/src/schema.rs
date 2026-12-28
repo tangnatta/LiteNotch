@@ -10,17 +10,18 @@
 
 use serde_json::{json, Value};
 
-use crate::agent::{AgentStatus, GaugeColors, GaugeStyle};
+use crate::agent::{AgentStatus, Currency, GaugeColors, GaugeStyle};
 use crate::body::BodyShow;
 use crate::caffeine::{AwakeMode, LidState};
 use crate::calendar::AttendeeStatus;
 use crate::clipboard::ClipKind;
 use crate::day::{DayIcons, HomeCard};
+use crate::home::{TileKind, TileSize};
 use crate::notify::Priority;
 use crate::pomodoro::{Phase, RunState};
 use crate::state::{
-    ActivityKind, ClosedNotch, Command, Core, Input, Material, NotchStyle, PeekKind, Settings,
-    Shrink, Tab, ThemeChoice, SOUNDS,
+    ActivityKind, BarPage, BarToggle, ClosedNotch, Command, Core, Input, LevelKind, Material,
+    NotchStyle, PeekKind, Settings, Shrink, Tab, ThemeChoice, SOUNDS,
 };
 use crate::update::{Channel, UpdateStatus, BREW_COMMAND, BREW_COMMAND_BETA};
 
@@ -77,7 +78,7 @@ fn kept(path: &str, value: u64) -> u64 {
 fn limits() -> Value {
     // (setting, a value below any limit, a value above any limit that still
     // fits the setting's type)
-    let paths: [(&str, u64, u64); 17] = [
+    let paths: [(&str, u64, u64); 18] = [
         ("pomodoro.focus_secs", 0, HUGE),
         ("pomodoro.short_break_secs", 0, HUGE),
         ("pomodoro.long_break_secs", 0, HUGE),
@@ -86,6 +87,7 @@ fn limits() -> Value {
         ("notify.max_history", 0, HUGE),
         ("clipboard.max_items", 0, HUGE),
         ("agent.approval_timeout_secs", 0, HUGE),
+        ("agent.thb_per_usd", 0, HUGE),
         ("calendar.alert_minutes", 0, HUGE),
         ("caffeine.battery_floor_pct", 0, 255),
         ("caffeine.lid_limit_hours", 0, 255),
@@ -103,14 +105,51 @@ fn limits() -> Value {
     Value::Object(out)
 }
 
+/// The equalizer's limits as the core keeps them: band count and dB range
+/// (measured by saving a user preset far outside it), the preset cap, the
+/// longest name and id, and the built-in ids.
+fn eq() -> Value {
+    let mut core = Core::default();
+    let mut s = core.settings().clone();
+    s.eq.presets = vec![crate::eq::EqUserPreset {
+        id: "probe".into(),
+        name: "x".repeat(1000),
+        bands: vec![-1000, 1000],
+    }];
+    core.apply(
+        Input::Command(Command::SetSettings {
+            settings: Box::new(s),
+        }),
+        0,
+    );
+    let p = core.settings().eq.presets.first().cloned();
+    let b = p.as_ref().map(|p| p.bands.clone()).unwrap_or_default();
+    json!({
+        "bands": b.len(),
+        "db": b.get(..2).unwrap_or_default(),
+        "max_presets": crate::eq::EQ_MAX_PRESETS,
+        "name_max": p.map(|p| p.name.chars().count()).unwrap_or(0),
+        "id_max": crate::eq::EQ_ID_MAX,
+        "builtins": crate::eq::EQ_BUILTINS,
+    })
+}
+
 /// The whole schema.
 pub fn schema() -> Value {
     json!({
         "limits": limits(),
         "sounds": SOUNDS,
+        "eq": eq(),
+        "mixer_max_apps": crate::state::MIXER_MAX_APPS,
+        "mixer_max_level": crate::eq::MIXER_MAX_LEVEL,
         "terminal_apps": crate::state::TERMINAL_APPS,
         "brew_command": BREW_COMMAND,
         "brew_command_beta": BREW_COMMAND_BETA,
+        "home": {
+            "default": crate::home::tiles(&crate::home::DEFAULT_TILES),
+            "presets": crate::home::PRESETS.iter().map(|(n, t)| (n.to_string(), json!(crate::home::tiles(t)))).collect::<serde_json::Map<_, _>>(),
+            "sizes": crate::home::TILE_KINDS.iter().map(|k| (json!(k).as_str().unwrap_or_default().to_owned(), json!(k.sizes()))).collect::<serde_json::Map<_, _>>(),
+        },
         "enums": {
             "theme": variants!(ThemeChoice: System, Dark, Light),
             "notch_style": variants!(NotchStyle: Attached, Island),
@@ -119,6 +158,7 @@ pub fn schema() -> Value {
             "material": variants!(Material: Solid, Glass),
             "gauge_style": variants!(GaugeStyle: Ring, Bar),
             "gauge_colors": variants!(GaugeColors: Accent, Usage),
+            "currency": variants!(Currency: Usd, Thb),
             "home_card": variants!(HomeCard: Media, Day, Auto, Body),
             "body_show": variants!(BodyShow: Both, Water),
             "day_icons": variants!(DayIcons: Sun, Tree),
@@ -131,11 +171,17 @@ pub fn schema() -> Value {
             "run_state": variants!(RunState: Stopped, Running, Paused),
             "update_status": variants!(UpdateStatus: Idle, Checking, UpToDate, Available, Failed),
             "update_channel": variants!(Channel: Stable, Beta),
-            "tab": variants!(Tab: Home, Music, Timer, Clipboard, Agents, Inbox, Settings, Calendar, Notes, Wellness),
+            "tab": variants!(Tab: Home, Music, Timer, Clipboard, Agents, Inbox, Settings, Calendar, Notes, Mac, Wellness, Shelf),
+            "bar_page": variants!(BarPage: Home, Music, Timer, Clipboard, Agents, Calendar, Notes, Shelf, Wellness, Mac, Unknown),
+            "bar_toggle": variants!(BarToggle: KeepAwake, Focus, Unknown),
+            "tile_kind": variants!(TileKind: Card, NowPlaying, Timer, Agents, Body, Notes, Day, Usage,
+                Event, Clipboard, Notification, Awake, Disk, Wellness, Water, Stretch, EyeBreak, List, Unknown),
+            "tile_size": variants!(TileSize: Small, Wide, Big, Strip, Unknown),
             "attendee_status": variants!(AttendeeStatus: Accepted, Declined, Tentative, Pending, Unknown),
-            "peek_kind": variants!(PeekKind: TrackChanged, TimeWarning, EyeBreak, Move, Quote, StillWorking),
+            "peek_kind": variants!(PeekKind: TrackChanged, TimeWarning, EyeBreak, Move, Quote, StillWorking, Battery, Sound, Thermal, Level),
+            "level_kind": variants!(LevelKind: Volume, Brightness),
             "activity_kind": variants!(ActivityKind: Idle, Approval, Banner, Pomodoro, Media, Caffeine, Agent,
-                Meeting, Timer, Calendar, Nudge, Day, Body, Usage, Unknown),
+                Meeting, Timer, Calendar, Nudge, Day, Body, Usage, Mic, Camera, Unknown),
         },
     })
 }
@@ -156,6 +202,9 @@ mod tests {
         assert_eq!(l["caffeine.lid_limit_hours"], json!([1, 24]));
         assert_eq!(l["body.water_mins"], json!([5, 180]));
         assert_eq!(l["body.stretch_mins"], json!([5, 180]));
+        assert_eq!(s["eq"]["bands"], json!(10));
+        assert_eq!(s["eq"]["db"], json!([-12, 12]));
+        assert_eq!(s["eq"]["name_max"], json!(40));
         assert_eq!(s["sounds"].as_array().map(Vec::len), Some(SOUNDS.len()));
         // A probe that could not be saved would leave both ends equal.
         for (path, range) in l.as_object().into_iter().flatten() {
@@ -166,7 +215,7 @@ mod tests {
     #[test]
     fn every_enum_is_listed_without_its_unknown_case() {
         let e = &schema()["enums"];
-        assert_eq!(e["tab"].as_array().map(Vec::len), Some(10));
+        assert_eq!(e["tab"].as_array().map(Vec::len), Some(12));
         assert_eq!(
             e["attendee_status"],
             json!(["accepted", "declined", "tentative", "pending"])

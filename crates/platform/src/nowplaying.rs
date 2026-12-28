@@ -129,12 +129,21 @@ impl Drop for NowPlayingStream {
 /// Sends a transport command (2 toggle, 4 next, 5 previous) to whatever is
 /// playing. Returns at once; the short-lived process runs in the background.
 pub fn send_command(lib: &Path, code: u32) {
+    send(lib, "LN_NP_COMMAND", code.to_string());
+}
+
+/// Moves whatever is playing to `ms` from its start, the same way.
+pub fn seek(lib: &Path, ms: u64) {
+    send(lib, "LN_NP_SEEK", (ms as f64 / 1000.0).to_string());
+}
+
+fn send(lib: &Path, key: &'static str, value: String) {
     let lib: PathBuf = lib.to_path_buf();
     let _ = std::thread::Builder::new()
         .name("litenotch-media".into())
         .spawn(move || {
             let Ok(mut child) = perl(&lib, "send")
-                .env("LN_NP_COMMAND", code.to_string())
+                .env(key, value)
                 .stdout(Stdio::null())
                 .spawn()
             else {
@@ -222,5 +231,6 @@ mod tests {
     #[test]
     fn sending_with_a_missing_library_does_not_hang_or_panic() {
         send_command(Path::new("/nonexistent/lib.dylib"), 2);
+        seek(Path::new("/nonexistent/lib.dylib"), 1500);
     }
 }

@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::hash::{Hash, Hasher};
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -474,6 +475,59 @@ fn recent_logs(sessions_dir: &Path, max: usize) -> Vec<PathBuf> {
     out
 }
 
+/// Opens a regular file and gives its length. Checked on the open handle, so
+/// a link or pipe swapped in after an earlier look is refused too.
+fn open_regular(path: &Path) -> Option<(File, u64)> {
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .ok()?;
+    let meta = file.metadata().ok()?;
+    meta.is_file().then_some((file, meta.len()))
+}
+
+/// The steps and last reply of one Claude Code session, from the tail of its
+/// transcript. The file is looked for only as `<projects>/<dir>/<id>.jsonl`,
+/// a regular file in a real directory (no links), so a hook payload cannot
+/// point the read anywhere else.
+pub fn read_activity(
+    projects_dir: &Path,
+    session_id: &str,
+    history: bool,
+) -> Option<litenotch_core::agent::activity::Activity> {
+    use litenotch_core::agent::activity::{
+        parse_history, parse_tail, valid_session_id, HISTORY_TAIL_BYTES, TAIL_BYTES,
+    };
+    use std::io::Read;
+    if !valid_session_id(session_id) {
+        return None;
+    }
+    let name = format!("{session_id}.jsonl");
+    let path = fs::read_dir(projects_dir)
+        .ok()?
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .map(|e| e.path().join(&name))
+        .find(|p| fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_file()))?;
+    let (mut file, len) = open_regular(&path)?;
+    let tail = if history {
+        HISTORY_TAIL_BYTES
+    } else {
+        TAIL_BYTES
+    };
+    let start = len.saturating_sub(tail);
+    file.seek(SeekFrom::Start(start)).ok()?;
+    let mut bytes = Vec::new();
+    file.take(tail).read_to_end(&mut bytes).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    Some(if history {
+        parse_history(&text, start > 0, 0)
+    } else {
+        parse_tail(&text, start > 0, 0)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -481,6 +535,84 @@ mod tests {
     use std::io::Write;
 
     const USAGE: &str = r#"{"type":"assistant","timestamp":"2023-11-14T22:14:00Z","message":{"usage":{"input_tokens":1}}}"#;
+
+    #[test]
+    fn activity_is_read_only_from_a_regular_transcript_in_a_project_folder() {
+        let dir = temp_dir("activity");
+        let id = "b1f33c15-7172-4612-a7cf-d05c5ce5b810";
+        let line = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"hi"}]}}"#;
+        append(
+            &project(&dir, "-w-api").join(format!("{id}.jsonl")),
+            &format!("{line}\n"),
+        );
+        let a = read_activity(&dir, id, false).unwrap();
+        assert_eq!(a.reply.as_deref(), Some("hi"));
+        assert_eq!(
+            read_activity(&dir, "../-w-api/x", false),
+            None,
+            "no paths from ids"
+        );
+        assert_eq!(read_activity(&dir, "c0ffee", false), None, "not there");
+        let other = temp_dir("activity-out");
+        append(&other.join("t.jsonl"), &format!("{line}\n"));
+        std::os::unix::fs::symlink(
+            other.join("t.jsonl"),
+            project(&dir, "-w-x").join("ab-1.jsonl"),
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(&other, dir.join("-linked")).unwrap();
+        std::os::unix::fs::symlink(other.join("t.jsonl"), other.join("cd-2.jsonl")).unwrap();
+        assert_eq!(read_activity(&dir, "ab-1", false), None, "a linked file");
+        assert_eq!(read_activity(&dir, "t", false), None, "a linked folder");
+    }
+
+    #[test]
+    fn an_open_page_reads_the_history_from_the_tail_of_a_long_transcript() {
+        use litenotch_core::agent::activity::{Role, HISTORY_TAIL_BYTES};
+        let dir = temp_dir("history");
+        let id = "c2f33c15-7172-4612-a7cf-d05c5ce5b810";
+        let path = project(&dir, "-w-demo").join(format!("{id}.jsonl"));
+        let filler = format!(
+            "{{\"type\":\"user\",\"message\":{{\"content\":\"old {}\"}}}}\n",
+            "o".repeat(1000)
+        );
+        append(
+            &path,
+            &filler.repeat(HISTORY_TAIL_BYTES as usize / 1000 + 10),
+        );
+        append(
+            &path,
+            include_str!("../../core/tests/fixtures/transcripts/claude-session.jsonl"),
+        );
+        let a = read_activity(&dir, id, true).unwrap();
+        assert!(a.history_cut, "the start was not read");
+        assert_eq!(a.history.last().map(|t| t.role), Some(Role::User));
+        assert!(a
+            .history
+            .iter()
+            .any(|t| t.text == "I'll read the file first."));
+        assert!(read_activity(&dir, id, false).unwrap().history.is_empty());
+        assert_eq!(
+            read_activity(&dir, "d0d0d0d0-0000", true),
+            None,
+            "a missing file"
+        );
+    }
+
+    #[test]
+    fn a_link_or_pipe_swapped_in_is_not_opened() {
+        let dir = temp_dir("activity-swap");
+        append(&dir.join("t.jsonl"), "x\n");
+        assert_eq!(open_regular(&dir.join("t.jsonl")).map(|f| f.1), Some(2));
+        std::os::unix::fs::symlink(dir.join("t.jsonl"), dir.join("link")).unwrap();
+        assert!(open_regular(&dir.join("link")).is_none(), "a link");
+        let made = std::process::Command::new("/usr/bin/mkfifo")
+            .arg(dir.join("fifo"))
+            .status()
+            .unwrap();
+        assert!(made.success());
+        assert!(open_regular(&dir.join("fifo")).is_none(), "a pipe");
+    }
 
     #[test]
     fn subagents_feed_the_agent_metrics_under_their_session_only() {

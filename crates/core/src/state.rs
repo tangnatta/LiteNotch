@@ -13,7 +13,7 @@ use crate::agent::{
 use crate::analytics::{
     day_index, Analytics, AnalyticsConfig, Feature, FeatureCount, PersistedAnalytics,
 };
-use crate::body::{Body, BodyConfig, BodyView, SavedBody};
+use crate::body::{Body, BodyConfig, BodyView, SavedBody, Which};
 use crate::caffeine::{AwakeMode, Caffeine, CaffeineConfig, CaffeineEffect, LidState, PowerStatus};
 use crate::calendar::{Calendar, CalendarAlert, CalendarConfig, CalendarView, EventInput};
 use crate::clipboard::{
@@ -36,12 +36,16 @@ use std::collections::BTreeMap;
 mod presentation;
 use presentation::Peek;
 pub use presentation::{
-    PeekConfig, PeekKind, BREAK_LINES, EYE_LINES, EYE_MS, NUDGE_MS, PEEK_MS, STRETCH_LINES,
-    WATER_LINES,
+    LevelKind, PeekConfig, PeekKind, ThermalLevel, BREAK_LINES, EYE_LINES, EYE_MS, NUDGE_MS,
+    PEEK_MS, STRETCH_LINES, WATER_LINES,
 };
 
 /// Version of the persisted file layout.
 pub const PERSIST_VERSION: u32 = 1;
+
+/// The title of the runtime's notice that an earlier run left sleep
+/// disabled; its banner offers `BannerAction::RestoreSleep`.
+pub const SLEEP_LEFT_DISABLED: &str = "Your Mac cannot sleep";
 
 const CLIP_PREVIEW_CHARS: usize = 160;
 const CLIP_VIEW_ITEMS: usize = 60;
@@ -71,8 +75,7 @@ const RESERVED_SOURCES: &[&str] = &[
     "calendar",
     "update",
 ];
-/// How the "starting now" notice of a calendar event begins; the banner
-/// with this body offers to pause a running focus session.
+/// How the "starting now" notice of a calendar event begins.
 const CALENDAR_STARTING: &str = "Starting now";
 /// Usage percentages that raise an alert, lowest first.
 const USAGE_ALERT_LEVELS: [u8; 2] = [80, 95];
@@ -97,7 +100,18 @@ pub struct General {
     /// GitHub. Off by default: the "Check for updates" button is the way
     /// to ask without it.
     pub check_updates: bool,
+    /// A system-wide shortcut opens and closes the panel (a Carbon hot key in
+    /// the shell, no permission). Off by default, since it takes the keys
+    /// from every app.
+    pub panel_shortcut: bool,
+    /// Its keys, in the clipboard shortcut's form (`clipboard::normalize_shortcut`).
+    pub panel_shortcut_key: String,
 }
+
+/// The panel shortcut's keys until the user picks others.
+pub const DEFAULT_PANEL_SHORTCUT: &str = "ctrl+opt+n";
+/// Used when the clipboard already took the default.
+pub const FALLBACK_PANEL_SHORTCUT: &str = "ctrl+opt+m";
 
 impl Default for General {
     fn default() -> Self {
@@ -108,6 +122,8 @@ impl Default for General {
             all_screens: false,
             shrink_full_screen: false,
             check_updates: false,
+            panel_shortcut: false,
+            panel_shortcut_key: DEFAULT_PANEL_SHORTCUT.to_owned(),
         }
     }
 }
@@ -120,6 +136,9 @@ pub struct MediaConfig {
     /// A ring around the artwork in the closed notch that fills as the
     /// song plays. Drawn by the shell; the core only keeps the choice.
     pub progress_ring: bool,
+    /// Lyrics on the Music page, asked of lrclib.net (title, artist, album,
+    /// length). Off by default: it is an outgoing request.
+    pub lyrics: bool,
 }
 
 impl Default for MediaConfig {
@@ -127,6 +146,7 @@ impl Default for MediaConfig {
         Self {
             enabled: true,
             progress_ring: true,
+            lyrics: false,
         }
     }
 }
@@ -261,7 +281,127 @@ pub struct Settings {
     pub day: DayConfig,
     pub body: BodyConfig,
     pub notes: NotesConfig,
+    pub mac: MacConfig,
+    pub eq: EqConfig,
+    pub mixer: MixerConfig,
+    pub shelf: ShelfConfig,
+    pub keyboard: KeyboardConfig,
+    pub tab_bar: TabBarConfig,
+    pub home: crate::home::HomeConfig,
     pub wellness: WellnessConfig,
+}
+
+/// The Utilities tab (saved as `mac`): free disk space, caches to clean, large downloads and
+/// whether macOS has an update. All of it is the shell's; the core only
+/// keeps the choice.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MacConfig {
+    /// Off by default: a tab most people do not need.
+    pub enabled: bool,
+    /// Off by default: list what `brew outdated` reports.
+    pub brew: bool,
+    /// Off by default: one line on the battery's capacity and cycles.
+    pub battery_health: bool,
+    /// Off by default: list `node_modules`, `target` and `.build` folders.
+    pub build_folders: bool,
+    /// The folder the shell looks in for them; absolute, or empty.
+    pub build_root: String,
+}
+
+impl MacConfig {
+    /// A path that cannot be kept exactly is dropped, not repaired.
+    fn normalized(mut self) -> Self {
+        let path = &self.build_root;
+        if !path.starts_with('/')
+            || path.len() > 1024
+            || crate::agent::sanitize(path) != *path
+            || path.chars().any(char::is_control)
+        {
+            self.build_root = String::new();
+        }
+        self
+    }
+}
+
+pub use crate::eq::{
+    EqConfig, EqUserPreset, MixerApp, MixerConfig, EQ_BANDS, EQ_MAX_DB, MIXER_MAX_APPS,
+};
+
+/// Keys in the open panel (Settings › Keyboard). The shell reads them;
+/// the core only keeps them valid.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KeyboardConfig {
+    /// Off (default): the keys work only after the panel shortcut opened
+    /// it. On: also after a click opened it. Hover never takes the keys.
+    pub keys_on_click: bool,
+    pub prev_tab: String,
+    pub next_tab: String,
+    pub prev_page: String,
+    pub next_page: String,
+}
+
+/// The defaults, in order: previous tab, next tab, previous page, next page.
+pub const DEFAULT_NAV_KEYS: [&str; 4] = ["left", "right", "opt+up", "opt+down"];
+
+/// A key in the panel in its one written form: modifiers (any, in the
+/// clipboard shortcut's order) then an arrow, a letter or a digit.
+pub fn normalize_nav_key(key: &str) -> Option<String> {
+    let parts: Vec<&str> = key.split('+').collect();
+    let (last, mods) = parts.split_last()?;
+    let k = last.to_ascii_lowercase();
+    let ok = ["left", "right", "up", "down"].contains(&k.as_str())
+        || (k.len() == 1 && k.chars().all(|c| c.is_ascii_alphanumeric()));
+    const ORDER: [&str; 4] = ["ctrl", "opt", "shift", "cmd"];
+    let kept: Vec<&str> = ORDER.into_iter().filter(|o| mods.contains(o)).collect();
+    if !ok || kept.len() != mods.len() {
+        return None;
+    }
+    Some(
+        kept.into_iter()
+            .chain([k.as_str()])
+            .collect::<Vec<_>>()
+            .join("+"),
+    )
+}
+
+impl Default for KeyboardConfig {
+    fn default() -> Self {
+        let [a, b, c, d] = DEFAULT_NAV_KEYS.map(str::to_owned);
+        Self {
+            keys_on_click: false,
+            prev_tab: a,
+            next_tab: b,
+            prev_page: c,
+            next_page: d,
+        }
+    }
+}
+
+impl KeyboardConfig {
+    /// A key that cannot be read, or one used twice, puts all four back.
+    fn normalized(mut self) -> Self {
+        let keys: Vec<Option<String>> = [
+            &self.prev_tab,
+            &self.next_tab,
+            &self.prev_page,
+            &self.next_page,
+        ]
+        .map(|k| normalize_nav_key(k))
+        .into();
+        let unique = keys
+            .iter()
+            .enumerate()
+            .all(|(i, k)| k.is_some() && !keys[..i].contains(k));
+        let [a, b, c, d] = if unique {
+            [0, 1, 2, 3].map(|i| keys[i].clone().unwrap_or_default())
+        } else {
+            DEFAULT_NAV_KEYS.map(str::to_owned)
+        };
+        (self.prev_tab, self.next_tab, self.prev_page, self.next_page) = (a, b, c, d);
+        self
+    }
 }
 
 /// The Notes tab, which reads and writes Apple Notes. The shell does all of
@@ -271,6 +411,117 @@ pub struct Settings {
 pub struct NotesConfig {
     /// Off by default: macOS asks whether LiteNotch may control Notes.
     pub enabled: bool,
+}
+
+/// The Shelf tab: files dropped on the notch, kept as references in the
+/// shell's own file (`shelf.json` in the data directory). The core only
+/// keeps the choice.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShelfConfig {
+    /// Off by default: with it off a file dragged over the notch is not taken.
+    pub enabled: bool,
+}
+
+/// A page the tab bar can show (`Tab` minus Inbox and Settings, which are
+/// fixed on the right).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BarPage {
+    Home,
+    Music,
+    Timer,
+    Clipboard,
+    Agents,
+    Calendar,
+    Notes,
+    Mac,
+    Wellness,
+    Shelf,
+    /// Saved by a newer version; dropped when loaded.
+    #[serde(other)]
+    Unknown,
+}
+
+pub const BAR_PAGES: [BarPage; 10] = [
+    BarPage::Home,
+    BarPage::Music,
+    BarPage::Timer,
+    BarPage::Clipboard,
+    BarPage::Agents,
+    BarPage::Calendar,
+    BarPage::Notes,
+    BarPage::Shelf,
+    BarPage::Wellness,
+    BarPage::Mac,
+];
+
+/// A one-click switch on the right of the tab bar. Only behaviour the core
+/// already has: keep awake (`caffeine_toggle`) and focus (`pomodoro_toggle`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BarToggle {
+    KeepAwake,
+    Focus,
+    #[serde(other)]
+    Unknown,
+}
+
+pub const BAR_TOGGLES: [BarToggle; 2] = [BarToggle::KeepAwake, BarToggle::Focus];
+/// The right side has room for this many beside pin, Inbox and Settings.
+pub const MAX_BAR_TOGGLES: usize = 3;
+
+/// Which pages the tab bar shows, in which order, and its quick switches.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TabBarConfig {
+    /// Every page, each once, in the bar's order.
+    pub pages: Vec<BarPage>,
+    /// Pages left out of the bar (still reached from its "more" menu).
+    /// Never Home.
+    pub hidden: Vec<BarPage>,
+    /// The switches shown, in order, at most `MAX_BAR_TOGGLES`.
+    pub toggles: Vec<BarToggle>,
+}
+
+impl Default for TabBarConfig {
+    /// Today's tabs: every page, Keep awake only.
+    fn default() -> Self {
+        Self {
+            pages: BAR_PAGES.to_vec(),
+            hidden: Vec::new(),
+            toggles: vec![BarToggle::KeepAwake],
+        }
+    }
+}
+
+impl TabBarConfig {
+    /// Unknown and repeated entries dropped, missing pages added at the end.
+    pub fn normalized(self) -> Self {
+        let mut pages: Vec<BarPage> = Vec::new();
+        for p in self.pages.into_iter().chain(BAR_PAGES) {
+            if p != BarPage::Unknown && !pages.contains(&p) {
+                pages.push(p);
+            }
+        }
+        let mut hidden: Vec<BarPage> = Vec::new();
+        for p in self.hidden {
+            if !matches!(p, BarPage::Home | BarPage::Unknown) && !hidden.contains(&p) {
+                hidden.push(p);
+            }
+        }
+        let mut toggles: Vec<BarToggle> = Vec::new();
+        for t in self.toggles {
+            if t != BarToggle::Unknown && !toggles.contains(&t) && toggles.len() < MAX_BAR_TOGGLES {
+                toggles.push(t);
+            }
+        }
+        Self {
+            pages,
+            hidden,
+            toggles,
+        }
+    }
 }
 
 /// The system alert sounds a timer can end with.
@@ -325,9 +576,12 @@ impl SoundConfig {
 }
 
 /// The running activities the closed notch can show, in the default order:
-/// what other people are waiting on, then what the user timed, then what
-/// merely is on.
-pub const LIVE_ORDER: [ActivityKind; 9] = [
+/// a microphone or camera in use (a privacy sign that a call must not push
+/// out), then what other people are waiting on, then what the user timed,
+/// then what merely is on.
+pub const LIVE_ORDER: [ActivityKind; 11] = [
+    ActivityKind::Mic,
+    ActivityKind::Camera,
     ActivityKind::Meeting,
     ActivityKind::Calendar,
     ActivityKind::Timer,
@@ -352,6 +606,13 @@ pub struct NotchConfig {
     pub two_places: bool,
     /// A dot while an agent is waiting for the user.
     pub waiting_dot: bool,
+    /// Without a hardware notch: the number of waiting sessions after the
+    /// dot, while more than one waits. Off by default.
+    pub waiting_count: bool,
+    /// Show `ActivityKind::Mic` while a microphone is in use. Off by default.
+    pub mic_in_use: bool,
+    /// Show `ActivityKind::Camera` while a camera is in use. Off by default.
+    pub camera_in_use: bool,
 }
 
 impl Default for NotchConfig {
@@ -361,18 +622,26 @@ impl Default for NotchConfig {
             hidden: Vec::new(),
             two_places: true,
             waiting_dot: true,
+            waiting_count: false,
+            mic_in_use: false,
+            camera_in_use: false,
         }
     }
 }
 
 impl NotchConfig {
     /// A usable config from whatever was sent or saved: unknown and repeated
-    /// entries dropped, missing activities added at their default place.
+    /// entries dropped, missing activities added after it. The microphone
+    /// and camera go first instead: orders saved before they existed must
+    /// not rank a privacy sign last.
     pub fn normalized(mut self) -> Self {
+        let privacy = [ActivityKind::Mic, ActivityKind::Camera]
+            .into_iter()
+            .filter(|k| !self.order.contains(k));
         let mut order: Vec<ActivityKind> = Vec::new();
-        for kind in self.order.iter().chain(LIVE_ORDER.iter()) {
-            if LIVE_ORDER.contains(kind) && !order.contains(kind) {
-                order.push(*kind);
+        for kind in privacy.chain(self.order.iter().copied()).chain(LIVE_ORDER) {
+            if LIVE_ORDER.contains(&kind) && !order.contains(&kind) {
+                order.push(kind);
             }
         }
         self.order = order;
@@ -421,7 +690,9 @@ pub enum Tab {
     Settings,
     Calendar,
     Notes,
+    Mac,
     Wellness,
+    Shelf,
 }
 
 /// Everything the shell can ask for. Serialized as `{"cmd": "...", ...}`.
@@ -467,6 +738,16 @@ pub enum Command {
     NotifyClear,
     Media {
         action: MediaCommand,
+    },
+    /// Jumps to a position in the track that is playing.
+    /// The Music page's lyrics view is on screen (`on`) or not.
+    LyricsShow {
+        on: bool,
+    },
+    /// Ask again for the playing track's lyrics after a failure.
+    LyricsRetry,
+    MediaSeek {
+        secs: f64,
     },
     /// Sets the countdown timer's length (stops it).
     TimerSet {
@@ -532,10 +813,29 @@ pub enum Command {
     AgentSeen {
         session_id: String,
     },
+    /// Read what sessions did and said last from their transcripts: one
+    /// session (its page opened, or the re-read button; it stays open and is
+    /// read again on each of its hook events) or, with none, every session
+    /// (the list opened).
+    AgentActivity {
+        #[serde(default)]
+        session_id: Option<String>,
+    },
+    /// The session page closed: stop reading it on hook events.
+    AgentActivityClose,
     /// The app now in front (its bundle id), so the closed notch can show
     /// the usage gauges of the AI app the user is working in.
     FrontApp {
         bundle_id: Option<String>,
+        /// The device of the tab in front (`ttys003`), when the shell could
+        /// ask the terminal (Terminal, iTerm2, control already allowed).
+        #[serde(default)]
+        tty: Option<String>,
+        /// The folder name read from the front editor window's title (VS
+        /// Code, with Accessibility already allowed); `""` for a window known
+        /// to have none of the sessions' folders. Memory only, never logged.
+        #[serde(default)]
+        window: Option<String>,
     },
     /// What Anthropic's usage endpoint answered for Claude Code's own login
     /// (the terminal's account): the body, or why there is none. The token
@@ -598,6 +898,39 @@ pub enum Command {
     ScreenAway {
         away: bool,
     },
+    /// The battery's charge and whether the charger is in, sent by the
+    /// shell on the system's power-source change notice (no polling).
+    PowerStatus {
+        percent: u8,
+        plugged: bool,
+    },
+    /// The default output device's name, sent by the shell on CoreAudio's
+    /// change notice (no polling).
+    AudioOutput {
+        name: String,
+    },
+    /// macOS's thermal state, sent by the shell on its change notice; the
+    /// first one is the baseline.
+    Thermal {
+        level: ThermalLevel,
+    },
+    /// Volume or brightness is now `pct` (0..=100): the shell applied a
+    /// volume or brightness key, or CoreAudio said the volume changed.
+    /// Shown as a level peek while `peek.level_hud` is on.
+    Level {
+        kind: LevelKind,
+        pct: u8,
+        #[serde(default)]
+        muted: bool,
+    },
+    /// Whether any input device is running, on CoreAudio's change notice.
+    MicInUse {
+        on: bool,
+    },
+    /// Whether any camera is running, on CoreMediaIO's change notice.
+    CameraInUse {
+        on: bool,
+    },
     /// A cup of water: fills the water gauge, less if the last cup was
     /// recent (`body::water_gain`).
     BodyDrink,
@@ -613,6 +946,12 @@ const LID_SLEEP_MIN_MS: u64 = 60_000;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Input {
     Command(Command),
+    /// A session's transcript tail, read for `Effect::ReadActivity`;
+    /// `None` when it could not be found or read.
+    AgentActivity {
+        session_id: String,
+        activity: Option<crate::agent::activity::Activity>,
+    },
     ClipCaptured(ClipCapture),
     Power(PowerStatus),
     LidResult {
@@ -665,6 +1004,11 @@ pub enum Input {
     OwnNotify(NotificationInput),
     /// The newest release GitHub named (or why it could not be asked).
     UpdateChecked(Result<Release, String>),
+    /// What lrclib.net answered for this track.
+    LyricsFetched {
+        track: crate::lyrics::Track,
+        answer: crate::lyrics::Answer,
+    },
     /// Seconds since the keyboard or mouse was last used, read because
     /// `Core::wants_idle` asked.
     InputIdle {
@@ -681,6 +1025,8 @@ pub enum Effect {
     DisableLid,
     /// Ask GitHub for the newest release; answer with `Input::UpdateChecked`.
     CheckUpdate,
+    /// Ask lrclib.net for this track's lyrics; answer with `Input::LyricsFetched`.
+    FetchLyrics(crate::lyrics::Track),
     WriteClipboard(String),
     /// Turn the displays off (the lid was just closed in closed-lid mode).
     SleepDisplay,
@@ -695,8 +1041,17 @@ pub enum Effect {
     },
     /// Send a transport command to whatever is playing.
     MediaCommand(MediaCommand),
+    /// Move the playing track to this many milliseconds.
+    MediaSeek(u64),
     /// Answer the hook CLI waiting on this request.
     Resolve(Resolved),
+    /// Read the tail of this Claude Code session's transcript; answer with
+    /// `Input::AgentActivity`.
+    ReadActivity {
+        session_id: String,
+        /// Also the conversation history (the session's page is open).
+        history: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -729,6 +1084,10 @@ pub enum ActivityKind {
     /// `title` names the provider, `gauges` holds the two windows. Never
     /// ranked: it shows only while that app is the frontmost one.
     Usage,
+    /// A microphone is in use by some app (`notch.mic_in_use`); no text.
+    Mic,
+    /// A camera is in use by some app (`notch.camera_in_use`); no text.
+    Camera,
     /// Not one this version knows (settings written by a newer one).
     #[serde(other)]
     Unknown,
@@ -750,6 +1109,9 @@ pub struct CompactView {
     /// `ActivityKind::Usage` only: the short window, then the long one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gauges: Vec<LimitGauge>,
+    /// `ActivityKind::Mic` only: a camera is on too and shares its place.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub camera_too: bool,
 }
 
 /// One usage-limit window drawn as a gauge in the closed notch.
@@ -874,6 +1236,10 @@ pub struct InboxView {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AgentsView {
     pub sessions: Vec<AgentSession>,
+    /// What `agent_activity` read, by session id (Claude Code sessions only;
+    /// a session missing here has not been read or could not be).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub activity: std::collections::BTreeMap<String, crate::agent::activity::Activity>,
     pub pending: Vec<PermissionRequest>,
     /// Whether the Claude Code hooks are registered; `None` if unknown.
     pub hooks_installed: Option<bool>,
@@ -898,13 +1264,29 @@ pub struct CaffeineView {
     pub guard: Option<String>,
 }
 
+/// What one closed notch shows: the first activity and, with two places,
+/// the second.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CompactPair {
+    pub compact: CompactView,
+    pub compact_secondary: Option<CompactView>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ViewModel {
     pub compact: CompactView,
     /// A second running activity to show beside `compact`.
     pub compact_secondary: Option<CompactView>,
+    /// While `compact` is the usage gauges: what the other displays show
+    /// (the ranking without them), so only the display of the app in front
+    /// carries the gauges. `None` otherwise.
+    pub compact_elsewhere: Option<CompactPair>,
     /// An agent is waiting for the user: the closed notch shows a dot.
     pub waiting: bool,
+    /// How many sessions wait, for the count beside the dot: set only with
+    /// `notch.waiting_count` on and more than one, else 0.
+    #[serde(default)]
+    pub waiting_count: u32,
     /// Something needs the user now (approval or banner): open the notch.
     pub attention: bool,
     pub pomodoro: PomodoroView,
@@ -929,6 +1311,8 @@ pub struct ViewModel {
     pub colors: Vec<String>,
     pub analytics: Vec<FeatureCount>,
     pub update: UpdateView,
+    /// Only while the lyrics view is on screen.
+    pub lyrics: Option<crate::lyrics::LyricsView>,
     pub settings: Settings,
 }
 
@@ -939,6 +1323,7 @@ pub struct Core {
     notify: NotificationCenter,
     caffeine: Caffeine,
     media: Media,
+    lyrics: crate::lyrics::Lyrics,
     agents: Agents,
     usage: Usage,
     meeting: Meeting,
@@ -950,6 +1335,10 @@ pub struct Core {
     /// Waiting sessions the user has since gone to; they no longer count
     /// for the dot until they wait again.
     attended: std::collections::BTreeSet<String>,
+    /// Steps and last reply per session, in memory only (commands can hold
+    /// secrets), and the session whose page is open.
+    activity: std::collections::BTreeMap<String, crate::agent::activity::Activity>,
+    activity_open: Option<String>,
     timer: Countdown,
     colors: Vec<String>,
     /// The lid is closed with no external display.
@@ -967,6 +1356,9 @@ pub struct Core {
     other_copies: (u32, u32),
     /// Bundle id of the frontmost app, from the shell. Not saved.
     front_app: Option<String>,
+    /// The front tab's device, when the shell could tell; memory only.
+    front_tty: Option<String>,
+    front_window: Option<String>,
     /// Claude.ai readings by account id. Not saved.
     web_usage: BTreeMap<String, WebReading>,
     /// The desktop app's own status line, if it runs one. Not saved.
@@ -984,16 +1376,30 @@ pub struct Core {
     clock_seen: [Option<u64>; 2],
     /// A peek waiting for a wellbeing peek to finish.
     peek_next: Option<Peek>,
+    /// The last battery reading: (percent, plugged in).
+    power: Option<(u8, bool)>,
+    /// The default output device's name, once the shell has said.
+    audio_output: Option<String>,
+    /// The hottest thermal level since the Mac was last cool.
+    heat: Option<ThermalLevel>,
+    /// A microphone is running, as the shell last said.
+    mic_in_use: bool,
+    /// A camera is running, as the shell last said.
+    camera_in_use: bool,
     /// The screen is locked or asleep (from the shell).
     away: bool,
     /// Start of the current eye-break interval (screen time).
     eye_since: Option<u64>,
     /// The water and stretch gauges.
     body: Body,
+    /// The last time seen, for the levels in `persisted`.
+    settled_ms: u64,
     /// When the playing track last changed (`MediaView::changed_at_ms`).
     track_at: Option<u64>,
     /// When a break completed, while its line waits for the banner to go.
     quote_due: Option<u64>,
+    /// Gauge marks passed in a quiet meeting, still to be said.
+    held_gauges: Vec<Which>,
     /// The next local midnight while day progress is on, when today's
     /// office hours change.
     day_wake: Option<u64>,
@@ -1060,11 +1466,18 @@ impl Core {
             mins if settings.body == BodyConfig::default() => BodyConfig::from_move(mins),
             _ => settings.body.clone().normalized(),
         };
+        let (eq, mixer) = crate::eq::normalized(settings.eq.clone(), settings.mixer.clone());
         let settings = Settings {
             notch: settings.notch.clone().normalized(),
             sound: settings.sound.clone().normalized(),
             day: settings.day.clone().normalized(),
             peek: settings.peek.clone().sanitized(),
+            mac: settings.mac.clone().normalized(),
+            eq,
+            mixer,
+            keyboard: settings.keyboard.clone().normalized(),
+            tab_bar: settings.tab_bar.clone().normalized(),
+            home: settings.home.clone().normalized(settings.day.home_card),
             body,
             ..settings
         };
@@ -1090,6 +1503,7 @@ impl Core {
             notify: NotificationCenter::new(settings.notify.clone()),
             caffeine: Caffeine::new(settings.caffeine.clone()),
             media: Media::new(),
+            lyrics: Default::default(),
             agents: Agents::new(settings.agent.clone()),
             usage: Usage::new(),
             meeting: Meeting::from_saved(meeting),
@@ -1098,6 +1512,8 @@ impl Core {
             system_seq: 0,
             ended: false,
             attended: std::collections::BTreeSet::new(),
+            activity: std::collections::BTreeMap::new(),
+            activity_open: None,
             lid_shut: false,
             wanted_assertion: AwakeMode::Off,
             colors: colors
@@ -1113,6 +1529,8 @@ impl Core {
             hooks_installed: None,
             other_copies: (0, 0),
             front_app: None,
+            front_tty: None,
+            front_window: None,
             web_usage: BTreeMap::new(),
             desktop_status: None,
             oauth_usage: None,
@@ -1123,11 +1541,18 @@ impl Core {
             peek: None,
             clock_seen: [None; 2],
             peek_next: None,
+            power: None,
+            audio_output: None,
+            heat: None,
+            mic_in_use: false,
+            camera_in_use: false,
             away: false,
             eye_since: None,
             body,
+            settled_ms: 0,
             track_at: None,
             quote_due: None,
+            held_gauges: Vec::new(),
             day_wake: None,
             usage_wake: None,
             update: Update::default(),
@@ -1221,6 +1646,22 @@ impl Core {
         self.settle(now, &mut fx);
         match input {
             Input::Command(cmd) => self.command(cmd, now, &mut fx),
+            Input::AgentActivity {
+                session_id,
+                activity,
+            } => match activity {
+                Some(mut a) if self.agents.sessions().iter().any(|s| s.id == session_id) => {
+                    // A read that finished after its page closed keeps no history.
+                    if self.activity_open.as_deref() != Some(session_id.as_str()) {
+                        a.history.clear();
+                        a.history_cut = false;
+                    }
+                    self.activity.insert(session_id, a);
+                }
+                _ => {
+                    self.activity.remove(&session_id);
+                }
+            },
             Input::ClipCaptured(capture) => {
                 self.clipboard.capture(capture, now);
                 self.dirty |= self.settings.general.persist_clipboard;
@@ -1231,7 +1672,15 @@ impl Core {
             }
             Input::LidResult { ok } => {
                 let effects = self.caffeine.lid_result(ok, now);
+                // A pending enable failed (the password prompt was cancelled):
+                // turn the saved choice off too, or its switch stays on.
+                let failed = !ok && !effects.is_empty();
                 self.caffeine_effects(effects, now, &mut fx);
+                if failed && self.settings.caffeine.lid_closed {
+                    let mut settings = self.settings.clone();
+                    settings.caffeine.lid_closed = false;
+                    self.set_settings(settings, now, &mut fx);
+                }
             }
             Input::LidLost => {
                 let effects = self.caffeine.lid_lost();
@@ -1332,6 +1781,7 @@ impl Core {
             }
             Input::OwnNotify(input) => self.post(input, now),
             Input::UpdateChecked(answer) => self.update_checked(answer, now),
+            Input::LyricsFetched { track, answer } => self.lyrics.answer(track, answer, now),
             Input::InputIdle { secs } => {
                 let effects = self.caffeine.on_idle(secs, now);
                 self.caffeine_effects(effects, now, &mut fx);
@@ -1341,6 +1791,10 @@ impl Core {
         }
         self.settle(now, &mut fx);
         self.chime(&mut fx);
+        let track = self.media.active().and_then(crate::lyrics::Track::of);
+        if let Some(t) = self.lyrics.wanted(track, self.settings.media.lyrics, now) {
+            fx.push(Effect::FetchLyrics(t));
+        }
         fx
     }
 
@@ -1369,6 +1823,16 @@ impl Core {
         let sessions = self.agents.sessions();
         self.attended
             .retain(|id| sessions.iter().any(|s| s.id == *id));
+        self.activity
+            .retain(|id, _| sessions.iter().any(|s| s.id == *id));
+        if self.activity_open.as_deref() == Some(event.session_id.as_str())
+            && sessions.iter().any(|s| s.id == event.session_id)
+        {
+            fx.push(Effect::ReadActivity {
+                session_id: event.session_id.clone(),
+                history: true,
+            });
+        }
         if !self.settings.agent.enabled {
             return (outcome, fx);
         }
@@ -1527,6 +1991,16 @@ impl Core {
                     self.count(Feature::MediaControl, now);
                 }
             }
+            Command::LyricsShow { on } => self.lyrics.set_showing(on),
+            Command::LyricsRetry => self.lyrics.retry(),
+            Command::MediaSeek { secs } => {
+                // Only inside a track of known length; NaN is in no range.
+                let length = self.media.active().and_then(|n| n.duration_ms);
+                if length.is_some_and(|d| (0.0..=d as f64 / 1000.0).contains(&secs)) {
+                    fx.push(Effect::MediaSeek((secs * 1000.0) as u64));
+                    self.count(Feature::MediaControl, now);
+                }
+            }
             Command::NotifySystem { app, title, body } => self.system_notify(app, title, body, now),
             Command::CalendarEvents { events } => self.calendar.set_events(events, now),
             Command::CalendarDetail { detail } => self.calendar.set_detail(*detail),
@@ -1630,7 +2104,11 @@ impl Core {
                     fx.push(Effect::CheckUpdate);
                 }
             }
-            Command::FrontApp { bundle_id } => {
+            Command::FrontApp {
+                bundle_id,
+                tty,
+                window,
+            } => {
                 // Only a plausible bundle id is kept; it never leaves memory.
                 let before = self.front_app.take();
                 self.front_app = bundle_id.filter(|b| {
@@ -1642,6 +2120,14 @@ impl Core {
                 if self.front_app.is_some() && self.front_app != before {
                     self.dirty |= self.wellness.app_switch(now, self.utc_offset_secs);
                 }
+                self.front_tty = tty.filter(|t| crate::agent::valid_tty(t));
+                // A title is anyone's text: anything a session's folder name
+                // could not be (control or bidi characters, too long) is dropped.
+                self.front_window = window.filter(|w| {
+                    w.chars().count() <= 60
+                        && !w.chars().any(char::is_control)
+                        && crate::agent::sanitize(w) == *w
+                });
             }
             Command::ClaudeOauthUsage { body, error } => {
                 if self.settings.agent.oauth_usage {
@@ -1703,6 +2189,36 @@ impl Core {
                     }
                 }
             }
+            Command::AgentActivity { session_id } => {
+                self.activity_open = session_id.clone();
+                let ids: Vec<String> = match session_id {
+                    Some(id) => vec![id],
+                    None => self
+                        .agents
+                        .sessions()
+                        .iter()
+                        .map(|s| s.id.clone())
+                        .collect(),
+                };
+                for session_id in ids {
+                    if self.agents.sessions().iter().any(|s| s.id == session_id)
+                        && crate::agent::activity::valid_session_id(&session_id)
+                    {
+                        let history = self.activity_open.as_ref() == Some(&session_id);
+                        fx.push(Effect::ReadActivity {
+                            session_id,
+                            history,
+                        });
+                    }
+                }
+            }
+            Command::AgentActivityClose => {
+                self.activity_open = None;
+                for a in self.activity.values_mut() {
+                    a.history.clear();
+                    a.history_cut = false;
+                }
+            }
             Command::AgentSeen { session_id } => {
                 if self.agents.sessions().iter().any(|s| s.id == session_id) {
                     self.notify
@@ -1743,16 +2259,24 @@ impl Core {
             }
             Command::SetSettings { settings } => self.set_settings(*settings, now, fx),
             Command::ScreenAway { away } => self.away = away,
+            Command::PowerStatus { percent, plugged } => {
+                self.power_status(percent.min(100), plugged, now)
+            }
+            Command::AudioOutput { name } => self.audio_output(&name, now),
+            Command::Thermal { level } => self.thermal(level, now),
+            Command::Level { kind, pct, muted } => self.level(kind, pct, muted, now),
+            Command::MicInUse { on } => self.mic_in_use = on,
+            Command::CameraInUse { on } => self.camera_in_use = on,
             Command::BodyDrink => {
                 if self.body.drink(!self.is_away(), now).is_some() {
                     self.dirty = true;
-                    self.wellness.refill(now, self.utc_offset_secs);
+                    self.wellness.drink(now, self.utc_offset_secs);
                 }
             }
             Command::BodyStretch => {
                 if self.body.stretch(!self.is_away(), now).is_some() {
                     self.dirty = true;
-                    self.wellness.refill(now, self.utc_offset_secs);
+                    self.wellness.stretch(now, self.utc_offset_secs);
                 }
             }
             Command::PanelOpened => self.count(Feature::PanelOpen, now),
@@ -1767,7 +2291,9 @@ impl Core {
                     Tab::Settings => Feature::TabSettings,
                     Tab::Calendar => Feature::TabCalendar,
                     Tab::Notes => Feature::TabNotes,
+                    Tab::Mac => Feature::TabMac,
                     Tab::Wellness => Feature::TabWellness,
+                    Tab::Shelf => Feature::TabShelf,
                 },
                 now,
             ),
@@ -1804,9 +2330,28 @@ impl Core {
         self.agents.set_config(settings.agent.clone());
         self.calendar.set_config(settings.calendar.clone());
         settings.notch = settings.notch.normalized();
+        // The clipboard's keys cannot be shared: one hot key would not register.
+        let clip = &self.clipboard.config().shortcut_key;
+        let fallback = if clip == DEFAULT_PANEL_SHORTCUT {
+            FALLBACK_PANEL_SHORTCUT
+        } else {
+            DEFAULT_PANEL_SHORTCUT
+        };
+        settings.general.panel_shortcut_key =
+            crate::clipboard::normalize_shortcut(&settings.general.panel_shortcut_key)
+                .filter(|k| k != clip)
+                .unwrap_or_else(|| fallback.to_owned());
         settings.sound = settings.sound.normalized();
         settings.day = settings.day.normalized();
         settings.body = settings.body.normalized();
+        settings.mac = settings.mac.normalized();
+        (settings.eq, settings.mixer) = crate::eq::normalized(
+            std::mem::take(&mut settings.eq),
+            std::mem::take(&mut settings.mixer),
+        );
+        settings.keyboard = settings.keyboard.normalized();
+        settings.tab_bar = settings.tab_bar.normalized();
+        settings.home = settings.home.normalized(settings.day.home_card);
         self.body.set_config(&settings.body, !self.is_away(), now);
         (self.wellness).set_config(settings.wellness.clone(), now, self.utc_offset_secs);
         if !settings.media.enabled {
@@ -1834,6 +2379,7 @@ impl Core {
 
     /// Runs every timer and derived rule until nothing more changes at `now`.
     fn settle(&mut self, now: u64, fx: &mut Vec<Effect>) {
+        self.settled_ms = now;
         self.day_wake = day::next_deadline(&self.settings.day, now, self.utc_offset_secs);
         // The gauges list only resets still to come, so this is never past.
         self.usage_wake = self
@@ -1866,6 +2412,14 @@ impl Core {
         for alert in self.calendar.tick(now) {
             self.calendar_alert(alert, now);
         }
+        // A notice goes with its event: ended, moved or deleted. Ends are
+        // calendar deadlines already, so this needs no wake-up of its own.
+        let calendar = &self.calendar;
+        let events = self.notify.remove_where(
+            |n| n.source == "calendar" && !n.group.as_deref().is_some_and(|g| calendar.keeps(g)),
+            now,
+        );
+        self.notify_events(events, now);
         let offset = self.settings.pomodoro.utc_offset_secs;
         self.usage.set_day(local_day_start_ms(now, offset));
         self.sync_dnd(now);
@@ -1894,7 +2448,7 @@ impl Core {
                 NotificationInput {
                     source: "update".into(),
                     title: format!("LiteNotch {} is available", release.version),
-                    body: "Settings › General has how to update.".into(),
+                    body: "Settings › Privacy & updates has how to update.".into(),
                     priority: Priority::Normal,
                     group: Some("update".into()),
                     ttl_secs: None,
@@ -1917,13 +2471,14 @@ impl Core {
             format!("{when} \u{b7} {}", event.location)
         };
         self.count(Feature::CalendarAlert, now);
+        let group = Some(crate::calendar::notice_group(&event));
         self.post(
             NotificationInput {
                 source: "calendar".into(),
                 title: event.title,
                 body,
                 priority: Priority::High,
-                group: Some(format!("calendar-{}-{}", event.start_ms, event.id)),
+                group,
                 ttl_secs: None,
             },
             now,
@@ -2184,6 +2739,8 @@ impl Core {
             "meeting" => tab("timer", Some("meeting")),
             "timer" => tab("timer", Some("countdown")),
             "usage" => tab("agents", Some("usage")),
+            // The focus summary points at the held items, which are in the inbox.
+            "litenotch" if n.group.as_deref() == Some("held") => tab("inbox", None),
             "litenotch" => tab("agents", Some("sessions")),
             "caffeine" => tab("settings", Some("keep_awake")),
             "color" => tab("clipboard", None),
@@ -2336,6 +2893,7 @@ impl Core {
         };
         let agents = AgentsView {
             sessions: self.agents.sessions().to_vec(),
+            activity: self.activity.clone(),
             pending: self.agents.pending().to_vec(),
             hooks_installed: self.hooks_installed,
             other_copies: self.other_copies.0,
@@ -2351,23 +2909,42 @@ impl Core {
             guard: caf.guard,
         };
         let today = day_index(now, self.utc_offset_secs);
-        let (compact, compact_secondary) =
+        let (compact, compact_secondary, compact_elsewhere) =
             self.compact(&pomodoro, &media, &inbox, &agents, &caffeine, now);
-        let waiting =
-            self.settings.notch.waiting_dot
-                && self.settings.agent.enabled
-                && (agents.sessions.iter().any(|s| {
-                    s.status == AgentStatus::WaitingInput && !self.attended.contains(&s.id)
-                }) || self
+        let shows_dot = self.settings.notch.waiting_dot && self.settings.agent.enabled;
+        let sessions_waiting = agents
+            .sessions
+            .iter()
+            .filter(|s| match s.status {
+                AgentStatus::WaitingInput => !self.attended.contains(&s.id),
+                status => status == AgentStatus::WaitingApproval,
+            })
+            .count() as u32;
+        // The dot is for input and notices: an approval has the notch itself.
+        let input_waiting = agents
+            .sessions
+            .iter()
+            .any(|s| s.status == AgentStatus::WaitingInput && !self.attended.contains(&s.id));
+        let waiting = shows_dot
+            && (input_waiting
+                || self
                     .notify
                     .history()
                     .iter()
                     .any(|n| n.source == "agent" && !n.read));
+        let waiting_count = if waiting && self.settings.notch.waiting_count && sessions_waiting > 1
+        {
+            sessions_waiting
+        } else {
+            0
+        };
         ViewModel {
             attention: matches!(compact.kind, ActivityKind::Approval | ActivityKind::Banner),
             compact,
             compact_secondary,
+            compact_elsewhere,
             waiting,
+            waiting_count,
             pomodoro,
             media,
             clipboard,
@@ -2425,6 +3002,10 @@ impl Core {
                 .analytics
                 .totals(today.saturating_sub(ANALYTICS_VIEW_DAYS - 1)),
             update: self.update.view(),
+            lyrics: self.lyrics.view(
+                self.media.active().and_then(crate::lyrics::Track::of),
+                self.settings.media.lyrics,
+            ),
             settings: self.settings.clone(),
         }
     }
@@ -2432,15 +3013,24 @@ impl Core {
     /// The button a banner offers, if any: the notice that an event is
     /// starting offers to pause a focus session that is running.
     /// The reminder that the user is still working during a break offers to
-    /// skip it.
+    /// skip it. The finished countdown offers to run again while it still
+    /// shows as done.
     fn banner_action(&self, n: &Notification) -> Option<BannerAction> {
+        if n.source == "timer" {
+            return (self.timer.run_state() == TimerRun::Done).then_some(BannerAction::TimerAgain);
+        }
         if n.source == "pomodoro" && n.title == presentation::STILL_WORKING_BANNER {
             return self.break_running(0).then_some(BannerAction::SkipBreak);
         }
-        (n.source == "calendar"
-            && n.body.starts_with(CALENDAR_STARTING)
-            && self.pomodoro.is_focus_running())
-        .then_some(BannerAction::PauseFocus)
+        if n.source == "litenotch" && n.title == SLEEP_LEFT_DISABLED {
+            return Some(BannerAction::RestoreSleep);
+        }
+        if n.source == "agent" && n.title.ends_with(" finished") {
+            let id = n.group.as_deref()?.strip_prefix("agent-")?;
+            return crate::agent::activity::valid_session_id(id).then_some(BannerAction::ReadReply);
+        }
+        (n.source == "calendar" && self.pomodoro.is_focus_running())
+            .then_some(BannerAction::PauseFocus)
     }
 
     /// What the closed notch shows, and what it shows beside that.
@@ -2458,7 +3048,7 @@ impl Core {
         agents: &AgentsView,
         caffeine: &CaffeineView,
         now: u64,
-    ) -> (CompactView, Option<CompactView>) {
+    ) -> (CompactView, Option<CompactView>, Option<CompactPair>) {
         let view = |kind, title: &str, value: &str| CompactView {
             kind,
             title: title.to_string(),
@@ -2468,25 +3058,28 @@ impl Core {
             count: 0,
             peek: None,
             gauges: Vec::new(),
+            camera_too: false,
         };
         if let Some(request) = agents.pending.first() {
             let approval = CompactView {
                 count: agents.pending.len() as u32,
                 ends_at_ms: Some(request.expires_ms),
+                total_secs: Some(self.settings.agent.approval_timeout_secs as u32),
                 ..view(ActivityKind::Approval, &request.project, &request.tool_name)
             };
-            return (approval, None);
+            return (approval, None, None);
         }
         if let Some(banner) = &inbox.banner {
             return (
                 view(ActivityKind::Banner, &banner.title, &banner.source),
+                None,
                 None,
             );
         }
         // A peek (a new song, a countdown about to end, a wellbeing nudge)
         // has the notch to itself for its few seconds.
         if let Some(peek) = self.peek_view(pomodoro, media) {
-            return (peek, None);
+            return (peek, None, None);
         }
         let mut live: Vec<CompactView> = Vec::new();
         if let Some(name) = self.meeting.current_name() {
@@ -2531,6 +3124,12 @@ impl Core {
                 total_secs: Some(pomodoro.total_secs),
                 ..view(ActivityKind::Pomodoro, phase_label(pomodoro.phase), &value)
             });
+        }
+        if self.mic_in_use && self.settings.notch.mic_in_use {
+            live.push(view(ActivityKind::Mic, "Microphone", ""));
+        }
+        if self.camera_in_use && self.settings.notch.camera_in_use {
+            live.push(view(ActivityKind::Camera, "Camera", ""));
         }
         if let Some(m) = media.as_ref().filter(|m| m.playing) {
             live.push(view(ActivityKind::Media, &m.title, &m.artist));
@@ -2578,6 +3177,15 @@ impl Core {
         }
         let notch = &self.settings.notch;
         live.retain(|c| !notch.hidden.contains(&c.kind));
+        // Both on (a video call) is one thing to say: one place, the
+        // microphone's rank.
+        if live.iter().any(|c| c.kind == ActivityKind::Camera) {
+            if let Some(mic) = live.iter_mut().find(|c| c.kind == ActivityKind::Mic) {
+                mic.camera_too = true;
+                mic.title = "Microphone and camera".into();
+                live.retain(|c| c.kind != ActivityKind::Camera);
+            }
+        }
         live.sort_by_key(|c| {
             notch
                 .order
@@ -2585,27 +3193,45 @@ impl Core {
                 .position(|k| *k == c.kind)
                 .unwrap_or(usize::MAX)
         });
+        let pick = |live: Vec<CompactView>| {
+            let mut live = live.into_iter();
+            let first = live
+                .next()
+                .unwrap_or_else(|| view(ActivityKind::Idle, "", ""));
+            // The gauges fill both sides, so they never share the notch.
+            let second = if first.kind == ActivityKind::Usage {
+                None
+            } else {
+                live.find(|c| c.kind != ActivityKind::Usage)
+                    .filter(|_| notch.two_places)
+            };
+            (first, second)
+        };
         // The usage gauges of the AI app in front come right after what
         // other people wait on (a meeting, an event about to start).
-        if let Some(gauge) = self.usage_gauge(now) {
-            let at = live
-                .iter()
-                .take_while(|c| matches!(c.kind, ActivityKind::Meeting | ActivityKind::Calendar))
-                .count();
-            live.insert(at, gauge);
-        }
-        let mut live = live.into_iter();
-        let first = live
-            .next()
-            .unwrap_or_else(|| view(ActivityKind::Idle, "", ""));
-        // The gauges fill both sides, so they never share the notch.
-        let second = if first.kind == ActivityKind::Usage {
-            None
-        } else {
-            live.find(|c| c.kind != ActivityKind::Usage)
-                .filter(|_| notch.two_places)
+        let Some(gauge) = self.usage_gauge(now) else {
+            let (first, second) = pick(live);
+            return (first, second, None);
         };
-        (first, second)
+        let mut with = live.clone();
+        let at = with
+            .iter()
+            .take_while(|c| matches!(c.kind, ActivityKind::Meeting | ActivityKind::Calendar))
+            .count();
+        with.insert(at, gauge);
+        let (first, second) = pick(with);
+        if first.kind != ActivityKind::Usage {
+            return (first, second, None);
+        }
+        let (compact, compact_secondary) = pick(live);
+        (
+            first,
+            second,
+            Some(CompactPair {
+                compact,
+                compact_secondary,
+            }),
+        )
     }
 
     /// Whose usage the closed notch shows for the app in front: Claude for
@@ -2634,11 +3260,21 @@ impl Core {
             .sessions()
             .iter()
             .filter(|s| s.status != AgentStatus::Ended && s.app.as_deref() == Some(front))
+            // With the front tab known, only a session on that tab counts: a
+            // plain shell tab beside a Claude tab shows the normal notch.
+            .filter(|s| self.front_tty.is_none() || s.tty == self.front_tty)
+            // An editor window names its folder; match it against the cwd's
+            // last component. shortcut: two windows on same-named folders
+            // both match; a per-window id would need the editor's help.
+            .filter(|s| {
+                self.front_window
+                    .as_ref()
+                    .is_none_or(|w| !w.is_empty() && s.project == *w)
+            })
             .max_by_key(|s| s.last_event_ms);
-        let Some(session) = session else {
-            // A known terminal with no session heard from yet: Claude Code.
-            return TERMINAL_APPS.contains(&front).then_some(Agent::Claude);
-        };
+        // A terminal with no session heard from shows nothing: falling back
+        // to Claude put Claude's gauges over every terminal (reported Dec 2026).
+        let session = session?;
         match session.id.split_once(':').map(|(p, _)| p) {
             Some("codex") => codex.then_some(Agent::Codex),
             Some("antigravity") => antigravity.then_some(Agent::Antigravity),
@@ -2805,12 +3441,120 @@ impl Core {
             count: 0,
             peek: None,
             gauges,
+            camera_too: false,
         })
     }
 }
 
 #[cfg(test)]
 mod tests {
+    fn app(id: &str, level: u8) -> MixerApp {
+        MixerApp {
+            bundle_id: id.into(),
+            level,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn mixer_apps_survive_a_restart() {
+        let mut c = Core::default();
+        let mut s = c.settings().clone();
+        s.mixer.apps = vec![app("com.spotify.client", 30)];
+        c.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            0,
+        );
+        let back = Core::new(c.persisted());
+        assert_eq!(
+            back.settings().mixer.apps,
+            vec![app("com.spotify.client", 30)]
+        );
+    }
+
+    #[test]
+    fn eq_defaults_off_with_no_presets() {
+        let c = Core::default();
+        assert_eq!(c.settings().eq, EqConfig::default());
+        assert_eq!(c.settings().eq.all, None);
+    }
+
+    #[test]
+    fn eq_library_round_trips_and_is_kept_valid() {
+        let mut c = Core::default();
+        let mut s = c.settings().clone();
+        s.eq = EqConfig {
+            all: Some("u-1".into()),
+            presets: vec![EqUserPreset {
+                id: "u-1".into(),
+                name: "Mine".into(),
+                bands: vec![40, -40, 3],
+            }],
+            ..Default::default()
+        };
+        s.mixer.apps = vec![MixerApp {
+            eq: "u-1".into(),
+            ..app("com.a", 100)
+        }];
+        c.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s.clone()),
+            }),
+            0,
+        );
+        assert_eq!(
+            c.settings().eq.presets[0].bands,
+            vec![12, -12, 3, 0, 0, 0, 0, 0, 0, 0]
+        );
+        let back = Core::new(c.persisted());
+        assert_eq!(back.settings().eq, c.settings().eq, "survives a restart");
+        assert_eq!(back.settings().mixer.apps[0].eq, "u-1");
+        // Deleting the preset: both choices fall back.
+        s.eq.presets.clear();
+        c.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            0,
+        );
+        assert_eq!(c.settings().eq.all, None);
+        assert!(
+            c.settings().mixer.apps.is_empty(),
+            "same as all apps at 100 %: not kept"
+        );
+    }
+
+    #[test]
+    fn old_eq_settings_migrate_on_load() {
+        let old: Settings = serde_json::from_str(
+            r#"{"eq":{"enabled":true,"preset":"custom","bands":[2,2,2,2,2,2,2,2,2,2]},
+                "mixer":{"apps":[{"bundle_id":"com.spotify.client","eq":"custom","bands":[1,1,1,1,1,1,1,1,1,1]}]}}"#,
+        )
+        .unwrap();
+        let c = Core::new(Persisted {
+            settings: old,
+            ..Default::default()
+        });
+        let eq = &c.settings().eq;
+        assert_eq!(
+            eq.presets
+                .iter()
+                .map(|p| p.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Custom", "Spotify"]
+        );
+        assert_eq!(eq.all.as_deref(), Some("m1"));
+        assert_eq!(c.settings().mixer.apps[0].eq, "m2");
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        let c = Core::new(Persisted {
+            settings: old,
+            ..Default::default()
+        });
+        assert_eq!(c.settings().eq, EqConfig::default(), "no eq at all");
+    }
+
     use super::*;
     use serde_json::json;
 
@@ -3280,7 +4024,8 @@ mod tests {
         c.apply(Input::Tick, at);
         let v = c.view(at);
         assert_eq!(kinds(&v), (ActivityKind::Banner, None), "the reminder");
-        assert_eq!(v.inbox.banner.as_ref().and_then(|b| b.action), None);
+        let action = v.inbox.banner.as_ref().and_then(|b| b.action);
+        assert_eq!(action, Some(BannerAction::PauseFocus));
         cmd(&mut c, Command::NotifyDismissBanner, at + 1);
         let v = c.view(at + 1);
         assert_eq!(
@@ -3309,6 +4054,48 @@ mod tests {
         assert_eq!(c.view(start + 2).pomodoro.run_state, RunState::Paused);
         cmd(&mut c, Command::NotifyDismissBanner, start + 3);
         assert_eq!(kinds(&c.view(start + 3)), (ActivityKind::Pomodoro, None));
+    }
+
+    #[test]
+    fn a_reminder_leaves_the_inbox_when_its_event_ends() {
+        let mut c = with_calendar();
+        set(&mut c, |s| s.calendar.alert_at_start = false);
+        let start = T0 + 10 * 60_000;
+        let events = vec![event("e1", "Stand-up", start, 15)];
+        cmd(&mut c, Command::CalendarEvents { events }, T0);
+        c.apply(Input::Tick, start - 5 * 60_000);
+        assert_eq!(c.view(start).inbox.history.len(), 1);
+        let end = start + 15 * 60_000;
+        c.apply(Input::Tick, end);
+        let v = c.view(end);
+        assert!(v.inbox.history.is_empty());
+        assert_eq!(v.inbox.banner, None);
+    }
+
+    #[test]
+    fn a_moved_event_takes_its_old_reminder_with_it() {
+        let mut c = with_calendar();
+        let start = T0 + 4 * 60_000;
+        let events = vec![event("e1", "Stand-up", start, 15)];
+        cmd(&mut c, Command::CalendarEvents { events }, T0);
+        c.apply(Input::Tick, T0);
+        assert!(c.view(T0).inbox.banner.is_some());
+        let events = vec![event("e1", "Stand-up", start + 3_600_000, 15)];
+        cmd(&mut c, Command::CalendarEvents { events }, T0 + 1);
+        let v = c.view(T0 + 1);
+        assert!(v.inbox.history.is_empty());
+        assert_eq!(v.inbox.banner, None);
+    }
+
+    #[test]
+    fn a_reminder_offers_no_pause_when_no_focus_session_runs() {
+        let mut c = with_calendar();
+        let events = vec![event("e1", "Design review", T0 + 4 * 60_000, 30)];
+        cmd(&mut c, Command::CalendarEvents { events }, T0);
+        c.apply(Input::Tick, T0);
+        let banner = c.view(T0).inbox.banner.expect("reminder");
+        assert!(banner.body.starts_with("Starts in"));
+        assert_eq!(banner.action, None);
     }
 
     #[test]
@@ -3386,8 +4173,10 @@ mod tests {
         let order = &c.settings().notch.order;
         assert_eq!(order.len(), LIVE_ORDER.len());
         assert_eq!(
-            order[..3],
+            order[..5],
             [
+                ActivityKind::Mic,
+                ActivityKind::Camera,
                 ActivityKind::Media,
                 ActivityKind::Pomodoro,
                 ActivityKind::Meeting
@@ -3428,6 +4217,188 @@ mod tests {
     }
 
     #[test]
+    fn panel_keys_are_cleaned_and_never_shared() {
+        let mut c = Core::default();
+        let set = |c: &mut Core, prev: &str, next: &str| {
+            let mut s = c.settings().clone();
+            s.keyboard.prev_tab = prev.into();
+            s.keyboard.next_tab = next.into();
+            c.apply(
+                Input::Command(Command::SetSettings {
+                    settings: Box::new(s),
+                }),
+                T0,
+            );
+            let k = &c.settings().keyboard;
+            (k.prev_tab.clone(), k.next_tab.clone(), k.next_page.clone())
+        };
+        assert!(
+            !c.settings().keyboard.keys_on_click,
+            "shortcut only by default"
+        );
+        assert_eq!(
+            set(&mut c, "cmd+opt+H", "L"),
+            ("opt+cmd+h".into(), "l".into(), "opt+down".into())
+        );
+        assert_eq!(
+            set(&mut c, "j", "j"),
+            ("left".into(), "right".into(), "opt+down".into()),
+            "twice"
+        );
+        assert_eq!(
+            set(&mut c, "f5", "k"),
+            ("left".into(), "right".into(), "opt+down".into()),
+            "unknown"
+        );
+        assert_eq!(set(&mut c, "hyper+j", "k").0, "left", "unknown modifier");
+        let old: Settings = serde_json::from_str(r#"{"general":{}}"#).unwrap();
+        assert_eq!(old.keyboard, KeyboardConfig::default(), "old files load");
+    }
+
+    #[test]
+    fn the_panel_shortcut_is_cleaned_and_never_the_clipboards() {
+        let mut c = Core::default();
+        let set = |c: &mut Core, key: &str| {
+            let mut s = c.settings().clone();
+            s.general.panel_shortcut_key = key.into();
+            c.apply(
+                Input::Command(Command::SetSettings {
+                    settings: Box::new(s),
+                }),
+                T0,
+            );
+            c.settings().general.panel_shortcut_key.clone()
+        };
+        assert!(!c.settings().general.panel_shortcut, "off by default");
+        assert_eq!(set(&mut c, "cmd+opt+K"), "opt+cmd+k");
+        assert_eq!(set(&mut c, "k"), DEFAULT_PANEL_SHORTCUT, "needs a modifier");
+        assert_eq!(
+            set(&mut c, "shift+cmd+v"),
+            DEFAULT_PANEL_SHORTCUT,
+            "the clipboard's keys"
+        );
+        let mut s = c.settings().clone();
+        s.clipboard.shortcut_key = DEFAULT_PANEL_SHORTCUT.into();
+        c.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            T0,
+        );
+        assert_eq!(
+            set(&mut c, DEFAULT_PANEL_SHORTCUT),
+            FALLBACK_PANEL_SHORTCUT,
+            "the clipboard took the default"
+        );
+    }
+
+    #[test]
+    fn the_microphone_shows_only_when_asked_for_and_in_use() {
+        let mut c = Core::default();
+        c.apply(Input::Command(Command::MicInUse { on: true }), T0);
+        assert_eq!(
+            c.view(T0).compact.kind,
+            ActivityKind::Idle,
+            "off by default"
+        );
+        let mut s = c.settings().clone();
+        s.notch.mic_in_use = true;
+        c.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            T0,
+        );
+        assert_eq!(c.view(T0).compact.kind, ActivityKind::Mic);
+        c.apply(Input::Command(Command::CaffeineToggle), T0);
+        assert_eq!(
+            c.view(T0).compact.kind,
+            ActivityKind::Mic,
+            "ranks above keep awake"
+        );
+        c.apply(Input::Command(Command::MicInUse { on: false }), T0 + 1);
+        assert_eq!(c.view(T0 + 1).compact.kind, ActivityKind::Caffeine);
+    }
+
+    #[test]
+    fn the_microphone_ranks_first_unless_the_saved_order_says_otherwise() {
+        let meeting_first = |order: &[ActivityKind]| NotchConfig {
+            order: order.to_vec(),
+            ..NotchConfig::default()
+        };
+        // An order saved before the microphone and camera existed.
+        let old = meeting_first(&[ActivityKind::Meeting, ActivityKind::Calendar]).normalized();
+        assert_eq!(
+            old.order[..3],
+            [LIVE_ORDER[0], LIVE_ORDER[1], ActivityKind::Meeting]
+        );
+        assert_eq!(NotchConfig::default().order[0], ActivityKind::Mic);
+        // A chosen place is kept.
+        let chosen = meeting_first(&[
+            ActivityKind::Meeting,
+            ActivityKind::Mic,
+            ActivityKind::Camera,
+        ])
+        .normalized();
+        assert_eq!(chosen.order[0], ActivityKind::Meeting);
+    }
+
+    #[test]
+    fn the_camera_shows_only_when_asked_for_and_in_use_after_the_microphone() {
+        let mut c = Core::default();
+        c.apply(Input::Command(Command::CameraInUse { on: true }), T0);
+        assert_eq!(
+            c.view(T0).compact.kind,
+            ActivityKind::Idle,
+            "off by default"
+        );
+        let mut s = c.settings().clone();
+        s.notch.camera_in_use = true;
+        s.notch.mic_in_use = true;
+        c.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            T0,
+        );
+        assert_eq!(c.view(T0).compact.kind, ActivityKind::Camera);
+        // Both on: one activity, at the microphone's rank.
+        c.apply(Input::Command(Command::MicInUse { on: true }), T0);
+        let v = c.view(T0);
+        assert_eq!(v.compact.kind, ActivityKind::Mic);
+        assert!(v.compact.camera_too);
+        assert_eq!(v.compact.title, "Microphone and camera");
+        assert_eq!(v.compact_secondary, None);
+        // The camera hidden from the notch leaves the microphone alone.
+        set(&mut c, |s| s.notch.hidden = vec![ActivityKind::Camera]);
+        assert!(!c.view(T0).compact.camera_too);
+        set(&mut c, |s| s.notch.hidden.clear());
+        c.apply(Input::Command(Command::CameraInUse { on: false }), T0 + 1);
+        assert_eq!(c.view(T0 + 1).compact_secondary, None);
+    }
+
+    #[test]
+    fn tab_bar_config_is_repaired_and_old_settings_get_todays_tabs() {
+        let old: Settings = serde_json::from_value(json!({"general": {}})).expect("loads");
+        assert_eq!(old.tab_bar, TabBarConfig::default());
+        assert_eq!(
+            TabBarConfig::default().normalized(),
+            TabBarConfig::default()
+        );
+        let messy: TabBarConfig = serde_json::from_value(json!({
+            "pages": ["notes", "home", "notes", "lyrics"],
+            "hidden": ["home", "mac", "mac", "lyrics"],
+            "toggles": ["focus", "focus", "keep_awake", "hold_alerts", "keep_awake"],
+        }))
+        .expect("loads");
+        let fixed = messy.normalized();
+        assert_eq!(fixed.pages[..2], [BarPage::Notes, BarPage::Home]);
+        assert_eq!(fixed.pages.len(), BAR_PAGES.len());
+        assert_eq!(fixed.hidden, [BarPage::Mac]);
+        assert_eq!(fixed.toggles, [BarToggle::Focus, BarToggle::KeepAwake]);
+    }
+
+    #[test]
     fn notch_settings_are_cleaned_up_and_old_settings_get_the_defaults() {
         let messy = NotchConfig {
             order: vec![
@@ -3444,11 +4415,16 @@ mod tests {
             ],
             two_places: false,
             waiting_dot: false,
+            waiting_count: true,
+            mic_in_use: false,
+            camera_in_use: false,
         }
         .normalized();
         assert_eq!(
             messy.order,
             [
+                ActivityKind::Mic,
+                ActivityKind::Camera,
                 ActivityKind::Agent,
                 ActivityKind::Media,
                 ActivityKind::Meeting,
@@ -3475,12 +4451,51 @@ mod tests {
             settings: newer,
             ..Persisted::default()
         });
-        assert_eq!(c.settings().notch.order[0], ActivityKind::Media);
+        assert_eq!(c.settings().notch.order[2], ActivityKind::Media);
         assert!(c.settings().notch.hidden.is_empty());
         assert_eq!(
             serde_json::to_value(NotchConfig::default()).expect("serializes"),
-            json!({"order": ["meeting", "calendar", "timer", "pomodoro", "media", "caffeine", "agent", "day", "body"],
-                   "hidden": [], "two_places": true, "waiting_dot": true})
+            json!({"order": ["mic", "camera", "meeting", "calendar", "timer", "pomodoro", "media", "caffeine", "agent", "day", "body"],
+                   "hidden": [], "two_places": true, "waiting_dot": true, "waiting_count": false, "mic_in_use": false, "camera_in_use": false})
+        );
+    }
+
+    #[test]
+    fn the_waiting_count_needs_the_setting_and_two_waiting_sessions() {
+        let mut c = core();
+        let wait = |c: &mut Core, id: &str| {
+            hook(
+                c,
+                json!({"hook_event_name":"Notification","session_id":id,"cwd":"/work/api","notification_type":"idle_prompt","message":"waiting"}),
+                T0,
+            );
+        };
+        wait(&mut c, "s1");
+        wait(&mut c, "s2");
+        assert_eq!(c.view(T0).waiting_count, 0, "off by default");
+        set(&mut c, |s| s.notch.waiting_count = true);
+        assert_eq!(c.view(T0).waiting_count, 2);
+        set(&mut c, |s| s.notch.waiting_dot = false);
+        assert_eq!(c.view(T0).waiting_count, 0, "no dot, no count");
+        set(&mut c, |s| s.notch.waiting_dot = true);
+        cmd(
+            &mut c,
+            Command::AgentSeen {
+                session_id: "s2".into(),
+            },
+            T0 + 1,
+        );
+        assert_eq!(c.view(T0 + 1).waiting_count, 0, "one waits: the dot alone");
+        wait(&mut c, "s3");
+        hook(
+            &mut c,
+            json!({"hook_event_name":"PermissionRequest","session_id":"s4","cwd":"/work/api","tool_name":"Bash","tool_input":{"command":"ls"}}),
+            T0 + 2,
+        );
+        assert_eq!(
+            c.view(T0 + 2).waiting_count,
+            3,
+            "s1 and s3 for input, s4 for approval"
         );
     }
 
@@ -3896,6 +4911,13 @@ mod tests {
             .find(|n| n.source == "litenotch")
             .unwrap();
         assert_eq!(held.body, "2 notifications waiting in the inbox.");
+        assert_eq!(
+            held.open,
+            Some(OpenTarget::Tab {
+                tab: "inbox".into(),
+                pane: None
+            })
+        );
     }
 
     #[test]
@@ -4070,7 +5092,7 @@ mod tests {
         c.apply(text(&"word ".repeat(10_000)), T0);
         let json = serde_json::to_string(&c.view(T0)).unwrap();
         // The text is 50 000 bytes; the rest is settings, which grow a little.
-        assert!(json.len() < 5_000, "view model was {} bytes", json.len());
+        assert!(json.len() < 6_000, "view model was {} bytes", json.len());
     }
 
     #[test]
@@ -4101,6 +5123,81 @@ mod tests {
         let mut off = saved;
         off.settings.general.persist_clipboard = false;
         assert_eq!(Core::new(off).view(T0).clipboard.total, 0);
+    }
+
+    #[test]
+    fn lyrics_are_asked_for_once_the_view_opened_with_the_setting_on() {
+        let mut c = core();
+        let song = NowPlaying {
+            title: "Song".into(),
+            artist: "Band".into(),
+            playing: true,
+            duration_ms: Some(200_400),
+            ..NowPlaying::default()
+        };
+        c.apply(Input::NowPlaying(Some(song)), T0);
+        assert!(
+            cmd(&mut c, Command::LyricsShow { on: true }, T0).is_empty(),
+            "off by default"
+        );
+        assert_eq!(c.view(T0).lyrics, Some(crate::lyrics::LyricsView::Off));
+        let mut s = Settings::default();
+        s.media.lyrics = true;
+        let fx = cmd(
+            &mut c,
+            Command::SetSettings {
+                settings: Box::new(s),
+            },
+            T0,
+        );
+        let track = crate::lyrics::Track {
+            title: "Song".into(),
+            artist: "Band".into(),
+            album: String::new(),
+            duration_secs: Some(200),
+        };
+        assert_eq!(fx, vec![Effect::FetchLyrics(track.clone())]);
+        assert!(
+            cmd(&mut c, Command::PanelOpened, T0).is_empty(),
+            "one request"
+        );
+        c.apply(
+            Input::LyricsFetched {
+                track,
+                answer: crate::lyrics::Answer::NotFound,
+            },
+            T0,
+        );
+        assert_eq!(c.view(T0).lyrics, Some(crate::lyrics::LyricsView::NotFound));
+        cmd(&mut c, Command::LyricsShow { on: false }, T0);
+        assert_eq!(c.view(T0).lyrics, None);
+    }
+
+    #[test]
+    fn seeking_stays_inside_a_track_of_known_length() {
+        let mut c = core();
+        let seek = |c: &mut Core, secs| cmd(c, Command::MediaSeek { secs }, T0 + 1);
+        assert!(seek(&mut c, 1.0).is_empty(), "nothing playing");
+        let mut np = NowPlaying {
+            title: "Song".into(),
+            duration_ms: Some(200_000),
+            updated_ms: T0,
+            ..NowPlaying::default()
+        };
+        c.apply(Input::NowPlaying(Some(np.clone())), T0);
+        assert_eq!(seek(&mut c, 0.0), vec![Effect::MediaSeek(0)]);
+        assert_eq!(seek(&mut c, 12.5), vec![Effect::MediaSeek(12_500)]);
+        assert_eq!(seek(&mut c, 200.0), vec![Effect::MediaSeek(200_000)]);
+        for bad in [-1.0, 200.1, f64::NAN, f64::INFINITY] {
+            assert!(seek(&mut c, bad).is_empty(), "{bad}");
+        }
+        np.duration_ms = None;
+        c.apply(Input::NowPlaying(Some(np)), T0);
+        assert!(seek(&mut c, 1.0).is_empty(), "length unknown");
+        assert_eq!(
+            serde_json::from_str::<Command>(r#"{"cmd":"media_seek","secs":3}"#).unwrap(),
+            Command::MediaSeek { secs: 3.0 }
+        );
     }
 
     #[test]
@@ -4575,6 +5672,8 @@ mod tests {
         start_lid(&mut c, T0);
         c.apply(Input::LidResult { ok: false }, T0 + 1);
         assert_eq!(c.view(T0 + 1).caffeine.lid, LidState::Off);
+        // Cancelling the password prompt turns the switch off as well.
+        assert!(!c.view(T0 + 1).settings.caffeine.lid_closed);
         assert_eq!(
             c.view(T0 + 1).inbox.banner.unwrap().title,
             "Lid mode failed"
@@ -4745,12 +5844,14 @@ mod tests {
             Tab::Settings,
             Tab::Calendar,
             Tab::Notes,
+            Tab::Mac,
             Tab::Wellness,
+            Tab::Shelf,
         ] {
             cmd(&mut c, Command::TabOpened { tab }, T0);
         }
         cmd(&mut c, Command::Refresh, T0);
-        assert_eq!(c.view(T0).analytics.len(), 11);
+        assert_eq!(c.view(T0).analytics.len(), 13);
         cmd(&mut c, Command::AnalyticsClear, T0);
         assert!(c.view(T0).analytics.is_empty());
         assert!(c.take_dirty());
@@ -5363,6 +6464,23 @@ mod tests {
     /// had been opened and used since, so the next close slept the Mac. The
     /// limit counts while the lid is shut or nobody uses the Mac.
     #[test]
+    fn the_build_folder_root_is_kept_only_as_a_clean_absolute_path() {
+        let kept = |p: &str| {
+            MacConfig {
+                build_root: p.into(),
+                ..MacConfig::default()
+            }
+            .normalized()
+            .build_root
+        };
+        assert_eq!(kept("/Users/me/โค้ด my app"), "/Users/me/โค้ด my app");
+        for bad in ["code", "~/code", "/a\nb", "/a\u{202e}b"] {
+            assert_eq!(kept(bad), "", "{bad:?}");
+        }
+        assert_eq!(kept(&format!("/{}", "a".repeat(1024))), "");
+    }
+
+    #[test]
     fn the_lid_limit_counts_only_with_the_lid_shut_or_nobody_at_the_mac() {
         let mut c = core();
         start_lid(&mut c, T0);
@@ -5501,6 +6619,46 @@ mod tests {
             ),
             vec![Effect::SleepDisplay]
         );
+    }
+
+    #[test]
+    fn only_litenotchs_own_sleep_notice_offers_to_restore_sleep() {
+        let banner = |source: &str, title: &str| {
+            let mut c = Core::default();
+            c.apply(
+                Input::OwnNotify(NotificationInput {
+                    source: source.into(),
+                    title: title.into(),
+                    body: "b".into(),
+                    priority: Priority::High,
+                    group: None,
+                    ttl_secs: None,
+                }),
+                T0,
+            );
+            c.view(T0).inbox.banner.and_then(|b| b.action)
+        };
+        assert_eq!(
+            banner("litenotch", SLEEP_LEFT_DISABLED),
+            Some(BannerAction::RestoreSleep)
+        );
+        assert_eq!(banner("litenotch", "Sleep restored"), None);
+        assert_eq!(banner("(script)", SLEEP_LEFT_DISABLED), None);
+    }
+
+    #[test]
+    fn the_finished_countdown_offers_to_run_again() {
+        let mut c = Core::default();
+        cmd(&mut c, Command::TimerSet { secs: 90 }, T0);
+        cmd(&mut c, Command::TimerToggle, T0);
+        let done = T0 + 90_000;
+        c.apply(Input::Tick, done);
+        let action = |c: &Core| c.view(done).inbox.banner.and_then(|b| b.action);
+        assert_eq!(action(&c), Some(BannerAction::TimerAgain));
+        // What the button sends.
+        cmd(&mut c, Command::TimerToggle, done);
+        assert_eq!(c.view(done).timer.ends_at_ms, Some(done + 90_000));
+        assert_eq!(action(&c), None, "no longer done: nothing to offer");
     }
 
     #[test]
@@ -5880,6 +7038,8 @@ mod tests {
             &mut c,
             Command::FrontApp {
                 bundle_id: Some("com.google.antigravity".into()),
+                tty: None,
+                window: None,
             },
             now,
         );
@@ -5919,6 +7079,8 @@ mod tests {
             &mut c,
             Command::FrontApp {
                 bundle_id: Some("com.google.GeminiMacOS".into()),
+                tty: None,
+                window: None,
             },
             now,
         );
@@ -6062,6 +7224,16 @@ mod tests {
     }
 
     /// The app in front, with the gauges turned on (off by default).
+    /// A Claude Code session heard from Terminal, so its gauges show there.
+    fn terminal_session(c: &mut Core) {
+        c.hook(
+            &json!({"hook_event_name":"Stop","session_id":"t1","cwd":"/w",
+                    "litenotch_app":"com.apple.Terminal"})
+            .to_string(),
+            T0,
+        );
+    }
+
     fn front(c: &mut Core, app: &str) {
         if !c.settings().agent.usage_gauges {
             set(c, |s| s.agent.usage_gauges = true);
@@ -6070,6 +7242,8 @@ mod tests {
             c,
             Command::FrontApp {
                 bundle_id: Some(app.into()),
+                tty: None,
+                window: None,
             },
             T0,
         );
@@ -6103,8 +7277,8 @@ mod tests {
     #[test]
     fn the_core_wakes_when_a_shown_gauge_resets() {
         let mut c = core();
-        front(&mut c, "com.apple.Terminal");
-        claude_limits(&mut c);
+        front(&mut c, "com.anthropic.claudefordesktop");
+        desktop_limits(&mut c);
         let reset = 1_700_010_000_000;
         assert_eq!(c.next_deadline(), Some(reset), "wakes at the 5h reset");
         c.apply(Input::Tick, reset);
@@ -6113,11 +7287,8 @@ mod tests {
             0.0,
             "the 5h gauge drops to 0 %"
         );
-        assert_eq!(
-            c.next_deadline(),
-            Some(1_700_500_000_000),
-            "then the weekly reset"
-        );
+        let weekly = 1_700_500_000_000;
+        assert_eq!(c.next_deadline(), Some(weekly), "then the weekly reset");
     }
 
     #[test]
@@ -6157,6 +7328,7 @@ mod tests {
     #[test]
     fn a_login_reading_past_its_reset_gives_way_to_the_new_window() {
         let mut c = core();
+        terminal_session(&mut c);
         set(&mut c, |s| s.agent.oauth_usage = true);
         front(&mut c, "com.apple.Terminal");
         let reset = 1_700_017_200_000; // 2023-11-15T03:00:00Z
@@ -6277,9 +7449,15 @@ mod tests {
             .collect();
         assert_eq!(g, [("5h", 42.4), ("7d", 18.0)]);
         assert_eq!(v.compact_secondary, None);
+        // The other displays keep what they would show without the gauges.
+        assert_eq!(
+            v.compact_elsewhere.map(|p| p.compact.kind),
+            Some(ActivityKind::Idle)
+        );
         // Another app in front: gone.
         front(&mut c, "com.apple.finder");
         assert_eq!(c.view(T0).compact.kind, ActivityKind::Idle);
+        assert_eq!(c.view(T0).compact_elsewhere, None);
         // Turned off in Settings: never.
         front(&mut c, "com.anthropic.claudefordesktop");
         set(&mut c, |s| s.agent.usage_gauges = false);
@@ -6294,8 +7472,252 @@ mod tests {
         claude_limits(&mut c);
         front(&mut c, "com.anthropic.claudefordesktop\n");
         assert_eq!(c.view(T0).compact.kind, ActivityKind::Idle);
-        cmd(&mut c, Command::FrontApp { bundle_id: None }, T0);
+        cmd(
+            &mut c,
+            Command::FrontApp {
+                bundle_id: None,
+                tty: None,
+                window: None,
+            },
+            T0,
+        );
         assert_eq!(c.gauge_agent(), None);
+    }
+
+    #[test]
+    fn activity_is_read_on_open_and_on_the_open_sessions_hooks_and_kept_in_memory_only() {
+        use crate::agent::activity::Activity;
+        let mut c = core();
+        let hook = |c: &mut Core, id: &str, ev: &str| {
+            c.hook(
+                &json!({"hook_event_name":ev,"session_id":id,"cwd":"/w/api"}).to_string(),
+                T0,
+            )
+            .1
+        };
+        let read = |id: &str| Effect::ReadActivity {
+            session_id: id.into(),
+            history: false,
+        };
+        let page = |id: &str| Effect::ReadActivity {
+            session_id: id.into(),
+            history: true,
+        };
+        hook(&mut c, "s1", "UserPromptSubmit");
+        hook(&mut c, "codex:s2", "UserPromptSubmit");
+        let fx = c.apply(
+            Input::Command(Command::AgentActivity { session_id: None }),
+            T0,
+        );
+        assert_eq!(
+            fx,
+            vec![read("s1")],
+            "the list reads Claude Code sessions only"
+        );
+        assert!(
+            !hook(&mut c, "s1", "Stop").contains(&read("s1")),
+            "no page open"
+        );
+        c.apply(
+            Input::Command(Command::AgentActivity {
+                session_id: Some("s1".into()),
+            }),
+            T0,
+        );
+        assert!(hook(&mut c, "s1", "UserPromptSubmit").contains(&page("s1")));
+        let a = Activity {
+            reply: Some("done".into()),
+            history: vec![crate::agent::activity::Turn {
+                role: crate::agent::activity::Role::User,
+                text: "secret".into(),
+            }],
+            history_cut: true,
+            ..Activity::default()
+        };
+        c.apply(
+            Input::AgentActivity {
+                session_id: "s1".into(),
+                activity: Some(a.clone()),
+            },
+            T0,
+        );
+        c.apply(
+            Input::AgentActivity {
+                session_id: "gone".into(),
+                activity: Some(a.clone()),
+            },
+            T0,
+        );
+        let v = c.view(T0);
+        assert_eq!(v.agents.activity.get("s1"), Some(&a));
+        assert_eq!(v.agents.activity.len(), 1, "unknown sessions are not kept");
+        hook(&mut c, "s2", "UserPromptSubmit");
+        c.apply(
+            Input::AgentActivity {
+                session_id: "s2".into(),
+                activity: Some(a.clone()),
+            },
+            T0,
+        );
+        let other = &c.view(T0).agents.activity["s2"];
+        assert!(
+            other.history.is_empty() && !other.history_cut,
+            "s1's page is open: s2's read keeps no history"
+        );
+        c.apply(Input::Command(Command::AgentActivityClose), T0);
+        let closed = c.view(T0).agents.activity.get("s1").cloned().unwrap();
+        assert!(
+            closed.history.is_empty() && !closed.history_cut,
+            "history only while open"
+        );
+        assert_eq!(closed.reply.as_deref(), Some("done"));
+        assert!(!serde_json::to_string(&c.view(T0))
+            .unwrap()
+            .contains("secret"));
+        c.apply(
+            Input::AgentActivity {
+                session_id: "s1".into(),
+                activity: Some(a.clone()),
+            },
+            T0,
+        );
+        assert!(
+            c.view(T0).agents.activity["s1"].history.is_empty(),
+            "a read that lands after closing keeps none"
+        );
+        assert!(!hook(&mut c, "s1", "Stop").contains(&read("s1")));
+        assert!(!hook(&mut c, "s1", "Stop").contains(&page("s1")));
+        let finished = c.view(T0).inbox.banner.unwrap();
+        assert_eq!(finished.action, Some(BannerAction::ReadReply));
+        let saved = serde_json::to_string(&c.settings()).unwrap();
+        assert!(!saved.contains("done"), "never in saved state");
+    }
+
+    fn front_tab(c: &mut Core, app: &str, tty: Option<&str>) {
+        front(c, app);
+        cmd(
+            c,
+            Command::FrontApp {
+                bundle_id: Some(app.into()),
+                tty: tty.map(Into::into),
+                window: None,
+            },
+            T0,
+        );
+    }
+
+    fn tab_session(c: &mut Core, id: &str, tty: &str, at: u64) {
+        c.hook(
+            &json!({"hook_event_name":"UserPromptSubmit","session_id":id,"cwd":"/w",
+                    "litenotch_app":"com.apple.Terminal","litenotch_tty":tty})
+            .to_string(),
+            at,
+        );
+    }
+
+    #[test]
+    fn the_gauges_follow_the_front_tab() {
+        let mut c = core();
+        set(&mut c, |s| s.agent.codex_usage = true);
+        tab_session(&mut c, "s1", "ttys001", T0);
+        tab_session(&mut c, "codex:s2", "ttys002", T0 + 10);
+        let t = "com.apple.Terminal";
+        front_tab(&mut c, t, Some("ttys001"));
+        assert_eq!(c.gauge_agent(), Some(Agent::Claude), "Claude's tab");
+        front_tab(&mut c, t, Some("ttys002"));
+        assert_eq!(c.gauge_agent(), Some(Agent::Codex), "Codex's tab");
+        front_tab(&mut c, t, Some("ttys009"));
+        assert_eq!(c.gauge_agent(), None, "a plain shell tab");
+        front_tab(&mut c, t, None);
+        assert_eq!(
+            c.gauge_agent(),
+            Some(Agent::Codex),
+            "tab unknown: the app's latest session, as before"
+        );
+        front_tab(&mut c, t, Some("ttys001; rm"));
+        assert_eq!(
+            c.gauge_agent(),
+            Some(Agent::Codex),
+            "an invalid device is dropped, so the app rule applies"
+        );
+        front_tab(&mut c, t, Some("ttys001"));
+        c.hook(
+            &json!({"hook_event_name":"SessionEnd","session_id":"s1","cwd":"/w"}).to_string(),
+            T0 + 20,
+        );
+        assert_eq!(c.gauge_agent(), None, "the tab's session ended");
+        // A new session in the tab already in front shows without a re-send.
+        tab_session(&mut c, "s3", "ttys001", T0 + 30);
+        assert_eq!(c.gauge_agent(), Some(Agent::Claude));
+        // Another app in front clears the tab.
+        front(&mut c, "com.mitchellh.ghostty");
+        front(&mut c, t);
+        assert_eq!(
+            c.gauge_agent(),
+            Some(Agent::Claude),
+            "app rule, latest is s3"
+        );
+    }
+
+    const VSCODE: &str = "com.microsoft.VSCode";
+
+    fn front_window(c: &mut Core, window: Option<&str>) {
+        front(c, VSCODE);
+        cmd(
+            c,
+            Command::FrontApp {
+                bundle_id: Some(VSCODE.into()),
+                tty: None,
+                window: window.map(Into::into),
+            },
+            T0,
+        );
+    }
+
+    fn editor_session(c: &mut Core, id: &str, cwd: &str, at: u64) {
+        c.hook(
+            &json!({"hook_event_name":"UserPromptSubmit","session_id":id,"cwd":cwd,
+                    "litenotch_app":VSCODE})
+            .to_string(),
+            at,
+        );
+    }
+
+    #[test]
+    fn the_gauges_follow_the_front_vscode_window() {
+        let mut c = core();
+        set(&mut c, |s| s.agent.codex_usage = true);
+        editor_session(&mut c, "s1", "/w/LiteNotch", T0);
+        editor_session(&mut c, "codex:s2", "/w/api", T0 + 10);
+        front_window(&mut c, Some("LiteNotch"));
+        assert_eq!(c.gauge_agent(), Some(Agent::Claude), "Claude's folder");
+        front_window(&mut c, Some("api"));
+        assert_eq!(c.gauge_agent(), Some(Agent::Codex), "Codex's folder");
+        front_window(&mut c, Some("notes"));
+        assert_eq!(c.gauge_agent(), None, "a window with no session");
+        front_window(&mut c, Some(""));
+        assert_eq!(c.gauge_agent(), None, "a window with no folder");
+        front_window(&mut c, None);
+        assert_eq!(
+            c.gauge_agent(),
+            Some(Agent::Codex),
+            "window unknown (no permission): the app's latest session"
+        );
+        for hostile in ["Lite\u{202E}Notch", "LiteNotch\n", &"x".repeat(61)] {
+            front_window(&mut c, Some(hostile));
+            assert_eq!(c.gauge_agent(), Some(Agent::Codex), "dropped: {hostile:?}");
+        }
+        front_window(&mut c, Some("LiteNotch"));
+        c.hook(
+            &json!({"hook_event_name":"SessionEnd","session_id":"s1","cwd":"/w/LiteNotch"})
+                .to_string(),
+            T0 + 20,
+        );
+        assert_eq!(c.gauge_agent(), None, "the folder's session ended");
+        // Another app in front forgets the window.
+        front(&mut c, "com.apple.Terminal");
+        front(&mut c, VSCODE);
+        assert_eq!(c.gauge_agent(), Some(Agent::Codex));
     }
 
     #[test]
@@ -6329,11 +7751,14 @@ mod tests {
         front(&mut c, "com.example.editor");
         assert_eq!(c.gauge_agent(), None, "not a terminal, no session there");
         front(&mut c, "com.mitchellh.ghostty");
+        assert_eq!(c.gauge_agent(), None, "a terminal before any hook");
+        front(&mut c, "com.apple.Terminal");
         assert_eq!(
             c.gauge_agent(),
-            Some(Agent::Claude),
-            "a terminal before any hook"
+            None,
+            "another terminal, no session of its own"
         );
+        front(&mut c, "com.mitchellh.ghostty");
         session(&mut c, "s1", T0);
         assert_eq!(c.gauge_agent(), Some(Agent::Claude));
         session(&mut c, "codex:s2", T0 + 10);
@@ -6509,6 +7934,8 @@ mod tests {
             &mut c,
             Command::FrontApp {
                 bundle_id: Some("com.apple.Terminal".into()),
+                tty: None,
+                window: None,
             },
             T0,
         );

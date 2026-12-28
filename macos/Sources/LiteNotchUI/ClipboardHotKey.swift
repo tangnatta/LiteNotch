@@ -1,6 +1,5 @@
 import AppKit
 import Carbon.HIToolbox
-import Combine
 import SwiftUI
 
 /// The chosen shortcut (⇧⌘V by default) while `clipboard.shortcut` is on: the clipboard history in a window
@@ -11,9 +10,7 @@ import SwiftUI
 /// item is only copied.
 public final class ClipboardPopupController {
     private weak var model: AppModel?
-    private var cancellables: Set<AnyCancellable> = []
-    private var hotKey: EventHotKeyRef?
-    private var handler: EventHandlerRef?
+    private let hotKey = HotKey(id: HotKeyID.clipboard)
     private var panel: NSPanel?
     private var resign: NSObjectProtocol?
 
@@ -22,48 +19,16 @@ public final class ClipboardPopupController {
     deinit { stop() }
 
     public func start() {
-        guard cancellables.isEmpty, let model else { return }
-        model.$view
-            .map { v -> String? in
-                guard let c = v?.settings.clipboard, c.shortcut else { return nil }
-                return c.shortcutKey
-            }
-            .removeDuplicates()
-            .sink { [weak self] key in
-                self?.unregister()
-                if let key, let parsed = ShortcutKey(key) { self?.register(parsed) }
-            }
-            .store(in: &cancellables)
+        guard let model else { return }
+        hotKey.start(
+            model, keys: { $0.clipboard.shortcut ? $0.clipboard.shortcutKey : nil },
+            changed: { [weak self] in self?.close() }
+        ) { [weak self] in self?.toggle() }
     }
 
     public func stop() {
-        cancellables.removeAll()
-        unregister()
-    }
-
-    private func register(_ key: ShortcutKey) {
-        guard hotKey == nil else { return }
-        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(
-            GetApplicationEventTarget(),
-            { _, _, ctx in
-                guard let ctx else { return noErr }
-                let me = Unmanaged<ClipboardPopupController>.fromOpaque(ctx).takeUnretainedValue()
-                DispatchQueue.main.async { me.toggle() }
-                return noErr
-            }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &handler)
-        // "LNCV": LiteNotch clipboard view.
-        let id = EventHotKeyID(signature: OSType(0x4C4E_4356), id: 1)
-        RegisterEventHotKey(
-            key.keyCode, key.carbonModifiers, id, GetApplicationEventTarget(), 0, &hotKey)
-    }
-
-    private func unregister() {
+        hotKey.stop()
         close()
-        if let hotKey { UnregisterEventHotKey(hotKey) }
-        if let handler { RemoveEventHandler(handler) }
-        hotKey = nil
-        handler = nil
     }
 
     private func toggle() {
@@ -73,6 +38,7 @@ public final class ClipboardPopupController {
     private func show() {
         guard let model else { return }
         let size = ClipboardPopupView.size
+        let trusted = AXIsProcessTrusted()
         let p = KeyPanel(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
@@ -85,7 +51,8 @@ public final class ClipboardPopupController {
         p.appearance = NSApp.effectiveAppearance
         p.contentView = NSHostingView(
             rootView: ClipboardPopupView(
-                model: model, panel: PanelState(app: model), copied: { [weak self] in self?.copied() },
+                model: model, panel: PanelState(app: model), copied: { [weak self] in self?.copied(paste: trusted) },
+                canPaste: trusted,
                 close: { [weak self] in self?.close() }))
         p.setFrameOrigin(Self.origin(for: size, at: NSEvent.mouseLocation))
         p.makeKeyAndOrderFront(nil)
@@ -101,13 +68,14 @@ public final class ClipboardPopupController {
         // The search is the tab's own (`clip_query`); do not leave it filtered.
         if panel != nil { model?.send(.clipQuery("")) }
         panel?.orderOut(nil)
+        panel?.contentView = nil  // the rows' `onDisappear` gives the pointer back
         panel = nil
     }
 
     /// The tab has sent the copy already.
-    private func copied() {
+    private func copied(paste: Bool) {
         close()
-        guard AXIsProcessTrusted() else { return }
+        guard paste else { return }
         // The core writes the pasteboard on its own thread; give it a moment.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Self.pressPaste() }
     }
@@ -132,6 +100,18 @@ public final class ClipboardPopupController {
 }
 
 /// A borderless panel that can still take the keyboard.
-private final class KeyPanel: NSPanel {
+final class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
+
+    /// A key nothing took, because the search did not hold the focus: give
+    /// the search the focus and the key, so ↓ and Return still pick.
+    override func keyDown(with event: NSEvent) {
+        guard !(firstResponder is NSText), let field = contentView.flatMap(Self.field(in:)), makeFirstResponder(field)
+        else { return super.keyDown(with: event) }
+        sendEvent(event)
+    }
+
+    private static func field(in view: NSView) -> NSTextField? {
+        view as? NSTextField ?? view.subviews.lazy.compactMap { field(in: $0) }.first
+    }
 }

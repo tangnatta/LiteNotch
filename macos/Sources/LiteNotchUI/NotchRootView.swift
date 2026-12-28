@@ -95,8 +95,8 @@ public struct NotchRootView: View {
                                 content: content, notchWidth: layout.centerWidth, ear: 0,
                                 wing: layout.wings(for: content).left, rightWing: layout.wings(for: content).right,
                                 edgePadding: NotchGeometry.islandWingPadding,
-                                artworkSize: min(20, layout.capsuleHeight - 4),
-                                artworkInset: (layout.capsuleHeight - min(20, layout.capsuleHeight - 4)) / 2,
+                                artworkSize: layout.artworkSize,
+                                artworkInset: layout.artworkInset,
                                 artworkPath: model.view?.media?.artworkPath,
                                 ring: ringMedia,
                                 oneRow: layout.oneRow
@@ -113,12 +113,26 @@ public struct NotchRootView: View {
                                 mediaEdge: layout.mediaEdge)
                         }
                     }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { model.clickOpen() }
                     .environment(\.colorScheme, closedScheme)
+                    .environment(\.approvalRing, model.view?.settings.agent.approvalRing ?? false)
                     .environment(\.dayIcons, model.view?.settings.day.icons ?? .sun)
                     .environment(\.dayMotion, model.view?.settings.day.motion ?? false)
                     .environment(\.gaugeStyle, model.view?.settings.agent.gaugeStyle ?? .ring)
                     .environment(\.gaugeColors, model.view?.settings.agent.gaugeColors ?? .accent)
                     .transition(.opacity)
+                } else if content.waiting && layout.minimized && !layout.hasNotch {
+                    // The strip has no room for content, but an agent waiting
+                    // must not go unseen.
+                    Circle().fill(NT.accentText)
+                        .frame(width: NotchGeometry.waitingDot, height: NotchGeometry.waitingDot)
+                        .frame(height: NotchGeometry.minimizedSize.height)
+                        .environment(\.colorScheme, closedScheme)
+                        .accessibilityLabel(
+                            Text(verbatim: ClosedActivityView.spoken(ClosedContent(primary: nil, waiting: true)))
+                        )
+                        .transition(.opacity)
                 }
             case .toast:
                 if let b = model.view?.inbox.banner {
@@ -150,7 +164,7 @@ public struct NotchRootView: View {
         // Clicking the closed notch (or a toast) opens it at once, with or
         // without "hover to expand". Buttons inside take their own clicks,
         // and the open panel's top strip has its own gesture that closes it.
-        .onTapGesture { if !model.expanded { model.open() } }
+        .onTapGesture { if !model.expanded { model.clickOpen() } }
         .offset(x: shift)
         .animation(NotchPresentation.animation(reduceMotion: reduceMotion), value: size)
         .animation(NotchPresentation.animation(reduceMotion: reduceMotion), value: shift)
@@ -160,6 +174,32 @@ public struct NotchRootView: View {
 }
 
 // MARK: - Closed with an activity
+
+private struct CountBadge: View {
+    let count: Int
+
+    var body: some View {
+        Text(verbatim: "\(count)")
+            .font(NType.badge.font)
+            .foregroundStyle(NT.onAccent)
+            .frame(minWidth: NotchGeometry.countBadgeMin, minHeight: NotchGeometry.countBadgeMin)
+            .background(NT.accent, in: Capsule())
+            .fixedSize()
+    }
+}
+
+/// Reads the setting in its own body, so it also reaches `left` and `row`
+/// when a test measures them on their own.
+private struct ClosedApprovalDot: View {
+    let compact: CompactView
+    @Environment(\.approvalRing) private var ring
+
+    var body: some View {
+        ApprovalDot(
+            size: 9, color: NT.accentText,
+            countdown: ring ? compact.endsAtMs.map { ($0, compact.totalSecs ?? 0) } : nil)
+    }
+}
 
 struct ClosedActivityView: View {
     let content: ClosedContent
@@ -218,15 +258,22 @@ struct ClosedActivityView: View {
     /// The pomodoro's icon: a timer while focusing, a leaf during a break,
     /// so the two can be told apart at a glance. `title` is the core's
     /// phase label (`Focus`, `Break`, `Long break`).
+    /// Not an SF Symbol: drawn as `FocusTomato`.
+    static let focusSymbol = "tomato"
+
     static func pomodoroSymbol(title: String) -> String {
-        title.localizedCaseInsensitiveContains("break") ? "leaf.fill" : "timer"
+        title.localizedCaseInsensitiveContains("break") ? "leaf.fill" : focusSymbol
     }
 
     /// What VoiceOver says for the closed notch.
     static func spoken(_ content: ClosedContent) -> String {
         var parts = [content.primary, content.secondary].compactMap { $0 }
             .map { "\($0.title) \($0.value)".trimmingCharacters(in: .whitespaces) }
-        if content.waiting { parts.append("An agent is waiting for you") }
+        if content.waiting {
+            parts.append(
+                content.waitingCount > 1
+                    ? "\(content.waitingCount) agents are waiting for you" : "An agent is waiting for you")
+        }
         return parts.joined(separator: ". ")
     }
 
@@ -241,11 +288,7 @@ struct ClosedActivityView: View {
                         value(c)
                     }
                     Spacer(minLength: NotchGeometry.rowPairSpace)
-                    HStack(spacing: NotchGeometry.pairGap) {
-                        icon(s)
-                        value(s)
-                    }
-                    .opacity(0.7)
+                    second(s)
                 } else {
                     HStack(spacing: NotchGeometry.rowGap) {
                         icon(c).frame(minWidth: NotchGeometry.rowIcon, alignment: .leading)
@@ -253,14 +296,37 @@ struct ClosedActivityView: View {
                     }
                 }
                 if content.waiting {
-                    Circle().fill(NT.accentText)
-                        .frame(width: NotchGeometry.waitingDot, height: NotchGeometry.waitingDot)
-                        .padding(.leading, NotchGeometry.waitingDotSpace - NotchGeometry.waitingDot)
+                    waitingMark.padding(.leading, NotchGeometry.waitingDotSpace - NotchGeometry.waitingDot)
                 }
             }
             .padding(.leading, c.kind == .media ? artworkInset ?? edgePadding : edgePadding)
             .padding(.trailing, edgePadding)
         }
+    }
+
+    /// The dot; where there is no camera to clear, how many wait instead.
+    @ViewBuilder private var waitingMark: some View {
+        if oneRow && content.waitingCount > 1 {
+            CountBadge(count: content.waitingCount)
+        } else {
+            Circle().fill(NT.accentText)
+                .frame(width: NotchGeometry.waitingDot, height: NotchGeometry.waitingDot)
+        }
+    }
+
+    /// The second activity sharing the notch, dimmed. Paused digits are
+    /// already dimmer than that, so they are not dimmed twice.
+    private func second(_ s: CompactView) -> some View {
+        HStack(spacing: NotchGeometry.pairGap) {
+            icon(s).opacity(NT.secondaryDim)
+            value(s).opacity(Self.isPaused(s) ? 1 : NT.secondaryDim)
+        }
+    }
+
+    /// A paused timer or pomodoro: a length but no end time. (The Settings
+    /// preview's stand-ins have neither and are drawn running.)
+    static func isPaused(_ c: CompactView) -> Bool {
+        (c.kind == .timer || c.kind == .pomodoro) && c.endsAtMs == nil && c.totalSecs != nil
     }
 
     /// One activity: its icon. Two: the first one's icon and value.
@@ -278,39 +344,61 @@ struct ClosedActivityView: View {
     @ViewBuilder var right: some View {
         HStack(spacing: NotchGeometry.pairGap) {
             if let s = content.secondary {
-                HStack(spacing: NotchGeometry.pairGap) {
-                    icon(s)
-                    value(s)
-                }
-                .opacity(0.7)
+                second(s)
             } else if let c = content.primary, !besideIcon {
                 value(c)
             }
-            if content.waiting {
-                Circle().fill(NT.accentText)
-                    .frame(width: NotchGeometry.waitingDot, height: NotchGeometry.waitingDot)
-            }
+            // The lone mark without a notch is drawn here too.
+            if content.waiting { waitingMark }
         }
         .padding(.trailing, !paired && content.primary?.kind == .media ? mediaEdge ?? edgePadding : edgePadding)
+    }
+
+    private static var micGlyph: some View {
+        Image(systemName: "mic.fill").glyph(NGlyph.wing, .semibold).foregroundStyle(NT.warning)
+    }
+
+    private static var cameraGlyph: some View {
+        Image(systemName: "video.fill").glyph(NGlyph.wing, .semibold).foregroundStyle(NT.allow)
     }
 
     @ViewBuilder private func icon(_ compact: CompactView) -> some View {
         switch compact.kind {
         case .pomodoro:
-            Image(systemName: Self.pomodoroSymbol(title: compact.title))
-                .font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
+            if Self.pomodoroSymbol(title: compact.title) == Self.focusSymbol {
+                FocusTomato(
+                    endsAtMs: compact.endsAtMs, totalSecs: compact.totalSecs ?? 0,
+                    remainingSecs: TomatoMath.seconds(compact.value), size: NGlyph.wing)
+            } else {
+                Image(systemName: Self.pomodoroSymbol(title: compact.title))
+                    .glyph(NGlyph.wing).foregroundStyle(NT.accentText)
+            }
         case .media:
             ClosedArtwork(path: artworkPath, size: artworkSize, round: artworkInset != nil, media: ring)
+        case .mic:
+            if compact.cameraToo {
+                HStack(spacing: NSpace.xxs) {
+                    Self.micGlyph
+                    Self.cameraGlyph
+                }
+                .frame(width: NotchGeometry.micCameraWidth, alignment: .leading)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: compact.title))
+            } else {
+                Self.micGlyph.accessibilityLabel(Text(verbatim: "Microphone in use"))
+            }
+        case .camera:
+            Self.cameraGlyph.accessibilityLabel(Text(verbatim: "Camera in use"))
         case .caffeine:
-            Image(systemName: "cup.and.heat.waves.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.text1)
+            Image(systemName: "cup.and.heat.waves.fill").glyph(NGlyph.wing).foregroundStyle(NT.text1)
         case .agent:
-            Image(systemName: "terminal.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "terminal.fill").glyph(NGlyph.wing).foregroundStyle(NT.accentText)
         case .timer:
-            Image(systemName: "hourglass").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "hourglass").glyph(NGlyph.wing).foregroundStyle(NT.accentText)
         case .meeting:
-            Image(systemName: "person.2.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "person.2.fill").glyph(NGlyph.wing).foregroundStyle(NT.accentText)
         case .calendar:
-            Image(systemName: "calendar").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "calendar").glyph(NGlyph.wing).foregroundStyle(NT.accentText)
         case .day:
             DayIcon(compact: compact)
         case .body:
@@ -318,15 +406,21 @@ struct ClosedActivityView: View {
         case .usage:
             if let g = UsageGauge.sides(compact.gauges).left { UsageGauge(gauge: g) }
         case .approval:
-            Circle().fill(NT.accentText).frame(width: 9, height: 9)
+            ClosedApprovalDot(compact: compact)
         case .banner:
-            Image(systemName: "bell.fill").font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
+            Image(systemName: "bell.fill").glyph(NGlyph.wing).foregroundStyle(NT.accentText)
         case .nudge:
             if compact.peek == .eyeBreak {
                 BlinkingFace()
+            } else if compact.peek == .level {
+                Image(systemName: LevelText.symbol(title: compact.title, value: compact.value))
+                    .glyph(NGlyph.wing, .semibold)
+                    .foregroundStyle(NT.accentText)
+                    .frame(width: NotchGeometry.levelIcon, alignment: .leading)
             } else {
                 Image(systemName: Self.nudgeSymbol(compact))
-                    .font(.system(size: NGlyph.wing, weight: .semibold)).foregroundStyle(NT.accentText)
+                    .glyph(NGlyph.wing)
+                    .foregroundStyle(compact.peek == .thermal ? NT.warning : NT.accentText)
             }
         case .idle, .unknown:
             EmptyView()
@@ -338,10 +432,12 @@ struct ClosedActivityView: View {
         switch compact.peek {
         case .trackChanged where compact.kind == .media:
             MarqueeText(text: compact.value.isEmpty ? compact.title : "\(compact.title) — \(compact.value)")
-        case .move, .quote, .stillWorking:
+        case .move, .quote, .stillWorking, .battery, .sound, .thermal:
             MarqueeText(text: compact.value)
         case .eyeBreak:
             MarqueeText(text: compact.value, tint: NT.accentText)
+        case .level:
+            LevelValue(compact: compact)
         case .timeWarning where compact.endsAtMs != nil:
             EverySecond { now in
                 let left = Format.countdown(seconds: Format.secondsLeft(until: compact.endsAtMs ?? 0, nowMs: now))
@@ -352,10 +448,22 @@ struct ClosedActivityView: View {
         }
     }
 
+    /// The bolt while charging, a low battery otherwise.
+    static func batterySymbol(_ line: String) -> String {
+        switch line {
+        case "Charging": return "battery.100percent.bolt"
+        case "On battery": return "battery.75percent"
+        default: return "battery.25percent"
+        }
+    }
+
     /// The Move reminder's kind is its title; a quote gets sparkles, a
     /// break the user is working through a cup.
     static func nudgeSymbol(_ compact: CompactView) -> String {
-        if compact.peek == .stillWorking { return "cup.and.saucer.fill" }
+        if compact.peek == .stillWorking { return "leaf.fill" }
+        if compact.peek == .battery { return batterySymbol(compact.value) }
+        if compact.peek == .thermal { return "thermometer.medium" }
+        if compact.peek == .sound { return AudioText.symbol(compact.value) }
         guard compact.peek == .move else { return "sparkles" }
         switch compact.title {
         case "Stretch": return "figure.flexibility"
@@ -373,6 +481,8 @@ struct ClosedActivityView: View {
             countdown(compact, mono: true)
         case .media:
             MediaBars(active: true)
+        case .mic, .camera:
+            EmptyView()
         case .caffeine:
             if compact.endsAtMs != nil {
                 countdown(compact, mono: true)
@@ -392,19 +502,19 @@ struct ClosedActivityView: View {
                     VText(Format.signedCountdown(left)).wingText(mono: true, tint: left < 0 ? NT.deny : NT.text1)
                 }
             } else if paired {
-                Image(systemName: "pause.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(NT.text1)
+                Image(systemName: "pause.fill").glyph(NGlyph.tiny, .bold).foregroundStyle(NT.text1)
             } else {
                 VText(compact.value).wingText(mono: false)
             }
         case .approval:
             HStack(spacing: 5) {
+                // A row is as wide as its name, up to the cap; a wing cuts it by itself.
                 VText(compact.value).wingText(mono: false)
+                    .frame(
+                        width: oneRow && NotchGeometry.measuredWidth(compact.value, .emphasis) > NotchGeometry.approvalNameMax
+                            ? NotchGeometry.approvalNameMax : nil)
                 if compact.count > 1 {
-                    Text(verbatim: "\(compact.count)")
-                        .font(NType.badge.font)
-                        .foregroundStyle(NT.onAccent)
-                        .frame(minWidth: 15, minHeight: 15)
-                        .background(NT.accent, in: Capsule())
+                    CountBadge(count: compact.count)
                 }
             }
         case .banner:
@@ -431,7 +541,7 @@ struct ClosedActivityView: View {
                     .wingText(mono: mono)
             }
         } else {
-            VText(compact.value).wingText(mono: mono)
+            VText(compact.value).wingText(mono: mono, tint: Self.isPaused(compact) ? NT.text3 : NT.text1)
         }
     }
 }
@@ -441,6 +551,7 @@ struct ClosedActivityView: View {
 /// SwiftUI does not redraw the notch on every frame. It is only on screen
 /// for the few seconds of a peek.
 struct MarqueeText: View {
+    @ObservedObject private var motion = ReduceMotion.shared
     let text: String
     var tint: Color = NT.text1
     @Environment(\.isSnapshot) private var snapshot
@@ -453,7 +564,7 @@ struct MarqueeText: View {
             // starting a few words in.
             VText(text.split(separator: " ").dropFirst(shift).joined(separator: " ")).wingText(mono: false, tint: tint)
                 .font(Font(MarqueeNSView.font))
-        } else if snapshot || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        } else if snapshot || motion.on {
             // The scrolling layer's font, which the peek's width is measured in.
             VText(text).wingText(mono: false, tint: tint).font(Font(MarqueeNSView.font))
         } else {
@@ -598,6 +709,7 @@ extension Text {
 /// window server runs: a SwiftUI animation here re-rendered the notch on
 /// every frame and cost about 9 % CPU for as long as music played.
 struct MediaBars: View {
+    @ObservedObject private var motion = ReduceMotion.shared
     var active: Bool
     @Environment(\.isSnapshot) private var snapshot
     @Environment(\.colorScheme) private var scheme
@@ -606,7 +718,7 @@ struct MediaBars: View {
     var body: some View {
         // `accentText`: the accent, darkened on a light surface until it
         // reads (a pale accent on white would all but vanish).
-        if active && !snapshot {
+        if active && !snapshot && !motion.on {
             AnimatedBars(color: NSColor(NT.accentText).resolved(dark: scheme == .dark))
                 .frame(width: 16, height: 14)
         } else {
@@ -628,8 +740,6 @@ private struct AnimatedBars: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 16, height: 14))
         view.wantsLayer = true
-        // With Reduce Motion on, the bars stay still at their resting heights.
-        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let durations: [CFTimeInterval] = [0.42, 0.34, 0.50, 0.38]
         for i in 0..<4 {
             let bar = CALayer()
@@ -638,7 +748,6 @@ private struct AnimatedBars: NSViewRepresentable {
             bar.bounds = CGRect(x: 0, y: 0, width: 2.5, height: MediaBars.base[i])
             bar.position = CGPoint(x: 1.25 + CGFloat(i) * 4.5, y: 7)
             view.layer?.addSublayer(bar)
-            if still { continue }
             let pulse = CABasicAnimation(keyPath: "bounds.size.height")
             pulse.fromValue = 4
             pulse.toValue = 13
@@ -666,13 +775,14 @@ private struct AnimatedBars: NSViewRepresentable {
 /// Animation keyframe animation the window server runs, never a SwiftUI
 /// animation, and it is on screen only for the seconds of the peek.
 struct BlinkingFace: View {
+    @ObservedObject private var motion = ReduceMotion.shared
     static let face = "O-O"
     static let shut = ">-<"
     @Environment(\.isSnapshot) private var snapshot
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if snapshot || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if snapshot || motion.on {
             VText(Self.face).wingText(mono: false, tint: NT.accentText)
         } else {
             BlinkingFaceLayer(color: NSColor(NT.accentText).resolved(dark: scheme == .dark))
@@ -825,6 +935,21 @@ struct ToastView: View {
                         act(.skipBreak)
                     }
                     .help("End the break and go back to work")
+                } else if banner.action == .timerAgain {
+                    TextPill(title: "Again", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
+                        act(.timerAgain)
+                    }
+                    .help("Start the same countdown again")
+                } else if banner.action == .readReply {
+                    TextPill(title: "Read reply", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
+                        act(.readReply)
+                    }
+                    .help("Open this session\u{2019}s last reply")
+                } else if banner.action == .restoreSleep {
+                    TextPill(title: "Restore", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold) {
+                        act(.restoreSleep)
+                    }
+                    .help("Let the Mac sleep with the lid closed again (asks for your password)")
                 } else if let tag = Format.sourceTag(banner.source) {
                     VText(tag).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
                 }
@@ -843,7 +968,6 @@ struct ExpandedView: View {
     @ObservedObject var model: PanelState
     let ear: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shownApproval: String?
 
     /// Attached, the header row shares the notch's height and steps around
     /// it; the island panel sits below the notch and needs neither.
@@ -857,44 +981,71 @@ struct ExpandedView: View {
         let pending = vm?.agents.pending ?? []
         VStack(spacing: 0) {
             if !pending.isEmpty {
-                // The one being looked at; the first when it was answered or
-                // none was picked.
-                let i = pending.firstIndex { $0.id == shownApproval } ?? 0
+                let i = model.approvalIndex(pending)
                 let request = pending[i]
-                ApprovalHeader(index: i + 1, total: pending.count, gap: headerGap, ear: ear) { d in
-                    let j = min(max(i + d, 0), pending.count - 1)
-                    shownApproval = pending[j].id
-                }
+                let ring = vm?.settings.agent.approvalRing ?? false
+                ApprovalHeader(
+                    index: i + 1, total: pending.count, gap: headerGap, ear: ear,
+                    countdown: ring ? (request.expiresMs, vm?.settings.agent.approvalTimeoutSecs ?? 0) : nil,
+                    step: { model.stepApproval($0) }, isQuestion: !request.questions.isEmpty
+                )
+                // Each request's ring starts from its own level.
+                .id(request.id)
                 .frame(height: headerHeight)
+                .environment(\.panelKeysOff, true)
                 // A new id re-arms Allow (see ApprovalView.armDelay).
                 ApprovalView(request: request, send: model.send, keyboard: model.requestKeyboard)
+                    // No control here takes keyboard focus: no key answers a request.
+                    .environment(\.panelKeysOff, true)
                     .id(request.id)
                     .padding(.horizontal, ear + 14)
                     .padding(.top, NSpace.m)
                     .padding(.bottom, NPanel.bottomInset)
             } else {
                 TabBar(model: model, ear: ear)
+                    .padding(.top, model.layout.island ? NotchGeometry.islandHeaderTop : 0)
                     .frame(height: headerHeight)
+                    .zIndex(1)
                 if let vm {
-                    Group {
-                        switch model.tab {
-                        case .home: HomeTab(vm: vm, model: model)
-                        case .music: MusicTab(vm: vm, model: model)
-                        case .timer: TimerTab(vm: vm, model: model)
-                        case .clipboard: ClipboardTab(vm: vm, model: model)
-                        case .agents: AgentsTab(vm: vm, model: model)
-                        case .inbox: InboxTab(vm: vm, model: model)
-                        case .settings: SettingsTab(vm: vm, model: model)
-                        case .calendar: CalendarTab(vm: vm, model: model)
-                        case .notes: NotesTab(model: model)
-                        case .wellness: WellnessTab(vm: vm, model: model)
+                    // Pages slide inside the content area, clipped there, not
+                    // through the panel's side margin.
+                    ZStack {
+                        Group {
+                            switch model.tab {
+                            case .home: HomeTab(vm: vm, model: model)
+                            case .music: MusicTab(vm: vm, model: model)
+                            case .timer: TimerTab(vm: vm, model: model)
+                            case .clipboard: ClipboardTab(vm: vm, model: model)
+                            case .agents: AgentsTab(vm: vm, model: model)
+                            case .inbox: InboxTab(vm: vm, model: model)
+                            case .settings: SettingsTab(vm: vm, model: model)
+                            case .calendar: CalendarTab(vm: vm, model: model)
+                            case .notes: NotesTab(model: model)
+                            case .mac: MacTab(model: model)
+                            case .wellness: WellnessTab(vm: vm, model: model)
+                            case .shelf: ShelfTab(model: model)
+                            }
                         }
+                        // Every page fills the area, so the leaving and arriving
+                        // pages slide by the same width and never overlap.
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .id(model.tab)
+                        .transition(TabPush.transition(model))
                     }
-                    .id(model.tab)
-                    .transition(TabPush.transition(model))
+                    .clipped()
                     .padding(.horizontal, ear + 14)
                     .padding(.top, NSpace.m)
                     .padding(.bottom, NPanel.bottomInset)
+                    .overlay(alignment: .bottomTrailing) {
+                        if let tour = model.app?.tour {
+                            TourCard(tour: tour, vm: vm, model: model)
+                                .padding(.trailing, ear + 14)
+                                .padding(.bottom, NSpace.m)
+                        }
+                    }
+                    .overlay {
+                        if model.keysHelp { KeysSheet(lines: PageKeys.help(model.pageContext)) }
+                    }
                 } else {
                     Spacer()
                 }
@@ -935,13 +1086,15 @@ extension Tab {
         case .home: return "house"
         case .music: return "music.note"
         case .timer: return "timer"
-        case .clipboard: return "doc.on.clipboard"
-        case .agents: return "terminal"
+        case .clipboard: return "list.clipboard"
+        case .agents: return "apple.terminal"
         case .inbox: return "bell"
         case .settings: return "gearshape"
         case .calendar: return "calendar"
         case .notes: return "note.text"
+        case .mac: return "wrench.and.screwdriver"
         case .wellness: return "figure.mind.and.body"
+        case .shelf: return "tray"
         }
     }
 
@@ -957,7 +1110,9 @@ extension Tab {
         case .settings: return "Settings"
         case .calendar: return "Calendar: your next events"
         case .notes: return "Notes: your Apple Notes"
+        case .mac: return "Utilities: sound devices, disk space, caches and updates"
         case .wellness: return "Wellness: your day; swipe down for all numbers"
+        case .shelf: return "Shelf: files kept at hand"
         }
     }
 
@@ -972,84 +1127,189 @@ extension Tab {
         case .settings: return "Settings"
         case .calendar: return "Calendar"
         case .notes: return "Notes"
+        case .mac: return "Utilities"
         case .wellness: return "Wellness"
+        case .shelf: return "Shelf"
         }
     }
 }
 
-/// Icon-only tabs on both sides of the physical notch. Left: the pages,
-/// five at a time, as a sixth icon has no room beside a hardware notch; the
-/// five move along with the page shown. Right: the keep-awake switch, inbox
-/// and settings, always there.
+/// Icon-only tabs on both sides of the physical notch (direction B). Left:
+/// the user's pages (`settings.tab_bar`) as many as fit, then the "more"
+/// grid holding the rest. Right: up to three quick switches, then pin,
+/// Inbox and Settings, which never move.
 struct TabBar: View {
     @ObservedObject var model: PanelState
     let ear: CGFloat
     /// The selected tab's pill slides from tab to tab.
     @Namespace private var pill
-    @State private var overPages = false
 
-    static let maxPages = 5
-    static let right: [Tab] = [.inbox, .settings]
+    /// Beside a camera housing 6 pages fit with three switches (checked by
+    /// `OverflowTests`); without one, or in Island, all of them.
+    static func fits(hasNotch: Bool, island: Bool) -> Int {
+        hasNotch && !island ? 6 : TabBarConfig.allPages.count
+    }
+
+    /// Pages whose feature is on, in the user's order, hidden ones included.
     static func pages(_ s: Settings?) -> [Tab] {
-        [.home] + (s?.wellness.enabled == true ? [.wellness] : []) + [.music, .timer, .clipboard, .agents]
-            + (s?.calendar.enabled == true ? [.calendar] : [])
-            + (s?.notes.enabled == true ? [.notes] : [])
+        (s?.tabBar ?? .default).pages.filter { t in
+            switch t {
+            case .calendar: return s?.calendar.enabled == true
+            case .notes: return s?.notes.enabled == true
+            case .mac: return s?.mac.enabled == true
+            case .wellness: return s?.wellness.enabled == true
+            case .shelf: return s?.shelf.enabled == true
+            case .inbox, .settings: return false
+            default: return true
+            }
+        }
     }
 
-    /// Where the five icons start so that `tab` is among them, moved as little
-    /// as possible from `start`. A page with more beyond it is never the last
-    /// icon, so every page can also be reached by clicking.
-    static func start(_ start: Int, showing tab: Tab, of pages: [Tab]) -> Int {
-        let last = max(0, pages.count - maxPages)
-        guard let i = pages.firstIndex(of: tab) else { return min(start, last) }
-        return min(max(min(start, i - 1), i + 2 - maxPages, 0), last)
+    /// Pages whose feature is off: listed dimmed in "more", opening their off page.
+    static func off(_ s: Settings?) -> [Tab] {
+        let on = pages(s)
+        return (s?.tabBar ?? .default).pages.filter { !on.contains($0) && !right.contains($0) }
     }
 
-    static func visible(_ pages: [Tab], start: Int) -> [Tab] {
-        let start = min(start, max(0, pages.count - maxPages))
-        return Array(pages[start...].prefix(maxPages))
+    /// The pages in the bar itself.
+    static func left(_ s: Settings?, fits: Int) -> [Tab] {
+        let hidden = (s?.tabBar ?? .default).hidden
+        return Array(pages(s).filter { !hidden.contains($0) }.prefix(fits))
     }
+
+    /// The pages in the "more" menu: hidden ones and those that did not fit.
+    static func more(_ s: Settings?, fits: Int) -> [Tab] {
+        let bar = left(s, fits: fits)
+        return pages(s).filter { !bar.contains($0) }
+    }
+
+    static let right: [Tab] = [.inbox, .settings]
+
+    static func inset(_ ear: CGFloat) -> CGFloat { ear + NSpace.l + NSpace.xxs }
+
+    private var settings: Settings? { model.view?.settings }
+    private var fits: Int { Self.fits(hasNotch: model.hasNotch, island: model.layout.island) }
 
     var body: some View {
-        let pages = Self.pages(model.view?.settings)
-        let shown = Self.visible(pages, start: model.tabStart)
+        let more = Self.more(settings, fits: fits)
+        // xxs apart: each button's hit area reaches 1 pt past its pill (`barHitArea`).
         HStack(spacing: NSpace.xxs) {
-            HStack(spacing: NSpace.xxs) {
-                ForEach(shown, id: \.self) { tabButton($0) }
-            }
-            // An end with more pages past it fades out.
-            .mask {
-                HStack(spacing: 0) {
-                    fade(shown.first != pages.first, from: .leading)
-                    Rectangle().padding(.vertical, -NSpace.s)
-                    fade(shown.last != pages.last, from: .trailing)
+            ForEach(Self.left(settings, fits: fits), id: \.self) { tabButton($0) }
+            moreButton(more)
+            // 12 pt each side of the camera.
+            Spacer(minLength: model.layout.island || !model.hasNotch ? 0 : model.notch.width + NSpace.xxl)
+            if model.homeEditing {
+                // While Home is edited the switches and the pin give way to Layout, Add and Done
+                // (beside a notch there is no room for all).
+                Menu {
+                    let now = HomeLayout.of(settings?.home.tiles ?? [])
+                    ForEach(HomeLayout.allCases, id: \.self) { l in
+                        Toggle(l.title, isOn: Binding(get: { now == l }, set: { _ in model.applyHomeLayout(l) }))
+                            .disabled(l == .custom)
+                    }
+                    if model.homeUndo != nil {
+                        Divider()
+                        Button("Undo Layout") { model.undoHomeLayout() }
+                    }
+                } label: {
+                    barIcon("rectangle.3.group", on: false)
                 }
-                // Room for a badge past the last icon.
-                // With nothing to hide, the pill slides out to the right side.
-                .padding(.horizontal, pages.count > Self.maxPages ? -NSpace.xs : -1000)
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                .help("Layout")
+                .accessibilityLabel(Text(verbatim: "Layout"))
+                barIcon("plus", on: model.homeCatalogue)
+                    .wrapButton { model.homeCatalogue.toggle() }
+                    .help("Add a tile")
+                    .accessibilityLabel(Text(verbatim: "Add a tile"))
+                TextPill(title: "Done", tint: NT.onAccent, background: NT.accent, weight: .semibold) { model.endHomeEdit() }
+            } else {
+                ForEach((settings?.tabBar ?? .default).toggles, id: \.self) { toggle($0) }
             }
-            .animation(NMotion.fast, value: shown)
-            .onHover { over in
-                overPages = over
-                if !over { model.tabIconsHeld = false }
-            }
-            Spacer(minLength: model.layout.island ? 0 : model.notch.width + 24)
-            keepAwakeButton
+            if !model.homeEditing { pinButton }
             ForEach(Self.right, id: \.self) { tabButton($0) }
         }
-        .padding(.horizontal, ear + 14)
+        // The first and last buttons start and end at the page content's
+        // `ear + 14` edge (the owner's choice, Dec 2026).
+        .padding(.horizontal, Self.inset(ear))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The strip itself (not its buttons) closes the panel on a click,
         // the counterpart of clicking the closed notch to open it.
         .contentShape(Rectangle())
         .onTapGesture { model.stripClicked() }
+        .accessibilityAction(named: Text(verbatim: "Close panel")) { model.stripClicked() }
+        .overlay(alignment: .topLeading) {
+            if model.moreOpen {
+                MoreMenu(model: model, pages: more)
+                    .padding(.leading, Self.inset(ear))
+                    .offset(y: NB.barButton + NSpace.s)
+            }
+        }
     }
 
-    private func fade(_ on: Bool, from edge: UnitPoint) -> some View {
-        LinearGradient(
-            colors: [.black.opacity(on ? 0.15 : 1), .black], startPoint: edge, endPoint: edge == .leading ? .trailing : .leading
-        )
-        .frame(width: 24).padding(.vertical, -NSpace.s)
+    @ViewBuilder private func toggle(_ t: BarToggle) -> some View {
+        switch t {
+        case .keepAwake: keepAwakeButton
+        case .focus: focusButton
+        }
+    }
+
+    /// Accent while open, and while the page shown is one of its own.
+    private func moreButton(_ more: [Tab]) -> some View {
+        let here = more.contains(model.tab) || Self.off(settings).contains(model.tab)
+        let lit = model.moreOpen || here
+        return Button {
+            withAnimation(NMotion.fast) { model.moreOpen.toggle() }
+        } label: {
+            Image(systemName: "square.grid.2x2")
+                .glyph(NB.barGlyph).activeSymbol(lit)
+                .foregroundStyle(lit ? NB.text1 : NB.text3)
+                .frame(width: NB.barMoreWidth, height: NB.barButton)
+                // The same pill as a selected tab: the accent alone said "open".
+                .background(lit ? NB.control : Color.clear, in: squircle(NB.radiusButton))
+                .controlHover(squircle(NB.radiusButton))
+                .barHitArea(width: NB.barMoreWidth)
+        }
+        .buttonStyle(.plain)
+        .help("More pages")
+        .accessibilityLabel(Text(verbatim: "More pages"))
+        .accessibilityValue(Text(verbatim: model.moreOpen ? "Open" : "Closed"))
+    }
+
+    /// Keeps the panel open when the pointer leaves; Esc or a click undoes it.
+    private var pinButton: some View {
+        let on = model.pinned
+        return barIcon(on ? "pin.fill" : "pin", on: on)
+            .wrapButton { model.togglePin() }
+            .help(on ? "Unpin: close when the pointer leaves" : "Pin: keep the panel open")
+            .accessibilityLabel(Text(verbatim: on ? "Unpin panel" : "Pin panel open"))
+            .accessibilityAddTraits(on ? [.isToggle, .isSelected] : .isToggle)
+    }
+
+    /// Starts or pauses the focus session.
+    private var focusButton: some View {
+        let on = model.view?.pomodoro.runState == .running && model.view?.pomodoro.phase == .focus
+        return FillingTomato(level: on ? 1 : 0, size: NB.barGlyph)
+            .foregroundStyle(on ? NT.accentText : NB.text3)
+            .frame(width: NB.barButton, height: NB.barButton)
+            .background(on ? NB.control : Color.clear, in: squircle(NB.radiusButton))
+            .controlHover(squircle(NB.radiusButton))
+            .barHitArea(width: NB.barButton)
+            .wrapButton { model.send(.pomodoroToggle) }
+            .help(on ? "Pause the focus session" : "Start a focus session")
+            .accessibilityLabel(Text(verbatim: "Focus"))
+            .accessibilityValue(Text(verbatim: on ? "On" : "Off"))
+            .accessibilityAddTraits(.isToggle)
+    }
+
+    /// A switch's icon: the accent on the control grey while on.
+    private func barIcon(_ symbol: String, on: Bool) -> some View {
+        Image(systemName: symbol)
+            .glyph(NB.barGlyph)
+            .foregroundStyle(on ? NT.accentText : NB.text3)
+            .frame(width: NB.barButton, height: NB.barButton)
+            .background(on ? NB.control : Color.clear, in: squircle(NB.radiusButton))
+            .controlHover(squircle(NB.radiusButton))
+            .barHitArea(width: NB.barButton)
     }
 
     private func badge(for tab: Tab) -> Int {
@@ -1064,48 +1324,38 @@ struct TabBar: View {
     @ViewBuilder private var keepAwakeButton: some View {
         let c = model.view?.caffeine
         let on = c.map { $0.mode != .off && $0.mode != .unknown } ?? false
+        let lid = c?.lid == .on
         if on, let until = c?.untilMs {
             // Minutes are enough for a tooltip, so this redraws twice a minute.
             EverySecond(interval: 30) { now in
-                keepAwakeButton(on: true, help: KeepAwakeText.help(on: true, untilMs: until, nowMs: now))
+                keepAwakeButton(on: true, help: KeepAwakeText.help(on: true, untilMs: until, nowMs: now, lid: lid))
             }
         } else {
-            keepAwakeButton(on: on, help: KeepAwakeText.help(on: on, untilMs: nil, nowMs: 0))
+            keepAwakeButton(on: on, help: KeepAwakeText.help(on: on, untilMs: nil, nowMs: 0, lid: lid))
         }
     }
 
     private func keepAwakeButton(on: Bool, help: String) -> some View {
-        Button {
-            model.send(.caffeineToggle)
-        } label: {
-            Image(systemName: on ? "cup.and.heat.waves.fill" : "cup.and.heat.waves")
-                .glyph(NGlyph.regular)
-                .foregroundStyle(on ? NT.accentText : NT.text3)
-                .frame(width: 30, height: 24)
-                .background(on ? NT.fillHi : Color.clear, in: Capsule())
-                .contentShape(Capsule())
-                .controlHover(Capsule())
-        }
-        .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(Text(verbatim: "Keep the Mac awake"))
-        .accessibilityValue(Text(verbatim: on ? "On" : "Off"))
-        .accessibilityAddTraits(.isToggle)
+        barIcon(on ? "cup.and.heat.waves.fill" : "cup.and.heat.waves", on: on)
+            .wrapButton { model.send(.caffeineToggle) }
+            .help(help)
+            .accessibilityLabel(Text(verbatim: "Keep the Mac awake"))
+            .accessibilityValue(Text(verbatim: on ? "On" : "Off"))
+            .accessibilityAddTraits(.isToggle)
     }
 
     private func tabButton(_ t: Tab) -> some View {
         let selected = model.tab == t
         let count = badge(for: t)
         return Button {
-            model.tabIconsHeld = overPages
             model.selectTab(t)
         } label: {
-            Image(systemName: t.symbol).glyph(NGlyph.regular)
-                .foregroundStyle(selected ? NT.text1 : NT.text3)
-                .frame(width: 30, height: 24)
+            Image(systemName: t.symbol).glyph(NB.barGlyph).activeSymbol(selected)
+                .foregroundStyle(selected ? NB.text1 : NB.text3)
+                .frame(width: NB.barButton, height: NB.barButton)
                 .background {
                     if selected {
-                        Capsule().fill(NT.fillHi).matchedGeometryEffect(id: "pill", in: pill)
+                        squircle(NB.radiusButton).fill(NB.control).matchedGeometryEffect(id: "pill", in: pill)
                     }
                 }
                 .overlay(alignment: .topTrailing) {
@@ -1119,12 +1369,101 @@ struct TabBar: View {
                             .offset(x: 3, y: -2)
                     }
                 }
-                .contentShape(Capsule())
-                .controlHover(Capsule())
+                .controlHover(squircle(NB.radiusButton))
+                .barHitArea(width: NB.barButton)
         }
         .buttonStyle(.plain)
         .help(t.help)
         .accessibilityLabel(Text(verbatim: count > 0 ? "\(t.title), \(count)" : t.title))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+extension View {
+    /// A bar button takes clicks 28 pt square, 1 pt past its 26 pt pill,
+    /// with the bar's spacing 2 pt less, so nothing moves.
+    fileprivate func barHitArea(width: CGFloat) -> some View {
+        frame(width: width + NSpace.xxs, height: NB.barButton + NSpace.xxs).contentShape(Rectangle())
+    }
+
+    /// The view as a plain button's label.
+    fileprivate func wrapButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) { self }.buttonStyle(.plain)
+    }
+}
+
+/// The tab bar's "more" popover: the pages not in the bar, two to a row,
+/// then Edit tab bar. Opening one does not give it a place in the bar.
+struct MoreMenu: View {
+    @ObservedObject var model: PanelState
+    let pages: [Tab]
+
+    var body: some View {
+        let off = TabBar.off(model.view?.settings)
+        let all = pages + off
+        let cols = Self.columns(all.count)
+        VStack(alignment: .leading, spacing: NSpace.xs) {
+            Text(verbatim: "More pages").nfont(.captionStrong).foregroundStyle(NB.text3)
+                .padding(.horizontal, NSpace.m).padding(.top, NSpace.xs)
+                .accessibilityAddTraits(.isHeader)
+            if !all.isEmpty {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(Self.cell), spacing: 0), count: cols), spacing: 0) {
+                    ForEach(all, id: \.self) { t in
+                        row(t.symbol, t.title, selected: model.tab == t, off: off.contains(t)) {
+                            model.moreOpen = false
+                            model.selectTab(t)
+                        }
+                    }
+                }
+                Hairline()
+            }
+            HStack(spacing: 0) {
+                row("square.grid.3x2", "Edit Home", selected: model.homeEditing, secondary: true) { model.editHome() }
+                row("slider.horizontal.3", "Edit tab bar", selected: false, secondary: true) {
+                    model.moreOpen = false
+                    model.openSettings(.look)
+                }
+            }
+            .frame(width: Self.cell * 2, alignment: .leading)
+        }
+        // Its own width: the hairline would otherwise stretch it across the panel.
+        .frame(width: Self.cell * CGFloat(max(cols, 2)), alignment: .leading)
+        .padding(NSpace.s)
+        .tileBackground(squircle(NB.radiusPopover))
+        .overlay(squircle(NB.radiusPopover).strokeBorder(NB.border))
+        .shadow(color: NB.popoverShadow, radius: NB.popoverShadowRadius, y: NSpace.xs)
+    }
+
+    static let cell: CGFloat = 132
+
+    /// Two to a row, three when that leaves no page alone on its row (3, 9).
+    static func columns(_ n: Int) -> Int { n % 2 == 1 && n % 3 == 0 ? 3 : 2 }
+
+    private func row(
+        _ symbol: String, _ title: String, selected: Bool, off: Bool = false, secondary: Bool = false,
+        _ action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: NSpace.m) {
+                Image(systemName: symbol).glyph(NB.barGlyph).foregroundStyle(NB.text3).frame(width: NB.barGlyph + NSpace.xs)
+                Text(verbatim: title).nfont(.bodyMedium).foregroundStyle(secondary ? NB.text2 : NB.text1).lineLimit(1)
+                Spacer(minLength: 0)
+                if selected {
+                    Image(systemName: "checkmark").glyph(NGlyph.small).foregroundStyle(NB.text2).accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, NSpace.m)
+            .frame(height: NB.menuRow)
+            .background(selected ? NB.control : Color.clear, in: squircle(NB.radiusButton))
+            .contentShape(squircle(NB.radiusButton))
+            .controlHover(squircle(NB.radiusButton))
+        }
+        .buttonStyle(.plain)
+        // A page whose feature is off opens its Turn on page; drawn like the rest
+        // (grey read as disabled), the tooltip and VoiceOver say so.
+        .help(off ? "\(title) is off: open to turn it on" : title)
+        .accessibilityLabel(Text(verbatim: title))
+        .accessibilityValue(Text(verbatim: off ? "Off" : ""))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -1135,19 +1474,19 @@ struct TabBar: View {
 struct DayPercent: View {
     let compact: CompactView
     @Environment(\.isSnapshot) private var snapshot
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
     @Environment(\.dayIcons) private var icons
 
     var body: some View {
         if let end = compact.endsAtMs, let total = compact.totalSecs {
             let start = end - total * 1000
             if snapshot {
-                label(start: start, end: end, now: nowMs(Date(), offset: offset))
+                label(start: start, end: end, now: clock.ms())
             } else {
-                TimelineView(DaySchedule(startMs: start, endMs: end, offsetMs: offset)) { _ in
+                TimelineView(DaySchedule(startMs: start, endMs: end)) { _ in
                     // The clock, not the entry's date: a boundary converted
                     // to a Date and back can land a millisecond early.
-                    label(start: start, end: end, now: nowMs(Date(), offset: offset))
+                    label(start: start, end: end, now: clock.ms())
                 }
             }
         } else {
@@ -1169,13 +1508,12 @@ struct DayPercent: View {
 struct DaySchedule: TimelineSchedule {
     let startMs: Int
     let endMs: Int
-    let offsetMs: Int
 
     func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnySequence<Date> {
-        let (s, e, off) = (startMs, endMs, offsetMs)
+        let (s, e) = (startMs, endMs)
         return AnySequence(
             sequence(first: startDate) { date in
-                let now = nowMs(date, offset: off)
+                let now = NotchClock().ms(date)
                 let next = Format.nextDayPercentMs(startMs: s, endMs: e, nowMs: now)
                 return date.addingTimeInterval(Double(next - now) / 1000)
             })
@@ -1187,10 +1525,9 @@ struct DaySchedule: TimelineSchedule {
 /// the closed notch over and over (about 3 % CPU every evening).
 struct ChangeSchedule: TimelineSchedule {
     let timesMs: [Int]
-    let offsetMs: Int
 
     func entries(from startDate: Date, mode: TimelineScheduleMode) -> [Date] {
-        let later = timesMs.map { Date(timeIntervalSince1970: Double($0 + 1 - offsetMs) / 1000) }
+        let later = timesMs.map { Date(timeIntervalSince1970: Double($0 + 1) / 1000) }
             .filter { $0 > startDate }
             .sorted()
         return [startDate] + later
@@ -1202,7 +1539,7 @@ struct ChangeSchedule: TimelineSchedule {
 struct DayIcon: View {
     let compact: CompactView
     @Environment(\.isSnapshot) private var snapshot
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
     @Environment(\.dayIcons) private var icons
     @Environment(\.dayMotion) private var motion
 
@@ -1216,7 +1553,7 @@ struct DayIcon: View {
                     icons == .tree
                     ? Format.growthStageChanges(startMs: start, endMs: end)
                     : Format.daySymbolChanges(startMs: start, endMs: end)
-                TimelineView(ChangeSchedule(timesMs: changes, offsetMs: offset)) { _ in
+                TimelineView(ChangeSchedule(timesMs: changes)) { _ in
                     glyph(start, end)
                 }
             }
@@ -1227,7 +1564,7 @@ struct DayIcon: View {
 
     private func glyph(_ start: Int, _ end: Int) -> some View {
         DayGlyph(
-            icons: icons, startMs: start, endMs: end, nowMs: nowMs(Date(), offset: offset),
+            icons: icons, startMs: start, endMs: end, nowMs: clock.ms(),
             symbolFont: font, plantSize: plant, color: color, motion: motion && !snapshot)
     }
 

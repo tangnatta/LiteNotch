@@ -4,13 +4,6 @@ import XCTest
 
 @testable import LiteNotchUI
 
-private func fixture(_ name: String) throws -> ViewModel {
-    let url = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/\(name).json")
-    return try ViewModel.decode(Data(contentsOf: url))
-}
-
 /// Builds and draws views that no other test reaches, in each state they
 /// have, without a window: `ImageRenderer` draws off-screen, so nothing
 /// appears on the developer's screen, takes focus or opens a menu. Each
@@ -71,6 +64,21 @@ final class OffscreenViewTests: XCTestCase {
             }
         }
         XCTAssertTrue(sent.isEmpty, "drawing alone never answers anything")
+    }
+
+    /// Shrunk to the strip, a waiting agent still shows as a dot.
+    func testTheShrunkStripShowsTheWaitingDot() throws {
+        func strip(waiting: Bool) throws -> Data {
+            let (_, p, _) = try panel("idle") {
+                $0.settings.appearance.shrink = .always
+                $0.waiting = waiting
+            }
+            p.hasNotch = false
+            XCTAssertTrue(p.layout.minimized)
+            let renderer = ImageRenderer(content: NotchRootView(model: p).frame(width: 200, height: 40))
+            return try XCTUnwrap(renderer.nsImage?.tiffRepresentation)
+        }
+        XCTAssertNotEqual(try strip(waiting: true), try strip(waiting: false))
     }
 
     func testAHalfAnsweredQuestionFormDraws() {
@@ -182,6 +190,7 @@ final class OffscreenViewTests: XCTestCase {
                 ]
                 vm.clipboard.total = 3
             }
+            p.app?.shelf = .sample(count: 6, pick: 2)
             p.open()
             for tab in Tab.allCases {
                 p.selectTab(tab)
@@ -196,6 +205,12 @@ final class OffscreenViewTests: XCTestCase {
             for pane in AgentsPane.allCases {
                 p.agentsPane = pane
                 draw(NotchRootView(model: p), "busy, agents \(pane)", size: CGSize(width: 700, height: 300))
+            }
+            p.selectTab(.mac)
+            p.app?.mac = .sample()
+            for pane in UtilityPane.allCases {
+                p.utilityPane = pane
+                draw(NotchRootView(model: p), "busy, utilities \(pane)", size: CGSize(width: 700, height: 300))
             }
             p.selectTab(.clipboard)
             for id in [1, 2, 3] {
@@ -247,6 +262,63 @@ final class OffscreenViewTests: XCTestCase {
             p.selectTab(.settings)
             p.settingsSection = section
             draw(NotchRootView(model: p), "Settings › \(section.title) with limits", size: CGSize(width: 700, height: 300))
+        }
+    }
+
+    /// Home's day card with the sun icons sits on the sky; an opaque tile
+    /// fill once hid it (reported: a flat dark card where 0.2.10 had the sky).
+    func testTheDayCardWithSunIconsDrawsTheSky() throws {
+        func pixel(_ icons: DayIcons) throws -> NSColor? {
+            let (_, p, _) = try panel("day") { vm in
+                let now = Int(Date().timeIntervalSince1970 * 1000)
+                vm.day?.startMs = now - 3 * 3_600_000
+                vm.day?.endMs = now + 5 * 3_600_000
+                vm.settings.day.icons = icons
+                vm.settings.day.homeCard = .day
+                vm.settings.appearance.theme = .dark
+            }
+            p.open()
+            p.tab = .home
+            let renderer = ImageRenderer(content: NotchRootView(model: p).frame(width: 700, height: 300))
+            renderer.scale = 1
+            guard let cg = renderer.cgImage else { return nil }
+            return NSBitmapImageRep(cgImage: cg).colorAt(x: 70, y: 100)?.usingColorSpace(.sRGB)
+        }
+        let sky = try XCTUnwrap(pixel(.sun))
+        let tile = try XCTUnwrap(pixel(.tree))
+        XCTAssertGreaterThan(sky.blueComponent - sky.redComponent, 0.1, "the day sky is blue: \(sky)")
+        XCTAssertNotEqual(sky, tile)
+    }
+
+    /// Every Home tile kind at every size it offers, in every fixture's
+    /// state (music, timer, agents, wellness…), light and dark, so no tile
+    /// view is left unbuilt.
+    func testEveryHomeTileKindAndSizeDraws() throws {
+        let names = try FileManager.default.contentsOfDirectory(atPath: fixtureDir.path)
+            .filter { $0.hasSuffix(".json") && $0 != "schema.json" }.map { String($0.dropLast(5)) }.sorted()
+        for name in names {
+            for kind in TileKind.allCases where kind != .card {
+                for size in HomeConfig.sizes(kind) {
+                    let (_, p, _) = try panel(name) { vm in
+                        vm.settings.home.tiles = [HomeTile(kind, size)]
+                        vm.settings.appearance.theme = name.count % 2 == 0 ? .dark : .light
+                    }
+                    p.open()
+                    p.tab = .home
+                    draw(NotchRootView(model: p), "\(name) \(kind) \(size)", size: CGSize(width: 700, height: 300))
+                }
+            }
+            keep.removeAll()
+        }
+        // Edit mode (stand-ins, edit chrome, the free "+" cells) for each preset.
+        for preset in HomeConfig.presets {
+            for editing in [true, false] {
+                let (_, p, _) = try panel("media") { $0.settings.home.tiles = preset.tiles }
+                p.open()
+                p.tab = .home
+                p.homeEditing = editing
+                draw(NotchRootView(model: p), "\(preset.name) editing \(editing)", size: CGSize(width: 700, height: 300))
+            }
         }
     }
 }

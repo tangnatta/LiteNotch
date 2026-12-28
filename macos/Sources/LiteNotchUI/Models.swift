@@ -17,7 +17,7 @@ private func decodeLenient<E: LenientEnum>(_ decoder: Decoder) throws -> E {
 }
 
 public enum ActivityKind: String, LenientEnum, CaseIterable {
-    case idle, approval, banner, pomodoro, media, caffeine, agent, meeting, timer, calendar, nudge, day, body, usage, unknown
+    case idle, approval, banner, pomodoro, media, caffeine, agent, meeting, timer, calendar, nudge, day, body, usage, mic, camera, unknown
     static var unknownCase: ActivityKind { .unknown }
     public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
 }
@@ -34,12 +34,24 @@ public enum PeekKind: String, LenientEnum, CaseIterable {
     case quote
     /// Still at the keyboard during a break; `compact.kind` is `.nudge`.
     case stillWorking = "still_working"
+    /// The charger went in or out, or the battery is low; `compact.value` says which.
+    case battery
+    /// The speaker changed; `compact.value` is its name.
+    case sound
+    /// The Mac got warm or hot; `compact.value` says which.
+    case thermal
+    /// Volume or brightness changed; `compact.title` is Volume, Muted or
+    /// Brightness, `compact.value` the level (`48%`).
+    case level
     case unknown
     static var unknownCase: PeekKind { .unknown }
     public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
 
     /// A wellbeing peek: a face or symbol and a short line.
-    public var isNudge: Bool { self == .eyeBreak || self == .move || self == .quote || self == .stillWorking }
+    public var isNudge: Bool {
+        self == .eyeBreak || self == .move || self == .quote || self == .stillWorking || self == .battery || self == .sound
+            || self == .thermal || self == .level
+    }
 }
 
 /// Something a banner offers to do in one click.
@@ -48,6 +60,13 @@ public enum BannerAction: String, LenientEnum {
     case pauseFocus = "pause_focus"
     /// End the running break (the user kept working through it).
     case skipBreak = "skip_break"
+    /// Start the finished countdown again.
+    case timerAgain = "timer_again"
+    /// Open the finished session's page on its last reply.
+    case readReply = "read_reply"
+    /// Ask for the password and let the Mac sleep again (an earlier run's
+    /// helper was killed with sleep disabled).
+    case restoreSleep = "restore_sleep"
     case unknown
     static var unknownCase: BannerAction { .unknown }
     public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
@@ -111,7 +130,7 @@ public enum MediaAction: String, Codable, Equatable {
 }
 
 public enum Tab: String, Codable, CaseIterable, Equatable {
-    case home, music, timer, clipboard, agents, inbox, settings, calendar, notes, wellness
+    case home, music, timer, clipboard, agents, inbox, settings, calendar, notes, mac, wellness, shelf
 }
 
 // MARK: - Settings (sent back whole, so every field is mirrored)
@@ -126,6 +145,12 @@ public struct GeneralSettings: Codable, Equatable {
     public var shrinkFullScreen: Bool
     /// Look for a newer version at start and once a day (contacts GitHub).
     public var checkUpdates: Bool
+    /// A system-wide shortcut opens and closes the panel.
+    public var panelShortcut: Bool = false
+    /// Its keys, `ctrl+opt+n` (`ShortcutKey`).
+    public var panelShortcutKey: String = GeneralSettings.defaultPanelKey
+    /// Mirrors `state::DEFAULT_PANEL_SHORTCUT`.
+    public static let defaultPanelKey = "ctrl+opt+n"
 }
 
 extension GeneralSettings {
@@ -138,6 +163,8 @@ extension GeneralSettings {
         allScreens = (try? c.decodeIfPresent(Bool.self, forKey: .allScreens)) ?? false
         shrinkFullScreen = (try? c.decodeIfPresent(Bool.self, forKey: .shrinkFullScreen)) ?? false
         checkUpdates = (try? c.decodeIfPresent(Bool.self, forKey: .checkUpdates)) ?? false
+        panelShortcut = (try? c.decodeIfPresent(Bool.self, forKey: .panelShortcut)) ?? false
+        panelShortcutKey = (try? c.decodeIfPresent(String.self, forKey: .panelShortcutKey)) ?? Self.defaultPanelKey
     }
 }
 
@@ -153,11 +180,18 @@ public struct PeekConfig: Codable, Equatable {
     public var breakQuote: Bool = true
     /// Remind the user who keeps working during a break.
     public var stillWorking: Bool = true
+    public var battery: Bool = false
+    public var soundOutput: Bool = false
+    public var thermal: Bool = false
+    /// No wellbeing nudges while a calendar event is on.
+    public var quietInMeetings: Bool = false
+    /// Volume and brightness keys show their level in the notch.
+    public var levelHud: Bool = false
 
     public static let `default` = PeekConfig(trackChange: true, timeWarningSecs: 300)
 
     enum CodingKeys: String, CodingKey {
-        case trackChange, timeWarningSecs, eyeBreakMins, breakQuote, stillWorking
+        case trackChange, timeWarningSecs, eyeBreakMins, breakQuote, stillWorking, battery, soundOutput, thermal, quietInMeetings, levelHud
     }
 }
 
@@ -170,6 +204,11 @@ extension PeekConfig {
         eyeBreakMins = (try? c.decodeIfPresent(Int.self, forKey: .eyeBreakMins)) ?? 0
         breakQuote = (try? c.decodeIfPresent(Bool.self, forKey: .breakQuote)) ?? true
         stillWorking = (try? c.decodeIfPresent(Bool.self, forKey: .stillWorking)) ?? true
+        battery = (try? c.decodeIfPresent(Bool.self, forKey: .battery)) ?? false
+        soundOutput = (try? c.decodeIfPresent(Bool.self, forKey: .soundOutput)) ?? false
+        thermal = (try? c.decodeIfPresent(Bool.self, forKey: .thermal)) ?? false
+        quietInMeetings = (try? c.decodeIfPresent(Bool.self, forKey: .quietInMeetings)) ?? false
+        levelHud = (try? c.decodeIfPresent(Bool.self, forKey: .levelHud)) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -179,6 +218,11 @@ extension PeekConfig {
         try c.encode(eyeBreakMins, forKey: .eyeBreakMins)
         try c.encode(breakQuote, forKey: .breakQuote)
         try c.encode(stillWorking, forKey: .stillWorking)
+        try c.encode(battery, forKey: .battery)
+        try c.encode(soundOutput, forKey: .soundOutput)
+        try c.encode(thermal, forKey: .thermal)
+        try c.encode(quietInMeetings, forKey: .quietInMeetings)
+        try c.encode(levelHud, forKey: .levelHud)
     }
 }
 
@@ -306,27 +350,52 @@ public struct ClipboardConfig: Codable, Equatable {
     public var shortcut: Bool
     /// Its keys, `shift+cmd+v` (`ShortcutKey`).
     public var shortcutKey: String
+    /// The newest screenshot at the top of the Clipboard tab.
+    public var screenshots: Bool = false
+
+    enum CodingKeys: String, CodingKey {
+        case enabled, maxItems, maxItemBytes, maxTotalBytes, ignoreConcealed, excludedApps, shortcut, shortcutKey,
+            screenshots
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try c.decode(Bool.self, forKey: .enabled)
+        maxItems = try c.decode(Int.self, forKey: .maxItems)
+        maxItemBytes = try c.decode(Int.self, forKey: .maxItemBytes)
+        maxTotalBytes = try c.decode(Int.self, forKey: .maxTotalBytes)
+        ignoreConcealed = try c.decode(Bool.self, forKey: .ignoreConcealed)
+        excludedApps = try c.decode([String].self, forKey: .excludedApps)
+        shortcut = try c.decode(Bool.self, forKey: .shortcut)
+        shortcutKey = try c.decode(String.self, forKey: .shortcutKey)
+        screenshots = (try? c.decodeIfPresent(Bool.self, forKey: .screenshots)) ?? false
+    }
 }
 
 public struct MediaConfig: Codable, Equatable {
     public var enabled: Bool
     /// A ring around the closed notch's artwork that fills as the song plays.
     public var progressRing: Bool = true
+    /// Lyrics from lrclib.net on the Music page; off by default (it sends
+    /// the song's title and artist out).
+    public var lyrics: Bool = false
 
     public static let `default` = MediaConfig(enabled: true, progressRing: true)
 
-    enum CodingKeys: String, CodingKey { case enabled, progressRing }
+    enum CodingKeys: String, CodingKey { case enabled, progressRing, lyrics }
 
     // The ring is newer than the rest.
-    public init(enabled: Bool, progressRing: Bool = true) {
+    public init(enabled: Bool, progressRing: Bool = true, lyrics: Bool = false) {
         self.enabled = enabled
         self.progressRing = progressRing
+        self.lyrics = lyrics
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try c.decode(Bool.self, forKey: .enabled)
         progressRing = (try? c.decodeIfPresent(Bool.self, forKey: .progressRing)) ?? true
+        lyrics = (try? c.decodeIfPresent(Bool.self, forKey: .lyrics)) ?? false
     }
 }
 
@@ -389,6 +458,8 @@ public struct CaffeineConfig: Codable, Equatable {
 public struct AgentConfig: Codable, Equatable {
     public var enabled: Bool
     public var approvalTimeoutSecs: Int
+    /// The approval dot wears a ring that drains to the request's expiry.
+    public var approvalRing: Bool = false
     public var sessionTtlSecs: Int
     /// A session with no event for this long is forgotten (no control for it).
     public var sessionKeepSecs: Int
@@ -408,17 +479,22 @@ public struct AgentConfig: Codable, Equatable {
     public var codexUsage: Bool = false
     /// Antigravity's limits are read from its local process.
     public var antigravityUsage: Bool = false
+    /// What estimated costs are shown in.
+    public var currency: Currency = .usd
+    /// Baht to one dollar, the user's own rate.
+    public var thbPerUsd: Int = 33
 
     enum CodingKeys: String, CodingKey {
-        case enabled, approvalTimeoutSecs, sessionTtlSecs, sessionKeepSecs, autoAllowTools, usageGauges, gaugeStyle,
+        case enabled, approvalTimeoutSecs, approvalRing, sessionTtlSecs, sessionKeepSecs, autoAllowTools, usageGauges, gaugeStyle,
             gaugeColors
-        case webAccounts, webActive, oauthUsage, codexUsage, antigravityUsage
+        case webAccounts, webActive, oauthUsage, codexUsage, antigravityUsage, currency, thbPerUsd
     }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(enabled, forKey: .enabled)
         try c.encode(approvalTimeoutSecs, forKey: .approvalTimeoutSecs)
+        try c.encode(approvalRing, forKey: .approvalRing)
         try c.encode(sessionTtlSecs, forKey: .sessionTtlSecs)
         try c.encode(sessionKeepSecs, forKey: .sessionKeepSecs)
         try c.encode(autoAllowTools, forKey: .autoAllowTools)
@@ -430,12 +506,15 @@ public struct AgentConfig: Codable, Equatable {
         try c.encode(oauthUsage, forKey: .oauthUsage)
         try c.encode(codexUsage, forKey: .codexUsage)
         try c.encode(antigravityUsage, forKey: .antigravityUsage)
+        try c.encode(currency, forKey: .currency)
+        try c.encode(thbPerUsd, forKey: .thbPerUsd)
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         enabled = try c.decode(Bool.self, forKey: .enabled)
         approvalTimeoutSecs = try c.decode(Int.self, forKey: .approvalTimeoutSecs)
+        approvalRing = (try? c.decodeIfPresent(Bool.self, forKey: .approvalRing)) ?? false
         sessionTtlSecs = try c.decode(Int.self, forKey: .sessionTtlSecs)
         sessionKeepSecs = try c.decode(Int.self, forKey: .sessionKeepSecs)
         autoAllowTools = try c.decode([String].self, forKey: .autoAllowTools)
@@ -447,6 +526,8 @@ public struct AgentConfig: Codable, Equatable {
         oauthUsage = (try? c.decodeIfPresent(Bool.self, forKey: .oauthUsage)) ?? false
         codexUsage = (try? c.decodeIfPresent(Bool.self, forKey: .codexUsage)) ?? false
         antigravityUsage = (try? c.decodeIfPresent(Bool.self, forKey: .antigravityUsage)) ?? false
+        currency = (try? c.decodeIfPresent(Currency.self, forKey: .currency)) ?? .usd
+        thbPerUsd = (try? c.decodeIfPresent(Int.self, forKey: .thbPerUsd)) ?? 33
     }
 }
 
@@ -456,6 +537,13 @@ public struct WebAccount: Codable, Equatable, Identifiable {
     public var label: String
 
     public init(id: String, label: String) { self.id = id; self.label = label }
+}
+
+/// What estimated costs are shown in (`agent::Currency`).
+public enum Currency: String, LenientEnum, CaseIterable {
+    case usd, thb, unknown
+    static var unknownCase: Currency { .unknown }
+    public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
 }
 
 /// How a usage gauge is coloured (`agent::GaugeColors`).
@@ -509,9 +597,17 @@ public struct NotchConfig: Codable, Equatable {
     public var twoPlaces: Bool
     /// A dot while an agent is waiting for the user.
     public var waitingDot: Bool
+    /// Without a camera notch, the number of waiting sessions after the dot.
+    public var waitingCount: Bool = false
+    /// Show the microphone while one is in use.
+    public var micInUse: Bool = false
+    /// Show the camera while one is in use.
+    public var cameraInUse: Bool = false
 
     /// The default order; mirrors `state::LIVE_ORDER`.
-    public static let liveOrder: [ActivityKind] = [.meeting, .calendar, .timer, .pomodoro, .media, .caffeine, .agent, .day, .body]
+    public static let liveOrder: [ActivityKind] = [
+        .mic, .camera, .meeting, .calendar, .timer, .pomodoro, .media, .caffeine, .agent, .day, .body,
+    ]
     public static let `default` = NotchConfig(order: liveOrder, hidden: [], twoPlaces: true, waitingDot: true)
 
     public init(order: [ActivityKind], hidden: [ActivityKind], twoPlaces: Bool, waitingDot: Bool) {
@@ -519,6 +615,19 @@ public struct NotchConfig: Codable, Equatable {
         self.hidden = hidden
         self.twoPlaces = twoPlaces
         self.waitingDot = waitingDot
+    }
+
+    enum CodingKeys: String, CodingKey { case order, hidden, twoPlaces, waitingDot, waitingCount, micInUse, cameraInUse }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        order = try c.decode([ActivityKind].self, forKey: .order)
+        hidden = try c.decode([ActivityKind].self, forKey: .hidden)
+        twoPlaces = try c.decode(Bool.self, forKey: .twoPlaces)
+        waitingDot = try c.decode(Bool.self, forKey: .waitingDot)
+        waitingCount = (try? c.decodeIfPresent(Bool.self, forKey: .waitingCount)) ?? false
+        micInUse = (try? c.decodeIfPresent(Bool.self, forKey: .micInUse)) ?? false
+        cameraInUse = (try? c.decodeIfPresent(Bool.self, forKey: .cameraInUse)) ?? false
     }
 }
 
@@ -564,16 +673,8 @@ public struct DayConfig: Codable, Equatable {
 
 }
 
-/// What Home's big card shows now (`HomeCard` is the choice, this the result).
-public enum HomeCardShown: Equatable {
-    case media, day, body
-}
-
-/// The rule for Home's big card.
-///
-/// A fixed choice shows that card, or now playing when it has nothing to
-/// show (day progress off or a day off, both gauges off). Auto takes the
-/// first that applies:
+/// The marks and times of a Home stack's Auto (`StackPick.auto`), the
+/// rule the big card had before every tile became a stack:
 /// 1. the gauges, if one is below `lowPct` (20 %);
 /// 2. music, for `musicMs` (one minute) after a new track starts;
 /// 3. the gauges, if one is below `halfPct` (50 %);
@@ -586,52 +687,11 @@ public enum HomeCardPick {
     public static let lowPct = 20
     public static let halfPct = 50
 
-    /// The cards that have something to show, in page order: the day, the
-    /// gauges, now playing (always, it is the fallback).
-    public static func pages(_ vm: ViewModel) -> [HomeCardShown] {
-        var p: [HomeCardShown] = []
-        if vm.day != nil { p.append(.day) }
-        if vm.body != nil { p.append(.body) }
-        p.append(.media)
-        return p
-    }
-
-    /// `held` (the user's own pick while the panel is open) wins while it
-    /// still has something to show.
-    public static func card(_ vm: ViewModel, nowMs: Int, held: HomeCardShown?) -> HomeCardShown {
-        if let held, pages(vm).contains(held) { return held }
-        return card(vm, nowMs: nowMs)
-    }
-
-    public static func card(_ vm: ViewModel, nowMs: Int) -> HomeCardShown {
-        switch vm.settings.day.homeCard {
-        case .media: return .media
-        case .day: return vm.day != nil ? .day : .media
-        case .body: return vm.body != nil ? .body : .media
-        case .auto:
-            let lowest = lowestPct(vm, nowMs: nowMs)
-            let playing = vm.media?.playing ?? false
-            if let l = lowest, l < lowPct { return .body }
-            if newTrack(vm, nowMs: nowMs) { return .media }
-            if let l = lowest, l < halfPct { return .body }
-            if vm.day != nil { return .day }
-            if playing { return .media }
-            if vm.body != nil { return .body }
-            return .media
-        }
-    }
-
-    /// When `card` may next give another answer without a new view model.
-    public static func nextChangeMs(_ vm: ViewModel, nowMs: Int) -> Int? {
-        changeTimesMs(vm, nowMs: nowMs).first
-    }
-
-    /// Every time ahead when `card` may give another answer without a new
-    /// view model, soonest first: the end of a new track's minute, a gauge
-    /// falling past 50 % or 20 %. All of them, not only the next: the view
-    /// is not rebuilt when one passes, so a later one must already be there.
-    public static func changeTimesMs(_ vm: ViewModel, nowMs: Int) -> [Int] {
-        guard vm.settings.day.homeCard == .auto else { return [] }
+    /// Every time ahead when a stack's Auto may give another answer without
+    /// a new view model, soonest first: the end of a new track's minute, a
+    /// gauge falling past 50 % or 20 %. All of them: the view is not rebuilt
+    /// when one passes, so a later one must already be there.
+    static func autoTimesMs(_ vm: ViewModel, nowMs: Int) -> [Int] {
         var times: [Int] = []
         if newTrack(vm, nowMs: nowMs), let at = vm.media?.changedAtMs { times.append(at + musicMs) }
         for g in [vm.body?.water, vm.body?.stretch].compactMap({ $0 }) {
@@ -655,6 +715,37 @@ public enum HomeCardPick {
     static func lowestPct(_ vm: ViewModel, nowMs: Int) -> Int? {
         [vm.body?.water, vm.body?.stretch].compactMap { $0 }
             .map { BodyMath.percent($0, nowMs: nowMs) }.min()
+    }
+}
+
+/// Which kind a Home stack shows (`HomeTile.kinds`): the user's pick while
+/// the panel is open, else with Auto the big card's rule over the stack's
+/// kinds, else its first.
+public enum StackPick {
+    /// The kinds of `tile` that can draw now, in stack order.
+    public static func pages(_ tile: HomeTile, shown: (TileKind) -> Bool) -> [TileKind] {
+        tile.kinds.filter(shown)
+    }
+
+    public static func pick(_ pages: [TileKind], auto: Bool, _ vm: ViewModel, nowMs: Int, held: TileKind?) -> TileKind? {
+        if let held, pages.contains(held) { return held }
+        return auto ? self.auto(pages, vm, nowMs: nowMs) : pages.first
+    }
+
+    /// The big card's Auto order: a gauge under 20 %, a new track for a
+    /// minute, a gauge under 50 %, the day, music playing, the gauges, now
+    /// playing; among `kinds` only, else the first of them.
+    public static func auto(_ kinds: [TileKind], _ vm: ViewModel, nowMs: Int) -> TileKind? {
+        let lowest = kinds.contains(.body) ? HomeCardPick.lowestPct(vm, nowMs: nowMs) : nil
+        let music = kinds.contains(.nowPlaying)
+        if let l = lowest, l < HomeCardPick.lowPct { return .body }
+        if music, HomeCardPick.newTrack(vm, nowMs: nowMs) { return .nowPlaying }
+        if let l = lowest, l < HomeCardPick.halfPct { return .body }
+        if kinds.contains(.day) { return .day }
+        if music, vm.media?.playing ?? false { return .nowPlaying }
+        if kinds.contains(.body) { return .body }
+        if music { return .nowPlaying }
+        return kinds.first
     }
 }
 
@@ -702,12 +793,113 @@ public struct Settings: Codable, Equatable {
     public var day: DayConfig = .default
     public var body: BodyConfig = .default
     public var notes: NotesConfig = .default
+    public var mac: MacConfig = .default
+    public var eq: EqConfig = .default
+    public var mixer: MixerSettings = .default
+    public var shelf: ShelfConfig = .default
+    public var keyboard: KeyboardConfig = .default
+    public var tabBar: TabBarConfig = .default
+    public var home: HomeConfig = .default
     public var wellness: WellnessConfig = .default
+}
+
+/// The Utilities tab (saved as `mac`): disk space, caches, large downloads, macOS updates.
+public struct MacConfig: Codable, Equatable {
+    public var enabled: Bool
+    public var brew: Bool
+    public var batteryHealth: Bool
+    public var buildFolders: Bool
+    public var buildRoot: String
+    public static let `default` = MacConfig(
+        enabled: false, brew: false, batteryHealth: false, buildFolders: false, buildRoot: "")
+}
+
+/// What the volume mixer remembers per app (`settings.mixer`; the core
+/// validates and caps it).
+public struct MixerSettings: Codable, Equatable {
+    public var apps: [MixerAppSetting]
+    public static let `default` = MixerSettings(apps: [])
+}
+
+public struct MixerAppSetting: Codable, Equatable {
+    public var bundleId: String
+    /// 0...100 %.
+    public var level: Int
+    public var muted: Bool
+    /// `same` (all apps' choice), `off`, or a preset id (`EqLibrary`).
+    public var eq: String = EqLibrary.same
+}
+
+/// Keys in the open panel (`settings.keyboard`; the core repairs what is sent).
+public struct KeyboardConfig: Codable, Equatable {
+    /// False: only after the panel shortcut opened it. True: after a click too.
+    public var keysOnClick: Bool
+    public var prevTab: String
+    public var nextTab: String
+    public var prevPage: String
+    public var nextPage: String
+    public static let `default` = KeyboardConfig(
+        keysOnClick: false, prevTab: "left", nextTab: "right", prevPage: "opt+up", nextPage: "opt+down")
+}
+
+/// A one-click switch on the right of the tab bar (`settings.tab_bar.toggles`).
+public enum BarToggle: String, Codable, CaseIterable, Equatable {
+    case keepAwake = "keep_awake"
+    case focus
+}
+
+/// The tab bar's pages in order, those left out of it, and its switches
+/// (`settings.tab_bar`; the core repairs whatever is sent).
+public struct TabBarConfig: Codable, Equatable {
+    /// Every page, in the bar's order (`Tab` minus Inbox and Settings).
+    public var pages: [Tab]
+    /// Pages only in the "more" menu. Never Home.
+    public var hidden: [Tab]
+    /// The switches shown, at most `maxToggles`.
+    public var toggles: [BarToggle]
+    /// Mirrors the core's `BAR_PAGES` and `MAX_BAR_TOGGLES`.
+    public static let allPages: [Tab] = [.home, .music, .timer, .clipboard, .agents, .calendar, .notes, .shelf, .wellness, .mac]
+    public static let maxToggles = 3
+    public static let `default` = TabBarConfig(pages: allPages, hidden: [], toggles: [.keepAwake])
+}
+
+extension TabBarConfig {
+    /// Settings › Look › Tab bar's arrows: one place earlier (-1) or later.
+    public mutating func move(_ t: Tab, by d: Int) {
+        guard let i = pages.firstIndex(of: t), pages.indices.contains(i + d) else { return }
+        pages.swapAt(i, i + d)
+    }
+
+    /// Its eye. Home always stays in the bar.
+    public mutating func toggleHidden(_ t: Tab) {
+        guard t != .home else { return }
+        if let i = hidden.firstIndex(of: t) { hidden.remove(at: i) } else { hidden.append(t) }
+    }
+
+    /// Shows a switch at the end, or hides it; none past `maxToggles`.
+    public mutating func toggleShown(_ t: BarToggle) {
+        if let i = toggles.firstIndex(of: t) {
+            toggles.remove(at: i)
+        } else if toggles.count < Self.maxToggles {
+            toggles.append(t)
+        }
+    }
+
+    public mutating func move(_ t: BarToggle, by d: Int) {
+        guard let i = toggles.firstIndex(of: t), toggles.indices.contains(i + d) else { return }
+        toggles.swapAt(i, i + d)
+    }
 }
 
 public struct WellnessConfig: Codable, Equatable {
     public var enabled: Bool
     public static let `default` = WellnessConfig(enabled: false)
+}
+
+/// The Shelf tab (`settings.shelf`); the files themselves are the shell's (`FileShelf`).
+public struct ShelfConfig: Codable, Equatable {
+    public var enabled: Bool
+    public static let `default` = ShelfConfig(enabled: false)
 }
 
 public struct NotesConfig: Codable, Equatable {
@@ -734,6 +926,13 @@ extension Settings {
         day = (try? c.decodeIfPresent(DayConfig.self, forKey: .day)) ?? .default
         body = (try? c.decodeIfPresent(BodyConfig.self, forKey: .body)) ?? .default
         notes = (try? c.decodeIfPresent(NotesConfig.self, forKey: .notes)) ?? .default
+        mac = (try? c.decodeIfPresent(MacConfig.self, forKey: .mac)) ?? .default
+        eq = (try? c.decodeIfPresent(EqConfig.self, forKey: .eq)) ?? .default
+        mixer = (try? c.decodeIfPresent(MixerSettings.self, forKey: .mixer)) ?? .default
+        shelf = (try? c.decodeIfPresent(ShelfConfig.self, forKey: .shelf)) ?? .default
+        keyboard = (try? c.decodeIfPresent(KeyboardConfig.self, forKey: .keyboard)) ?? .default
+        tabBar = (try? c.decodeIfPresent(TabBarConfig.self, forKey: .tabBar)) ?? .default
+        home = (try? c.decodeIfPresent(HomeConfig.self, forKey: .home)) ?? .default
         wellness = (try? c.decodeIfPresent(WellnessConfig.self, forKey: .wellness)) ?? .default
     }
 }
@@ -751,11 +950,14 @@ public struct CompactView: Codable, Equatable {
     public var peek: PeekKind?
     /// `.usage` only: the short window, then the long one.
     public var gauges: [LimitGauge]
+    /// `.mic` only: a camera is on too and shares its place.
+    public var cameraToo: Bool
 
     public init(
         kind: ActivityKind, title: String, value: String, endsAtMs: Int?, totalSecs: Int?,
-        count: Int, peek: PeekKind? = nil, gauges: [LimitGauge] = []
+        count: Int, peek: PeekKind? = nil, gauges: [LimitGauge] = [], cameraToo: Bool = false
     ) {
+        self.cameraToo = cameraToo
         self.kind = kind
         self.title = title
         self.value = value
@@ -766,7 +968,7 @@ public struct CompactView: Codable, Equatable {
         self.gauges = gauges
     }
 
-    enum CodingKeys: String, CodingKey { case kind, title, value, endsAtMs, totalSecs, count, peek, gauges }
+    enum CodingKeys: String, CodingKey { case kind, title, value, endsAtMs, totalSecs, count, peek, gauges, cameraToo }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -778,6 +980,7 @@ public struct CompactView: Codable, Equatable {
         count = try c.decode(Int.self, forKey: .count)
         peek = try c.decodeIfPresent(PeekKind.self, forKey: .peek)
         gauges = (try? c.decodeIfPresent([LimitGauge].self, forKey: .gauges)) ?? []
+        cameraToo = try c.decodeIfPresent(Bool.self, forKey: .cameraToo) ?? false
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -790,6 +993,7 @@ public struct CompactView: Codable, Equatable {
         try c.encode(count, forKey: .count)
         try c.encode(peek, forKey: .peek)
         if !gauges.isEmpty { try c.encode(gauges, forKey: .gauges) }
+        if cameraToo { try c.encode(cameraToo, forKey: .cameraToo) }
     }
 }
 
@@ -1107,6 +1311,43 @@ public struct AgentsView: Codable, Equatable {
     public var otherCopiesMissing: Int? = nil
     /// Codex and Antigravity; nil from a core that predates them.
     public var connectors: [ConnectorView]? = nil
+    /// Steps and last reply by session id, as last read from the
+    /// transcript (Claude Code sessions only); in memory only.
+    public var activity: [String: SessionActivity]? = nil
+}
+
+/// One tool call a session made: `Bash` and its one-line argument.
+public struct ActivityStep: Codable, Equatable {
+    public var tool: String
+    public var text: String
+    public var atMs: Int
+}
+
+/// What a session did and said last, read from its transcript's tail.
+public struct SessionActivity: Codable, Equatable {
+    /// Newest first.
+    public var steps: [ActivityStep]
+    public var reply: String?
+    public var replyCut: Bool? = nil
+    /// A prompt came after the reply: it is the previous turn's.
+    public var replyPrevious: Bool? = nil
+    public var lastMs: Int?
+    public var readMs: Int
+    /// The conversation, oldest first; only while the session's page is open.
+    public var history: [HistoryTurn]? = nil
+    /// Older messages were left out.
+    public var historyCut: Bool? = nil
+}
+
+/// One message of a session's conversation, already sanitized by the core.
+public struct HistoryTurn: Codable, Equatable {
+    public enum Role: String, LenientEnum {
+        case user, agent, tool, unknown
+        static var unknownCase: Role { .unknown }
+        public init(from decoder: Decoder) throws { self = try decodeLenient(decoder) }
+    }
+    public var role: Role
+    public var text: String
 }
 
 /// One of the other agents Settings can connect.
@@ -1146,12 +1387,17 @@ public struct UsageSnapshot: Codable, Equatable {
     public var today: TokenTotals
     /// Seven days, oldest first, the last one is today.
     public var week: [UsageDay]
-    /// Today, largest first, at most four of each.
+    /// Today, largest first, at most eight of each.
     public var models: [UsageShare]
     public var projects: [UsageShare]
     /// The same over the seven days.
     public var weekModels: [UsageShare] = []
     public var weekProjects: [UsageShare] = []
+    /// Thirty days, oldest first, the last one is today; empty when none has any use.
+    public var month: [UsageDay] = []
+    /// Models and projects over the thirty days.
+    public var monthModels: [UsageShare] = []
+    public var monthProjects: [UsageShare] = []
     /// One plain sentence; may be empty.
     public var summary: String
     /// Codex's own limits, read from its session logs; nil until found.
@@ -1274,6 +1520,9 @@ extension UsageSnapshot {
         projects = (try? c.decodeIfPresent([UsageShare].self, forKey: .projects)) ?? []
         weekModels = (try? c.decodeIfPresent([UsageShare].self, forKey: .weekModels)) ?? []
         weekProjects = (try? c.decodeIfPresent([UsageShare].self, forKey: .weekProjects)) ?? []
+        month = (try? c.decodeIfPresent([UsageDay].self, forKey: .month)) ?? []
+        monthModels = (try? c.decodeIfPresent([UsageShare].self, forKey: .monthModels)) ?? []
+        monthProjects = (try? c.decodeIfPresent([UsageShare].self, forKey: .monthProjects)) ?? []
         summary = (try? c.decodeIfPresent(String.self, forKey: .summary)) ?? ""
         codex = try? c.decodeIfPresent(AgentLimits.self, forKey: .codex)
         antigravity = try? c.decodeIfPresent(GroupedLimits.self, forKey: .antigravity)
@@ -1574,12 +1823,22 @@ public struct UpdateView: Codable, Equatable {
         checkedMs: nil, command: "")
 }
 
+/// What one closed notch shows (`state::CompactPair`).
+public struct CompactPair: Codable, Equatable {
+    public var compact: CompactView
+    public var compactSecondary: CompactView?
+}
+
 public struct ViewModel: Codable, Equatable {
     public var compact: CompactView
     /// A second running activity shown beside `compact`.
     public var compactSecondary: CompactView?
+    /// While `compact` is the usage gauges: what the other displays show.
+    public var compactElsewhere: CompactPair? = nil
     /// An agent is waiting for the user: the closed notch shows a dot.
     public var waiting: Bool
+    /// Sessions waiting, when more than one and `notch.waiting_count` is on.
+    public var waitingCount: Int = 0
     public var attention: Bool
     public var pomodoro: PomodoroView
     public var media: MediaView?
@@ -1604,7 +1863,57 @@ public struct ViewModel: Codable, Equatable {
     public var analytics: [FeatureCount]
     /// This build's version and the state of the check for a newer one.
     public var update: UpdateView = .none
+    /// Only while the Music page's lyrics view is on screen.
+    public var lyrics: LyricsView? = nil
     public var settings: Settings
+}
+
+/// The lyrics view's state (`lyrics::LyricsView`).
+public struct LyricsView: Codable, Equatable {
+    public enum State: String, Codable, CaseIterable {
+        case off, noTrack = "no_track", loading, notFound = "not_found", failed, instrumental, synced, plain
+    }
+    public struct Line: Equatable {
+        /// When it is sung; nil for plain lyrics.
+        public var atMs: Int?
+        public var text: String
+        /// Word by word times (enhanced LRC); empty for a plain line.
+        public var words: [Word] = []
+    }
+    public struct Word: Codable, Equatable {
+        public var atMs: Int
+        public var text: String
+    }
+    public var state: State
+    public var lines: [Line] = []
+
+    private struct Synced: Codable { var atMs: Int; var text: String; var words: [Word]? }
+    enum CodingKeys: String, CodingKey { case state, lines }
+
+    public init(state: State, lines: [Line] = []) {
+        self.state = state
+        self.lines = lines
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        state = try c.decode(State.self, forKey: .state)
+        if let synced = try? c.decode([Synced].self, forKey: .lines) {
+            lines = synced.map { Line(atMs: $0.atMs, text: $0.text, words: $0.words ?? []) }
+        } else {
+            lines = ((try? c.decode([String].self, forKey: .lines)) ?? []).map { Line(atMs: nil, text: $0) }
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(state, forKey: .state)
+        if state == .synced {
+            try c.encode(lines.map { Synced(atMs: $0.atMs ?? 0, text: $0.text, words: $0.words.isEmpty ? nil : $0.words) }, forKey: .lines)
+        } else if state == .plain {
+            try c.encode(lines.map(\.text), forKey: .lines)
+        }
+    }
 }
 
 /// One number per day over 14 days, oldest first, today last. nil is a day
@@ -1648,7 +1957,9 @@ extension ViewModel {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         compact = try c.decode(CompactView.self, forKey: .compact)
         compactSecondary = try? c.decodeIfPresent(CompactView.self, forKey: .compactSecondary)
+        compactElsewhere = try? c.decodeIfPresent(CompactPair.self, forKey: .compactElsewhere)
         waiting = (try? c.decodeIfPresent(Bool.self, forKey: .waiting)) ?? false
+        waitingCount = (try? c.decodeIfPresent(Int.self, forKey: .waitingCount)) ?? 0
         attention = try c.decode(Bool.self, forKey: .attention)
         pomodoro = try c.decode(PomodoroView.self, forKey: .pomodoro)
         media = try c.decodeIfPresent(MediaView.self, forKey: .media)
@@ -1667,6 +1978,7 @@ extension ViewModel {
         colors = (try? c.decodeIfPresent([String].self, forKey: .colors)) ?? []
         analytics = try c.decode([FeatureCount].self, forKey: .analytics)
         update = (try? c.decodeIfPresent(UpdateView.self, forKey: .update)) ?? .none
+        lyrics = try? c.decodeIfPresent(LyricsView.self, forKey: .lyrics)
         settings = try c.decode(Settings.self, forKey: .settings)
     }
 }
@@ -1676,5 +1988,21 @@ extension ViewModel {
         let d = JSONDecoder()
         d.keyDecodingStrategy = .convertFromSnakeCase
         return try d.decode(ViewModel.self, from: data)
+    }
+}
+
+extension BarToggle {
+    var title: String {
+        switch self {
+        case .keepAwake: return "Keep awake"
+        case .focus: return "Focus"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .keepAwake: return "cup.and.heat.waves"
+        case .focus: return ClosedActivityView.focusSymbol
+        }
     }
 }

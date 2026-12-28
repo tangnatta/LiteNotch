@@ -247,7 +247,7 @@ public final class ClaudeWebRefresher {
     private var oauthBackoff: TimeInterval = 300
     private var oauthRunning = false
     /// Claude Code's login could not be read: automatic readings stop until
-    /// a forced one (Connect, Show limits), as for `paused` above.
+    /// a forced one (Connect), as for `paused` above.
     private var oauthPaused = false
     /// Swapped in tests.
     var fetchOAuth: () async -> OAuthResult = ClaudeCodeLogin.fetch

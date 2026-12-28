@@ -5,7 +5,7 @@ use litenotch_core::caffeine::AwakeMode;
 use litenotch_core::clipboard::{ClipCapture, ClipKind};
 use litenotch_core::media::NowPlaying;
 use litenotch_core::notify::{NotificationInput, Priority};
-use litenotch_core::state::{Command, Core, Input, ViewModel, PEEK_MS};
+use litenotch_core::state::{Command, Core, Input, LevelKind, ThermalLevel, ViewModel, PEEK_MS};
 use litenotch_core::usage::{local_day_start_ms, UsageAgent, UsageRecord};
 use serde_json::json;
 
@@ -27,10 +27,13 @@ fn clip(core: &mut Core, text: &str, app: &str, kind: ClipKind, at: u64) {
     );
 }
 
-/// A week of token usage ending today, across a few models and projects.
+/// Thirty days of token usage ending today, across a few models and projects.
 fn usage_week(c: &mut Core) {
     let day_start = local_day_start_ms(T0, 0);
-    let rows: [(u64, &str, &str, u64); 13] = [
+    let rows: [(u64, &str, &str, u64); 16] = [
+        (25, "gpt-6-sol", "scripts", 300_000),
+        (18, "sonnet-5-5", "website", 400_000),
+        (12, "fable-5-2", "website", 700_000),
         (6, "fable-5-2", "litenotch", 410_000),
         (5, "fable-5-2", "litenotch", 690_000),
         (4, "sonnet-5-5", "api-gateway", 240_000),
@@ -80,7 +83,7 @@ fn wellness(wander: bool) -> Core {
     use litenotch_core::wellness::WellnessDay;
     const MIN: u64 = 60_000;
     let today = litenotch_core::day::day_of(T0, 0);
-    // Minutes of screen time, breaks, refills, app switches, touches,
+    // Minutes of screen time, breaks, drinks (stretches one fewer), app switches, touches,
     // minutes of agent work, the longest run, handed off, ran alone, commits.
     let rows: [[u32; 10]; 14] = [
         [410, 3, 4, 190, 42, 160, 21, 30, 6, 5],
@@ -102,7 +105,8 @@ fn wellness(wander: bool) -> Core {
         let day = WellnessDay {
             screen_ms: u64::from(r[0]) * MIN,
             breaks: r[1],
-            refills: r[2],
+            drinks: r[2],
+            stretches: r[2].saturating_sub(1),
             app_switches: r[3],
             agents: AgentDay {
                 touches: r[4],
@@ -285,6 +289,49 @@ fn after_peek(c: &mut Core) {
     c.apply(Input::Tick, T0 + PEEK_MS);
 }
 
+/// Steps and last replies as a transcript read would give them.
+fn activity(c: &mut Core) {
+    use litenotch_core::agent::activity::parse_tail;
+    let line = |v: serde_json::Value| v.to_string() + "\n";
+    let tool = |name: &str, input: serde_json::Value, s: u64| {
+        line(
+            json!({"type":"assistant","timestamp":format!("2026-11-11T12:{:02}:{:02}Z", 20 + s / 60, s % 60),
+            "message":{"content":[{"type":"tool_use","name":name,"input":input}]}}),
+        )
+    };
+    let text = |t: &str| {
+        line(
+            json!({"type":"assistant","timestamp":"2026-11-11T12:19:00Z","message":{"content":[{"type":"text","text":t}]}}),
+        )
+    };
+    let prompt = |t: &str| {
+        line(json!({"type":"user","timestamp":"2026-11-11T12:19:30Z","message":{"content":t}}))
+    };
+    let s1 = [
+        text("## Summary\nAdded the **activity** reader.\n\n- reads the tail\n- keeps it in memory\n\n```sh\ncargo test --workspace\n```\nSee [the docs](https://example.com)."),
+        prompt("add tests"),
+        tool("Read", json!({"file_path":"/Users/me/Github/LiteNotch/crates/core/src/state.rs"}), 40),
+        tool("Grep", json!({"pattern":"gauge_agent"}), 70),
+        tool("Edit", json!({"file_path":"/Users/me/Github/LiteNotch/crates/core/src/state.rs"}), 95),
+        tool("Bash", json!({"command":"cargo test -p litenotch-core"}), 130),
+    ]
+    .concat();
+    let s2 = [
+        tool("Bash", json!({"command":"npm test"}), 20),
+        text("All 42 tests pass. The flaky `login` test now waits for the form."),
+    ]
+    .concat();
+    for (id, tail) in [("s1", s1), ("s2", s2)] {
+        c.apply(
+            Input::AgentActivity {
+                session_id: id.into(),
+                activity: Some(parse_tail(&tail, false, T0)),
+            },
+            T0,
+        );
+    }
+}
+
 fn main() {
     let dir = std::env::args().nth(1).unwrap_or_else(|| ".".into());
     let mut out: Vec<(&str, Core)> = Vec::new();
@@ -296,6 +343,36 @@ fn main() {
     out.push(("pomodoro", c));
 
     let mut c = populated();
+    activity(&mut c);
+    out.push(("agent-activity", c));
+
+    // The session page open on s2, its conversation read.
+    let mut c = populated();
+    c.apply(
+        Input::Command(Command::AgentActivity {
+            session_id: Some("s2".into()),
+        }),
+        T0,
+    );
+    c.apply(
+        Input::AgentActivity {
+            session_id: "s2".into(),
+            activity: Some(litenotch_core::agent::activity::parse_history(
+                include_str!("../tests/fixtures/transcripts/claude-session.jsonl"),
+                true,
+                T0,
+            )),
+        },
+        T0,
+    );
+    out.push(("agent-history", c));
+
+    let mut c = populated();
+    c.apply(Input::Command(Command::PomodoroToggle), T0);
+    c.apply(Input::Command(Command::PomodoroToggle), T0 + 10);
+    out.push(("pomodoro-paused", c));
+
+    let mut c = populated();
     media(&mut c);
     after_peek(&mut c);
     out.push(("media", c));
@@ -303,6 +380,49 @@ fn main() {
     let mut c = populated();
     media(&mut c);
     out.push(("peek-track", c));
+
+    // The Music page's lyrics view: off, synced (a minute in), plain.
+    for (name, body) in [
+        ("lyrics-off", None),
+        (
+            "lyrics",
+            Some(
+                r#"{"syncedLyrics":"[02:40.00]The river runs below the hill\n[02:46.50]And carries what the morning brings\n[02:53.00]I count the stones, I hold them still\n[02:59.20]While somewhere far a blackbird sings\n[03:05.80]\n[03:12.00]So let the water find its way\n[03:18.40]Past every gate we thought we'd keep\n[03:24.90]And if you ask me why I stay\n[03:31.30]It's for the quiet, not the sleep"}"#,
+            ),
+        ),
+        (
+            "lyrics-plain",
+            Some(
+                r#"{"syncedLyrics":null,"plainLyrics":"The river runs below the hill\nAnd carries what the morning brings\n\nI count the stones, I hold them still\nWhile somewhere far a blackbird sings"}"#,
+            ),
+        ),
+    ] {
+        let mut c = populated();
+        media(&mut c);
+        after_peek(&mut c);
+        let mut s = c.settings().clone();
+        s.media.lyrics = body.is_some();
+        c.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            T0 + 1,
+        );
+        let fx = c.apply(Input::Command(Command::LyricsShow { on: true }), T0 + 1);
+        if let (Some(body), Some(litenotch_core::state::Effect::FetchLyrics(track))) =
+            (body, fx.first())
+        {
+            let answer = litenotch_core::lyrics::Answer::Body(body.to_string());
+            c.apply(
+                Input::LyricsFetched {
+                    track: track.clone(),
+                    answer,
+                },
+                T0 + 1,
+            );
+        }
+        out.push((name, c));
+    }
 
     let mut c = populated();
     media(&mut c);
@@ -331,6 +451,13 @@ fn main() {
         T0 + 10,
     );
     out.push(("banner", c));
+
+    // The countdown has just ended: its banner offers to run it again.
+    let mut c = populated();
+    c.apply(Input::Command(Command::TimerSet { secs: 90 }), T0);
+    c.apply(Input::Command(Command::TimerToggle), T0);
+    c.apply(Input::Tick, T0 + 90_000);
+    out.push(("banner-timer-again", c));
 
     let mut c = populated();
     c.apply(Input::Command(Command::CaffeineLid { on: true }), T0);
@@ -493,6 +620,8 @@ fn main() {
     c.apply(
         Input::Command(Command::FrontApp {
             bundle_id: Some("com.anthropic.claudefordesktop".into()),
+            tty: None,
+            window: None,
         }),
         T0,
     );
@@ -519,6 +648,8 @@ fn main() {
             ),
             Input::Command(Command::FrontApp {
                 bundle_id: Some("com.anthropic.claudefordesktop".into()),
+                tty: None,
+                window: None,
             }),
         ] {
             core.apply(input, T0);
@@ -548,6 +679,8 @@ fn main() {
     c.apply(
         Input::Command(Command::FrontApp {
             bundle_id: Some("com.google.antigravity".into()),
+            tty: None,
+            window: None,
         }),
         T0,
     );
@@ -557,6 +690,21 @@ fn main() {
         .into_iter()
         .map(|(name, core)| (name, core.view(T0 + 20)))
         .collect();
+
+    // The same prompt with the countdown ring round its dot.
+    if let Some((_, approval)) = views.iter().find(|(name, _)| *name == "approval") {
+        let mut ringed = approval.clone();
+        ringed.settings.agent.approval_ring = true;
+        views.push(("approval-ring", ringed));
+    }
+    // Two agents waiting beside a countdown, with the count after the dot.
+    if let Some((_, pomodoro)) = views.iter().find(|(name, _)| *name == "pomodoro") {
+        let mut counted = pomodoro.clone();
+        counted.settings.notch.waiting_count = true;
+        counted.waiting = true;
+        counted.waiting_count = 2;
+        views.push(("waiting-count", counted));
+    }
 
     // A focus phase five minutes from its end: the warning peek.
     let mut c = populated();
@@ -663,6 +811,141 @@ fn main() {
     let first = T0 + 26 * 60_000;
     nag(&mut w, first);
     views.push(("peek-still-working", w.view(first + 20)));
+
+    // On battery and down to 20 %.
+    let mut b = Core::default();
+    let mut s = b.settings().clone();
+    s.peek.battery = true;
+    b.apply(
+        Input::Command(Command::SetSettings {
+            settings: Box::new(s),
+        }),
+        T0,
+    );
+    b.apply(
+        Input::Command(Command::PowerStatus {
+            percent: 21,
+            plugged: false,
+        }),
+        T0,
+    );
+    b.apply(
+        Input::Command(Command::PowerStatus {
+            percent: 20,
+            plugged: false,
+        }),
+        T0 + 60_000,
+    );
+    views.push(("peek-battery", b.view(T0 + 60_020)));
+
+    // The Utilities tab on, every part of it shown (its readings are the shell's own stand-ins).
+    let mut u = Core::default();
+    let mut s = u.settings().clone();
+    s.mac.enabled = true;
+    s.mac.brew = true;
+    s.mac.battery_health = true;
+    s.mac.build_folders = true;
+    s.mac.build_root = "/Users/me/code".into();
+    u.apply(
+        Input::Command(Command::SetSettings {
+            settings: Box::new(s),
+        }),
+        T0,
+    );
+    views.push(("utilities", u.view(T0)));
+
+    // The Mac running warm.
+    let mut h = Core::default();
+    let mut s = h.settings().clone();
+    s.peek.thermal = true;
+    h.apply(
+        Input::Command(Command::SetSettings {
+            settings: Box::new(s),
+        }),
+        T0,
+    );
+    for (level, at) in [
+        (ThermalLevel::Nominal, T0),
+        (ThermalLevel::Serious, T0 + 60_000),
+    ] {
+        h.apply(Input::Command(Command::Thermal { level }), at);
+    }
+    views.push(("peek-thermal", h.view(T0 + 60_020)));
+
+    // AirPods connected.
+    let mut a = Core::default();
+    let mut s = a.settings().clone();
+    s.peek.sound_output = true;
+    a.apply(
+        Input::Command(Command::SetSettings {
+            settings: Box::new(s),
+        }),
+        T0,
+    );
+    a.apply(
+        Input::Command(Command::AudioOutput {
+            name: "MacBook Pro Speakers".into(),
+        }),
+        T0,
+    );
+    a.apply(
+        Input::Command(Command::AudioOutput {
+            name: "AirPods Pro".into(),
+        }),
+        T0 + 60_000,
+    );
+    views.push(("peek-sound", a.view(T0 + 60_020)));
+
+    // Volume and brightness keys: the widest level, muted, and brightness.
+    for (name, kind, pct, muted) in [
+        ("peek-level", LevelKind::Volume, 100, false),
+        ("peek-level-muted", LevelKind::Volume, 40, true),
+        ("peek-level-brightness", LevelKind::Brightness, 7, false),
+    ] {
+        let mut l = Core::default();
+        let mut s = l.settings().clone();
+        s.peek.level_hud = true;
+        l.apply(
+            Input::Command(Command::SetSettings {
+                settings: Box::new(s),
+            }),
+            T0,
+        );
+        l.apply(Input::Command(Command::Level { kind, pct, muted }), T0);
+        views.push((name, l.view(T0 + 20)));
+    }
+
+    // A microphone in use, alone and beside a countdown.
+    let mut m = Core::default();
+    let mut s = m.settings().clone();
+    s.notch.mic_in_use = true;
+    m.apply(
+        Input::Command(Command::SetSettings {
+            settings: Box::new(s),
+        }),
+        T0,
+    );
+    m.apply(Input::Command(Command::MicInUse { on: true }), T0);
+    views.push(("mic", m.view(T0 + 20)));
+    m.apply(Input::Command(Command::TimerSet { secs: 600 }), T0);
+    m.apply(Input::Command(Command::TimerToggle), T0);
+    views.push(("mic-pair", m.view(T0 + 20)));
+
+    // A camera in use, alone and on a call with the microphone (one place).
+    let mut v = Core::default();
+    let mut s = v.settings().clone();
+    s.notch.camera_in_use = true;
+    s.notch.mic_in_use = true;
+    v.apply(
+        Input::Command(Command::SetSettings {
+            settings: Box::new(s),
+        }),
+        T0,
+    );
+    v.apply(Input::Command(Command::CameraInUse { on: true }), T0);
+    views.push(("camera", v.view(T0 + 20)));
+    v.apply(Input::Command(Command::MicInUse { on: true }), T0);
+    views.push(("mic-camera", v.view(T0 + 20)));
     nag(&mut w, first + 90_000);
     nag(&mut w, first + 180_000);
     views.push(("banner-skip-break", w.view(first + 180_020)));
@@ -679,12 +962,14 @@ fn main() {
     let mut c = populated();
     c.apply(Input::Command(Command::UpdateCheck), T0);
     views.push(("update-checking", c.view(T0 + 1)));
-    // A release of this build's own channel: a stable build is never shown a beta.
+    // A release of this build's own channel (a stable build is never shown a
+    // beta), newer than any real version: "0.3.0-beta" stopped being newer
+    // once the build itself was 0.3.0-beta.
     let found =
         if litenotch_core::update::Channel::current() == litenotch_core::update::Channel::Beta {
-            "0.3.0-beta"
+            "9.9.0-beta"
         } else {
-            "0.3.0"
+            "9.9.0"
         };
     c.apply(Input::UpdateChecked(Ok(release(found))), T0 + 2);
     views.push(("update-available", c.view(T0 + 3)));

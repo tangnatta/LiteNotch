@@ -11,8 +11,8 @@ contributions are bug fixes, tests, and small focused improvements.
 - **Ask first:** new features. Open an issue and describe the problem. The app
   is intentionally small, with a memory and CPU budget (idle ≤ 0.5 % CPU,
   ≤ 30 MB), so features that need polling, timers or new permissions need a
-  conversation. Things deliberately left out (file shelf, Codex usage,
-  listening ports) are listed in CLAUDE.md.
+  conversation. CLAUDE.md's "Not done yet" says what was
+  considered and left out.
 - **Security problems:** do not open a public issue; see [SECURITY.md](SECURITY.md).
 
 ## Set up
@@ -37,7 +37,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 scripts/coverage.sh                    # Rust line coverage must stay ≥ 90 %
 cargo deny check                       # advisories, licences (brew install cargo-deny)
-swift test --package-path macos        # needs scripts/build-app.sh first
+swift test --package-path macos        # needs: cargo build --release -p litenotch-app
 swift format lint --strict --recursive macos/Sources macos/Tests   # fix with: swift format --in-place --recursive macos/Sources macos/Tests
 scripts/build-app.sh --bench && scripts/bench.sh --check   # only if you added steady work
 ```
@@ -57,7 +57,8 @@ cargo run -p litenotch-core --example fixtures -- macos/Fixtures
 | Pixels | `macos/Sources/LiteNotchUI` |
 
 Rust owns everything except pixels: put logic in the core and keep the shell
-dumb. [CLAUDE.md](CLAUDE.md) is the architecture guide; read "How it works" and
+dumb. Adding a setting? Follow "Adding a setting" in [CLAUDE.md](CLAUDE.md).
+[CLAUDE.md](CLAUDE.md) is the architecture guide; read "How it works" and
 "Rules that are easy to break" before a non-trivial change.
 
 ## Write decisions down
@@ -94,12 +95,9 @@ Every pull request runs:
 | Workflow | Jobs | Required to merge |
 |---|---|---|
 | `ci.yml` | `rust` (fmt, clippy, tests under coverage), `app` (build, Swift tests, footprint budget), `msrv`, `deny` | `rust`, `app` |
-| `codeql.yml` | code scanning: Actions, C, Rust always; Swift (about 19 min) only when the pull request changes `macos/` or the workflow | no |
+| `codeql.yml` | code scanning (Actions, C, Rust, Swift) of `main` only, weekly and on demand; pull requests are not scanned | no |
 
-A pull request that does not change Swift shows **"1 configuration not found"**
-on the *CodeQL* check: GitHub compares its scans with `main`'s, which include
-Swift. It is neutral and needs no action. Details and the reasons are under
-"Releasing" in [CLAUDE.md](CLAUDE.md).
+Details and the reasons are under "Releasing" in [CLAUDE.md](CLAUDE.md).
 
 ## Pull requests
 

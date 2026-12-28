@@ -52,6 +52,7 @@ enum UsageAccountKind { case claudeApp, claudeCode, codex }
 /// Settings › Agents › the agents: each one row with what it gives, its
 /// limit bars once read, and one button.
 struct AgentList: View {
+    @Environment(\.clock) private var clock
     @Binding var agent: AgentConfig
     let vm: ViewModel
     let model: PanelState
@@ -69,6 +70,10 @@ struct AgentList: View {
         }
     }
 
+    private func connected(_ name: String) -> String {
+        AccountsText.connected(name, sessionIds: vm.agents.sessions.map(\.id))
+    }
+
     // MARK: Rows
 
     private var claudeCodeRow: some View {
@@ -76,8 +81,8 @@ struct AgentList: View {
         return row(
             .claudeCode, name: "Claude Code",
             caption: !hooks
-                ? "Sessions, approvals and limits"
-                : limitsOn ? "Connected \u{00B7} sessions, approvals, limits" : "Connected \u{00B7} sessions, approvals",
+                ? "Sessions, approvals, limits \u{00B7} macOS asks for the Keychain"
+                : limitsOn ? connected("Claude Code") : AgentsText.olderConnection,
             showLimits: hooks && limitsOn
         ) {
             if !hooks {
@@ -86,7 +91,9 @@ struct AgentList: View {
                     startClaudeCodeLimits()
                 }
             } else if !limitsOn {
-                TextPill(title: "Show limits", tint: NT.text1, height: NControl.small) { startClaudeCodeLimits() }
+                // Connected before limits existed: one button adds them, and the
+                // Keychain question comes only from this click (persona review).
+                addLimitsButton { startClaudeCodeLimits() }
             } else {
                 disconnectButton {
                     model.send(.hooksUninstall)
@@ -101,7 +108,9 @@ struct AgentList: View {
         let on = agent.webAccounts.contains { $0.id == ClaudeAppSignIn.accountId }
         return row(
             .claudeApp, name: "Claude Desktop",
-            caption: on ? "Connected \u{00B7} limits of its account" : "Limits of the account it\u{2019}s signed in to",
+            caption: on
+                ? "Connected \u{00B7} limits of its account"
+                : "Limits of its account \u{00B7} macOS asks for the Keychain",
             showLimits: on
         ) {
             if on {
@@ -127,7 +136,7 @@ struct AgentList: View {
                 kind, name: c.name,
                 caption: !installed
                     ? (c.present ? "Sessions, approvals and limits" : "Not found on this Mac")
-                    : agent.codexUsage ? "Connected \u{00B7} sessions, approvals, limits" : "Connected \u{00B7} sessions, approvals",
+                    : agent.codexUsage ? connected(c.name) : AgentsText.olderConnection,
                 dim: !c.present, showLimits: installed && agent.codexUsage
             ) {
                 if !installed {
@@ -136,7 +145,7 @@ struct AgentList: View {
                         agent.codexUsage = true
                     }
                 } else if !agent.codexUsage {
-                    TextPill(title: "Show limits", tint: NT.text1, height: NControl.small) { agent.codexUsage = true }
+                    addLimitsButton { agent.codexUsage = true }
                 } else {
                     disconnectButton {
                         model.send(.connectorUninstall(agent: c.agent))
@@ -146,29 +155,26 @@ struct AgentList: View {
             }
         } else {
             let limits = installed && agent.antigravityUsage
-            VStack(alignment: .leading, spacing: NSpace.xs) {
-                row(
-                    kind, name: c.name,
-                    caption: !installed
-                        ? (c.present ? "Sessions, approvals and limits" : "Not found on this Mac")
-                        : limits ? "Connected \u{00B7} sessions, approvals, limits" : "Connected \u{00B7} sessions, approvals",
-                    dim: !c.present, showLimits: false
-                ) {
-                    if !installed {
-                        connectButton {
-                            model.send(.connectorInstall(agent: c.agent))
-                            startAntigravityLimits()
-                        }
-                    } else if !agent.antigravityUsage {
-                        TextPill(title: "Show limits", tint: NT.text1, height: NControl.small) { startAntigravityLimits() }
-                    } else {
-                        disconnectButton {
-                            model.send(.connectorUninstall(agent: c.agent))
-                            agent.antigravityUsage = false
-                        }
+            row(
+                kind, name: c.name,
+                caption: !installed
+                    ? (c.present ? "Sessions, approvals and limits" : "Not found on this Mac")
+                    : limits ? connected(c.name) : AgentsText.olderConnection,
+                dim: !c.present, showLimits: false
+            ) {
+                if !installed {
+                    connectButton {
+                        model.send(.connectorInstall(agent: c.agent))
+                        startAntigravityLimits()
+                    }
+                } else if !agent.antigravityUsage {
+                    addLimitsButton { startAntigravityLimits() }
+                } else {
+                    disconnectButton {
+                        model.send(.connectorUninstall(agent: c.agent))
+                        agent.antigravityUsage = false
                     }
                 }
-                if limits { antigravityGroups }
             }
         }
     }
@@ -177,32 +183,6 @@ struct AgentList: View {
         agent.antigravityUsage = true
         // The setting reaches the core first; then read.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { model.app?.antigravity.refresh(force: true) }
-    }
-
-    /// One line per model group (they have separate limits): its name,
-    /// then its 5-hour and weekly bars, in the row's right-hand column.
-    @ViewBuilder private var antigravityGroups: some View {
-        let groups = vm.usage.antigravity?.groups.filter { !$0.windows.isEmpty } ?? []
-        if groups.isEmpty {
-            Text(verbatim: AccountsText.antigravityWaiting).nfont(.caption).foregroundStyle(NT.text3)
-                .padding(.leading, 26)
-        } else {
-            VStack(alignment: .leading, spacing: NSpace.xs) {
-                ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
-                    HStack(spacing: NSpace.m) {
-                        Text(verbatim: g.name).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
-                        Spacer(minLength: NSpace.xs)
-                        ForEach(Array(g.windows.enumerated()), id: \.offset) { _, w in
-                            limitBar(
-                                LimitGauge(
-                                    label: Format.windowName(minutes: w.windowMins), usedPct: w.usedPct,
-                                    resetsAtMs: w.resetsAtMs, windowMins: w.windowMins, mark: String(g.name.prefix(1))))
-                        }
-                    }
-                }
-            }
-            .padding(.leading, 26)
-        }
     }
 
     private func startClaudeCodeLimits() {
@@ -220,7 +200,7 @@ struct AgentList: View {
         let reading = showLimits ? kind.limits.map { AccountsText.reading($0, vm.usage) } : nil
         return VStack(alignment: .leading, spacing: NSpace.xs) {
             HStack(spacing: NSpace.m) {
-                Image(systemName: kind.symbol).font(.system(size: 12, weight: .semibold))
+                Image(systemName: kind.symbol).glyph(NGlyph.regular)
                     .foregroundStyle(dim ? NT.text3 : NT.text2).frame(width: 18)
                 VStack(alignment: .leading, spacing: NSpace.xxs) {
                     HStack(spacing: NSpace.xs) {
@@ -255,7 +235,7 @@ struct AgentList: View {
         HStack(spacing: NSpace.xs) {
             Text(verbatim: g.windowMins >= 1440 ? "wk" : g.windowMins == 300 ? "5h" : g.label)
                 .nfont(.caption).foregroundStyle(NT.text3)
-            let elapsed = UsageGauge.elapsed(g, nowMs: Int(Date().timeIntervalSince1970 * 1000))
+            let elapsed = UsageGauge.elapsed(g, nowMs: clock.ms())
             ProgressBar(
                 value: g.usedPct / 100, tint: UsageText.limitTint(g.usedPct), marker: elapsed
             ).frame(width: 40)
@@ -269,15 +249,19 @@ struct AgentList: View {
             info = info == kind ? nil : kind
         } label: {
             Image(systemName: info == kind ? "info.circle.fill" : "info.circle")
-                .font(.system(size: 11)).foregroundStyle(NT.text3).contentShape(Rectangle())
+                .glyph(NGlyph.small, .regular).foregroundStyle(NT.text3).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help("What macOS will ask, and why")
         .accessibilityLabel(Text(verbatim: "What macOS will ask, and why"))
     }
 
-    private func connectButton(_ action: @escaping () -> Void) -> some View {
-        TextPill(title: "Connect", tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold, action: action)
+    private func addLimitsButton(_ action: @escaping () -> Void) -> some View {
+        connectButton("Add limits", action)
+    }
+
+    private func connectButton(_ title: String = "Connect", _ action: @escaping () -> Void) -> some View {
+        TextPill(title: title, tint: NT.onAccent, background: NT.accent, height: NControl.small, weight: .semibold, action: action)
     }
 
     private func disconnectButton(_ action: @escaping () -> Void) -> some View {
@@ -286,7 +270,12 @@ struct AgentList: View {
 }
 
 enum AccountsText {
-    static let antigravityWaiting = "Limits show while Antigravity is open."
+    /// A connected agent's caption. A session already running when the hooks
+    /// were installed does not report, so until one is heard, say so.
+    static func connected(_ name: String, sessionIds: [String]) -> String {
+        sessionIds.contains { Format.agentName(sessionId: $0) == name }
+            ? "Connected \u{00B7} sessions, approvals, limits" : "Connected \u{00B7} start a new \(name) session"
+    }
 
     /// What macOS will ask when the agent is connected, and what that
     /// allows; nil when it asks nothing.

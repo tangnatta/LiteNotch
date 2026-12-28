@@ -16,7 +16,9 @@
       "nudge",
       "day",
       "body",
-      "usage"
+      "usage",
+      "mic",
+      "camera"
     ],
     "agent_status": [
       "working",
@@ -36,6 +38,22 @@
       "system",
       "display"
     ],
+    "bar_page": [
+      "home",
+      "music",
+      "timer",
+      "clipboard",
+      "agents",
+      "calendar",
+      "notes",
+      "shelf",
+      "wellness",
+      "mac"
+    ],
+    "bar_toggle": [
+      "keep_awake",
+      "focus"
+    ],
     "body_show": [
       "both",
       "water"
@@ -48,6 +66,10 @@
     "closed_notch": [
       "dark",
       "theme"
+    ],
+    "currency": [
+      "usd",
+      "thb"
     ],
     "day_icons": [
       "sun",
@@ -66,6 +88,10 @@
       "day",
       "auto",
       "body"
+    ],
+    "level_kind": [
+      "volume",
+      "brightness"
     ],
     "lid_state": [
       "off",
@@ -86,7 +112,11 @@
       "eye_break",
       "move",
       "quote",
-      "still_working"
+      "still_working",
+      "battery",
+      "sound",
+      "thermal",
+      "level"
     ],
     "phase": [
       "idle",
@@ -120,12 +150,40 @@
       "settings",
       "calendar",
       "notes",
-      "wellness"
+      "mac",
+      "wellness",
+      "shelf"
     ],
     "theme": [
       "system",
       "dark",
       "light"
+    ],
+    "tile_kind": [
+      "card",
+      "now_playing",
+      "timer",
+      "agents",
+      "body",
+      "notes",
+      "day",
+      "usage",
+      "event",
+      "clipboard",
+      "notification",
+      "awake",
+      "disk",
+      "wellness",
+      "water",
+      "stretch",
+      "eye_break",
+      "list"
+    ],
+    "tile_size": [
+      "small",
+      "wide",
+      "big",
+      "strip"
     ],
     "update_channel": [
       "stable",
@@ -139,10 +197,266 @@
       "failed"
     ]
   },
+  "eq": {
+    "bands": 10,
+    "builtins": [
+      "flat",
+      "bass_boost",
+      "vocal",
+      "treble_boost",
+      "loudness"
+    ],
+    "db": [
+      -12,
+      12
+    ],
+    "id_max": 40,
+    "max_presets": 100,
+    "name_max": 40
+  },
+  "home": {
+    "default": [
+      {
+        "auto": true,
+        "kinds": [
+          "day",
+          "body",
+          "now_playing"
+        ],
+        "size": "big"
+      },
+      {
+        "auto": false,
+        "kinds": [
+          "list"
+        ],
+        "size": "big"
+      }
+    ],
+    "presets": {
+      "developer": [
+        {
+          "auto": false,
+          "kinds": [
+            "agents"
+          ],
+          "size": "big"
+        },
+        {
+          "auto": false,
+          "kinds": [
+            "usage"
+          ],
+          "size": "wide"
+        },
+        {
+          "auto": false,
+          "kinds": [
+            "timer"
+          ],
+          "size": "small"
+        },
+        {
+          "auto": false,
+          "kinds": [
+            "event"
+          ],
+          "size": "small"
+        }
+      ],
+      "focus": [
+        {
+          "auto": false,
+          "kinds": [
+            "timer"
+          ],
+          "size": "big"
+        },
+        {
+          "auto": false,
+          "kinds": [
+            "body"
+          ],
+          "size": "wide"
+        },
+        {
+          "auto": false,
+          "kinds": [
+            "day"
+          ],
+          "size": "small"
+        },
+        {
+          "auto": false,
+          "kinds": [
+            "now_playing"
+          ],
+          "size": "small"
+        }
+      ],
+      "general": [
+        {
+          "auto": true,
+          "kinds": [
+            "day",
+            "body",
+            "now_playing"
+          ],
+          "size": "big"
+        },
+        {
+          "auto": false,
+          "kinds": [
+            "timer"
+          ],
+          "size": "small"
+        },
+        {
+          "auto": false,
+          "kinds": [
+            "agents"
+          ],
+          "size": "small"
+        },
+        {
+          "auto": false,
+          "kinds": [
+            "notification"
+          ],
+          "size": "small"
+        },
+        {
+          "auto": false,
+          "kinds": [
+            "awake"
+          ],
+          "size": "small"
+        }
+      ],
+      "music": [
+        {
+          "auto": false,
+          "kinds": [
+            "now_playing"
+          ],
+          "size": "big"
+        },
+        {
+          "auto": false,
+          "kinds": [
+            "timer"
+          ],
+          "size": "wide"
+        },
+        {
+          "auto": false,
+          "kinds": [
+            "event"
+          ],
+          "size": "small"
+        },
+        {
+          "auto": false,
+          "kinds": [
+            "awake"
+          ],
+          "size": "small"
+        }
+      ]
+    },
+    "sizes": {
+      "agents": [
+        "small",
+        "wide",
+        "big"
+      ],
+      "awake": [
+        "small",
+        "wide"
+      ],
+      "body": [
+        "small",
+        "wide",
+        "big"
+      ],
+      "card": [
+        "big"
+      ],
+      "clipboard": [
+        "small",
+        "wide",
+        "strip"
+      ],
+      "day": [
+        "small",
+        "wide",
+        "big",
+        "strip"
+      ],
+      "disk": [
+        "small",
+        "wide"
+      ],
+      "event": [
+        "small",
+        "wide",
+        "strip"
+      ],
+      "eye_break": [
+        "small",
+        "wide"
+      ],
+      "list": [
+        "big"
+      ],
+      "notes": [
+        "small",
+        "wide",
+        "big"
+      ],
+      "notification": [
+        "small",
+        "wide",
+        "strip"
+      ],
+      "now_playing": [
+        "small",
+        "wide",
+        "big"
+      ],
+      "stretch": [
+        "small",
+        "wide"
+      ],
+      "timer": [
+        "small",
+        "wide",
+        "big"
+      ],
+      "usage": [
+        "small",
+        "wide",
+        "strip"
+      ],
+      "water": [
+        "small",
+        "wide"
+      ],
+      "wellness": [
+        "small",
+        "wide",
+        "strip"
+      ]
+    }
+  },
   "limits": {
     "agent.approval_timeout_secs": [
       5,
       120
+    ],
+    "agent.thb_per_usd": [
+      10,
+      100
     ],
     "body.stretch_mins": [
       5,
@@ -209,6 +523,8 @@
       14400
     ]
   },
+  "mixer_max_apps": 50,
+  "mixer_max_level": 120,
   "sounds": [
     "Basso",
     "Blow",

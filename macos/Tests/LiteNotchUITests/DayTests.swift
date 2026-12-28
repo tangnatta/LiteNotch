@@ -2,13 +2,6 @@ import XCTest
 
 @testable import LiteNotchUI
 
-private func fixture(_ name: String) throws -> ViewModel {
-    let url = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/\(name).json")
-    return try ViewModel.decode(Data(contentsOf: url))
-}
-
 final class DayTests: XCTestCase {
     private let start = 1_000_000_000
     private var end: Int { start + 8 * 3_600_000 }
@@ -79,12 +72,12 @@ final class DayTests: XCTestCase {
         var vm = try fixture("day")
         let now = 1_000_000
         XCTAssertEqual(vm.settings.day.homeCard, .auto)
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: now), .day, "nothing playing")
+        XCTAssertEqual(bigCard(vm, nowMs: now), .day, "nothing playing")
         vm.settings.day.homeCard = .media
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: now), .media)
+        XCTAssertEqual(bigCard(vm, nowMs: now), .media)
         vm.settings.day.homeCard = .day
         vm.day = nil
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: now), .media, "day progress off or a day off")
+        XCTAssertEqual(bigCard(vm, nowMs: now), .media, "day progress off or a day off")
     }
 
     /// Auto: a new song has the card for a minute, then the day takes it
@@ -95,18 +88,18 @@ final class DayTests: XCTestCase {
         vm.media = MediaView(
             app: "Music", title: "One", artist: "Band", album: "", playing: true, durationMs: nil,
             positionMs: nil, positionAtMs: start, controllable: true, artworkPath: nil, changedAtMs: start)
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: start + 59_999), .media)
-        XCTAssertEqual(HomeCardPick.nextChangeMs(vm, nowMs: start + 10_000), start + 60_000)
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: start + 60_000), .day)
-        XCTAssertNil(HomeCardPick.nextChangeMs(vm, nowMs: start + 60_000))
+        XCTAssertEqual(bigCard(vm, nowMs: start + 59_999), .media)
+        XCTAssertEqual(HomeCardPick.autoTimesMs(vm, nowMs: start + 10_000).first, start + 60_000)
+        XCTAssertEqual(bigCard(vm, nowMs: start + 60_000), .day)
+        XCTAssertNil(HomeCardPick.autoTimesMs(vm, nowMs: start + 60_000).first)
         vm.media?.playing = false
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: start), .day, "paused: no minute")
+        XCTAssertEqual(bigCard(vm, nowMs: start), .day, "paused: no minute")
         vm.media?.playing = true
         vm.media?.changedAtMs = nil
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: start), .day, "no track change seen")
+        XCTAssertEqual(bigCard(vm, nowMs: start), .day, "no track change seen")
         vm.day = nil
-        XCTAssertEqual(HomeCardPick.card(vm, nowMs: start + 999_999), .media, "nothing else on")
-        XCTAssertNil(HomeCardPick.nextChangeMs(vm, nowMs: start))
+        XCTAssertEqual(bigCard(vm, nowMs: start + 999_999), .media, "nothing else on")
+        XCTAssertNil(HomeCardPick.autoTimesMs(vm, nowMs: start).first)
     }
 
     func testNextChangeIsTheNextWholePercent() {
@@ -156,11 +149,11 @@ final class DayTests: XCTestCase {
         let ms = 1_800_000_000_000
         let hour = 3_600_000
         let changes = Format.daySymbolChanges(startMs: ms - 10 * hour, endMs: ms - 2 * hour)
-        let ended = ChangeSchedule(timesMs: changes, offsetMs: 0)
+        let ended = ChangeSchedule(timesMs: changes)
             .entries(from: start, mode: .normal)
         XCTAssertEqual(ended, [start], "the day is over: nothing more to redraw for")
 
-        let during = ChangeSchedule(timesMs: [ms + hour, ms - hour, ms + 2 * hour], offsetMs: 0)
+        let during = ChangeSchedule(timesMs: [ms + hour, ms - hour, ms + 2 * hour])
             .entries(from: start, mode: .normal)
         XCTAssertEqual(during.count, 3)
         XCTAssertEqual(during.first, start)

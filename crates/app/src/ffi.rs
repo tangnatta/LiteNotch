@@ -37,6 +37,9 @@ struct StartConfig {
     /// as playing.
     #[serde(default)]
     nowplaying_lib: Option<String>,
+    /// Benchmark only: a file of stand-in lyrics (`MacPorts::lyrics_file`).
+    #[serde(default)]
+    lyrics_file: Option<String>,
 }
 
 impl StartConfig {
@@ -114,8 +117,10 @@ pub unsafe extern "C" fn ln_start(
         }
     });
     let now_playing_lib = config.nowplaying_lib.clone().map(PathBuf::from);
+    let lyrics_file = config.lyrics_file.clone().map(PathBuf::from);
     let config = config.into_config();
-    let ports = MacPorts::for_app(now_playing_lib, &config.dir);
+    let mut ports = MacPorts::for_app(now_playing_lib, &config.dir);
+    ports.lyrics_file = lyrics_file;
     match Runtime::start(config, Box::new(ports), on_view) {
         Ok(started) => {
             *runtime = Some(started);

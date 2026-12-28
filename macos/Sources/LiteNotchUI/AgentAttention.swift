@@ -33,6 +33,53 @@ public enum AgentAttention {
         guard let frontTTY else { return sessions }
         return sessions.filter { $0.tty == nil || $0.tty == frontTTY }
     }
+
+    /// Whether to ask `bundleId` which tab is in front for the usage
+    /// gauges: only a terminal that can be asked, and only while one of its
+    /// live sessions has a known device, so nothing is asked for nothing.
+    public static func wantsFrontTab(_ bundleId: String?, in vm: ViewModel?) -> Bool {
+        guard let bundleId, TerminalWindow.frontScript(bundleId: bundleId) != nil, let vm else { return false }
+        return vm.agents.sessions.contains { $0.app == bundleId && $0.status != .ended && $0.tty != nil }
+    }
+}
+
+/// VS Code has no tab or device to ask, but its window title names the
+/// workspace folder (`● file.rs — LiteNotch — Visual Studio Code` by
+/// default, other separators with a custom `window.title`).
+public enum EditorWindow {
+    public static let apps: Set<String> = ["com.microsoft.VSCode", "com.microsoft.VSCodeInsiders"]
+
+    /// The folder `title` names among `projects` (the live sessions' folder
+    /// names), else `""`: a window known to be none of theirs.
+    public static func folder(in title: String, projects: [String]) -> String {
+        // Remote and workspace suffixes (`api [SSH: box]`, `api (Workspace)`) are not part of the name.
+        var t = title.replacingOccurrences(of: #"\s*\[[^\]]*\]"#, with: "", options: .regularExpression)
+        t = t.replacingOccurrences(of: " (Workspace)", with: "")
+        t = t.trimmingCharacters(in: CharacterSet(charactersIn: "●• ").union(.whitespaces))
+        let seps = [" — ", " – ", " - ", " | ", " · "]
+        let padded = " — " + t + " — "
+        // A whole segment between separators; longest first, so `my - app` is not taken for `app`.
+        return projects.filter { !$0.isEmpty }.sorted { $0.count > $1.count }.first { p in
+            seps.contains { a in seps.contains { b in padded.contains(a + p + b) } }
+        } ?? ""
+    }
+
+    /// The focused window's title of the front `bundleId`, only when
+    /// Accessibility is already allowed (never asks).
+    static func frontTitle(bundleId: String) -> String? {
+        guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication,
+            app.bundleIdentifier == bundleId
+        else { return nil }
+        let ax = AXUIElementCreateApplication(app.processIdentifier)
+        var window: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(ax, kAXFocusedWindowAttribute as CFString, &window) == .success,
+            let window, CFGetTypeID(window) == AXUIElementGetTypeID()
+        else { return nil }
+        var title: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(window as! AXUIElement, kAXTitleAttribute as CFString, &title) == .success
+        else { return nil }
+        return title as? String
+    }
 }
 
 /// Clears the dot for sessions whose terminal window the user brings forward.
@@ -40,6 +87,7 @@ public final class AgentAttentionObserver {
     private weak var model: AppModel?
     private let frontmost: () -> String?
     private let frontTTY: (String, @escaping (String?) -> Void) -> Void
+    private let frontTitle: (String) -> String?
     private var cancellables: Set<AnyCancellable> = []
     private var observer: NSObjectProtocol?
 
@@ -47,16 +95,19 @@ public final class AgentAttentionObserver {
         self.init(
             model: model,
             frontmost: { NSWorkspace.shared.frontmostApplication?.bundleIdentifier },
-            frontTTY: TerminalWindow.frontTTY(bundleId:done:))
+            frontTTY: TerminalWindow.frontTTY(bundleId:done:),
+            frontTitle: EditorWindow.frontTitle(bundleId:))
     }
 
     init(
         model: AppModel, frontmost: @escaping () -> String?,
-        frontTTY: @escaping (String, @escaping (String?) -> Void) -> Void
+        frontTTY: @escaping (String, @escaping (String?) -> Void) -> Void,
+        frontTitle: @escaping (String) -> String? = { _ in nil }
     ) {
         self.model = model
         self.frontmost = frontmost
         self.frontTTY = frontTTY
+        self.frontTitle = frontTitle
     }
 
     deinit { stop() }
@@ -69,6 +120,7 @@ public final class AgentAttentionObserver {
         ) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             self?.model?.send(.frontApp(bundleId: app?.bundleIdentifier))
+            self?.askFrontTab(app?.bundleIdentifier)
             self?.model?.claudeWeb.appCameForward(app?.bundleIdentifier)
             self?.model?.antigravity.appCameForward(app?.bundleIdentifier)
             self?.cameForward(app?.bundleIdentifier)
@@ -91,6 +143,35 @@ public final class AgentAttentionObserver {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.cameForward(self?.frontmost()) }
             .store(in: &cancellables)
+        // Sessions starting or ending in the terminal already in front: ask
+        // its tab again, so the gauges appear or go without an app switch.
+        model.$view
+            .map { vm in vm?.agents.sessions.filter { $0.status != .ended }.map { "\($0.id) \($0.tty ?? "")" } ?? [] }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.askFrontTab(self?.frontmost()) }
+            .store(in: &cancellables)
+    }
+
+    /// The usage gauges follow the front tab: tell the core its device.
+    /// Without an answer the core keeps the app-level rule.
+    func askFrontTab(_ bundleId: String?) {
+        if let bundleId, EditorWindow.apps.contains(bundleId) { return askFrontWindow(bundleId) }
+        guard let bundleId, AgentAttention.wantsFrontTab(bundleId, in: model?.view) else { return }
+        frontTTY(bundleId) { [weak self] tty in
+            guard let self, let tty, TerminalWindow.validTTY(tty), self.frontmost() == bundleId else { return }
+            self.model?.send(.frontApp(bundleId: bundleId, tty: tty))
+        }
+    }
+
+    /// VS Code: the folder its focused window names, matched against its
+    /// live sessions. No title (no Accessibility) leaves the app-level rule.
+    /// Switching windows while it stays in front is not noticed.
+    func askFrontWindow(_ bundleId: String) {
+        let projects =
+            model?.view?.agents.sessions.filter { $0.app == bundleId && $0.status != .ended }.map(\.project) ?? []
+        guard !projects.isEmpty, let title = frontTitle(bundleId) else { return }
+        model?.send(.frontApp(bundleId: bundleId, window: EditorWindow.folder(in: title, projects: projects)))
     }
 
     public func stop() {

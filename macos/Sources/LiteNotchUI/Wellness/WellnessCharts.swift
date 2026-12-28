@@ -88,10 +88,13 @@ struct WanderChart: View {
     var axis = false
 
     var body: some View {
-        Canvas { c, size in
-            let step = size.width / CGFloat(WanderDay.bins)
+        // A card starts where something is first known; `axis` keeps the whole day.
+        let shown = axis ? bins : Array(bins.drop { $0.level == nil && !$0.away })
+        return Canvas { c, size in
+            // A card shows the day so far across its width; `axis` keeps the whole day.
+            let step = size.width / CGFloat(axis ? WanderDay.bins : max(1, shown.count))
             let base = axis ? size.height - 18 : size.height
-            for (i, b) in bins.enumerated() where b.away {
+            for (i, b) in shown.enumerated() where b.away {
                 c.fill(Path(CGRect(x: CGFloat(i) * step, y: 0, width: step, height: base)), with: .color(NT.levelFull.opacity(0.16)))
                 if axis {
                     c.fill(Path(CGRect(x: CGFloat(i) * step, y: base + 2, width: step, height: 3)), with: .color(NT.levelFull))
@@ -116,7 +119,7 @@ struct WanderChart: View {
                     }
                 }
             }
-            for (i, b) in bins.enumerated() {
+            for (i, b) in shown.enumerated() {
                 guard let level = b.level else { continue }
                 let h = max(1, base * level / 100)
                 let bar = CGRect(x: CGFloat(i) * step + 0.5, y: base - h, width: max(1, step - 1), height: h)

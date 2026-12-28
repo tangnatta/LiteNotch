@@ -34,7 +34,10 @@ public enum NotchGeometry {
     public static let closedBottomRadius: CGFloat = 10
     public static let toastBottomRadius: CGFloat = 22
     public static let expandedBottomRadius: CGFloat = 28
-    public static let expandedSize = CGSize(width: 600, height: 280)
+    /// 646 wide (600, then 630): six pages beside a camera notch with the bar
+    /// lined up with the page content (`ear + 14`) and 12 pt each side of
+    /// the camera (645 needed, even so it centres on whole points; Dec 2026).
+    public static let expandedSize = CGSize(width: 646, height: 280)
     public static let toastWidth: CGFloat = 400
     public static let toastExtraHeight: CGFloat = 44
     /// Slack around the largest state so spring overshoot is never clipped.
@@ -79,7 +82,8 @@ public enum NotchGeometry {
         case .timeWarning: return 82
         // A symbol on one side, the scrolling line on the other. The eye
         // break's short line takes the `.nudge` width below.
-        case .move, .quote, .stillWorking, .eyeBreak: return 130
+        case .move, .quote, .stillWorking, .eyeBreak, .battery, .sound, .thermal: return 130
+        case .level: return 12 + levelWidth + peekNotchGap
         case .unknown, nil: break
         }
         switch compact.kind {
@@ -87,6 +91,7 @@ public enum NotchGeometry {
         case .nudge: value = textWidth(compact.value) + 18
         case .pomodoro: value = 62
         case .caffeine: value = 62
+        case .mic, .camera: value = compact.cameraToo ? micCameraWidth + 18 : 0
         // `+12:34` over time, or `Paused`.
         case .meeting: value = 66
         case .timer: value = 62
@@ -151,8 +156,9 @@ public enum NotchGeometry {
 // MARK: - Island style
 
 extension NotchGeometry {
-    /// Space between the island capsule and the top and bottom of the menu
-    /// bar (or of the notch), so the capsule is `bar − 2 × margin` tall.
+    /// Space between the top of the screen and the island capsule. At the
+    /// bottom the capsule ends this far inside the menu bar, or this far
+    /// past a camera housing (`NotchLayout.capsuleBottom`).
     public static let islandMargin: CGFloat = 3
     /// Width between the wings on a screen without a notch: nothing to step
     /// around, so only a little room between the two sides.
@@ -163,8 +169,11 @@ extension NotchGeometry {
     /// Space between an island wing's content and the capsule's round end.
     public static let islandWingPadding: CGFloat = 7
     /// Height of the island panel's tab bar (it no longer shares a row
-    /// with the notch).
-    public static let islandHeaderHeight: CGFloat = 32
+    /// with the notch), with `islandHeaderTop` of it above the icons.
+    public static let islandHeaderHeight: CGFloat = 32 + islandHeaderTop
+    /// Room above the island panel's tab bar: flush with the top edge the
+    /// icons looked cramped against the rounded corner (Dec 2026).
+    public static let islandHeaderTop: CGFloat = 8
 
     /// Width of one island wing: narrower than the attached ones.
     public static func islandWingWidth(for compact: CompactView) -> CGFloat {
@@ -174,7 +183,8 @@ extension NotchGeometry {
         case .trackChanged: return 80
         // `10:00 left` with the capsule's padding.
         case .timeWarning: return 72
-        case .move, .quote, .stillWorking, .eyeBreak: return 80
+        case .move, .quote, .stillWorking, .eyeBreak, .battery, .sound, .thermal: return 80
+        case .level: return islandWingPadding + levelWidth + peekNotchGap
         case .unknown, nil: break
         }
         switch compact.kind {
@@ -182,6 +192,7 @@ extension NotchGeometry {
         case .nudge: value = textWidth(compact.value) + 12
         // `24:59` in 12 pt semibold digits is about 36 pt.
         case .pomodoro, .caffeine, .timer, .calendar: value = 46
+        case .mic, .camera: value = compact.cameraToo ? micCameraWidth + 12 : 0
         // Icon and `−125%` side by side on the left.
         case .day, .body: value = 72
         case .usage: value = 59
@@ -204,17 +215,22 @@ public struct ClosedContent: Equatable {
     public var primary: CompactView?
     public var secondary: CompactView?
     public var waiting: Bool
+    /// Drawn as a badge in place of the dot, only without a camera notch; 0 or 1 draws none.
+    public var waitingCount: Int
 
-    public init(primary: CompactView?, secondary: CompactView? = nil, waiting: Bool = false) {
+    public init(primary: CompactView?, secondary: CompactView? = nil, waiting: Bool = false, waitingCount: Int = 0) {
         let shown = primary.flatMap { $0.kind == .idle || $0.kind == .unknown ? nil : $0 }
         self.primary = shown
         // A second activity needs a first one beside it.
         self.secondary = shown == nil ? nil : secondary
         self.waiting = waiting
+        self.waitingCount = waiting && waitingCount > 1 ? waitingCount : 0
     }
 
     public init(view: ViewModel?) {
-        self.init(primary: view?.compact, secondary: view?.compactSecondary, waiting: view?.waiting ?? false)
+        self.init(
+            primary: view?.compact, secondary: view?.compactSecondary, waiting: view?.waiting ?? false,
+            waitingCount: view?.waitingCount ?? 0)
     }
 
     /// Nothing to draw: the bare notch.
@@ -230,8 +246,23 @@ extension NotchGeometry {
     /// reports and its corners are round, so the dot needs clear space
     /// between it and the housing as well as its padding at the outer end.
     public static let loneDotWing: CGFloat = 34
+    /// How much wider the count badge is than the dot it replaces.
+    public static func waitingCountWidth(_ count: Int) -> CGFloat {
+        count > 1 ? badgeWidth(count) - waitingDot : 0
+    }
     /// Space between an icon and its value when two activities share the notch.
     public static let pairGap: CGFloat = 5
+    /// The microphone and camera glyphs side by side, one activity's icon.
+    public static let micCameraWidth: CGFloat = 32
+
+    /// Room for one activity's icon when two share the notch.
+    static func pairIconWidth(_ c: CompactView, island: Bool) -> CGFloat {
+        // A point spare: the drawn row rounds up to whole points.
+        if c.cameraToo { return micCameraWidth + 1 }
+        // `video.fill` is wider than the island's 16 pt symbol slot.
+        if island { return c.kind == .camera || c.kind == .mic ? 19 : 16 }
+        return 18
+    }
 
     /// Width of the value drawn after the icon when two activities share
     /// the notch; 0 when only the icon is drawn.
@@ -245,6 +276,7 @@ extension NotchGeometry {
         // `+12:34` over time; a pause mark when paused.
         case .meeting: return c.endsAtMs != nil ? 46 : 12
         case .caffeine: return c.endsAtMs != nil ? 38 : 0
+        case .mic, .camera: return 0
         case .media: return 18
         case .agent: return c.count > 1 ? 12 : 0
         // A peek (a nudge too) always has the notch to itself.
@@ -261,10 +293,9 @@ extension NotchGeometry {
             return (island ? islandWingWidth(for: first) : wingWidth(for: first)) + dot
         }
         let pad: CGFloat = island ? islandWingPadding : 12
-        let icon: CGFloat = island ? 16 : 18
         func slot(_ c: CompactView) -> CGFloat {
             let value = pairValueWidth(c)
-            return pad + icon + (value > 0 ? pairGap + value : 0) + 4
+            return pad + pairIconWidth(c, island: island) + (value > 0 ? pairGap + value : 0) + 4
         }
         return min(max(slot(first), slot(second) + dot), island ? 90 : 104)
     }
@@ -285,6 +316,22 @@ extension NotchGeometry {
             string: "00:00 left",
             attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: NType.wing.size, weight: .semibold)]
         ).size().width)
+
+    /// The level peek's bar (volume, brightness), and the room for `100%`
+    /// after it, so the shape keeps its size as the level changes.
+    public static let levelBar: CGFloat = 48
+    public static let levelBarHeight: CGFloat = 4
+    /// Room for the widest level symbol (`speaker.wave.3.fill`), so the icon
+    /// side does not change with the level.
+    public static let levelIcon: CGFloat = 20
+    static let levelPercentWidth: CGFloat = ceil(
+        NSAttributedString(
+            string: "100%",
+            attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: NType.emphasis.size, weight: .semibold)]
+        ).size().width)
+
+    /// The bar, the gap and `100%`.
+    public static let levelWidth: CGFloat = levelBar + pairGap + levelPercentWidth
 
     /// Width of a line in the font the scrolling peek text is drawn in.
     static func peekTextWidth(_ s: String) -> CGFloat {
@@ -313,10 +360,18 @@ extension NotchGeometry {
         switch peek {
         case .eyeBreak: icon = BlinkingFaceNSView.size.width
         case .trackChanged where c.kind == .media: icon = 20
+        // Glyphs wider than the symbol slot: beside the island's 7 pt
+        // padding they came that much closer to the camera.
+        case .battery where island: icon = 20
+        case .stillWorking where island: icon = 18
+        case .level: icon = levelIcon
         default: icon = 16
         }
         let left = pad + icon + peekNotchGap
         let dot = waiting ? waitingDotSpace : 0
+        if peek == .level {
+            return (left, max(left, peekNotchGap + levelWidth + pad + dot))
+        }
         if peek == .timeWarning {
             // `10:00 left` changes every second: sized for the widest it
             // gets, so the shape does not twitch as the digits change.
@@ -344,9 +399,10 @@ extension NotchGeometry {
         switch c.peek {
         // `10:00 left`.
         case .timeWarning: return 66
+        case .level: return levelWidth
         // A line that scrolls past 200, as wide as it is below that, so
         // "Blink" does not sit in a row made for a song title.
-        case .trackChanged, .move, .quote, .stillWorking, .eyeBreak:
+        case .trackChanged, .move, .quote, .stillWorking, .eyeBreak, .battery, .sound, .thermal:
             return min(peekTextWidth(peekText(c)) + 2, rowPeekTextMax)
         case .unknown, nil: break
         }
@@ -354,14 +410,35 @@ extension NotchGeometry {
         case .idle, .unknown: return 0
         // `1:24:59` in semibold digits.
         case .pomodoro, .caffeine, .timer, .calendar: return 48
+        case .mic, .camera: return 0
         case .day, .body: return 50
         case .usage: return 84
         case .meeting: return 54
         case .media: return 24
-        case .approval: return textWidth(c.value, chars: 32) + (c.count > 1 ? 20 : 0)
+        // Measured: an estimate per letter left the Island row ~4 pt short.
+        case .approval:
+            let name = min(measuredWidth(c.value, .emphasis), approvalNameMax)
+            return name + (c.count > 1 ? 5 + badgeWidth(c.count) : 0)
         case .banner, .agent: return textWidth(c.title, chars: 32)
         case .nudge: return textWidth(c.value, chars: 32)
         }
+    }
+
+    /// Width of `s` in the semibold, monospaced-digit cut of a type role.
+    static func measuredWidth(_ s: String, _ type: NType, weight: NSFont.Weight = .semibold) -> CGFloat {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: type.size, weight: weight)
+        return ceil(NSAttributedString(string: s, attributes: [.font: font]).size().width)
+    }
+
+    /// Widest a tool's name is in a row (32 estimated characters); past it
+    /// the name is cut with an ellipsis. MCP names have no length limit.
+    static let approvalNameMax: CGFloat = 32 * 6.4
+
+    /// The smallest a count badge (`CountBadge`) is across.
+    static let countBadgeMin: CGFloat = 15
+
+    static func badgeWidth(_ count: Int) -> CGFloat {
+        max(countBadgeMin, measuredWidth("\(count)", .badge, weight: .bold))
     }
 
     /// Without a notch there is no camera to keep clear: what the closed
@@ -371,18 +448,18 @@ extension NotchGeometry {
     public static func rowWidth(for content: ClosedContent, island: Bool) -> CGFloat {
         guard let first = content.primary else { return 0 }
         let edge: CGFloat = island ? islandWingPadding : 12
-        let dot = content.waiting ? waitingDotSpace : 0
+        let dot = content.waiting ? waitingDotSpace + waitingCountWidth(content.waitingCount) : 0
         let inner: CGFloat
         if let second = content.secondary {
-            let icon: CGFloat = island ? 16 : 18
             func slot(_ c: CompactView) -> CGFloat {
                 let value = pairValueWidth(c)
-                return icon + (value > 0 ? pairGap + value : 0)
+                return pairIconWidth(c, island: island) + (value > 0 ? pairGap + value : 0)
             }
             inner = slot(first) + rowPairSpace + slot(second)
         } else {
-            // The eye break's face is wider than a symbol.
-            let icon = first.peek == .eyeBreak ? max(rowIcon, BlinkingFaceNSView.size.width) : rowIcon
+            // The eye break's face and the mic-and-camera pair are wider than a symbol.
+            var icon = first.cameraToo ? micCameraWidth : rowIcon
+            if first.peek == .eyeBreak { icon = max(rowIcon, BlinkingFaceNSView.size.width) }
             inner = icon + rowGap + rowValueWidth(first)
         }
         return min(2 * edge + inner + dot, maxRowWidth)
@@ -454,8 +531,18 @@ public struct NotchLayout: Equatable {
         island && !hasNotch ? NotchGeometry.islandCenterWidth : notch.width
     }
 
+    /// Where the closed island capsule ends. Beside a camera housing it
+    /// reaches `islandMargin` past it, or the housing showed below the
+    /// capsule; elsewhere it stays that far inside the menu bar.
+    public var capsuleBottom: CGFloat { hasNotch ? bar + NotchGeometry.islandMargin : bar - NotchGeometry.islandMargin }
+
     /// Height of the closed island capsule.
-    public var capsuleHeight: CGFloat { max(0, bar - 2 * NotchGeometry.islandMargin) }
+    public var capsuleHeight: CGFloat { max(0, capsuleBottom - NotchGeometry.islandMargin) }
+
+    /// The island's artwork, nested in the capsule's round end: the same
+    /// space beside it as above and below.
+    public var artworkSize: CGFloat { min(20, capsuleHeight - 4) }
+    public var artworkInset: CGFloat { (capsuleHeight - artworkSize) / 2 }
 
     public func wingWidth(for compact: CompactView) -> CGFloat {
         island ? NotchGeometry.islandWingWidth(for: compact) : NotchGeometry.wingWidth(for: compact)
@@ -470,9 +557,14 @@ public struct NotchLayout: Equatable {
     /// (`NotchGeometry.peekWings`) and the shape is shifted (`shift`) so the
     /// camera housing stays between them.
     public func wings(for content: ClosedContent) -> (left: CGFloat, right: CGFloat) {
+        // Beside a camera the island's artwork stands further in than other
+        // icons do (the capsule is taller than the notch), so music needs
+        // that much more room on its side.
+        let artworkGrowth = island && hasNotch ? max(0, artworkInset - NotchGeometry.islandWingPadding) : 0
         if hasNotch, !minimized, content.secondary == nil, let p = content.primary,
-            let w = NotchGeometry.peekWings(for: p, island: island, waiting: content.waiting)
+            var w = NotchGeometry.peekWings(for: p, island: island, waiting: content.waiting)
         {
+            if p.peek == .trackChanged, p.kind == .media { w.left += artworkGrowth }
             return w
         }
         if let e = mediaEdge, content.secondary == nil, let p = content.primary, p.kind == .media, p.peek == nil {
@@ -487,13 +579,17 @@ public struct NotchLayout: Equatable {
                 let dot = content.waiting ? NotchGeometry.waitingDotSpace : 0
                 // Two side by side: each side as wide as its own activity, so
                 // an icon alone (an agent) is not given the room of `−125%`.
-                let icon: CGFloat = island ? 16 : 18
                 let cap: CGFloat = island ? 90 : 104
                 func slot(_ c: CompactView) -> CGFloat {
                     let value = NotchGeometry.pairValueWidth(c)
-                    return pad + icon + (value > 0 ? NotchGeometry.pairGap + value : 0) + 4
+                    return pad + NotchGeometry.pairIconWidth(c, island: island) + (value > 0 ? NotchGeometry.pairGap + value : 0) + 4
                 }
-                return (min(slot(p), cap), min(slot(s) + dot, cap))
+                var left = slot(p)
+                // Its artwork in place of the padding and the symbol slot.
+                if island, p.kind == .media {
+                    left += artworkInset - pad + artworkSize - NotchGeometry.pairIconWidth(p, island: true)
+                }
+                return (min(left, cap), min(slot(s) + dot, cap))
             }
             if [.day, .body].contains(p.kind), p.peek == nil {
                 // Icon and percent both on the left: the right side only
@@ -502,7 +598,14 @@ public struct NotchLayout: Equatable {
                 return (left, pad + (content.waiting ? NotchGeometry.waitingDot : 0))
             }
         }
-        let w = wingWidth(for: content)
+        var w = wingWidth(for: content)
+        if island, hasNotch, !minimized, content.primary?.kind == .media, content.secondary == nil {
+            let dot = content.waiting ? NotchGeometry.waitingDotSpace : 0
+            w = max(w, artworkInset + artworkSize + NotchGeometry.islandWingPadding + dot)
+        }
+        // The dot alone on a screen without a notch: both sides grow, so the
+        // shape stays centred.
+        if oneRow, content.primary == nil { w += NotchGeometry.waitingCountWidth(content.waitingCount) }
         return (w, w)
     }
 
@@ -561,8 +664,9 @@ public struct NotchLayout: Equatable {
         // The toast starts where the panel does, below the band: over a
         // notch an overlap covered the camera, and over a menu bar it hid
         // the menu bar's middle.
-        case .toast: return bar + NotchGeometry.islandPanelDrop
-        case .expanded: return bar + NotchGeometry.islandPanelDrop
+        case .toast, .expanded:
+            // Below the band, or below the capsule where that reaches further.
+            return max(bar, capsuleBottom) + NotchGeometry.islandPanelDrop
         }
     }
 
@@ -593,7 +697,7 @@ public struct NotchLayout: Equatable {
         case .expanded:
             return CGSize(
                 width: NotchGeometry.expandedSize.width,
-                height: top(for: .expanded) + NotchGeometry.expandedSize.height)
+                height: top(for: .expanded) + NotchGeometry.expandedSize.height + NotchGeometry.islandHeaderTop)
         }
     }
 
@@ -604,5 +708,38 @@ public struct NotchLayout: Equatable {
     public func contains(_ p: CGPoint, mode: NotchMode, in size: CGSize, shift: CGFloat = 0) -> Bool {
         if p.y >= top(for: mode) { return true }
         return abs(p.x - (size.width / 2 - shift)) <= centerWidth / 2
+    }
+}
+
+/// Which display holds the front app: the one under the centre of its
+/// frontmost normal window. Window bounds need no permission (titles would).
+public enum FrontDisplay {
+    /// `windows`: `CGWindowListCopyWindowInfo`'s list, front to back.
+    public static func frontWindow(_ windows: [[String: Any]], pid: pid_t) -> CGRect? {
+        for w in windows {
+            guard (w[kCGWindowOwnerPID as String] as? pid_t) == pid,
+                (w[kCGWindowLayer as String] as? Int) == 0,
+                let b = w[kCGWindowBounds as String] as? [String: Any],
+                let rect = CGRect(dictionaryRepresentation: b as CFDictionary),
+                rect.width > 1, rect.height > 1
+            else { continue }
+            return rect
+        }
+        return nil
+    }
+
+    /// The display under the front app's frontmost window, or nil (no
+    /// window: then only the primary display shows the gauges).
+    public static func current() -> CGDirectDisplayID? {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+            let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]],
+            let rect = frontWindow(list, pid: pid)
+        else { return nil }
+        var id: CGDirectDisplayID = 0
+        var count: UInt32 = 0
+        guard CGGetDisplaysWithPoint(CGPoint(x: rect.midX, y: rect.midY), 1, &id, &count) == .success, count > 0
+        else { return nil }
+        return id
     }
 }

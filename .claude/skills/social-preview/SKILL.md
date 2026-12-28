@@ -5,8 +5,8 @@ description: Use when asked to create, update, redraw or restyle LiteNotch's soc
 
 # Social preview card
 
-`assets/social-preview.png`, 1280 x 640, under 1 MB: the notch closed on a
-MacBook, and open on a monitor behind it. The code lives in the `marketing-video`
+`assets/social-preview.png`, 1280 x 640, under 1 MB: Home open, hanging from a
+MacBook's notch, and the closed notch enlarged under it. The code lives in the `marketing-video`
 skill, because the card is a still of the video's 3D scene. Edit it there; do
 not start a new renderer.
 
@@ -31,8 +31,7 @@ All in `.claude/skills/marketing-video/`.
 | To change | Where |
 |---|---|
 | Words, pills, footer, captions | `cardText()` in `film.js` |
-| Camera, distance from the words | `SHOT`, `SHIFT` in `film.js` |
-| Monitor's size and place | `MW`, `cardNotch()` in `film.js` |
+| The screen and the closed crop: size, place, frame | `cardText()` in `film.js` (DESIGN.md tokens in `DT`) |
 | What the screens show (tab, style, menu bar) | `CardShots.swift`, then `layers` |
 
 `film.js`, `run.mjs` and `VideoAssets.swift` also make the launch video. After
@@ -45,8 +44,9 @@ changing code there that is not only for the card, run
   tool for coding agents only.
 - **Lasting**: no memory or CPU figure, version, or list of agents.
 - **Real**: both screens are captures of the live app, with macOS's own glass. Draw
-  nothing on them, such as an outline round the closed notch: the app has none.
-- **Clear**: both states in view, captioned Closed and Open, on two displays.
+  nothing on them but the black camera housing a MacBook has (no outline round
+  the closed notch: the app has none).
+- **Clear**: both states in view, captioned Open and Closed on the card beside the pictures, never on them; one screen with a real notch.
 - Demo data only: no real names, songs or notes.
 
 ## Check and hand over

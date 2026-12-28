@@ -9,7 +9,9 @@
     "peek": null
   },
   "compact_secondary": null,
+  "compact_elsewhere": null,
   "waiting": false,
+  "waiting_count": 0,
   "attention": false,
   "pomodoro": {
     "phase": "idle",
@@ -126,10 +128,13 @@
         "agents": []
       }
     ],
+    "month": [],
     "models": [],
     "projects": [],
     "week_models": [],
     "week_projects": [],
+    "month_models": [],
+    "month_projects": [],
     "summary": "",
     "codex": null,
     "antigravity": null,
@@ -310,7 +315,7 @@
     }
   ],
   "update": {
-    "current": "0.2.12-beta",
+    "current": "0.3.0-beta",
     "status": "idle",
     "latest": null,
     "url": null,
@@ -318,6 +323,7 @@
     "channel": "beta",
     "command": "brew update && brew upgrade --cask litenotch@beta && open -a LiteNotch"
   },
+  "lyrics": null,
   "settings": {
     "general": {
       "persist_clipboard": false,
@@ -325,7 +331,9 @@
       "usage_alerts": true,
       "all_screens": false,
       "shrink_full_screen": false,
-      "check_updates": false
+      "check_updates": false,
+      "panel_shortcut": false,
+      "panel_shortcut_key": "ctrl+opt+n"
     },
     "appearance": {
       "theme": "system",
@@ -337,7 +345,8 @@
     },
     "media": {
       "enabled": true,
-      "progress_ring": true
+      "progress_ring": true,
+      "lyrics": false
     },
     "pomodoro": {
       "focus_secs": 1500,
@@ -356,7 +365,8 @@
       "ignore_concealed": true,
       "excluded_apps": [],
       "shortcut": false,
-      "shortcut_key": "shift+cmd+v"
+      "shortcut_key": "shift+cmd+v",
+      "screenshots": false
     },
     "notify": {
       "enabled": true,
@@ -375,6 +385,7 @@
     "agent": {
       "enabled": true,
       "approval_timeout_secs": 120,
+      "approval_ring": false,
       "session_ttl_secs": 1800,
       "session_keep_secs": 43200,
       "auto_allow_tools": [],
@@ -385,7 +396,9 @@
       "web_active": null,
       "oauth_usage": false,
       "codex_usage": false,
-      "antigravity_usage": true
+      "antigravity_usage": true,
+      "currency": "usd",
+      "thb_per_usd": 33
     },
     "analytics": {
       "enabled": true,
@@ -398,6 +411,8 @@
     },
     "notch": {
       "order": [
+        "mic",
+        "camera",
         "meeting",
         "calendar",
         "timer",
@@ -410,7 +425,10 @@
       ],
       "hidden": [],
       "two_places": true,
-      "waiting_dot": true
+      "waiting_dot": true,
+      "waiting_count": false,
+      "mic_in_use": false,
+      "camera_in_use": false
     },
     "sound": {
       "enabled": true,
@@ -421,7 +439,12 @@
       "time_warning_secs": 300,
       "eye_break_mins": 0,
       "break_quote": true,
-      "still_working": true
+      "still_working": true,
+      "battery": false,
+      "sound_output": false,
+      "thermal": false,
+      "quiet_in_meetings": false,
+      "level_hud": false
     },
     "day": {
       "enabled": false,
@@ -440,6 +463,69 @@
     },
     "notes": {
       "enabled": false
+    },
+    "mac": {
+      "enabled": false,
+      "brew": false,
+      "battery_health": false,
+      "build_folders": false,
+      "build_root": ""
+    },
+    "eq": {
+      "all": null,
+      "match_loudness": true,
+      "presets": []
+    },
+    "mixer": {
+      "apps": []
+    },
+    "shelf": {
+      "enabled": false
+    },
+    "keyboard": {
+      "keys_on_click": false,
+      "prev_tab": "left",
+      "next_tab": "right",
+      "prev_page": "opt+up",
+      "next_page": "opt+down"
+    },
+    "tab_bar": {
+      "pages": [
+        "home",
+        "music",
+        "timer",
+        "clipboard",
+        "agents",
+        "calendar",
+        "notes",
+        "shelf",
+        "wellness",
+        "mac"
+      ],
+      "hidden": [],
+      "toggles": [
+        "keep_awake"
+      ]
+    },
+    "home": {
+      "tiles": [
+        {
+          "kinds": [
+            "day",
+            "body",
+            "now_playing"
+          ],
+          "size": "big",
+          "auto": true
+        },
+        {
+          "kinds": [
+            "list"
+          ],
+          "size": "big",
+          "auto": false
+        }
+      ]
     },
     "wellness": {
       "enabled": false

@@ -15,7 +15,7 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>@VERSION@</string>
+    <string>@FULL_VERSION@</string>
     <key>CFBundleVersion</key>
     <string>@VERSION@</string>
     <key>LSMinimumSystemVersion</key>
@@ -24,6 +24,8 @@
     <true/>
     <key>NSAppleEventsUsageDescription</key>
     <string>LiteNotch asks your terminal to bring the window of the Claude Code session you clicked to the front.</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>LiteNotch mutes the apps you mute in Utilities › Volume mixer. It never records or keeps any sound.</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
     <string>LiteNotch shows your next events in the notch and reminds you before they start. It changes an event only when you add, edit or delete one in its Calendar tab, and your calendar account syncs that change as Calendar would. LiteNotch itself sends nothing anywhere.</string>
     <key>NSHighResolutionCapable</key>

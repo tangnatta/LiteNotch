@@ -141,7 +141,7 @@ struct MeetingPresets: View {
                         .foregroundStyle(on ? NT.text1 : NT.text2)
                         .lineLimit(1).fixedSize()
                         .padding(.horizontal, NSpace.m).frame(height: NControl.small)
-                        .background(on ? NT.fillHi : NT.fill, in: Capsule())
+                        .background(on ? NB.control : NB.tile, in: Capsule())
                         .contentShape(Capsule())
                         .controlHover(Capsule())
                 }
@@ -151,24 +151,6 @@ struct MeetingPresets: View {
             }
         }
     }
-}
-
-private func roundButton(
-    _ symbol: String, label: String, size: CGFloat, fill: Color, tint: Color,
-    action: @escaping () -> Void
-) -> some View {
-    Button(action: action) {
-        Image(systemName: symbol)
-            .glyph(size * 0.38, .bold)
-            .foregroundStyle(tint)
-            .frame(width: size, height: size)
-            .background(fill, in: Circle())
-            .contentShape(Circle())
-            .controlHover(Circle())
-    }
-    .buttonStyle(.plain)
-    .help(label)
-    .accessibilityLabel(Text(verbatim: label))
 }
 
 /// Before the meeting: the agenda's title and length, and Start.
@@ -227,7 +209,7 @@ struct MeetingRunCard: View {
                 HStack(spacing: NSpace.m) {
                     roundButton(
                         "arrow.counterclockwise", label: "Reset meeting", size: 28,
-                        fill: NT.fill, tint: NT.text2
+                        fill: NB.tile, tint: NT.text2
                     ) { send(.meetingReset) }
                     roundButton(
                         running ? "pause.fill" : "play.fill", label: running ? "Pause" : "Resume",
@@ -323,7 +305,7 @@ struct AgendaList: View {
                 if done {
                     Image(systemName: "checkmark").glyph(NGlyph.tiny, .bold).foregroundStyle(NT.text2)
                 } else if current {
-                    Circle().fill(NT.accent).frame(width: 7, height: 7)
+                    Circle().fill(NT.accentText).frame(width: 7, height: 7)
                 } else {
                     Circle().stroke(NT.text3, lineWidth: 1).frame(width: 7, height: 7)
                 }
@@ -345,7 +327,7 @@ struct AgendaList: View {
         }
         .padding(.horizontal, NSpace.m)
         .frame(height: 26)
-        .background(current ? NT.fill : Color.clear, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        .background(current ? NB.tile : Color.clear, in: squircle(NB.radiusButton))
         .opacity(done && m.runState != .finished ? 0.55 : 1)
         .accessibilityElement(children: .combine)
     }
@@ -467,7 +449,7 @@ struct AgendaEditor: View {
             }
             .padding(.horizontal, NSpace.s)
             .frame(height: NControl.regular)
-            .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+            .tileBackground(squircle(NB.radiusButton))
             MiniStepper(value: line.minutes, range: MeetingMath.minutes, label: "Minutes")
             Text(verbatim: "min").nfont(.caption).foregroundStyle(NT.text3)
             IconButton(symbol: "minus.circle", label: "Remove item", size: NGlyph.small, tint: NT.text3) {

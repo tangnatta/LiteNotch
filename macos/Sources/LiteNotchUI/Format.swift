@@ -74,6 +74,13 @@ public enum Format {
         max(0, (endMs - nowMs + 999) / 1000)
     }
 
+    /// A countdown's seconds left: from its end while it runs, else the
+    /// remainder it stopped at.
+    public static func secondsLeft(running: Bool, endsAtMs: Int?, remaining: Int, nowMs: Int) -> Int {
+        guard running, let end = endsAtMs else { return remaining }
+        return secondsLeft(until: end, nowMs: nowMs)
+    }
+
     /// `just now`, `5m ago`, `3h ago`, `2d ago`.
     public static func relative(from ms: Int, nowMs: Int) -> String {
         let s = max(0, (nowMs - ms) / 1000)
@@ -100,6 +107,12 @@ public enum Format {
         let d = hours / 24
         let h = hours % 24
         return h == 0 ? "in \(d)d" : "in \(d)d \(h)h"
+    }
+
+    /// `Ends at 14:32`, in the user's short time format.
+    public static func timerEnd(endsAtMs: Int, timeZone: TimeZone = .current, locale: Locale = .current) -> String {
+        let time = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone)
+        return "Ends at \(Date(timeIntervalSince1970: Double(endsAtMs) / 1000).formatted(time))"
     }
 
     /// An event's clock times in the user's format, `14:00 - 14:30` with an
@@ -234,6 +247,30 @@ public enum Format {
         }
     }
 
+    /// The line under the pomodoro clock: what is running, paused or waiting.
+    public static func pomodoroCaption(_ phase: Phase, _ run: RunState) -> String {
+        let name = phase == .shortBreak ? "Short break" : phaseLabel(phase)
+        // Short, so it fits inside the Timer ring unscaled.
+        if run == .paused { return phase == .shortBreak || phase == .longBreak ? "Paused · Break" : "Paused · Focus" }
+        if phase == .idle { return "Ready to focus" }
+        if run == .stopped { return phase == .focus ? "Ready to focus" : "Ready for break" }
+        return name
+    }
+
+    /// What the play button does, for VoiceOver.
+    public static func pomodoroPlayLabel(_ phase: Phase, _ run: RunState) -> String {
+        let what = phase == .shortBreak || phase == .longBreak ? "break" : "focus timer"
+        switch run {
+        case .running: return "Pause \(what)"
+        case .paused: return "Resume \(what)"
+        case .stopped, .unknown: return "Start \(what)"
+        }
+    }
+
+    public static func pomodoroSkipLabel(_ phase: Phase) -> String {
+        phase == .shortBreak || phase == .longBreak ? "End the break" : "End focus early (not counted)"
+    }
+
     /// A counter's name in plain words; unknown ones fall back to
     /// `agent_request` → `Agent request`.
     public static func featureName(_ raw: String) -> String {
@@ -282,6 +319,12 @@ public enum Format {
         }
     }
 
+    /// Where in the track a click at `x` on a bar `width` wide points, in seconds.
+    static func seekSecs(x: CGFloat, width: CGFloat, durationMs: Int) -> Double {
+        guard width > 0 else { return 0 }
+        return Double(min(max(x / width, 0), 1)) * Double(durationMs) / 1000
+    }
+
     /// Fraction of a media track played, extrapolated while playing.
     public static func mediaPosition(_ m: MediaView, nowMs: Int) -> Int? {
         guard let p = m.positionMs else { return nil }
@@ -297,6 +340,51 @@ public enum Format {
     public static func schedule(_ p: PomodoroConfig) -> String {
         "\(p.focusSecs / 60) min focus \u{00B7} \(p.shortBreakSecs / 60) min break \u{00B7} "
             + "long break \(p.longBreakSecs / 60) min every \(p.roundsBeforeLong)"
+    }
+
+    /// What follows the phase now, for Home's big timer: "Then a 5 min break".
+    public static func pomodoroNext(_ p: PomodoroView, _ c: PomodoroConfig) -> String {
+        switch p.phase {
+        case .focus:
+            return p.round >= p.roundsBeforeLong
+                ? "Then a \(c.longBreakSecs / 60) min long break" : "Then a \(c.shortBreakSecs / 60) min break"
+        case .shortBreak, .longBreak: return "Then \(c.focusSecs / 60) min of focus"
+        case .idle, .unknown: return Format.schedule(c)
+        }
+    }
+
+    /// "3 sessions, 1h 15m today"; "None yet today".
+    public static func pomodoroToday(_ p: PomodoroView) -> String {
+        guard p.completedToday > 0 else { return "None yet today" }
+        let n = p.completedToday == 1 ? "1 session" : "\(p.completedToday) sessions"
+        return "\(n), \(duration(secs: p.focusSecsToday)) today"
+    }
+
+    /// Home's usage tile: each platform's shortest window that is known, in
+    /// Agents › Usage's order (Claude Code, Claude Desktop, Codex, then each
+    /// Antigravity group by its name). A window past its reset reads 0 %.
+    public static func homeLimits(_ u: UsageSnapshot, nowMs: Int) -> [(name: String, pct: Double)] {
+        func pct(_ used: Double?, _ resets: Int?) -> Double? {
+            guard let used else { return nil }
+            return (resets ?? Int.max) <= nowMs ? 0 : used
+        }
+        let app = u.web.first { $0.id == ClaudeAppSignIn.accountId }
+        let rows: [(String, Double?)] =
+            [
+                ("Claude Code", pct(u.fiveHour?.usedPct, u.fiveHour?.resetsAtMs)),
+                ("Claude Desktop", pct(app?.fiveHour?.usedPct, app?.fiveHour?.resetsAtMs)),
+                ("Codex", pct(u.codex?.primary?.usedPct, u.codex?.primary?.resetsAtMs)),
+            ] + (u.antigravity?.groups ?? []).map { g in (g.name, pct(g.primary?.usedPct, g.primary?.resetsAtMs)) }
+        return rows.compactMap { name, p in p.map { (name, $0) } }
+    }
+
+    /// Keep awake's lid line: what closed-lid mode is doing, or will do.
+    public static func awakeLid(_ lid: LidState, saved: Bool) -> String {
+        switch lid {
+        case .on: return "Lid closed: on"
+        case .pending: return "Lid closed: asking"
+        case .off, .unknown: return saved ? "Lid closed: with keep awake" : "Lid closed: off"
+        }
     }
 
     /// `0m`, `45m`, `1h 20m`, `2h`.
@@ -320,14 +408,28 @@ public enum Format {
         sessions.filter { $0.status != .ended && $0.status != .unknown }.count
     }
 
+    /// The sessions a big Agents tile lists: still going, the ones that need
+    /// the user first, then working, then idle, most recent first within each.
+    public static func tileSessions(_ sessions: [AgentSession], max: Int = 4) -> [AgentSession] {
+        func rank(_ s: AgentStatus) -> Int {
+            switch s {
+            case .waitingApproval: return 0
+            case .waitingInput: return 1
+            case .working: return 2
+            default: return 3
+            }
+        }
+        let live = sessions.filter { $0.status != .ended && $0.status != .unknown }
+        return Array(live.sorted { (rank($0.status), -$0.lastEventMs) < (rank($1.status), -$1.lastEventMs) }.prefix(max))
+    }
+
     /// One line for the Home tab: who is waiting, else how many are active.
+    /// Counts lead: `1 waiting · 2 working`; idle ones only as a total.
     public static func agentsHeadline(_ sessions: [AgentSession]) -> String {
-        if let s = sessions.first(where: { $0.status == .waitingApproval }) {
-            return "\(s.project) needs approval"
-        }
-        if let s = sessions.first(where: { $0.status == .waitingInput }) {
-            return "\(s.project) needs you"
-        }
+        let waiting = sessions.filter { $0.status == .waitingApproval || $0.status == .waitingInput }.count
+        let working = sessions.filter { $0.status == .working }.count
+        let parts = [waiting > 0 ? "\(waiting) waiting" : nil, working > 0 ? "\(working) working" : nil].compactMap { $0 }
+        if !parts.isEmpty { return parts.joined(separator: " \u{00B7} ") }
         let n = activeSessions(sessions)
         switch n {
         case 0: return "No active sessions"
@@ -339,9 +441,10 @@ public enum Format {
     /// The Home row's second line (`184.6k tokens today`) and, when the
     /// status line reports it, the 5-hour limit (`42% of 5-hour limit`)
     /// shown apart from it on the right.
-    public static func agentsDetail(_ u: UsageSnapshot) -> (tokens: String, limit: String?) {
-        let today = u.today.input + u.today.output
-        return ("\(tokens(today)) tokens today", u.fiveHour.map { "\(percent($0.usedPct)) of 5-hour limit" })
+    /// `tokens` is nil while none were used today ("0 tokens today" said nothing).
+    public static func agentsDetail(_ u: UsageSnapshot, nowMs: Int) -> (tokens: String?, limit: String?) {
+        let today = UsagePane.today(u.week, nowMs: nowMs).tokens
+        return (today > 0 ? "\(tokens(today)) tokens today" : nil, u.fiveHour.map { "\(percent($0.usedPct)) of 5-hour limit" })
     }
 
     /// The pomodoro schedule in two lines that break at their own seams:
@@ -386,9 +489,18 @@ public enum Format {
     }
 
     /// An estimated cost in millionths of a dollar: `$12.40`, `$0.03`,
-    /// `<$0.01`, `$1.2k`.
-    public static func cost(micros: Int) -> String {
+    /// `<$0.01`, `$1.2k`; with a baht rate `฿409`, `<฿1`, `฿12,345`, `฿123k`.
+    public static func cost(micros: Int, thbPerUsd: Int? = nil) -> String {
         let usd = Double(max(0, micros)) / 1_000_000
+        if let rate = thbPerUsd {
+            let thb = usd * Double(rate)
+            switch thb {
+            case 0: return "\u{0E3F}0"
+            case ..<1: return "<\u{0E3F}1"
+            case ..<100_000: return "\u{0E3F}" + thb.rounded().formatted(.number.grouping(.automatic).locale(Locale(identifier: "en_US")))
+            default: return String(format: "\u{0E3F}%.0fk", thb / 1000)
+            }
+        }
         switch usd {
         case 0: return "$0"
         case ..<0.01: return "<$0.01"
@@ -399,9 +511,9 @@ public enum Format {
 
     /// A share in the unit chosen in Agents › Usage. In cost, use with no
     /// known price (Gemini) shows a dash, not $0.
-    public static func spend(tokens: Int, costMicros: Int, cost showCost: Bool) -> String {
+    public static func spend(tokens: Int, costMicros: Int, cost showCost: Bool, thbPerUsd: Int? = nil) -> String {
         guard showCost else { return Format.tokens(tokens) }
-        return costMicros == 0 && tokens > 0 ? "\u{2013}" : cost(micros: costMicros)
+        return costMicros == 0 && tokens > 0 ? "\u{2013}" : cost(micros: costMicros, thbPerUsd: thbPerUsd)
     }
 
     /// `Wed 3 Dec` for a usage day (its middle, like `weekdayInitial`).
@@ -437,13 +549,17 @@ public enum Format {
 /// The keep-awake button's tooltip; pure so it can be unit tested.
 public enum KeepAwakeText {
     /// `Keep the Mac awake`, or while on `Keeping the Mac awake, 42 min
-    /// left. Click to stop.` (rounded up to whole minutes).
-    public static func help(on: Bool, untilMs: Int?, nowMs: Int) -> String {
+    /// left. Click to stop.` (rounded up to whole minutes), with `lid closed
+    /// too` while lid mode is on.
+    public static func help(on: Bool, untilMs: Int?, nowMs: Int, lid: Bool = false) -> String {
         guard on else { return "Keep the Mac awake" }
-        guard let until = untilMs else { return "Keeping the Mac awake until you turn it off. Click to stop." }
+        let what = lid ? "Keeping the Mac awake, lid closed too" : "Keeping the Mac awake"
+        guard let until = untilMs else {
+            return "\(what)\(lid ? "," : "") until you turn it off. Click to stop."
+        }
         let mins = max(1, (Format.secondsLeft(until: until, nowMs: nowMs) + 59) / 60)
         let left = mins < 60 ? "\(mins) min" : Format.duration(secs: mins * 60)
-        return "Keeping the Mac awake, \(left) left. Click to stop."
+        return "\(what), \(left) left. Click to stop."
     }
 }
 
@@ -461,7 +577,6 @@ public struct ApprovalPresentation: Equatable {
     public let summary: String
     /// Claude is asking, not asking permission: show choices.
     public let isQuestion: Bool
-    public static let truncatedNotice = "Command too long to review here \u{2014} answer in Terminal"
 
     public init(_ r: PermissionRequest) {
         isQuestion = !r.questions.isEmpty
@@ -503,12 +618,23 @@ public struct ApprovalPresentation: Equatable {
         agentName(r) == "Antigravity" ? "Antigravity" : "terminal"
     }
 
+    /// The limits are the core's `MAX_DETAIL_CHARS` and `MAX_DETAIL_LINES`.
+    public static func truncatedNotice(_ r: PermissionRequest) -> String {
+        let place = fallbackPlace(r)
+        // The action comes first so a cut line never loses it.
+        return "Answer in \(place == "terminal" ? "Terminal" : place): too long to review here "
+            + "(over 4000 characters, 60 lines, or padded with blank lines)."
+    }
+
     /// Decisions the UI may offer. Allow is never offered for a truncated
     /// command; Deny and Pass always are.
     public var offeredDecisions: [Decision] {
         if isQuestion { return [.pass] }
         return showAllow ? [.deny, .pass, .allow] : [.deny, .pass]
     }
+
+    /// The equal-weight buttons; Pass is drawn apart and smaller.
+    public var mainDecisions: [Decision] { offeredDecisions.filter { $0 != .pass } }
 
     /// Replaces bidirectional-override and other invisible formatting scalars
     /// so a command cannot be visually reordered to disguise what it does.

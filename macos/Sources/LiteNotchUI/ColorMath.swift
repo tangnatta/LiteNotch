@@ -56,6 +56,18 @@ public enum ColorMath {
         return RGB(r: fg.r * a + bg.r * (1 - a), g: fg.g * a + bg.g * (1 - a), b: fg.b * a + bg.b * (1 - a))
     }
 
+    /// `c` mixed toward white on a dark `bg`, black on a light one, just far
+    /// enough to contrast `min`:1 with it (mixing, since scaling cannot lighten).
+    public static func readable(_ c: RGB, on bg: RGB, min: Double = 4.5) -> RGB {
+        let end: Double = prefersDarkText(on: bg) ? 0 : 1
+        var out = c
+        for step in 0...50 {
+            out = over(RGB(r: end, g: end, b: end), alpha: Double(step) / 50, c)
+            if contrast(out, bg) >= min { break }
+        }
+        return out
+    }
+
     /// True when black text reads better than white on this background:
     /// the luminance where both have the same contrast ratio is about 0.179.
     public static func prefersDarkText(on c: RGB) -> Bool {

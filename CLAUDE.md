@@ -619,6 +619,14 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   usually opens the panel before the click lands, so the click reached an
   open panel and the keys never came). Hover alone never takes them, so
   the app in front keeps its typing.
+  One panel holds the keys at a time (`requestKeyboard(true)` drops them
+  in every other panel, as one window is key): with several displays a
+  letter typed into one panel's search left another holding them too
+  (CI's random sequences, Dec 2026;
+  `testTypingIntoASecondPanelTakesTheKeysFromTheFirst`).
+  Window tests on CI: a window that cannot become key skips locally and
+  fails on CI, but occlusion only skips locally; GitHub's runner reports
+  the Calendar test window not visible and scrolls it anyway.
   **Lost on Calendar** (reported Dec 2026): two causes, both fixed. Pages
   let go of the keyboard in `onDisappear` (Clipboard, Timer's meeting,
   Notes, the Calendar form), so ← → walking from them reached Calendar

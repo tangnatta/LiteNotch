@@ -492,6 +492,24 @@ final class ScenarioTests: XCTestCase {
         p.hoverChanged(false)
     }
 
+    /// CI, seed 1 step 129: a letter typed into a second panel's Clipboard
+    /// search took the keys while the first panel still held them.
+    func testTypingIntoASecondPanelTakesTheKeysFromTheFirst() throws {
+        h = try Harness(displays: 2)
+        let (a, b) = (h.panels[0], h.panels[1])
+        a.openByKeys()
+        b.open()
+        b.selectTab(.clipboard)
+        h.settle("both open, the first with the keys")
+        XCTAssertTrue(a.keyboardRequested)
+        XCTAssertTrue(b.pageKey(.type("a")))
+        h.settle("typed into the second")
+        XCTAssertTrue(b.keyboardRequested, "the search takes the keys")
+        XCTAssertFalse(a.keyboardRequested, "one panel holds the keyboard")
+        a.close()
+        b.close()
+    }
+
     /// Reported: after editing Home a stack took no swipe: the old copy of
     /// the stack left after the new one had said where it is.
     func testAStackStillSwipesAfterEditingHome() throws {

@@ -1310,6 +1310,15 @@ public final class PanelState: ObservableObject {
         if on { keptByKeys = false }
         guard keyboardRequested != on, on || (!keptByKeys && !heldByKeys) else { return }
         keyboardRequested = on
+        // One panel holds the keyboard, as one window is key: taking it here
+        // (a field, a typed search, the shortcut, a click) drops it elsewhere.
+        if on {
+            for other in app?.panels ?? [] where other !== self {
+                other.keptByKeys = false
+                other.heldByKeys = false
+                other.requestKeyboard(false)
+            }
+        }
         // Typing kept the panel open; if the pointer has left meanwhile,
         // no hover event will come to close it.
         if !on && !pointerInside { hoverChanged(false) }

@@ -651,6 +651,10 @@ scripts/         build-app.sh, bench.sh, coverage.sh
     new oldest days, which were near the start again, and read on by
     itself, older and older (seen as the pill animating after scrolling
     stopped, and 45–80 % CPU; the 16-week cap had hidden it).
+    Even so it sometimes read once too often on a busy Mac: for about
+    50 ms after days came above, the oldest were on screen before SwiftUI
+    put the list back. So it reads only where the days on screen match the
+    day `scrollPosition` holds (`top`, right all along; Dec 2026).
     The rule is `CalendarText.readFurther`, unit-tested;
     `testScrollingToTheTopReadsOnceAndTheListStaysPut` also scrolls the
     real tab with wheel events (SwiftUI ignores a clip-view scroll) and

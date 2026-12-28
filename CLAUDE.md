@@ -1885,7 +1885,8 @@ what was Settings › Day, first in the section: two sections overlapped,
   total on the right, 36 pt rows on one tile); only Homebrew's list is a
   page of its own (`MacPage.brew`, back chevron, Esc). Before, summary
   tiles filled the 220 pt and each list opened as a page. Fixture `utilities` turns every part on; its
-  readings in snapshots are `MacStore.sample()` and a stand-in audio
+  readings in snapshots are `MacStore.sample()` (`StandInMacProbe`: nothing
+  on this Mac is read, see Project site) and a stand-in audio
   system (`StandInAudio`); a `Menu` (the device pickers) draws as a
   placeholder there. Contents: the startup disk's free
   space, whether macOS has an update (`softwareupdate -l`, at most every
@@ -2435,6 +2436,30 @@ and then catches the glass still settling, so a GIF can come out several MB
 (once 6.6 MB against 0.34 MB); render again when one is over about 1.5 MB.
 Scenes for Wellness, Utilities (stand-in readings) and the Shelf were added
 then; Notes has none (it needs Apple Notes), nor do keyboard and swipes.
+**All media of the app come from the app's own views; only the surrounding
+frame is drawn** (the user's rule, Dec 2026). The README GIFs, the social
+card and the video show the panel, the notch, the tab bar, icons and cards
+only as the app renders them: live glass captured from a window
+(`WindowShot`, `CardShots`, appearance from the theme) or `ImageRenderer`
+where there is no glass, composited as-is. HTML, canvas and film.js may draw
+only what is not the app: background, wallpaper, headline and tagline,
+badges, captions, the MacBook frame and its camera housing.
+**Dark previews showed light glass** (reported Dec 2026): `WindowShot`'s
+window had no `appearance`, and glass reads the window's NSAppearance, not
+SwiftUI's colorScheme, so it followed the system's setting. The window now
+takes the theme as the panel does (`WindowShot.window`, tested in
+`PreviewDataTests`); System draws dark there. **Stand-in data only**: the
+Utilities scene once showed this Mac's own disk (58 of 494 GB), 25
+listening ports, Downloads and "Updates … Checking", because
+`MacStore.sample()` set stand-ins but kept the real probe, and the tab's
+`.task` refreshed from it while the window was captured. Every Utilities
+store in previews, snapshots, the card and the video now comes from
+`SnapshotRenderer.standInUtilities` (`StandInMacProbe`, `StandInAudio`,
+`StandInMixer`, `StandInEqualizer`), settled (each reading dated, so no
+"Checking"); `PreviewDataTests` checks that a forced refresh reads only
+those. Never give a preview path a real reader. A capture of the wrong
+size or none is asked again (a short frame once ended a GIF early, and one
+of 680 x 321 slipped in), and a frame still missing fails the render.
 An interactive demo
 (`demo.html`) was built and not published (Dec 2026): it did not work well
 enough. Checked in Chrome at 1512 px and in a 390 px frame; previews sit two to a row (three made the panel text unreadable), and on phones say they enlarge on tap.
@@ -2448,19 +2473,35 @@ video file from the repository inside a README. The skill
 the views are a patch applied in a throwaway worktree, not app code: shipping
 them would put marketing switches in the drawing path. The price is that the
 patch must be refreshed when those lines move. Full-quality files are not
-committed; each web copy adds about 8 MB to history.
+committed; each web copy adds about 8 MB to history. `run.mjs` lets the
+page load nothing but its own local server. **Not redone for 0.3.0-beta**
+(Dec 2026): the video still imitates the app in `film.js` (painted Liquid
+Glass over a blurred wallpaper, the notch's shape morphing between states,
+the equaliser bars, the water's wave, glass slabs under the carousel's
+cards), which the rule below forbids, so it stays the 0.2.13-beta video
+until those are replaced by captures. `VideoAssets.swift` already draws the
+new scene's layers (`eq`, `mixer`, `shelf`, from stand-ins); the planned
+film.js edits (that scene, idle figures 12 MB and 0.00 % CPU from the
+0.3.0-beta CI run) are not applied.
 
 **Social preview** (Dec 2026): `assets/social-preview.png`, the card GitHub
-shows for a shared link, is a still from the launch video's scene (`make.sh
+shows for a shared link, is drawn by the launch video's page (`make.sh
 <dir> layers`, then `card`; the project skill `.claude/skills/social-preview`
 has the steps and the rules). A flat CSS MacBook with CSS glass, then the
 video's painted glass, were tried first and looked unreal; now
 `CardShots.swift` captures the live view from an off-screen window, so macOS
 draws the glass. `CGWindowListCreateImage` captures an app's own window even
-past the edge of the displays; `ImageRenderer` never draws glass. The MacBook
-shows the notch closed and a monitor behind it the panel open, so a viewer
-sees both states; the displays are only 688 and 800 pt wide so that both stay
-readable. It shows Home, not an approval, so LiteNotch does not look like a
+past the edge of the displays; `ImageRenderer` never draws glass. Redrawn
+for 0.3.0-beta (Dec 2026): the first card set the open panel on a monitor
+behind a MacBook with the notch closed; the panel floated mid-screen with no
+notch, the Open and Closed labels sat on the pictures between two
+overlapping screens, and the MacBook's screen was mostly empty around a tiny
+notch. Now it is one MacBook screen (800 x 500 pt desktop, dark, Liquid
+Glass, a black camera housing drawn over it) with Home hanging from the
+notch, and under it the same desktop's closed notch enlarged; the captions
+sit on the card left of each picture. The frame is drawn flat in `cardText`
+(no 3D scene) from DESIGN.md's tokens (radius 14, border #48484a, text2,
+spacing 8 / 12 / 24). It shows Home, not an approval, so LiteNotch does not look like a
 tool for coding agents only, and has no memory or CPU figure and no list of
 agents, so it rarely needs redrawing.
 

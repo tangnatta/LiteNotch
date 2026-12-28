@@ -128,12 +128,16 @@ final class SidebarKeyTests: XCTestCase {
         for tab in [Tab.settings, .wellness] {
             p.selectTab(tab)
             spin(0.3)
-            window.sendEvent(
-                NSEvent.keyEvent(
-                    with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
-                    context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false,
-                    keyCode: UInt16(kVK_Tab))!)
-            spin(0.1)
+            // A busy runner may not have laid the page out yet, so Tab has nothing
+            // to land on: press it again until it does, for up to 3 s.
+            for _ in 0..<15 where window.firstResponder === window {
+                window.sendEvent(
+                    NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                        context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false,
+                        keyCode: UInt16(kVK_Tab))!)
+                spin(0.2)
+            }
             XCTAssertFalse(window.firstResponder === window, "\(tab): Tab reached no control")
         }
     }

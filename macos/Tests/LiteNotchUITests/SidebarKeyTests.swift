@@ -104,7 +104,10 @@ final class SidebarKeyTests: XCTestCase {
     /// The real window: Tab reaches the Settings sidebar and the cards of
     /// Wellness' overview (before, focus stayed on the panel itself).
     func testTabReachesSidebarsAndCards() throws {
-        let p = try panel("utilities")
+        // Wellness on, so its overview has cards (off, the tab is one Turn on
+        // pill, which Tab did not reach on CI's macOS).
+        let wellness = try fixture("wellness").wellness
+        let p = try panel("utilities") { $0.wellness = wellness }
         let window = NotchPanel(contentRect: NSRect(x: 200, y: 200, width: 760, height: 320))
         window.allowsKey = true
         window.attach(p)
@@ -131,7 +134,7 @@ final class SidebarKeyTests: XCTestCase {
                     context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false,
                     keyCode: UInt16(kVK_Tab))!)
             spin(0.1)
-            XCTAssertFalse(window.firstResponder === window, "\(tab): Tab reached a control")
+            XCTAssertFalse(window.firstResponder === window, "\(tab): Tab reached no control")
         }
     }
 }

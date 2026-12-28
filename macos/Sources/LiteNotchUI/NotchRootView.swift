@@ -64,7 +64,7 @@ public struct NotchRootView: View {
             // dark theme draws exactly what the default does.
             // With Liquid Glass chosen (and drawable) the open panel is glass and
             // the closed fill fades out under it. While an approval waits the
-            // glass gets a scrim (`NT.approvalScrim`: 90 % dark, opaque light),
+            // glass gets a scrim (`NT.approvalScrim`: 90 % dark, 92 % light),
             // so its text reads over any wallpaper (tested on white and black).
             // Without a camera housing the closed notch and the toast are glass
             // as well (`closedDrawsGlass`), in the closed scheme (dark glass

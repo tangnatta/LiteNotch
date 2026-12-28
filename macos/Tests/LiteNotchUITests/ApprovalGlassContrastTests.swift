@@ -13,6 +13,12 @@ final class ApprovalGlassContrastTests: XCTestCase {
         try XCTUnwrap(ColorMath.parse(try XCTUnwrap(ColorMath.hex(of: NSColor(c).in(dark: dark)))))
     }
 
+    /// Both schemes keep the glass: the scrim is see-through, light too.
+    func testTheScrimLeavesTheGlassSeeThroughInBothSchemes() {
+        XCTAssertEqual(NT.approvalScrim(dark: true), 0.9)
+        XCTAssertEqual(NT.approvalScrim(dark: false), 0.92)
+    }
+
     func testApprovalTextReadsOnScrimmedGlassOverAnyWallpaper() throws {
         defer { _ = NT.setAccent(AppearanceConfig.defaultAccent) }
         for hex in AccentPresets.all {

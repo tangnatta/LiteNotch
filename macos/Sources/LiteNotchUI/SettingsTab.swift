@@ -623,7 +623,8 @@ struct SettingsTab: View {
     @ViewBuilder private var notch: some View {
         NotchPriorityPane(
             config: $draft.notch, ring: $draft.agent.approvalRing,
-            island: draft.appearance.notchStyle == .island, hasNotch: model.hasNotch
+            island: draft.appearance.notchStyle == .island, hasNotch: model.hasNotch,
+            appearance: draft.appearance
         )
         .environment(\.dayIcons, draft.day.icons)
         .environment(\.dayMotion, draft.day.motion)

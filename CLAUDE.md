@@ -1007,15 +1007,32 @@ what was Settings › Day, first in the section: two sections overlapped,
   a Dark system drew dark glass. Checked in the running app on Sea's fork
   (macOS 27.2) with live renders of each look; snapshots never draw glass.
   While an approval or question is waiting, Glass stays glass with the
-  panel colour laid over it (`NT.approvalScrim`): 90 % in dark, opaque in
+  panel colour laid over it (`NT.approvalScrim`): 90 % in dark, 92 % in
   light (Dec 2026; it used to switch to Solid). `ApprovalGlassContrastTests`
   holds every text colour of those pages (text1–3, accent text for each
   preset, deny, warning) to 4.5:1 on the page, a control and a tile over a
   white and a black wallpaper in both schemes, not counting the glass. In
   light a black wallpaper put accent text on option rows at 3.7:1 under a
-  90 % scrim and 4.3:1 at 97 %, so light is opaque and keeps only the glass
-  edge. Checked with live-glass `WindowShot` renders of all four layouts;
-  not yet in the running app.
+  90 % scrim, so light was opaque at first; then the light accent text
+  (made to read on `NB.lightScrimmedControlRGB`, a control on the 92 %
+  scrim over black), warning (0.55, 0.31, 0 → 0.48, 0.27, 0) and deny
+  (0.66, 0.10, 0.08 → 0.62, 0.09, 0.07) were darkened. 92 % is the lowest
+  where `text3` on a control still reads (4.53:1; 4.46 at 90 %). Checked
+  with live-glass `WindowShot` renders of all four layouts; not yet in the
+  running app.
+- **Every component follows theme and material** (Dec 2026): the open
+  panel and everything on it (approvals and questions, popovers, the tour,
+  the Notes editor, Settings), the ⇧⌘V clipboard popup and the Settings ›
+  Notch preview take `appearance.theme` and `appearance.material` as the
+  panel does (`PanelFill`, `NB.tile`, the window's NSAppearance). The
+  preview once drew the closed notch black whatever the choice; it now
+  uses the same rule as the real one (`ThemeFollowTests`). Exceptions,
+  each on purpose: the closed notch, the toast and the level/peek HUD are
+  black and dark unless Closed notch is Match theme, and always beside a
+  hardware notch (the camera housing cannot change colour); the Shrink
+  strip stays solid (glass on 8 pt is only its edge); pictures with their
+  own colours (the office-hours sky, artwork) keep them. A new component
+  must follow both settings or be added to this list with its reason.
 - **Session activity and last reply** (Agents › Sessions, Dec 2026):
   a row opens the session's page (`PanelState.sessionPage`, back with
   the chevron, Esc or ←); its trailing `arrow.up.forward.app` button

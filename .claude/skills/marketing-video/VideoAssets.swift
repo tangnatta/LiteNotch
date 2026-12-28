@@ -51,13 +51,17 @@ public enum VideoAssets {
             return try CardShots.render(wall: wall, media: load("media"), out: out, now: base)
         }
         func add(_ name: String, _ vm: ViewModel, open: Bool = true, tab: Tab = .home, pane: AgentsPane = .sessions,
-                 timer: TimerPane = .focus, topic: WellnessTopic? = nil, notchless: Bool = false, now: Int? = nil) throws {
+                 timer: TimerPane = .focus, topic: WellnessTopic? = nil, notchless: Bool = false, now: Int? = nil,
+                 utility: UtilityPane? = nil, shelf: FileShelfStore? = nil) throws {
             let model = AppModel(bridge: MockBridge())
             if notchless {
                 model.primary.notch = NotchGeometry.fallbackSize; model.primary.hasNotch = false; model.primary.menuBarHeight = 24
             }
             model.setForSnapshot(vm, expanded: open, tab: tab, pane: pane, timerPane: timer)
             if let topic { model.primary.wellnessTopic = topic; model.primary.wellnessNumbers = true }
+            // Stand-ins only: no reading of this Mac's disk, ports, devices or apps.
+            if let utility { SnapshotRenderer.standInUtilities(model); model.primary.utilityPane = utility }
+            if let shelf { model.shelf = shelf }
             let r = ImageRenderer(content: root(model, vm, now: now ?? base, h: open || !vm.agents.pending.isEmpty ? 320 : 60, snapshot: true))
             r.scale = 4
             guard let cg = r.cgImage, let d = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) else { return }
@@ -78,6 +82,13 @@ public enum VideoAssets {
         try add("usage", media, tab: .agents, pane: .usage)
         try add("wellness", well, tab: .wellness)
         try add("wander", wander, tab: .wellness, topic: .wander)
+        // New in 0.3.0-beta: the equalizer's graph, the volume mixer, the Shelf.
+        let utilities = try load("utilities")
+        try add("eq", utilities, tab: .mac, utility: .eq)
+        try add("mixer", utilities, tab: .mac, utility: .mixer)
+        var shelfOn = media
+        shelfOn.settings.shelf.enabled = true
+        try add("shelf", shelfOn, tab: .shelf, shelf: .sample(count: 4, pick: 1))
         var a = ask
         try add("ask-claude", a, now: base)
         a.agents.pending[0].sessionId = "codex:c1"; a.agents.pending[0].project = "web"

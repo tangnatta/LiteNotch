@@ -118,6 +118,8 @@ private struct CalendarList: View {
             guard let t else { return }
             model.calendarTopDay = t
             if t != placedAt { scrolled = true }
+            // Days on screen that did not match it may now (`readFurther`).
+            moved { _ in }
         }
     }
 
@@ -261,7 +263,7 @@ private struct CalendarList: View {
         geometry.readWork?.cancel()
         guard scrolled, !snapshot, let w = model.calendarWindow, let r = vm.calendar.range,
             r.fromMs == w.fromMs, r.toMs == w.toMs,
-            let end = CalendarText.readFurther(onScreen, ids: days.map(\.id), lastFrom: geometry.readFrom)
+            let end = CalendarText.readFurther(onScreen, ids: days.map(\.id), lastFrom: geometry.readFrom, top: top)
         else { return }
         let geometry = geometry
         let work = DispatchWorkItem { [model] in
@@ -1192,8 +1194,18 @@ extension CalendarText {
     /// same first day on screen, so only the user scrolling on reads again.
     /// Without that, days arriving above kept reading, older and older,
     /// with nobody scrolling.
-    static func readFurther(_ onScreen: [Int], ids: [Int], lastFrom: Int?) -> ListEnd? {
+    ///
+    /// `top` is the day SwiftUI holds at the top. When days arrive above, a
+    /// slow Mac draws the new oldest ones for a frame or two before the list
+    /// is back in its place; `top` stays right meanwhile, so days on screen
+    /// away from it are not where the user scrolled to.
+    static func readFurther(_ onScreen: [Int], ids: [Int], lastFrom: Int?, top: Int?) -> ListEnd? {
         guard onScreen.first != lastFrom else { return nil }
+        if let top, let first = onScreen.first, let t = ids.firstIndex(of: top), let i = ids.firstIndex(of: first),
+            abs(t - i) > 2
+        {
+            return nil
+        }
         return nearEnd(onScreen, ids: ids)
     }
 

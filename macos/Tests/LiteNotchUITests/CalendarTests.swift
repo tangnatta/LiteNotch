@@ -732,9 +732,15 @@ final class CalendarTests: XCTestCase {
         XCTAssertEqual(CalendarText.nearEnd([], ids: ids), nil, "not laid out yet")
         // Never twice from the same first day: days arriving above once
         // kept the list near its start and it read on by itself.
-        XCTAssertEqual(CalendarText.readFurther([4, 5], ids: ids, lastFrom: nil), .start)
-        XCTAssertEqual(CalendarText.readFurther([4, 5], ids: ids, lastFrom: 4), nil, "read from here already")
-        XCTAssertEqual(CalendarText.readFurther([3, 4], ids: ids, lastFrom: 4), .start, "the user scrolled on")
+        XCTAssertEqual(CalendarText.readFurther([4, 5], ids: ids, lastFrom: nil, top: nil), .start)
+        XCTAssertEqual(CalendarText.readFurther([4, 5], ids: ids, lastFrom: 4, top: nil), nil, "read from here already")
+        XCTAssertEqual(CalendarText.readFurther([3, 4], ids: ids, lastFrom: 4, top: nil), .start, "the user scrolled on")
+        // Weeks came above: for a frame the oldest days showed while the
+        // list still stood on day 14. Nobody scrolled there.
+        let grown = Array(0..<56)
+        XCTAssertEqual(CalendarText.readFurther([0, 1, 2], ids: grown, lastFrom: 14, top: 14), nil)
+        XCTAssertEqual(CalendarText.readFurther([0, 1, 2], ids: grown, lastFrom: 14, top: 0), .start)
+        XCTAssertEqual(CalendarText.readFurther([3, 4], ids: grown, lastFrom: 14, top: 4), .start, "a day off is the same place")
         // The first read goes at once; only one right after another waits.
         XCTAssertEqual(CalendarText.readDelay(sinceLast: nil), 0)
         XCTAssertEqual(CalendarText.readDelay(sinceLast: 5), 0, "after a pause, at once")
@@ -864,7 +870,7 @@ final class CalendarTests: XCTestCase {
         let host = NSHostingView(rootView: CalendarTab(vm: try XCTUnwrap(model.view), model: p))
         window.contentView = host
         window.orderFront(nil)
-        defer { window.orderOut(nil) }
+        defer { Self.closeWindow(window) }
         spin(0.3)
         let opened = try XCTUnwrap(p.calendarWindow, "the tab reads a window of days")
         p.extendCalendar(back: true)
@@ -905,7 +911,7 @@ final class CalendarTests: XCTestCase {
         let host = NSHostingView(rootView: CalendarTab(vm: try XCTUnwrap(model.view), model: p))
         window.contentView = host
         window.orderFront(nil)
-        defer { window.orderOut(nil) }
+        defer { Self.closeWindow(window) }
         spin(0.3)
 
         // The window of days comes a moment later, past days with it.
@@ -930,6 +936,16 @@ final class CalendarTests: XCTestCase {
     }
 
     func testScrollingToTheTopReadsOnceAndTheListStaysPut() throws {
+        try scrollToTheTop(by: 400)
+    }
+
+    /// At the top in one go. On a slow Mac this one read on by itself most
+    /// often (`readFurther`, Dec 2026).
+    func testAFlingToTheTopStaysPutToo() throws {
+        try scrollToTheTop(by: 8000)
+    }
+
+    private func scrollToTheTop(by pixels: Int32) throws {
         let model = AppModel(bridge: MockBridge())
         var vm = try fixture("idle")
         vm.settings.calendar.enabled = true
@@ -947,7 +963,7 @@ final class CalendarTests: XCTestCase {
         let host = NSHostingView(rootView: CalendarTab(vm: try XCTUnwrap(model.view), model: p))
         window.contentView = host
         window.orderFront(nil)
-        defer { window.orderOut(nil) }
+        defer { Self.closeWindow(window) }
         // Every read is answered at once, an event on each day, like a
         // busy calendar; the tab is drawn again with each answer.
         editor.answer = { from, to in
@@ -961,6 +977,12 @@ final class CalendarTests: XCTestCase {
         }
         p.browseCalendar(nowMs: Date().ms)
         spin(0.5)
+        // A busy machine may take longer to lay the list out on today.
+        let today = CalendarText.dayStart(Date().ms)
+        func list() -> NSScrollView? {
+            Self.scrollViews(in: host).first { $0.documentView?.frame.height ?? 0 > 400 }
+        }
+        for _ in 0..<100 where list() == nil || p.calendarLit.first != today { spin(0.1) }
         // Occluded here (screen locked or asleep, a full-screen app over it), SwiftUI's
         // scroll view does not move on wheel events. CI's runner reports the window
         // not visible yet scrolls it, so there the test always runs.
@@ -972,24 +994,35 @@ final class CalendarTests: XCTestCase {
         // read that causes is held until then, so a slow machine (CI)
         // cannot still be scrolling when the older days arrive.
         editor.held = true
-        let scroll = try XCTUnwrap(Self.scrollViews(in: host).first { $0.documentView?.frame.height ?? 0 > 400 })
-        for _ in 0..<10 {
+        let scroll = try XCTUnwrap(list())
+        // Until it is there, not a number of times: a busy machine may not
+        // have laid the list out yet, and drops the first ones.
+        for _ in 0..<60 where p.calendarLit.first != today - 14 * day {
             let e = try XCTUnwrap(
-                CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 400, wheel2: 0, wheel3: 0))
+                CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: pixels, wheel2: 0, wheel3: 0))
             scroll.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: e)))
             spin(0.05)
         }
         spin(0.5)
-        let today = CalendarText.dayStart(Date().ms)
         XCTAssertEqual(p.calendarLit.first.map { ($0 - today) / day }, -14, "at the top of the first window")
         XCTAssertEqual(editor.reads - opened, 1, "reaching the top reads further, once")
         editor.release()
         spin(2)
+        // The old rows go before the new ones are drawn: none for a moment.
+        for _ in 0..<100 where p.calendarLit.isEmpty { spin(0.1) }
         // Where the day lands exactly is up to SwiftUI (a day either way);
         // it must not run to the new oldest days.
         let after = try XCTUnwrap(p.calendarLit.first.map { ($0 - today) / day })
         XCTAssertLessThanOrEqual(abs(after + 14), 1, "the day at the top stays there, the new days above it")
         XCTAssertEqual(editor.reads - opened, 1, "nothing more read with nobody scrolling")
+    }
+
+    /// Gone, not only hidden: a hidden window kept its hosted tab, still
+    /// scrolling and reading, and a later test's window lost Tab on CI.
+    private static func closeWindow(_ window: NSWindow) {
+        window.isReleasedWhenClosed = false
+        window.contentView = nil
+        window.close()
     }
 
     private static func scrollViews(in view: NSView) -> [NSScrollView] {

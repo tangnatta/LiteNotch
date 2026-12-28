@@ -961,12 +961,11 @@ final class CalendarTests: XCTestCase {
         }
         p.browseCalendar(nowMs: Date().ms)
         spin(0.5)
-        if !window.occlusionState.contains(.visible) {
-            // Occluded (screen locked or asleep, a full-screen app over it), SwiftUI's
-            // scroll view does not move on wheel events: the list stays on today.
-            let why = "the test window is not visible, so the list cannot scroll"
-            if ProcessInfo.processInfo.environment["CI"] != nil { return XCTFail(why) }
-            throw XCTSkip(why)
+        // Occluded here (screen locked or asleep, a full-screen app over it), SwiftUI's
+        // scroll view does not move on wheel events. CI's runner reports the window
+        // not visible yet scrolls it, so there the test always runs.
+        if ProcessInfo.processInfo.environment["CI"] == nil, !window.occlusionState.contains(.visible) {
+            throw XCTSkip("the test window is not visible, so the list cannot scroll")
         }
         let opened = editor.reads
         // The user scrolls to the very top and stops. The answer to the

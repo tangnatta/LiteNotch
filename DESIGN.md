@@ -45,6 +45,67 @@ Text: SF Pro only. Hierarchy from size, weight and text1/2/3; never capitals
 or letter spacing. Labels in sentence case. Strings from the view model go
 through `VText` / `Text(verbatim:)`.
 
+## Names
+
+Use these words in wireframes, requests, pull requests and code. Four
+layers, each built only from the ones above it:
+
+1. **Tokens**: colour, type, spacing (above).
+2. **Components**: what is shown or clicked. They fill the width they are
+   given and do not know which page they are on.
+3. **Containers and navigation**: where components sit.
+4. **Templates**: how containers fill a page (below).
+
+A layout change should touch layers 3 and 4 only. If it keeps needing changes
+inside a component, that component knows too much about its page.
+
+### Containers and navigation
+
+| Name | What | Use it for | In code |
+|---|---|---|---|
+| Tab bar | the pages, left of the notch, with the grid of more pages at its end | moving between pages. Not "menu bar": that is macOS's | `TabBar`, `MoreMenu` |
+| Utility group | the switches (keep awake and others), pin, Inbox, Settings, right of the notch | what is reached from any page and is not one of them. Not the Utilities page | `TabBar.right`, `pinButton` |
+| Sub-menu | two or three names at the top of a page | a page with a few sub-pages (Timer, Agents) | `SegmentedPill` with `PaneRail` |
+| Sidebar | a column of sections beside a pane | more sections than a sub-menu holds (Settings, Wellness, Utilities) | `SidebarRow`; Settings draws its own |
+| Tile grid | Home's 4 × 2 units, which the user arranges | glancing at several features. A tile may be a **stack** of kinds, flipped one at a time | `HomeTile`, `TileSize` |
+| Card L | `NPanel.leadCardWidth` wide, full height, usually one, on the left | the page's main thing (template 1's lead card) | `Card` |
+| Card M | half the width, half the height | one topic with a chart | `wide` in `WellnessTab` |
+| Card S | a quarter of the width, half the height | one topic with one number (Wellness, Utilities) | `wellnessCard`, `CardPress` |
+| Panel | rows of one group on one tile | settings, a utility's list | `panel` in `SettingsTab`, `MacPane.subpage` |
+| Popover, sheet | something laid over the page | a menu, the keys, a tour step | `MoreMenu`, `KeysSheet`, `TourCard` |
+
+A Home tile's sizes are named as in the app: Small (a quarter), Medium (half),
+Big (half, two rows) and Wide (one full row); in code `small`, `wide`, `big`,
+`strip`. So Card S is as big as a Small tile and Card M as a Medium one: a
+tile is a card the user can move. A card holds one subject. Several rows of
+the same kind are a list, not several cards.
+
+### Components
+
+What each looks like and when it is used is under Components to reuse.
+
+| Name | What it answers | In code |
+|---|---|---|
+| List, row | "which one?": things of one kind to scan or open; a row is one thing | `SessionListRow`, `HomeRow`, `LoadingRow`, `EmptyRowText`, `Hairline`, `Chevron`, `.rowHover()`, `.keySelected()` |
+| Form, setting row | "what should it be?": title, caption, control on the right; never for reading a value | `row`, `wideRow`, `toggle`, `stepper` in `SettingsTab` |
+| Button | "do it" | `TextPill`, `ConfirmPill` (asks twice), `IconButton`, `roundButton` (a page's main play or start), `BackButton` |
+| Choice | "which of these?" | `SegmentedPill`, `TextSwitch`, `NotchToggle` |
+| Input | "type or set it" | `SearchField`, `MiniStepper`, `DayHoursPicker` (two times), `EQGraph` (a curve), `ShelfDropZone` (files) |
+| Chart | "how has it been?": many values over time | `DayBars`, `WeekChart`, `WanderChart` |
+| Gauge | "how much now?": one value against its full amount, as a tank, a ring or a bar | `GaugeColumn`, `UsageGauge`, `CountdownRing`, `ProgressBar` |
+| Feedback | "what is going on?" | `StatusTag`, `ApprovalDot`, `CountBadge`, `Spinner`, `WarningText`, `EmptyState`, `OffState` |
+| Reading | long text to scroll | `ReplyView`, `HistoryView`, `LyricsPage` |
+| Structure | what holds the rest together | `SectionLabel`, `Hairline`, `NotchScroll` |
+
+A part of a page made of these needs no name of its own: the left of
+Agents › Usage is a Card L with bar gauges under section labels.
+
+### Notch surfaces
+
+Outside the open panel: **closed notch** (`ClosedActivityView`), **peek**
+(the same view, about 4 s), **banner** (`ToastView`), **decision sheet**
+(`ApprovalView`, `QuestionForm`; template 6).
+
 ## Panel templates
 
 Pick one; an eighth needs a reason.
@@ -79,8 +140,8 @@ value on hover and a dashed line at the usual. No data has no bar, zero a
 bar per 15 min, green, orange at 20 % and under; times away shaded 16 %,
 unknown time empty. A page passes a topic, never a colour. A takeaway is a
 `StatusTag` of at most 18 characters: green good news, blue an invitation,
-never red; in a list it is a 6 pt dot, green or amber. Green there is not
-Allow; it is never on a button.
+never red; in a list it is a 6 pt dot, green or amber. Green on a button
+means Allow, or sending an answer in the question form, and nothing else.
 
 `EQGraph` (`Equalizer.swift`, Dec 2026): ten points on a curve, ±12 dB, 112 pt
 tall, for any band editor. A `Canvas` redrawn only when the bands change (no
@@ -180,6 +241,20 @@ component, not to one screen.
   the panel is 646 (600, then 630).
 
 ## Not settled yet
+
+- Some names above still have more than one copy in the code, so a change to
+  one misses the other: the sidebar (`SidebarRow`, and Settings' own at
+  another height and fill), the card's surface (`Card`, `wellnessCard`,
+  `GaugeColumn`), the text field (Calendar, Meeting, Question beside
+  `SearchField`) and the week as bars (`DayBars`, `WeekChart`). Merge copies
+  before restyling one, unless they are meant to differ.
+- Lists do not line up yet: the hairline starts 6 pt right of the text in
+  Sessions, Inbox and Clipboard, Calendar's page is inset 4 pt, and Notes has
+  no hairline or chevron.
+- `NT.allowFill` is on two buttons that allow nothing (Settings › General,
+  Copy update command; Next in the question form).
+- Titles beside a `BackButton` are `title` in Calendar and Utilities,
+  `emphasis` in Notes, Clipboard and a session, `heading` in Home's editor.
 
 - The usage gauge's window mark ("5", "W") is 6.5 pt inside a 12 pt ring.
   At the 9 pt minimum the ring must be 16 pt, which no longer fits the

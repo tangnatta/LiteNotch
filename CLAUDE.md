@@ -2667,7 +2667,7 @@ command after changing the core.
   colour, spacing or radius outside `Theme.swift` and lets the Dec 2026
   leftovers only go down; asked for by the user for contributors). Before changing anything the user sees in the
   SwiftUI shell, read `DESIGN.md`: the tokens in `Theme.swift` (`NType`,
-  `NT`, `NGlyph`, `NSpace`, radii), the six panel templates and the
+  `NT`, `NGlyph`, `NSpace`, radii), the panel templates and the
   components to reuse. Never set a font, size, colour, spacing or radius by
   hand; if no token fits, add one in `Theme.swift` and to `DESIGN.md` in the
   same pull request, with the reason. Agents kept picking new fonts and
@@ -3039,6 +3039,12 @@ Other vendors' undocumented formats and endpoints (see How it works):
 
 ## Decisions and why
 
+- UI parts have one set of names (`DESIGN.md` › Names, Dec 2026), in four
+  layers: tokens, components, containers, templates. Reason: the base layout
+  will change more often, and a card mixed up with what is in it made every
+  layout change a change to the content too. Names follow Apple's (tab bar,
+  sidebar, gauge); "menu bar" is kept for macOS's own. Documentation only:
+  the duplicated views it lists are not merged yet.
 - Lyrics come from LRCLIB (Dec 2026, owner-approved): free, no key, synced
   LRC. The request goes through `/usr/bin/curl` like the update check, so
   no HTTP library is added; parsing is in the core so it is tested without

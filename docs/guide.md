@@ -117,6 +117,13 @@ litenotch hooks status
 litenotch hooks uninstall --agent codex
 ```
 
+### Sessions
+
+**Agents › Sessions** lists every session, waiting ones first. Click one for
+its page: what it last did, and for Claude Code the conversation so far with
+**Copy as Markdown** (your prompts and its replies; tool calls left out), to
+start a new session with the same context.
+
 ### Permission requests
 
 - **Allow** waits a moment after a request appears, so a click already on
@@ -158,12 +165,12 @@ never land in the inbox.
 
 | Heads-up | When | Where to set it |
 |---|---|---|
-| **Time left** | A focus session or countdown has 1, 3, 5 or 10 minutes left | Settings › Timer |
-| **New song** | The track changes | Settings › Music |
-| **A few words after a break** | A break ends (not when you skip it) | Settings › Timer |
-| **Still working?** | A break is running and you're using the keyboard or mouse | Settings › Timer |
-| **Eye break** (off by default) | Every few minutes at the screen | Settings › Day |
-| **Water** and **Stretch** (off by default) | A gauge falls below 20 %, and again when empty | Settings › Day |
+| **Time left** | A focus session or countdown has 1, 3, 5 or 10 minutes left | Settings › Timer & breaks |
+| **New song** | The track changes | Settings › Notch |
+| **A few words after a break** | A break ends (not when you skip it) | Settings › Timer & breaks |
+| **Still working?** | A break is running and you're using the keyboard or mouse | Settings › Timer & breaks |
+| **Eye break** (off by default) | Every few minutes at the screen | Settings › Timer & breaks |
+| **Water** and **Stretch** (off by default) | A gauge falls below 20 %, and again when empty | Settings › Timer & breaks |
 
 ### Water and stretch
 
@@ -187,9 +194,40 @@ the gauges stand still.
 
 ---
 
+### The Utilities tab
+
+Off by default: **Settings > Utilities > Show Utilities tab**. It has the speaker and
+microphone pickers, shows free disk
+space, whether macOS has an update, caches you can move to the Trash and the
+largest files in Downloads.
+
+**Homebrew updates** (under it, also off) lists what `brew outdated` reports
+and copies `brew upgrade` for you to run. LiteNotch never upgrades anything.
+
+**Battery health** (also off) shows the battery's maximum capacity, the same
+figure as System Settings, and its charge cycles.
+
+**Build folders** (also off): choose the folder your projects are in, and the
+tab lists the largest `node_modules`, Rust `target` and SwiftPM `.build`
+folders in it. **Show** opens one in Finder; **Move to Trash** (two clicks)
+moves it, unless an agent is working in that project.
+
+**Volume mixer**: the output, the microphone, and a slider (0–120 %) and
+mute per app; apps that are silent now sit behind **Show all**. Levels and
+mutes are kept per app. Each app also has an EQ menu: **Same as all apps**,
+**Off**, or a preset.
+
+**Equalizer**: **All apps** is Off or one preset. Built-ins (Flat, Bass
+boost, Vocal, Treble boost, Loudness) cannot change; drag one and **Save as
+new preset**. Your own presets can be renamed, duplicated and deleted.
+On the graph, ← → pick a point and ↑ ↓ move it 1 dB. **Match loudness**
+(on by default) lowers a preset to Flat's loudness; a limiter at −1 dBTP
+always runs after it. The mixer and the Equalizer need the audio recording
+permission the first time; nothing is recorded.
+
 ## 5. Appearance
 
-All in **Settings › General**. The defaults are the original look.
+All in **Settings › Look**. The defaults are the original look.
 
 | Setting | Choices |
 |---|---|
@@ -220,12 +258,13 @@ LiteNotch works without any permission. These optional features ask for one:
 | Keep awake with the lid closed | Your administrator password | Once each time LiteNotch starts. Turns itself off after 4, 8, 12 (default) or 24 hours with the lid closed or nobody at the Mac (**Settings › Keep awake › Lid mode ends after**). |
 | Clipboard shortcut | Accessibility | Only to paste for you. Without it, the item is copied. |
 | Notes | Control of Notes | Reads your notes; writes only what you edit, add or delete. |
-| Usage limits for Claude Code / Claude Desktop | Keychain access to that app's sign-in | Only after **Connect**. See the [README](../README.md#permissions-and-privacy). |
+| Volume mixer (per-app volume, mute, EQ) and Equalizer | Audio recording | Nothing is recorded; macOS's audio taps ask for this permission. |
+| Usage limits for Claude Code / Claude Desktop | Keychain access to that app's sign-in | Only after **Connect**. See the [README](../README.md#privacy). |
 
 ### What stays on your Mac
 
 Everything except the requests listed in the
-[README](../README.md#permissions-and-privacy). Clipboard history is kept in memory unless you turn on **Keep
+[README](../README.md#privacy). Clipboard history is kept in memory unless you turn on **Keep
 after restart**. **Settings › Privacy** shows how often each feature was
 used (counts only, never what you copy, play or type); nothing is sent.
 Wellness keeps 90 days of numbers; delete them in **Settings › Wellness**.

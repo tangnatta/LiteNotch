@@ -77,7 +77,7 @@ public struct SwipeTracker {
             guard max(ax, ay) >= Self.lockAfter else { return nil }
             // Sideways only when clearly sideways: a list scrolled down a
             // little askew must not change the tab. Up/down counts only
-            // over Home's big card, and on Wellness when it is steep.
+            // over a Home stack, and on Wellness when it is steep.
             axis = ax >= Self.sidewaysRatio * ay ? .horizontal : .vertical
         }
         let along = axis == .horizontal ? sum.width : sum.height
@@ -87,6 +87,17 @@ public struct SwipeTracker {
         return Step(
             axis: axis, forward: along < 0,
             steep: axis == .horizontal || abs(sum.height) >= Self.sidewaysRatio * abs(sum.width))
+    }
+
+    /// Whether the list under the fingers could still scroll back (up) or
+    /// forward (down) when they came down; a pane changes only past an end.
+    public struct Room: Equatable {
+        public var back = false
+        public var forward = false
+        public init(back: Bool = false, forward: Bool = false) {
+            self.back = back
+            self.forward = forward
+        }
     }
 
     public static func phase(of event: NSEvent) -> Phase {
@@ -100,46 +111,172 @@ public struct SwipeTracker {
 }
 
 extension PanelState {
-    /// Every tab in the bar's order, left to right, pages past the edge too.
+    /// Every tab in the bar's order, left to right: the pages in the bar,
+    /// then those in its "more" menu, then Inbox and Settings.
     public var swipeTabs: [Tab] {
-        TabBar.pages(view?.settings) + TabBar.right
+        let fits = TabBar.fits(hasNotch: hasNotch, island: layout.island)
+        return TabBar.left(view?.settings, fits: fits) + TabBar.more(view?.settings, fits: fits) + TabBar.right
     }
 
     /// A finished step from `SwipeTracker`: left/right anywhere in the open
     /// panel moves one tab, round from Settings to Home and back; up/down
-    /// that began over Home's big card moves one card page and stops at the
-    /// ends, and on Wellness changes its page. Nothing while an approval or the welcome is showing or a text
+    /// that began over a Home stack moves that stack one card and stops at
+    /// the ends, and on Wellness changes its page. Nothing while an approval is showing or a text
     /// field has the keyboard.
-    public func swiped(_ step: SwipeTracker.Step, from start: CGPoint?) {
-        guard expanded, !keyboardRequested, !welcome, view?.agents.pending.isEmpty ?? true else { return }
+    public func swiped(_ step: SwipeTracker.Step, from start: CGPoint?, room: SwipeTracker.Room = .init()) {
+        guard expanded, !typingInField, view?.agents.pending.isEmpty ?? true else { return }
         switch step.axis {
         case .horizontal:
             if tab == .calendar, let start, calendarStripFrame.contains(start) { return }
             let tabs = swipeTabs
             guard let i = tabs.firstIndex(of: tab) else { return }
             let j = (i + (step.forward ? 1 : -1) + tabs.count) % tabs.count
-            tabIconsHeld = false
             selectTab(tabs[j], forward: step.forward)
         case .vertical:
-            if tab == .wellness {
-                if step.steep { wellnessSwipe(forward: step.forward, from: start) }
+            if [.timer, .agents, .music, .mac, .wellness, .settings].contains(tab) {
+                if step.steep { paneSwipe(forward: step.forward, from: start, room: room) }
                 return
             }
-            guard tab == .home, let vm = view, let start, homeCardFrame.contains(start) else { return }
-            let pages = HomeCardPick.pages(vm)
-            let current = HomeCardPick.card(vm, nowMs: nowMs(Date(), offset: 0), held: homeCardHeld)
-            guard let i = pages.firstIndex(of: current) else { return }
-            let j = i + (step.forward ? 1 : -1)
-            guard pages.indices.contains(j) else { return }
-            showHomeCard(pages[j], from: current)
+            guard tab == .home, let vm = view, let start else { return }
+            if let (first, frame) = homeStackFrames.first(where: { $0.value.contains(start) }), frame != .null {
+                stepStack(first, forward: step.forward, vm)
+                return
+            }
         }
     }
 
-    /// Down opens All numbers, up comes back to Overview; over the list of
-    /// topics it only scrolls.
-    private func wellnessSwipe(forward: Bool, from start: CGPoint?) {
-        if wellnessNumbers, let start, wellnessSidebarFrame.contains(start) { return }
-        if forward != wellnessNumbers { showWellness(numbers: forward) }
+    /// A text field or the note editor has the keys. Keys taken by the
+    /// shortcut or a click alone leave swipes working (reported Dec 2026).
+    var typingInField: Bool {
+        keyboardRequested && fieldHasKeys()
+    }
+
+    /// One page of the stack whose first kind is `first`, stopping at the ends.
+    func stepStack(_ first: TileKind, forward: Bool, _ vm: ViewModel) {
+        guard let tile = vm.settings.home.tiles.first(where: { $0.kind == first }) else { return }
+        let pages = StackPick.pages(tile, shown: homeShown)
+        let now = NotchClock().ms()
+        guard let current = StackPick.pick(pages, auto: tile.auto, vm, nowMs: now, held: homeStackHeld[first]),
+            let i = pages.firstIndex(of: current), pages.indices.contains(i + (forward ? 1 : -1))
+        else { return }
+        showStack(first, pages[i + (forward ? 1 : -1)], forward: forward)
+    }
+
+    /// Keeps a stack on `kind` until the panel closes; slides like the big card.
+    public func showStack(_ first: TileKind, _ kind: TileKind, forward: Bool) {
+        let slide = { withAnimation(NMotion.base) { self.homeStackHeld[first] = kind } }
+        if forward == homeCardForward {
+            slide()
+        } else {
+            homeCardForward = forward
+            DispatchQueue.main.async(execute: slide)
+        }
+    }
+
+    /// Up/down on Timer, Agents, Music, Utilities, Wellness and Settings: one
+    /// pane per gesture, stopping at the ends. Over the dots it always turns;
+    /// elsewhere only once the list there cannot scroll that way (at its end,
+    /// or it fits). Over a sidebar it only scrolls the sidebar.
+    private func paneSwipe(forward: Bool, from start: CGPoint?, room: SwipeTracker.Room) {
+        let sidebar: CGRect =
+            switch tab {
+            case .mac: utilitySidebarFrame
+            case .wellness: wellnessSidebarFrame
+            case .settings: settingsSidebarFrame
+            default: .null
+            }
+        if let start, sidebar.contains(start) { return }
+        // Wellness and Settings have no dots; `paneFrame` is another tab's then.
+        let railed = tab != .wellness && tab != .settings
+        let overRail = railed && (start.map { PaneRail<TimerPane>.frame(paneFrame).contains($0) } ?? false)
+        if !overRail && (forward ? room.forward : room.back) { return }
+        stepSubPage(forward: forward)
+    }
+
+    /// ⌥↑ ⌥↓ from the panel's keys: the same step as a swipe, with no list to wait for.
+    public func pagePressed(_ d: Int) {
+        guard expanded, view?.agents.pending.isEmpty ?? true else { return }
+        stepSubPage(forward: d > 0)
+    }
+
+    /// The shown tab's next or previous sub-page (Timer's and Agents' panes, Music's Cover | Lyrics,
+    /// Utilities' panes, Wellness' Overview then each topic, Settings' sections), stopping at the
+    /// ends; the one place a swipe, ⌥↑ ⌥↓ and ↑ ↓ on a sidebar change sub-page. False when there is none.
+    @discardableResult
+    public func stepSubPage(forward: Bool) -> Bool {
+        switch tab {
+        case .timer:
+            guard let p = PaneRail<TimerPane>.step(TimerPane.allCases, timerPane, forward: forward) else { return false }
+            showPane(forward: forward) { self.timerPane = p }
+        case .agents:
+            guard !sessionDrilledIn, let p = PaneRail<AgentsPane>.step(AgentsPane.allCases, agentsPane, forward: forward)
+            else { return false }
+            showPane(forward: forward) { self.agentsPane = p }
+        case .music:
+            // Cover, then Lyrics; only while something plays (else there is one page).
+            guard view?.media != nil, forward != lyricsOpen else { return false }
+            showPane(forward: forward) { self.setLyrics(forward) }
+        case .mac:
+            let panes = utilityPanes
+            guard macPage == .main, view?.settings.mac.enabled == true,
+                let p = PaneRail<UtilityPane>.step(panes, UtilityPane.current(utilityPane, in: panes), forward: forward)
+            else { return false }
+            showPane(forward: forward) { self.utilityPane = p }
+        case .wellness:
+            // Overview, then each topic as the sidebar lists it.
+            let topics = wellnessTopics.isEmpty ? WellnessTopic.allCases : wellnessTopics
+            if !wellnessNumbers {
+                guard forward, let first = topics.first else { return false }
+                showWellness(numbers: true, topic: first)
+            } else if let t = PaneRail<WellnessTopic>.step(topics, wellnessTopic, forward: forward) {
+                showPane(forward: forward) { self.wellnessTopic = t }
+            } else {
+                guard !forward else { return false }
+                showWellness(numbers: false)
+            }
+        case .settings:
+            // Every section: a search, the only thing that hides some, holds the keyboard, so no swipe or key gets here.
+            guard let s = PaneRail<SettingsSection>.step(SettingsSection.allCases, settingsSection, forward: forward)
+            else { return false }
+            settingsFocus = nil
+            showPane(forward: forward) { self.settingsSection = s }
+        default:
+            return false
+        }
+        return true
+    }
+
+    /// The Utilities panes shown now (`UtilityPane.shown`).
+    var utilityPanes: [UtilityPane] {
+        UtilityPane.shown(
+            audio: app?.audio != nil, builds: view?.settings.mac.buildFolders == true, mixer: app?.mixer != nil,
+            eq: app?.equalizer != nil)
+    }
+
+    /// One session's page is open in Agents: it has no panes to switch.
+    var sessionDrilledIn: Bool {
+        agentsPane == .sessions && (view?.agents.sessions.contains { $0.id == sessionPage } ?? false)
+    }
+
+    /// A mixer row's Edit: Utilities › Equalizer on that preset, with a Back to the mixer.
+    @MainActor public func openEQ(preset id: String) {
+        guard utilityPanes.contains(.eq) else { return }
+        eqSelect(id)
+        let panes = utilityPanes
+        let from = UtilityPane.current(utilityPane, in: panes)
+        showPane(forward: (panes.firstIndex(of: .eq) ?? 0) > (panes.firstIndex(of: from) ?? 0)) { self.utilityPane = .eq }
+        eqFromMixer = true
+    }
+
+    /// Changes pane with a slide the way the swipe went, like `showStack`.
+    public func showPane(forward: Bool, _ change: @escaping () -> Void) {
+        let slide = { withAnimation(NMotion.fast, change) }
+        if forward == paneForward {
+            slide()
+        } else {
+            paneForward = forward
+            DispatchQueue.main.async(execute: slide)
+        }
     }
 
     /// Overview or All numbers, on `topic` when one was clicked.
@@ -149,38 +286,19 @@ extension PanelState {
             wellnessNumbers = numbers
         }
     }
-
-    /// Keeps Home's big card on `card` until the panel closes: a swipe, a
-    /// dot, or a button on the card. With `from` (a swipe or a dot) the
-    /// change slides: up to a later page, down to an earlier one.
-    public func showHomeCard(_ card: HomeCardShown, from current: HomeCardShown? = nil) {
-        guard homeCardHeld != card else { return }
-        guard let current, let vm = view else {
-            homeCardHeld = card
-            return
-        }
-        let pages = HomeCardPick.pages(vm)
-        let forward = (pages.firstIndex(of: card) ?? 0) > (pages.firstIndex(of: current) ?? 0)
-        let slide = { withAnimation(NMotion.base) { self.homeCardHeld = card } }
-        if forward == homeCardForward {
-            slide()
-        } else {
-            // The outgoing card leaves with the transition it was last drawn
-            // with, so the new direction must be drawn once before the change.
-            homeCardForward = forward
-            DispatchQueue.main.async(execute: slide)
-        }
-    }
 }
 
 /// The page dots, inside the card's right edge while there is more than
 /// one page, shown only while the pointer is over the card and for a
 /// moment after the page changes; otherwise they fade out.
-struct AutoHidingDots: ViewModifier {
-    let pages: [HomeCardShown]
-    let shown: HomeCardShown
-    let select: (HomeCardShown) -> Void
-    static let lingerSecs: TimeInterval = 1.5
+struct AutoHidingDots<Page: Hashable>: ViewModifier {
+    let pages: [Page]
+    let shown: Page
+    var name: (Page) -> String = { _ in "" }
+    let select: (Page) -> Void
+    /// From the content's right edge; negative puts the dots in the margin beside it.
+    var inset: CGFloat = NSpace.xs
+    static var lingerSecs: TimeInterval { 1.5 }
 
     @State private var hovering = false
     @State private var recent = false
@@ -192,10 +310,10 @@ struct AutoHidingDots: ViewModifier {
             .onHover { hovering = $0 }
             .overlay(alignment: .trailing) {
                 if pages.count > 1 {
-                    CardPageDots(pages: pages, shown: shown, select: select)
-                        .padding(.trailing, 1)
-                        .opacity(visible ? 1 : 0)
-                        .allowsHitTesting(visible)
+                    CardPageDots(pages: pages, shown: shown, name: name, select: select)
+                        .padding(.trailing, inset)
+                        // Faint, not gone: a stack is seen to be one (Dec 2026 review).
+                        .opacity(visible ? 1 : 0.35)
                         .animation(NMotion.base, value: visible)
                 }
             }
@@ -211,37 +329,79 @@ struct AutoHidingDots: ViewModifier {
     }
 }
 
-/// Dots down the right edge of Home's big card, one per page; the shown
+/// Dots down the right edge of a Home stack, one per card; the shown
 /// one is bright. A click shows that page.
-struct CardPageDots: View {
-    let pages: [HomeCardShown]
-    let shown: HomeCardShown
-    let select: (HomeCardShown) -> Void
+struct CardPageDots<Page: Hashable>: View {
+    let pages: [Page]
+    let shown: Page
+    let name: (Page) -> String
+    let select: (Page) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(pages, id: \.self) { page in
+            ForEach(Array(pages.enumerated()), id: \.element) { n, page in
                 Button {
                     select(page)
                 } label: {
                     Circle()
                         .fill(page == shown ? NT.text1 : NT.text3)
                         .frame(width: 4, height: 4)
-                        .frame(width: 10, height: 10)
+                        .frame(width: 16, height: 16)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Self.name(page))
+                .accessibilityLabel(Text(verbatim: "Page \(n + 1) of \(pages.count), \(name(page))"))
                 .accessibilityAddTraits(page == shown ? .isSelected : [])
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityAdjustableAction { dir in
+            guard let i = pages.firstIndex(of: shown) else { return }
+            let j = dir == .increment ? i + 1 : i - 1
+            if pages.indices.contains(j) { select(pages[j]) }
+        }
     }
 
-    static func name(_ page: HomeCardShown) -> String {
-        switch page {
-        case .day: return "Day progress"
-        case .body: return "Gauges"
-        case .media: return "Now playing"
-        }
+}
+
+/// The pane dots of Timer and Agents, down the right edge in the panel's
+/// side margin, so up/down is seen to switch panes (the pill above names
+/// them). `paneFrame` is where the pane is, for `PanelState.paneSwipe`.
+struct PaneRail<Pane: Hashable & CaseIterable>: ViewModifier where Pane.AllCases == [Pane] {
+    let shown: Pane
+    let name: (Pane) -> String
+    let model: PanelState
+    /// The panes there are now; Utilities leaves some out.
+    var pages: [Pane] = Pane.allCases
+    let select: (Pane) -> Void
+    /// The dots' column, in the margin right of the pane.
+    static func frame(_ pane: CGRect) -> CGRect {
+        pane == .null ? .null : CGRect(x: pane.maxX, y: pane.minY, width: NSpace.l, height: pane.height)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(AutoHidingDots(pages: pages, shown: shown, name: name, select: select, inset: -NSpace.l))
+            .onGeometryChange(for: CGRect.self) {
+                $0.frame(in: .global)
+            } action: {
+                model.paneFrame = $0
+            }
+    }
+}
+
+extension PaneRail {
+    /// The pane after (or before) `current`, nil at the ends.
+    static func step(_ panes: [Pane], _ current: Pane, forward: Bool) -> Pane? {
+        guard let i = panes.firstIndex(of: current) else { return nil }
+        let j = i + (forward ? 1 : -1)
+        return panes.indices.contains(j) ? panes[j] : nil
+    }
+}
+
+extension View {
+    /// The pane slide: from below for a later pane, a cross-fade with Reduce Motion.
+    func paneSlide(_ model: PanelState, reduceMotion: Bool) -> some View {
+        transition(reduceMotion ? .opacity : .push(from: model.paneForward ? .bottom : .top))
     }
 }

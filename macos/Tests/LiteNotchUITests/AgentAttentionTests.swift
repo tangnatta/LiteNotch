@@ -3,13 +3,6 @@ import XCTest
 
 @testable import LiteNotchUI
 
-private func fixture(_ name: String) throws -> ViewModel {
-    let url = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/\(name).json")
-    return try ViewModel.decode(Data(contentsOf: url))
-}
-
 private let terminal = "com.apple.Terminal"
 private let ghostty = "com.mitchellh.ghostty"
 
@@ -137,6 +130,48 @@ final class AgentAttentionTests: XCTestCase {
         o3.cameForward(terminal)
         XCTAssertEqual(asked3(), [])
         XCTAssertEqual(seen(bridge3), ["x"])
+    }
+
+    // MARK: Usage gauges follow the front tab
+
+    private func fronts(_ bridge: MockBridge) -> [String?] {
+        bridge.sentObjects.filter { $0["cmd"] as? String == "front_app" }.map { $0["tty"] as? String }
+    }
+
+    func testTheFrontTabsDeviceIsSentForTheGauges() throws {
+        let (model, bridge) = try make([session("a", .working, tty: "ttys001")], waiting: false)
+        let (o, asked) = observer(model, front: terminal, tty: .some("ttys001"))
+        o.askFrontTab(terminal)
+        XCTAssertEqual(asked(), [terminal])
+        XCTAssertEqual(fronts(bridge), ["ttys001"])
+    }
+
+    func testNothingIsSentWhenTheTabCannotBeToldOrIsNotWanted() throws {
+        let sessions = [session("a", .working, tty: "ttys001"), session("g", .working, app: ghostty, tty: "ttys004")]
+        // No answer, a malformed one, or the app no longer in front.
+        for (front, answer) in [(terminal, nil), (terminal, "ttys1; x"), ("com.other", "ttys001")] as [(String, String?)] {
+            let (model, bridge) = try make(sessions, waiting: false)
+            let (o, _) = observer(model, front: front, tty: .some(answer))
+            o.askFrontTab(terminal)
+            XCTAssertEqual(fronts(bridge), [], "\(front) \(answer ?? "nil")")
+        }
+        // A terminal that cannot be asked, or no live session with a device.
+        let (model, _) = try make(sessions + [session("e", .ended, tty: "ttys002")], waiting: false)
+        let (o, asked) = observer(model, front: ghostty, tty: .some("ttys004"))
+        o.askFrontTab(ghostty)
+        XCTAssertEqual(asked(), [])
+        XCTAssertFalse(AgentAttention.wantsFrontTab(terminal, in: nil))
+        XCTAssertFalse(
+            AgentAttention.wantsFrontTab(
+                terminal,
+                in: model.view.map { vm in
+                    var v = vm
+                    v.agents.sessions = [session("e", .ended, tty: "ttys002"), session("n", .working, tty: nil)]
+                    return v
+                }))
+        XCTAssertEqual(
+            ShellCommand.frontApp(bundleId: terminal, tty: "ttys001").encode(),
+            #"{"bundle_id":"com.apple.Terminal","cmd":"front_app","tty":"ttys001","window":null}"#)
     }
 
     func testNothingHappensWithoutADotOrForAnUnrelatedApp() throws {
@@ -299,5 +334,48 @@ final class AgentAttentionTests: XCTestCase {
             done.fulfill()
         }
         wait(for: [done], timeout: 2)
+    }
+
+    // MARK: Usage gauges follow the front VS Code window
+
+    func testTheFolderIsReadFromVSCodesWindowTitle() {
+        let p = ["LiteNotch", "api"]
+        XCTAssertEqual(EditorWindow.folder(in: "state.rs — LiteNotch — Visual Studio Code", projects: p), "LiteNotch")
+        XCTAssertEqual(EditorWindow.folder(in: "● state.rs — api — Visual Studio Code", projects: p), "api", "dirty")
+        XCTAssertEqual(EditorWindow.folder(in: "Welcome — Visual Studio Code", projects: p), "", "no folder open")
+        XCTAssertEqual(EditorWindow.folder(in: "api | main.rs", projects: p), "api", "custom title")
+        XCTAssertEqual(EditorWindow.folder(in: "LiteNotch-old — Code", projects: p), "", "not a prefix match")
+        XCTAssertEqual(EditorWindow.folder(in: "x", projects: [""]), "")
+        XCTAssertEqual(EditorWindow.folder(in: "state.rs — api [SSH: box] — Visual Studio Code", projects: p), "api", "remote")
+        XCTAssertEqual(
+            EditorWindow.folder(in: "state.rs — api [Dev Container: Rust] — Visual Studio Code", projects: p), "api", "container")
+        XCTAssertEqual(EditorWindow.folder(in: "state.rs — api (Workspace) — Visual Studio Code", projects: p), "api", "workspace")
+        XCTAssertEqual(
+            EditorWindow.folder(in: "● main.rs — my - app — Visual Studio Code", projects: ["app", "my - app"]), "my - app",
+            "a separator inside the name")
+    }
+
+    func testTheFrontVSCodeWindowsFolderIsSentAndNothingWithoutATitle() throws {
+        let code = "com.microsoft.VSCode"
+        let sessions = [session("LiteNotch", .working, app: code), session("api", .working, app: code)]
+        let windows: (MockBridge) -> [String?] = { b in
+            b.sentObjects.filter { $0["cmd"] as? String == "front_app" }.map { $0["window"] as? String }
+        }
+        for (title, sent) in [("a — api — Visual Studio Code", ["api"]), ("notes — Visual Studio Code", [""])] {
+            let (model, bridge) = try make(sessions, waiting: false)
+            let o = AgentAttentionObserver(
+                model: model, frontmost: { code }, frontTTY: { _, _ in XCTFail("not a terminal") },
+                frontTitle: { _ in title })
+            o.askFrontTab(code)
+            XCTAssertEqual(windows(bridge), sent, title)
+        }
+        // No Accessibility (no title), or no live session there: nothing sent.
+        let (model, bridge) = try make(sessions, waiting: false)
+        AgentAttentionObserver(model: model, frontmost: { code }, frontTTY: { _, _ in }, frontTitle: { _ in nil })
+            .askFrontTab(code)
+        let (model2, bridge2) = try make([session("api", .ended, app: code)], waiting: false)
+        AgentAttentionObserver(model: model2, frontmost: { code }, frontTTY: { _, _ in }, frontTitle: { _ in "api" })
+            .askFrontTab(code)
+        XCTAssertEqual(windows(bridge) + windows(bridge2), [])
     }
 }

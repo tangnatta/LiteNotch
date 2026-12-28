@@ -1,8 +1,8 @@
 import SwiftUI
 
 // Settings › Notch: which running activity the closed notch shows first,
-// which it shows beside it, and which it leaves to Home. The preview at the
-// top draws the real closed-notch view for a chosen situation, so what the
+// which it shows beside it, and which it leaves to Home. The preview at
+// the top draws the real closed-notch view for a chosen situation, so what the
 // user sets is what they will see.
 
 /// The rule the core applies (`Core::compact`), repeated here only so the
@@ -27,15 +27,24 @@ public enum NotchPriority {
     /// in the order, and the second if two places are on.
     public static func resolve(_ running: [ActivityKind], config: NotchConfig) -> (first: ActivityKind?, second: ActivityKind?) {
         let order = normalizedOrder(config.order)
-        let shown = order.filter { running.contains($0) && !config.hidden.contains($0) }
+        var shown = order.filter { running.contains($0) && !config.hidden.contains($0) }
+        // Both on share the microphone's place.
+        if shown.contains(.mic) { shown.removeAll { $0 == .camera } }
         return (shown.first, config.twoPlaces && shown.count > 1 ? shown[1] : nil)
     }
 
+    /// Whether the camera shares the microphone's place.
+    static func sharesMicPlace(_ running: [ActivityKind], config: NotchConfig) -> Bool {
+        [ActivityKind.mic, .camera].allSatisfy { running.contains($0) && !config.hidden.contains($0) }
+    }
+
     /// Every live activity once: the given order first, anything it lacks
-    /// after it at its default place. Mirrors `NotchConfig::normalized`.
+    /// after it, except a missing microphone or camera, which goes first.
+    /// Mirrors `NotchConfig::normalized`.
     public static func normalizedOrder(_ order: [ActivityKind]) -> [ActivityKind] {
         var out: [ActivityKind] = []
-        for kind in order + NotchConfig.liveOrder where NotchConfig.liveOrder.contains(kind) && !out.contains(kind) {
+        let privacy = [ActivityKind.mic, .camera].filter { !order.contains($0) }
+        for kind in privacy + order + NotchConfig.liveOrder where NotchConfig.liveOrder.contains(kind) && !out.contains(kind) {
             out.append(kind)
         }
         return out
@@ -51,6 +60,37 @@ public enum NotchPriority {
         return out
     }
 
+    /// Whether the closed notch shows `kind` when it runs. The microphone
+    /// and camera have one switch each: watching for them and showing them.
+    public static func isShown(_ kind: ActivityKind, config: NotchConfig) -> Bool {
+        let watched = kind == .mic ? config.micInUse : kind == .camera ? config.cameraInUse : true
+        return watched && !config.hidden.contains(kind)
+    }
+
+    /// The row's switch.
+    public static func setShown(_ kind: ActivityKind, _ on: Bool, config: inout NotchConfig) {
+        config.hidden.removeAll { $0 == kind }
+        switch kind {
+        case .mic: config.micInUse = on
+        case .camera: config.cameraInUse = on
+        default: if !on { config.hidden.append(kind) }
+        }
+    }
+
+    /// What "Reset" goes back to. Watching the microphone and camera is kept:
+    /// resetting an order must neither start nor silently stop it.
+    public static func reset(_ config: NotchConfig) -> NotchConfig {
+        var out = NotchConfig.default
+        out.micInUse = config.micInUse
+        out.cameraInUse = config.cameraInUse
+        return out
+    }
+
+    /// A situation's activities that can show at all under `config`.
+    private static func running(_ situation: Situation, config: NotchConfig) -> [ActivityKind] {
+        situation.running.filter { isShown($0, config: config) || config.hidden.contains($0) }
+    }
+
     public static func name(_ kind: ActivityKind) -> String {
         switch kind {
         case .meeting: return "Meeting agenda"
@@ -59,6 +99,8 @@ public enum NotchPriority {
         case .pomodoro: return "Focus session"
         case .media: return "Music"
         case .caffeine: return "Keep awake"
+        case .mic: return "Microphone in use"
+        case .camera: return "Camera in use"
         case .agent: return "Agent working"
         case .day: return "Day progress"
         case .body: return "Water, stretch and wander"
@@ -71,9 +113,11 @@ public enum NotchPriority {
         case .meeting: return "person.2.fill"
         case .calendar: return "calendar"
         case .timer: return "hourglass"
-        case .pomodoro: return "timer"
+        case .pomodoro: return ClosedActivityView.focusSymbol
         case .media: return "music.note"
         case .caffeine: return "cup.and.heat.waves.fill"
+        case .mic: return "mic.fill"
+        case .camera: return "video.fill"
         case .agent: return "terminal.fill"
         case .day: return "sun.max.fill"
         case .body: return "drop.fill"
@@ -93,6 +137,8 @@ public enum NotchPriority {
         case .pomodoro: return view("Focus", "9:59")
         case .media: return view("Weightless", "Marconi Union")
         case .caffeine: return view("Awake", "")
+        case .mic: return view("Microphone", "")
+        case .camera: return view("Camera", "")
         case .agent: return view("api", "working")
         case .day: return view("Day", "37%")
         case .body: return view("Water", "48%")
@@ -102,16 +148,31 @@ public enum NotchPriority {
 
     /// What the preview draws for a situation.
     public static func content(for situation: Situation, config: NotchConfig) -> ClosedContent {
-        let (first, second) = resolve(situation.running, config: config)
+        let running = running(situation, config: config)
+        let (first, second) = resolve(running, config: config)
+        let both = sharesMicPlace(running, config: config)
+        func shown(_ kind: ActivityKind) -> CompactView {
+            var view = sample(kind)
+            view.cameraToo = kind == .mic && both
+            return view
+        }
         return ClosedContent(
-            primary: first.map(sample), secondary: second.map(sample),
-            waiting: situation.waiting && config.waitingDot)
+            primary: first.map(shown), secondary: second.map(shown),
+            waiting: situation.waiting && config.waitingDot,
+            // Drawn only by the preview without a notch.
+            waitingCount: config.waitingCount ? 2 : 0)
     }
 
     /// One line saying what the preview shows and what it leaves out.
     public static func explanation(for situation: Situation, config: NotchConfig) -> String {
-        let (first, second) = resolve(situation.running, config: config)
-        let rest = situation.running.filter { $0 != first && $0 != second }.map(name)
+        let running = running(situation, config: config)
+        let (first, second) = resolve(running, config: config)
+        let both = sharesMicPlace(running, config: config)
+        let merged = both && (first == .mic || second == .mic)
+        let rest = running.filter { $0 != first && $0 != second && !(merged && $0 == .camera) }.map(Self.name)
+        func name(_ kind: ActivityKind) -> String {
+            kind == .mic && both ? "Microphone and camera" : Self.name(kind)
+        }
         var parts: [String] = []
         switch (first, second) {
         case (nil, _): parts.append("Nothing in the notch.")
@@ -127,6 +188,8 @@ public enum NotchPriority {
 /// The settings pane.
 struct NotchPriorityPane: View {
     @Binding var config: NotchConfig
+    /// The countdown ring round an approval's dot (`agent.approval_ring`).
+    @Binding var ring: Bool
     let island: Bool
     /// Whether this display has a camera housing.
     var hasNotch = true
@@ -134,8 +197,54 @@ struct NotchPriorityPane: View {
 
     private var order: [ActivityKind] { NotchPriority.normalizedOrder(config.order) }
 
+    /// Which of the four layouts the preview is drawn in.
+    static func layoutName(island: Bool, hasNotch: Bool) -> String {
+        "\(island ? "Island" : "Attached"), \(hasNotch ? "beside the camera notch" : "no camera notch")"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: NSpace.m) {
+            preview
+            header("Order")
+            HStack(alignment: .center, spacing: NSpace.m) {
+                Text(
+                    verbatim:
+                        "Highest running wins. The eye keeps one out of the notch; for the microphone and camera it also stops watching."
+                )
+                .nfont(.caption).foregroundStyle(NT.text3)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                TextPill(title: "Reset", tint: NT.text2, height: NControl.small) { config = NotchPriority.reset(config) }
+                    .help("Back to the order LiteNotch comes with")
+                    .disabled(config == NotchPriority.reset(config))
+                    .opacity(config == NotchPriority.reset(config) ? NT.disabledOpacity : 1)
+            }
+            VStack(spacing: NSpace.xxs) {
+                ForEach(Array(order.enumerated()), id: \.element) { index, kind in
+                    row(kind, index: index)
+                }
+            }
+            header("Beside it")
+            option("Show two at once", "The second activity sits beside the first.", $config.twoPlaces)
+            option(
+                "Dot when an agent is waiting", "Until you open the session or go to its terminal.",
+                $config.waitingDot)
+            option("Count the waiting agents", "Only on displays without a notch.", $config.waitingCount)
+            option("Countdown ring", "A ring round the approval dot drains as time runs out.", $ring)
+        }
+    }
+
+    /// The closed notch as this display and style draw it, for a chosen situation.
+    private var preview: some View {
+        VStack(alignment: .leading, spacing: NSpace.s) {
+            // Labelled: alone, three of five persona reviewers took the
+            // examples for a setting (Dec 2026).
+            HStack(spacing: NSpace.s) {
+                Text(verbatim: "Preview").nfont(.captionStrong).foregroundStyle(NT.text2)
+                Spacer(minLength: 4)
+                Text(verbatim: Self.layoutName(island: island, hasNotch: hasNotch))
+                    .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+            }
             NotchPreview(
                 content: NotchPriority.content(for: situation, config: config), island: island,
                 hasNotch: hasNotch)
@@ -151,29 +260,12 @@ struct NotchPriorityPane: View {
                 .nfont(.caption).foregroundStyle(NT.text2)
                 .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, minHeight: 26, alignment: .topLeading)
-            Hairline().padding(.vertical, NSpace.xxs)
-            option("Show two at once", "The second activity sits beside the first.", $config.twoPlaces)
-            option("Dot when an agent is waiting", "A small dot until you answer it or open the inbox.", $config.waitingDot)
-            Hairline().padding(.vertical, NSpace.xxs)
-            HStack {
-                VStack(alignment: .leading, spacing: NSpace.xxs) {
-                    Text(verbatim: "Order").nfont(.body).foregroundStyle(NT.text1)
-                    Text(verbatim: "The highest one running gets the notch. Switch one off to keep it on Home only.")
-                        .nfont(.caption).foregroundStyle(NT.text3)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 4)
-                TextPill(title: "Reset", tint: NT.text2, height: NControl.small) { config = .default }
-                    .help("Back to the order LiteNotch comes with")
-                    .disabled(config == .default)
-                    .opacity(config == .default ? NT.disabledOpacity : 1)
-            }
-            VStack(spacing: NSpace.xxs) {
-                ForEach(Array(order.enumerated()), id: \.element) { index, kind in
-                    row(kind, index: index)
-                }
-            }
         }
+    }
+
+    @ViewBuilder private func header(_ title: String) -> some View {
+        Hairline().padding(.vertical, NSpace.xxs)
+        SectionLabel(text: title)
     }
 
     private func option(_ title: String, _ caption: String, _ value: Binding<Bool>) -> some View {
@@ -190,12 +282,12 @@ struct NotchPriorityPane: View {
     }
 
     private func row(_ kind: ActivityKind, index: Int) -> some View {
-        let shown = !config.hidden.contains(kind)
+        let shown = NotchPriority.isShown(kind, config: config)
         let name = NotchPriority.name(kind)
         return HStack(spacing: NSpace.s) {
             Text(verbatim: "\(index + 1)").nfont(.caption).monospacedDigit().foregroundStyle(NT.text3)
                 .frame(width: 12, alignment: .trailing)
-            Image(systemName: NotchPriority.symbol(kind)).glyph(NGlyph.small)
+            SymbolIcon(name: NotchPriority.symbol(kind), size: NGlyph.small)
                 .foregroundStyle(shown ? NT.text1 : NT.text3).frame(width: 18)
             Text(verbatim: name).nfont(.body).foregroundStyle(shown ? NT.text1 : NT.text3).lineLimit(1)
             Spacer(minLength: 4)
@@ -205,14 +297,10 @@ struct NotchPriorityPane: View {
             arrow("chevron.down", "Move \(name) down", enabled: index < order.count - 1) {
                 config.order = NotchPriority.move(kind, by: 1, in: config.order)
             }
-            NotchToggle(
-                isOn: Binding(
-                    get: { shown },
-                    set: { on in
-                        config.hidden.removeAll { $0 == kind }
-                        if !on { config.hidden.append(kind) }
-                    }),
-                label: "Show \(name) in the notch")
+            IconButton(
+                symbol: shown ? "eye" : "eye.slash", label: shown ? "Hide \(name) from the notch" : "Show \(name) in the notch",
+                size: NGlyph.small, frame: NControl.small, help: shown ? "Shown in the notch" : "Kept out of the notch"
+            ) { NotchPriority.setShown(kind, !shown, config: &config) }
         }
         .padding(.leading, NSpace.xxs)
         .frame(height: 26)
@@ -222,14 +310,13 @@ struct NotchPriorityPane: View {
         Button(action: action) {
             Image(systemName: symbol).glyph(NGlyph.tiny, .bold)
                 .foregroundStyle(NT.text2)
-                .frame(width: 22, height: 22)
+                .frame(width: NControl.regular, height: NControl.regular)
                 .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
                 .contentShape(Rectangle())
                 .controlHover(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
         }
         .buttonStyle(.plain)
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : NT.disabledOpacity)
+        .dimmedWhenDisabled(!enabled)
         .help(label)
         .accessibilityLabel(Text(verbatim: label))
     }
@@ -274,8 +361,8 @@ struct NotchPreview: View {
                         content: content, notchWidth: layout.centerWidth, ear: 0,
                         wing: wings.left, rightWing: wings.right,
                         edgePadding: NotchGeometry.islandWingPadding,
-                        artworkSize: min(20, layout.capsuleHeight - 4),
-                        artworkInset: (layout.capsuleHeight - min(20, layout.capsuleHeight - 4)) / 2,
+                        artworkSize: layout.artworkSize,
+                        artworkInset: layout.artworkInset,
                         oneRow: layout.oneRow
                     )
                     .frame(width: width, height: layout.capsuleHeight)

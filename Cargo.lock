@@ -57,7 +57,7 @@ checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "litenotch"
-version = "0.2.13-beta"
+version = "0.3.0-beta"
 dependencies = [
  "libc",
  "litenotch-app",
@@ -69,8 +69,9 @@ dependencies = [
 
 [[package]]
 name = "litenotch-app"
-version = "0.2.13-beta"
+version = "0.3.0-beta"
 dependencies = [
+ "libc",
  "litenotch-core",
  "litenotch-files",
  "litenotch-platform",
@@ -80,7 +81,7 @@ dependencies = [
 
 [[package]]
 name = "litenotch-core"
-version = "0.2.13-beta"
+version = "0.3.0-beta"
 dependencies = [
  "serde",
  "serde_json",
@@ -88,7 +89,7 @@ dependencies = [
 
 [[package]]
 name = "litenotch-files"
-version = "0.2.13-beta"
+version = "0.3.0-beta"
 dependencies = [
  "litenotch-core",
  "serde_json",
@@ -96,9 +97,10 @@ dependencies = [
 
 [[package]]
 name = "litenotch-platform"
-version = "0.2.13-beta"
+version = "0.3.0-beta"
 dependencies = [
  "core-foundation",
+ "libc",
  "objc2",
  "objc2-foundation",
  "serde_json",

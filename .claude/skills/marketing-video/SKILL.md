@@ -80,6 +80,8 @@ cask has the version before the user posts the video.
   hooks (a `--video` switch, a clear panel for the glass shots, dry water tanks);
   put them back in a worktree and save `git diff` over the file. They stay out of the app
   on purpose: only the video needs them.
-- Liquid Glass is imitated in `film.js`: macOS draws the real one only in a live
-  window. Say so to the user.
+- Liquid Glass, the notch's morph, the equaliser bars and the water's wave are
+  still imitated in `film.js`. That breaks CLAUDE.md's rule that every picture
+  of the app is the app's own rendering: replace them with captures
+  (`WindowShot`) before the next render.
 - Never quit or relaunch the user's LiteNotch; nothing here needs it running.

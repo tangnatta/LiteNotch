@@ -78,9 +78,9 @@ public enum BodyMath {
         max(10, Double(g.spanMs) / 100 / 1000)
     }
 
-    /// "Drank 20m ago", "Drank just now", or "Not yet" before the first time.
-    public static func since(_ lastMs: Int?, nowMs: Int, verb: String) -> String {
-        guard let last = lastMs else { return "Not yet" }
+    /// "Drank 20m ago", "Drank just now", or `none` before the first time.
+    public static func since(_ lastMs: Int?, nowMs: Int, verb: String, none: String) -> String {
+        guard let last = lastMs else { return none }
         let mins = max(0, nowMs - last) / 60_000
         if mins < 1 { return "\(verb) just now" }
         if mins < 60 { return "\(verb) \(mins)m ago" }
@@ -110,6 +110,7 @@ enum BodyKind {
     /// The closed notch's filled symbol.
     var closedSymbol: String { self == .water ? "drop.fill" : symbol }
     var verb: String { self == .water ? "Drank" : "Stretched" }
+    var none: String { self == .water ? "No cup yet" : "No stretch yet" }
     var button: String { self == .water ? "Drank" : "Stretch" }
     /// Wander has none: only time away fills it.
     var command: ShellCommand? {
@@ -164,13 +165,38 @@ struct BodyCard: View {
     }
 }
 
+/// Home's small and medium water and stretch tiles (`body`, `water`,
+/// `stretch`): the same tanks as `BodyCard`, a reading and a button each.
+struct BodyTile: View {
+    let gauges: BodyView
+    /// The tanks to draw: water and stretch for `body`, one for the others.
+    let kinds: [BodyKind]
+    let size: TileSize
+    let send: (ShellCommand) -> Void
+
+    var body: some View {
+        let all: [(BodyKind, GaugeView?)] = [(.water, gauges.water), (.stretch, gauges.stretch), (.wander, gauges.wander)]
+        let shown = all.compactMap { k, g in g.map { (k, $0) } }.filter { kinds.contains($0.0) }.prefix(2)
+        HStack(spacing: NSpace.xs) {
+            ForEach(Array(shown), id: \.0.title) { kind, gauge in
+                GaugeColumn(kind: kind, gauge: gauge, wide: false, compact: true, roomy: size != .small || shown.count == 1, send: send)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 private struct GaugeColumn: View {
     let kind: BodyKind
     let gauge: GaugeView
     let wide: Bool
+    /// A small or medium tile's tank: the reading and a round button.
+    var compact = false
+    /// Room for the title and the "Drank 20m ago" line.
+    var roomy = true
     let send: (ShellCommand) -> Void
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var motion = ReduceMotion.shared
     @State private var floats: [FloatingLabel] = []
     /// Stretch taps in a row, for "+2", "+3" …
     @State private var combo = 0
@@ -178,56 +204,16 @@ private struct GaugeColumn: View {
 
     var body: some View {
         ZStack {
-            Liquid(gauge: gauge, color: kind.color, scheme: scheme, animated: !reduceMotion)
+            Liquid(gauge: gauge, color: kind.color, scheme: scheme, animated: !motion.on)
             EverySecond(interval: BodyMath.redrawSecs(gauge)) { now in
-                VStack(spacing: wide ? 6 : 4) {
-                    Spacer(minLength: 0)
-                    HStack(spacing: NSpace.xs) {
-                        if kind == .wander {
-                            WanderBulb(level: BodyMath.level(gauge, nowMs: now), size: NGlyph.small, weight: .medium)
-                        } else {
-                            Image(systemName: kind.symbol).glyph(NGlyph.small, .medium)
-                        }
-                        Text(verbatim: kind.title).nfont(.caption)
-                    }
-                    .foregroundStyle(NT.text2)
-                    let p = BodyMath.percent(gauge, nowMs: now)
-                    (Text(verbatim: "\(p)").font((wide ? NType.hero : .heroSmall).font)
-                        + Text(verbatim: "%").font((wide ? NType.heroUnit : .heroSmallUnit).font))
-                        .foregroundStyle(NT.text1).lineLimit(1).minimumScaleFactor(0.6)
-                        .accessibilityLabel(Text(verbatim: "\(kind.title) \(p)%"))
-                    Text(
-                        verbatim: kind == .wander
-                            ? "Fills while you\u{2019}re away" : BodyMath.since(gauge.lastMs, nowMs: now, verb: kind.verb)
-                    )
-                    .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.8)
-                    Spacer(minLength: 0)
-                    // The button sits at the bottom, the reading centred above it.
-                    if let command = kind.command {
-                        TextPill(title: kind.button, tint: NT.text1, background: NT.fillHi, height: NControl.small) { send(command) }
-                            // "+1 cup" rises from the button, past the number.
-                            .overlay {
-                                ForEach(floats) { f in
-                                    FloatingText(label: f, reduceMotion: reduceMotion, color: kind.floatColor(dark: scheme == .dark)) {
-                                        floats.removeAll { $0.id == f.id }
-                                    }
-                                }
-                            }
-                    } else {
-                        // Wander's tank keeps its reading where the others' is.
-                        Color.clear.frame(height: NControl.small)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, NSpace.s)
-                .padding(.bottom, NSpace.m)
+                if compact { compactReading(now) } else { reading(now) }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
-        .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+        .clipShape(squircle(NB.radiusTile))
+        .tileBackground(squircle(NB.radiusTile))
         // A click anywhere on the tank counts like its button: a near miss
         // used to open Settings instead.
-        .contentShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+        .contentShape(squircle(NB.radiusTile))
         .onTapGesture { if let command = kind.command { send(command) } }
         .onChange(of: gauge.lastMs) { _, _ in
             guard let label = gauge.lastLabel else { return }
@@ -240,6 +226,88 @@ private struct GaugeColumn: View {
             floats.append(FloatingLabel(text: text))
         }
     }
+
+    /// Icon and button on top, the percent and the last time below.
+    private func compactReading(_ now: Int) -> some View {
+        let p = BodyMath.percent(gauge, nowMs: now)
+        return VStack(alignment: .leading, spacing: NSpace.xxs) {
+            HStack(spacing: NSpace.xs) {
+                Image(systemName: kind.symbol).glyph(NGlyph.small, .medium).foregroundStyle(NT.text2)
+                if roomy { Text(verbatim: kind.title).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1) }
+                Spacer(minLength: 0)
+                if let command = kind.command {
+                    IconButton(symbol: "plus", label: kind.button, size: NGlyph.small, tint: NT.text1, frame: NControl.small) {
+                        send(command)
+                    }
+                    .background(NT.fillHi, in: Circle())
+                    .overlay {
+                        ForEach(floats) { f in
+                            FloatingText(label: f, color: kind.floatColor(dark: scheme == .dark)) {
+                                floats.removeAll { $0.id == f.id }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            (Text(verbatim: "\(p)").font(NType.heroSmall.font) + Text(verbatim: "%").font(NType.heroSmallUnit.font))
+                .foregroundStyle(NT.text1).lineLimit(1).minimumScaleFactor(0.6)
+                .accessibilityLabel(Text(verbatim: "\(kind.title) \(p)%"))
+            if roomy {
+                Text(
+                    verbatim: kind == .wander
+                        ? "Fills while you\u{2019}re away" : BodyMath.since(gauge.lastMs, nowMs: now, verb: kind.verb, none: kind.none)
+                )
+                .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .padding(NSpace.s)
+    }
+
+    private func reading(_ now: Int) -> some View {
+        VStack(spacing: wide ? 6 : 4) {
+            Spacer(minLength: 0)
+            HStack(spacing: NSpace.xs) {
+                if kind == .wander {
+                    WanderBulb(level: BodyMath.level(gauge, nowMs: now), size: NGlyph.small, weight: .medium)
+                } else {
+                    Image(systemName: kind.symbol).glyph(NGlyph.small, .medium)
+                }
+                Text(verbatim: kind.title).nfont(.caption)
+            }
+            .foregroundStyle(NT.text2)
+            let p = BodyMath.percent(gauge, nowMs: now)
+            (Text(verbatim: "\(p)").font((wide ? NType.hero : .heroSmall).font)
+                + Text(verbatim: "%").font((wide ? NType.heroUnit : .heroSmallUnit).font))
+                .foregroundStyle(NT.text1).lineLimit(1).minimumScaleFactor(0.6)
+                .accessibilityLabel(Text(verbatim: "\(kind.title) \(p)%"))
+            Text(
+                verbatim: kind == .wander
+                    ? "Fills while you\u{2019}re away" : BodyMath.since(gauge.lastMs, nowMs: now, verb: kind.verb, none: kind.none)
+            )
+            .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+            // The button sits at the bottom, the reading centred above it.
+            if let command = kind.command {
+                TextPill(title: kind.button, tint: NT.text1, background: NT.fillHi, height: NControl.small) { send(command) }
+                    // "+1 cup" rises from the button, past the number.
+                    .overlay {
+                        ForEach(floats) { f in
+                            FloatingText(label: f, color: kind.floatColor(dark: scheme == .dark)) {
+                                floats.removeAll { $0.id == f.id }
+                            }
+                        }
+                    }
+            } else {
+                // Wander's tank keeps its reading where the others' is.
+                Color.clear.frame(height: NControl.small)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, NSpace.s)
+        .padding(.bottom, NSpace.m)
+    }
 }
 
 struct FloatingLabel: Identifiable, Equatable {
@@ -250,7 +318,6 @@ struct FloatingLabel: Identifiable, Equatable {
 /// "+1 cup" rising from the button and fading, once.
 private struct FloatingText: View {
     let label: FloatingLabel
-    let reduceMotion: Bool
     let color: Color
     let done: () -> Void
     @State private var up = false
@@ -264,8 +331,8 @@ private struct FloatingText: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .onAppear {
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 1.1)) { up = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: done)
+                withAnimation(NMotion.float) { up = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + NMotion.floatSecs + 0.1, execute: done)
             }
     }
 }
@@ -281,10 +348,10 @@ private struct Liquid: View {
     let scheme: ColorScheme
     let animated: Bool
     @Environment(\.isSnapshot) private var snapshot
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
 
     var body: some View {
-        let now = nowMs(Date(), offset: offset)
+        let now = clock.ms()
         let fill = Color(nsColor: color).opacity(LiquidNSView.alpha)
         if snapshot {
             GeometryReader { geo in
@@ -325,9 +392,6 @@ final class LiquidNSView: NSView {
     /// One wave length, so the wave slides seamlessly by this much.
     private static let waveLength: CGFloat = 40
     private static let waveSecs: CFTimeInterval = 3.2
-    /// How long the water takes to rise after a tap.
-    static let riseSecs: CFTimeInterval = 0.6
-
     /// Body and wave move together.
     let water = CALayer()
     /// Holds the water; only the rise after a tap moves it, so the rise and
@@ -360,7 +424,7 @@ final class LiquidNSView: NSView {
         // The card's `clipShape` does not reach a hosted NSView: clip here,
         // with the card's corners, or low water shows below the card.
         clipsToBounds = true
-        layer?.cornerRadius = NT.radiusContainer
+        layer?.cornerRadius = NB.radiusTile
         layer?.cornerCurve = .continuous
         // Opaque colour in body and wave, transparency once on their
         // parent: two translucent layers overlapping drew a dark line.
@@ -494,7 +558,7 @@ final class LiquidNSView: NSView {
             let up = CABasicAnimation(keyPath: "transform.translation.y")
             up.fromValue = from - drop(level)
             up.toValue = 0
-            up.duration = Self.riseSecs
+            up.duration = NMotion.riseSecs
             up.timingFunction = CAMediaTimingFunction(name: .easeOut)
             lift.add(up, forKey: "rise")
         }
@@ -528,13 +592,12 @@ extension BodyMath {
 /// One entry each time a gauge's whole percent goes down.
 struct BodySchedule: TimelineSchedule {
     let gauge: GaugeView
-    let offsetMs: Int
 
     func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnySequence<Date> {
-        let (g, off) = (gauge, offsetMs)
+        let g = gauge
         return AnySequence(
             sequence(first: startDate) { date in
-                let now = nowMs(date, offset: off)
+                let now = NotchClock().ms(date)
                 guard let next = BodyMath.nextPercentMs(g, nowMs: now) else { return nil }
                 return date.addingTimeInterval(Double(max(next - now, 1)) / 1000)
             })
@@ -547,16 +610,16 @@ private struct BodyReading<Content: View>: View {
     let compact: CompactView
     @ViewBuilder var content: (_ gauge: GaugeView, _ nowMs: Int) -> Content
     @Environment(\.isSnapshot) private var snapshot
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
 
     var body: some View {
         let g = BodyMath.gauge(compact)
         if snapshot || g.emptyAtMs == nil {
-            content(g, nowMs(Date(), offset: offset))
+            content(g, clock.ms())
         } else {
-            TimelineView(BodySchedule(gauge: g, offsetMs: offset)) { _ in
+            TimelineView(BodySchedule(gauge: g)) { _ in
                 // The clock, not the entry's date (see `DayPercent`).
-                content(g, nowMs(Date(), offset: offset))
+                content(g, clock.ms())
             }
         }
     }
@@ -586,7 +649,7 @@ struct BodyIcon: View {
                     WanderBulb(level: BodyMath.level(g, nowMs: now), size: NGlyph.wing)
                 }
             } else {
-                Image(systemName: kind.closedSymbol).font(.system(size: NGlyph.wing, weight: .semibold))
+                Image(systemName: kind.closedSymbol).glyph(NGlyph.wing)
             }
         }
         .foregroundStyle(Color(nsColor: kind.color))

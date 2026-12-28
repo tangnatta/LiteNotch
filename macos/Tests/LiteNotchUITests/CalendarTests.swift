@@ -4,13 +4,6 @@ import XCTest
 
 @testable import LiteNotchUI
 
-private func fixture(_ name: String) throws -> ViewModel {
-    let url = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/\(name).json")
-    return try ViewModel.decode(Data(contentsOf: url))
-}
-
 /// A calendar store that answers at once with whatever the test put in it.
 private final class FakeCalendar: CalendarSource {
     var access: CalendarAccess
@@ -332,14 +325,16 @@ final class CalendarTests: XCTestCase {
         XCTAssertTrue(d.notes.contains("\n"))
     }
 
-    func testTheCalendarAndNotesTabsAreInTheBarOnlyWhileOn() throws {
+    func testTheCalendarAndNotesPagesAreInTheBarOnlyWhileOn() throws {
         var s = try fixture("idle").settings
-        XCTAssertEqual(TabBar.pages(nil), TabBar.pages(s))
-        XCTAssertEqual(TabBar.pages(s).last, .agents)
+        XCTAssertEqual(TabBar.pages(nil), [.home, .music, .timer, .clipboard, .agents])
+        XCTAssertEqual(TabBar.pages(s), [.home, .music, .timer, .clipboard, .agents])
         s.calendar.enabled = true
-        XCTAssertEqual(TabBar.pages(s).last, .calendar)
         s.notes.enabled = true
-        XCTAssertEqual(TabBar.pages(s).suffix(2), [.calendar, .notes])
+        XCTAssertEqual(TabBar.pages(s), [.home, .music, .timer, .clipboard, .agents, .calendar, .notes])
+        XCTAssertEqual(TabBar.left(s, fits: 5), [.home, .music, .timer, .clipboard, .agents])
+        XCTAssertEqual(TabBar.more(s, fits: 5), [.calendar, .notes], "beside a notch the rest go under the grid")
+        XCTAssertEqual(TabBar.more(s, fits: 8), [])
     }
 
     func testOpeningAnEventSendsItsDetailBoundedAndClosingSaysSo() throws {
@@ -966,6 +961,12 @@ final class CalendarTests: XCTestCase {
         }
         p.browseCalendar(nowMs: Date().ms)
         spin(0.5)
+        // Occluded here (screen locked or asleep, a full-screen app over it), SwiftUI's
+        // scroll view does not move on wheel events. CI's runner reports the window
+        // not visible yet scrolls it, so there the test always runs.
+        if ProcessInfo.processInfo.environment["CI"] == nil, !window.occlusionState.contains(.visible) {
+            throw XCTSkip("the test window is not visible, so the list cannot scroll")
+        }
         let opened = editor.reads
         // The user scrolls to the very top and stops. The answer to the
         // read that causes is held until then, so a slow machine (CI)

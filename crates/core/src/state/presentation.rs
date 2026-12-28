@@ -42,6 +42,22 @@ pub struct PeekConfig {
     /// break (`BREAK_CHECK_*`): twice as a peek, then as a banner that offers
     /// to skip the break.
     pub still_working: bool,
+    /// A peek when the charger goes in or out, and at 20 % and 10 % left
+    /// on battery. Off by default.
+    pub battery: bool,
+    /// A peek naming the new speaker when the output device changes
+    /// (AirPods connect). Off by default.
+    pub sound_output: bool,
+    /// A peek when macOS reports the Mac running warm or hot. Off by
+    /// default.
+    pub thermal: bool,
+    /// Skip the eye break, gauge peeks, the line after a break and the
+    /// still-working check while a calendar event is on. Off by default.
+    pub quiet_in_meetings: bool,
+    /// Volume and brightness keys show their level in the notch instead
+    /// of macOS's own overlay (`PeekKind::Level`). Off by default: the
+    /// shell needs the Accessibility permission to take the keys.
+    pub level_hud: bool,
 }
 
 impl Default for PeekConfig {
@@ -53,6 +69,11 @@ impl Default for PeekConfig {
             move_mins: 0,
             break_quote: true,
             still_working: true,
+            battery: false,
+            sound_output: false,
+            thermal: false,
+            quiet_in_meetings: false,
+            level_hud: false,
         }
     }
 }
@@ -84,6 +105,34 @@ pub enum PeekKind {
     /// The user is still at the keyboard during a break
     /// (`ActivityKind::Nudge`).
     StillWorking,
+    /// The charger went in or out, or the battery is low
+    /// (`ActivityKind::Nudge`, `text` says which).
+    Battery,
+    /// The output device changed; the line is its name.
+    Sound,
+    /// The Mac got warm or hot (`ActivityKind::Nudge`, `text` says which).
+    Thermal,
+    /// Volume or brightness changed (`ActivityKind::Nudge`; `title` is
+    /// Volume, Muted or Brightness, `value` the level as `48%`).
+    Level,
+}
+
+/// What a level peek is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LevelKind {
+    Volume,
+    Brightness,
+}
+
+/// macOS's thermal state, coolest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThermalLevel {
+    Nominal,
+    Fair,
+    Serious,
+    Critical,
 }
 
 impl PeekKind {
@@ -91,14 +140,21 @@ impl PeekKind {
     fn is_nudge(self) -> bool {
         matches!(
             self,
-            PeekKind::EyeBreak | PeekKind::Move | PeekKind::Quote | PeekKind::StillWorking
+            PeekKind::EyeBreak
+                | PeekKind::Move
+                | PeekKind::Quote
+                | PeekKind::StillWorking
+                | PeekKind::Battery
+                | PeekKind::Sound
+                | PeekKind::Thermal
         )
     }
 
     fn duration_ms(self) -> u64 {
         match self {
             PeekKind::EyeBreak => EYE_MS,
-            PeekKind::Move | PeekKind::Quote | PeekKind::StillWorking => NUDGE_MS,
+            PeekKind::Level => LEVEL_MS,
+            kind if kind.is_nudge() => NUDGE_MS,
             _ => PEEK_MS,
         }
     }
@@ -108,6 +164,9 @@ impl PeekKind {
 pub const PEEK_MS: u64 = 4_000;
 /// How long a nudge with a line stays: it scrolls through a narrow wing.
 pub const NUDGE_MS: u64 = 8_000;
+/// How long the volume or brightness level stays after its last change,
+/// about as long as macOS's own overlay.
+pub const LEVEL_MS: u64 = 1_500;
 /// How long the eye break stays: a glance, since it comes every few minutes.
 pub const EYE_MS: u64 = 3_000;
 /// A mark seen this much later than it fell was slept through (the runtime
@@ -121,6 +180,14 @@ const EYE_BREAK_TITLE: &str = "Eye break";
 /// The eye break's word, one per break (picked from the minute).
 pub const EYE_LINES: [&str; 3] = ["Blink", "Relax", "Look away"];
 const QUOTE_TITLE: &str = "Break over";
+const BATTERY_TITLE: &str = "Battery";
+const SOUND_TITLE: &str = "Sound";
+const THERMAL_TITLE: &str = "Temperature";
+const LEVEL_VOLUME: &str = "Volume";
+const LEVEL_MUTED: &str = "Muted";
+const LEVEL_BRIGHTNESS: &str = "Brightness";
+/// A device name longer than this is cut (it comes from the device).
+const DEVICE_NAME_CHARS: usize = 60;
 
 /// The first check whether the user is still working, this long into a
 /// running break, then every `BREAK_CHECK_STEP_MS`: a 5-minute break gets
@@ -225,6 +292,8 @@ pub(super) struct Peek {
     /// What wander gained while the user was away; `text` is then made
     /// from it ("+N% while you were away").
     pub gain_pct: u32,
+    /// A level peek's level, 0..=100.
+    pub level_pct: u8,
     pub until_ms: u64,
 }
 
@@ -245,6 +314,7 @@ impl Peek {
             title,
             text,
             gain_pct: 0,
+            level_pct: 0,
             until_ms: 0,
         }
     }
@@ -317,6 +387,11 @@ impl Core {
         self.away || self.lid_shut
     }
 
+    /// Wellbeing nudges are held back: an event is on and the user asked.
+    fn meeting_quiet(&self, now: u64) -> bool {
+        self.settings.peek.quiet_in_meetings && self.calendar.in_event(now)
+    }
+
     /// A pomodoro break is running.
     pub(super) fn break_running(&self, now: u64) -> bool {
         let s = self.pomodoro.snapshot(now);
@@ -328,6 +403,7 @@ impl Core {
     fn break_check(&self, prev_left: u64, cur: &Left, now: u64) -> bool {
         if !self.settings.peek.still_working
             || self.is_away()
+            || self.meeting_quiet(now)
             || !self.break_running(now)
             || prev_left <= cur.left_ms
         {
@@ -389,7 +465,21 @@ impl Core {
             ..peek
         };
         match self.peek.filter(|p| p.until_ms > now) {
-            Some(cur) if cur.kind.is_nudge() && !new.kind.is_nudge() => {
+            // The level answers a key the user is pressing: nothing cuts it
+            // short, it is gone in a moment.
+            Some(cur) if cur.kind == PeekKind::Level => {
+                self.peek_next = Some(new);
+            }
+            // The Mac's own notes (battery, speaker, heat) wait for a nudge too;
+            // a gauge still replaces the eye break that falls with it.
+            Some(cur)
+                if cur.kind.is_nudge()
+                    && (!new.kind.is_nudge()
+                        || matches!(
+                            new.kind,
+                            PeekKind::Battery | PeekKind::Sound | PeekKind::Thermal
+                        )) =>
+            {
                 self.peek_next = Some(new);
             }
             Some(cur) if !cur.kind.is_nudge() && new.kind.is_nudge() => {
@@ -400,6 +490,99 @@ impl Core {
             }
             _ => self.peek = Some(new),
         }
+    }
+
+    /// A battery reading: a peek when the charger goes in or out, and when
+    /// the charge on battery falls to 20 % or to 10 %. The first reading
+    /// only sets the baseline.
+    pub(super) fn power_status(&mut self, percent: u8, plugged: bool, now: u64) {
+        let before = self.power.replace((percent, plugged));
+        let Some((was, was_plugged)) = before else {
+            return;
+        };
+        if !self.settings.peek.battery || self.is_away() {
+            return;
+        }
+        let line = if plugged != was_plugged {
+            Some(if plugged { "Charging" } else { "On battery" })
+        } else if !plugged && was > 10 && percent <= 10 {
+            Some("10% left")
+        } else if !plugged && was > 20 && percent <= 20 {
+            Some("20% left")
+        } else {
+            None
+        };
+        if let Some(line) = line {
+            self.start_peek(Peek::nudge(PeekKind::Battery, BATTERY_TITLE, line), now);
+        }
+    }
+
+    /// The thermal state is now `level`: a peek when it rises to serious or
+    /// critical, once until it has cooled to fair or below. The first
+    /// reading only sets the baseline.
+    pub(super) fn thermal(&mut self, level: ThermalLevel, now: u64) {
+        // The hottest level seen since the Mac was last cool.
+        let peak = self.heat.replace(match self.heat {
+            Some(peak) if level >= ThermalLevel::Serious => peak.max(level),
+            _ => level,
+        });
+        let Some(peak) = peak else {
+            return;
+        };
+        let rose = level >= ThermalLevel::Serious && level > peak;
+        if !rose || !self.settings.peek.thermal || self.is_away() {
+            return;
+        }
+        let line = if level == ThermalLevel::Critical {
+            "Mac is hot"
+        } else {
+            "Mac is warm"
+        };
+        self.start_peek(Peek::nudge(PeekKind::Thermal, THERMAL_TITLE, line), now);
+    }
+
+    /// The default output device is now `name`; the first report is the
+    /// baseline. Bluetooth devices can flap, so the same name again is no news.
+    pub(super) fn audio_output(&mut self, name: &str, now: u64) {
+        let name = crate::agent::hooks::truncate_chars(
+            &crate::agent::hooks::sanitize(name.trim()),
+            DEVICE_NAME_CHARS,
+        );
+        if name.is_empty() {
+            return;
+        }
+        let before = self.audio_output.replace(name.clone());
+        if before.is_none() || before.as_deref() == Some(name.as_str()) {
+            return;
+        }
+        if self.settings.peek.sound_output && !self.is_away() {
+            self.start_peek(Peek::nudge(PeekKind::Sound, SOUND_TITLE, ""), now);
+        }
+    }
+
+    /// Volume or brightness is now `pct` (the shell applied a key, or
+    /// another app changed it). Shown at once and for `LEVEL_MS` after the
+    /// last change; a peek it covers comes back after it.
+    pub(super) fn level(&mut self, kind: LevelKind, pct: u8, muted: bool, now: u64) {
+        if !self.settings.peek.level_hud {
+            return;
+        }
+        let title = match (kind, muted) {
+            (LevelKind::Brightness, _) => LEVEL_BRIGHTNESS,
+            (LevelKind::Volume, true) => LEVEL_MUTED,
+            (LevelKind::Volume, false) => LEVEL_VOLUME,
+        };
+        if let Some(cur) = self
+            .peek
+            .filter(|p| p.until_ms > now && p.kind != PeekKind::Level)
+        {
+            self.peek_next = Some(cur);
+        }
+        self.peek = Some(Peek {
+            level_pct: pct.min(100),
+            until_ms: now.saturating_add(LEVEL_MS),
+            ..Peek::nudge(PeekKind::Level, title, "")
+        });
     }
 
     /// Records a track change from the media module.
@@ -481,7 +664,9 @@ impl Core {
                 self.start_peek(Peek::about(PeekKind::TimeWarning, clock), now);
             }
         }
-        if self.eye_due(now) {
+        let quiet = self.meeting_quiet(now);
+        // Asked first, so the interval keeps its cadence through a meeting.
+        if self.eye_due(now) && !quiet {
             let eye = Peek::nudge(
                 PeekKind::EyeBreak,
                 EYE_BREAK_TITLE,
@@ -491,14 +676,26 @@ impl Core {
         }
         // After the eye break, so an empty gauge at the same moment wins.
         let counting = !self.is_away();
-        let fell = self.body.sync(counting, now);
-        // Saved at each mark, so a crash loses little of a gauge.
-        self.dirty |= !fell.is_empty();
-        let emptied: Vec<Which> = fell
-            .into_iter()
-            .filter(|&(_, at)| now - at <= LATE_MS)
-            .map(|(which, _)| which)
-            .collect();
+        let crossed = self.body.sync(counting, now);
+        // Saved at each mark, so a crash loses at most one mark's worth.
+        self.dirty |= !crossed.is_empty();
+        let mut fresh = false;
+        for (which, at) in crossed {
+            if now - at <= LATE_MS {
+                fresh = true;
+                if !self.held_gauges.contains(&which) {
+                    self.held_gauges.push(which);
+                }
+            }
+        }
+        // Filled or turned off while held: nothing left to say.
+        self.held_gauges.retain(|&w| self.body.is_low(w, now));
+        // A meeting's end is already a calendar deadline, so no wake-up here.
+        let emptied = if quiet || (!counting && !fresh) {
+            Vec::new()
+        } else {
+            std::mem::take(&mut self.held_gauges)
+        };
         let others: Vec<Which> = emptied
             .iter()
             .copied()
@@ -527,7 +724,8 @@ impl Core {
         if let Some(at) = self.quote_due {
             let covered = self.notify.current_banner().is_some()
                 || !self.agents.pending().is_empty()
-                || self.is_away();
+                || self.is_away()
+                || quiet;
             if now.saturating_sub(at) > QUOTE_WAIT_MS {
                 self.quote_due = None;
             } else if !covered {
@@ -584,17 +782,22 @@ impl Core {
     ) -> Option<CompactView> {
         let peek = self.peek?;
         let shown = match (peek.kind, peek.clock) {
-            (PeekKind::EyeBreak | PeekKind::Move | PeekKind::Quote | PeekKind::StillWorking, _) => {
-                if peek.gain_pct > 0 {
-                    view(
-                        ActivityKind::Nudge,
-                        peek.title,
-                        &wander_back_line(peek.gain_pct),
-                    )
-                } else {
-                    view(ActivityKind::Nudge, peek.title, peek.text)
-                }
-            }
+            (PeekKind::Sound, _) => view(
+                ActivityKind::Nudge,
+                SOUND_TITLE,
+                self.audio_output.as_deref()?,
+            ),
+            (PeekKind::Level, _) => view(
+                ActivityKind::Nudge,
+                peek.title,
+                &format!("{}%", peek.level_pct),
+            ),
+            (kind, _) if kind.is_nudge() && peek.gain_pct > 0 => view(
+                ActivityKind::Nudge,
+                peek.title,
+                &wander_back_line(peek.gain_pct),
+            ),
+            (kind, _) if kind.is_nudge() => view(ActivityKind::Nudge, peek.title, peek.text),
             (_, None) => playing_view(media)?,
             (_, Some(Clock::Pomodoro)) => pomodoro_view(pomodoro)?,
             (_, Some(Clock::Timer)) => self.timer_view()?,
@@ -633,6 +836,7 @@ fn view(kind: ActivityKind, title: &str, value: &str) -> CompactView {
         count: 0,
         peek: None,
         gauges: Vec::new(),
+        camera_too: false,
     }
 }
 
@@ -708,6 +912,284 @@ mod tests {
 
     fn compact(c: &Core, now: u64) -> CompactView {
         c.view(now).compact
+    }
+
+    #[test]
+    fn battery_peeks_on_the_charger_and_at_twenty_and_ten_percent() {
+        let mut c = Core::default();
+        let power = |c: &mut Core, percent: u8, plugged: bool, now: u64| {
+            cmd(c, Command::PowerStatus { percent, plugged }, now);
+            let v = compact(c, now);
+            (v.peek == Some(PeekKind::Battery)).then_some(v.value)
+        };
+        assert_eq!(power(&mut c, 50, true, T0), None, "off by default");
+        assert_eq!(power(&mut c, 50, false, T0 + 1), None);
+        with(&mut c, |s| s.peek.battery = true, T0 + 2);
+        let mut t = T0 + MIN;
+        assert_eq!(power(&mut c, 50, true, t), Some("Charging".into()));
+        t += MIN;
+        assert_eq!(power(&mut c, 50, false, t), Some("On battery".into()));
+        t += MIN;
+        assert_eq!(power(&mut c, 21, false, t), None);
+        t += MIN;
+        assert_eq!(power(&mut c, 20, false, t), Some("20% left".into()));
+        t += MIN;
+        assert_eq!(power(&mut c, 19, false, t), None, "said once");
+        t += MIN;
+        assert_eq!(
+            power(&mut c, 9, false, t),
+            Some("10% left".into()),
+            "a jump past both says the lower"
+        );
+        t += MIN;
+        assert_eq!(power(&mut c, 9, true, t), Some("Charging".into()));
+        t += MIN;
+        assert_eq!(
+            power(&mut c, 15, true, t),
+            None,
+            "charging past 20 % is not news"
+        );
+        cmd(&mut c, Command::ScreenAway { away: true }, t + 1);
+        t += MIN;
+        assert_eq!(power(&mut c, 15, false, t), None, "nobody there");
+        assert_eq!(compact(&c, t).kind, ActivityKind::Idle);
+    }
+
+    fn level(c: &mut Core, kind: LevelKind, pct: u8, muted: bool, now: u64) {
+        cmd(c, Command::Level { kind, pct, muted }, now);
+    }
+
+    fn shown_level(c: &Core, now: u64) -> Option<(String, String)> {
+        let v = compact(c, now);
+        (v.peek == Some(PeekKind::Level)).then_some((v.title, v.value))
+    }
+
+    #[test]
+    fn level_is_off_by_default_and_ignored_then() {
+        let mut c = Core::default();
+        assert!(!c.settings().peek.level_hud);
+        level(&mut c, LevelKind::Volume, 50, false, T0);
+        assert_eq!(shown_level(&c, T0), None);
+        assert_eq!(c.next_deadline(), None, "no wake-up for an ignored level");
+    }
+
+    #[test]
+    fn level_shows_its_kind_and_percent_and_ends_on_its_own() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.peek.level_hud = true, T0);
+        level(&mut c, LevelKind::Volume, 50, false, T0);
+        assert_eq!(shown_level(&c, T0), Some(("Volume".into(), "50%".into())));
+        assert_eq!(compact(&c, T0).kind, ActivityKind::Nudge);
+        assert_eq!(
+            c.next_deadline(),
+            Some(T0 + LEVEL_MS),
+            "its end is a deadline"
+        );
+        level(&mut c, LevelKind::Volume, 50, true, T0 + 1);
+        assert_eq!(
+            shown_level(&c, T0 + 1),
+            Some(("Muted".into(), "50%".into()))
+        );
+        level(&mut c, LevelKind::Brightness, 0, false, T0 + 2);
+        assert_eq!(
+            shown_level(&c, T0 + 2),
+            Some(("Brightness".into(), "0%".into()))
+        );
+        level(&mut c, LevelKind::Brightness, 255, false, T0 + 3);
+        assert_eq!(shown_level(&c, T0 + 3).unwrap().1, "100%", "clamped");
+        c.apply(Input::Tick, T0 + 3 + LEVEL_MS);
+        assert_eq!(shown_level(&c, T0 + 3 + LEVEL_MS), None);
+        assert_eq!(compact(&c, T0 + 3 + LEVEL_MS).kind, ActivityKind::Idle);
+    }
+
+    #[test]
+    fn rapid_level_changes_extend_it() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.peek.level_hud = true, T0);
+        let mut t = T0;
+        for pct in [50u8, 56, 62, 68, 75] {
+            level(&mut c, LevelKind::Volume, pct, false, t);
+            c.apply(Input::Tick, t);
+            assert_eq!(shown_level(&c, t).unwrap().1, format!("{pct}%"));
+            t += LEVEL_MS - 100;
+        }
+        // Long past the first change's end, still shown.
+        assert!(t > T0 + 2 * LEVEL_MS);
+        let last = t - (LEVEL_MS - 100);
+        c.apply(Input::Tick, last + LEVEL_MS - 1);
+        assert!(shown_level(&c, last + LEVEL_MS - 1).is_some());
+        c.apply(Input::Tick, last + LEVEL_MS);
+        assert_eq!(shown_level(&c, last + LEVEL_MS), None);
+    }
+
+    #[test]
+    fn level_covers_a_peek_which_comes_back_after_it() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.peek.level_hud = true, T0);
+        play(&mut c, "One", T0);
+        play(&mut c, "Two", T0 + 1000);
+        assert_eq!(compact(&c, T0 + 1000).peek, Some(PeekKind::TrackChanged));
+        level(&mut c, LevelKind::Volume, 40, false, T0 + 1100);
+        assert!(shown_level(&c, T0 + 1100).is_some(), "the key wins at once");
+        c.apply(Input::Tick, T0 + 1100 + LEVEL_MS);
+        assert_eq!(
+            compact(&c, T0 + 1100 + LEVEL_MS).peek,
+            Some(PeekKind::TrackChanged),
+            "the track comes back"
+        );
+    }
+
+    #[test]
+    fn a_peek_arriving_during_level_waits_for_it() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.peek.level_hud = true, T0);
+        play(&mut c, "One", T0);
+        level(&mut c, LevelKind::Volume, 40, false, T0 + 100);
+        play(&mut c, "Two", T0 + 200);
+        assert!(shown_level(&c, T0 + 200).is_some(), "not cut short");
+        c.apply(Input::Tick, T0 + 100 + LEVEL_MS);
+        assert_eq!(
+            compact(&c, T0 + 100 + LEVEL_MS).peek,
+            Some(PeekKind::TrackChanged)
+        );
+    }
+
+    #[test]
+    fn approvals_and_banners_still_win_over_level() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.peek.level_hud = true, T0);
+        approval(&mut c, T0);
+        level(&mut c, LevelKind::Volume, 40, false, T0 + 1);
+        assert_eq!(compact(&c, T0 + 1).kind, ActivityKind::Approval);
+    }
+
+    #[test]
+    fn level_shows_during_a_focus_session_and_while_away() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.peek.level_hud = true, T0);
+        cmd(&mut c, Command::PomodoroToggle, T0);
+        level(&mut c, LevelKind::Brightness, 80, false, T0 + 1);
+        assert!(
+            shown_level(&c, T0 + 1).is_some(),
+            "focus holds banners, not peeks"
+        );
+        c.apply(Input::Tick, T0 + 1 + LEVEL_MS);
+        assert_eq!(compact(&c, T0 + 1 + LEVEL_MS).kind, ActivityKind::Pomodoro);
+    }
+
+    #[test]
+    fn turning_level_off_ignores_later_changes() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.peek.level_hud = true, T0);
+        with(&mut c, |s| s.peek.level_hud = false, T0 + 1);
+        level(&mut c, LevelKind::Volume, 40, false, T0 + 2);
+        assert_eq!(shown_level(&c, T0 + 2), None);
+    }
+
+    #[test]
+    fn level_command_decodes_from_the_shell_json() {
+        let c: Command =
+            serde_json::from_str(r#"{"cmd":"level","kind":"volume","pct":30}"#).unwrap();
+        assert!(matches!(
+            c,
+            Command::Level {
+                kind: LevelKind::Volume,
+                pct: 30,
+                muted: false
+            }
+        ));
+        assert!(
+            serde_json::from_str::<Command>(r#"{"cmd":"level","kind":"bass","pct":3}"#).is_err()
+        );
+        assert!(
+            serde_json::from_str::<Command>(r#"{"cmd":"level","kind":"volume","pct":300}"#)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_new_speaker_peeks_with_its_name_once() {
+        let mut c = Core::default();
+        let out = |c: &mut Core, name: &str, now: u64| {
+            cmd(c, Command::AudioOutput { name: name.into() }, now);
+            let v = compact(c, now);
+            (v.peek == Some(PeekKind::Sound)).then_some(v.value)
+        };
+        assert_eq!(
+            out(&mut c, "MacBook Pro Speakers", T0),
+            None,
+            "off by default"
+        );
+        with(&mut c, |s| s.peek.sound_output = true, T0 + 1);
+        assert_eq!(
+            out(&mut c, "AirPods Pro", T0 + MIN),
+            Some("AirPods Pro".into())
+        );
+        assert_eq!(
+            out(&mut c, "AirPods Pro", T0 + 2 * MIN),
+            None,
+            "the same device again"
+        );
+        assert_eq!(out(&mut c, "  ", T0 + 3 * MIN), None, "no name is ignored");
+        let long = "x\u{202e}".repeat(50);
+        let shown = out(&mut c, &long, T0 + 4 * MIN).unwrap();
+        assert!(shown.chars().count() <= DEVICE_NAME_CHARS && !shown.contains('\u{202e}'));
+    }
+
+    #[test]
+    fn thermal_peeks_once_per_rise_to_serious_or_critical() {
+        use ThermalLevel::{Critical, Fair, Nominal, Serious};
+        let mut c = Core::default();
+        let mut t = T0;
+        let mut heat = |c: &mut Core, level: ThermalLevel| {
+            t += MIN;
+            cmd(c, Command::Thermal { level }, t);
+            let v = compact(c, t);
+            (v.peek == Some(PeekKind::Thermal)).then_some(v.value)
+        };
+        assert_eq!(heat(&mut c, Critical), None, "baseline");
+        assert_eq!(heat(&mut c, Nominal), None);
+        assert_eq!(heat(&mut c, Serious), None, "off by default");
+        heat(&mut c, Nominal);
+        with(&mut c, |s| s.peek.thermal = true, T0);
+        assert_eq!(heat(&mut c, Fair), None);
+        assert_eq!(heat(&mut c, Serious), Some("Mac is warm".into()));
+        assert_eq!(heat(&mut c, Serious), None, "said once");
+        assert_eq!(heat(&mut c, Critical), Some("Mac is hot".into()));
+        assert_eq!(heat(&mut c, Serious), None);
+        assert_eq!(heat(&mut c, Critical), None, "not cooled in between");
+        assert_eq!(heat(&mut c, Fair), None);
+        assert_eq!(
+            heat(&mut c, Critical),
+            Some("Mac is hot".into()),
+            "re-armed"
+        );
+        heat(&mut c, Nominal);
+        cmd(&mut c, Command::ScreenAway { away: true }, T0 + 60 * MIN);
+        assert_eq!(heat(&mut c, Serious), None, "nobody there");
+    }
+
+    #[test]
+    fn heat_waits_for_the_eye_break_showing() {
+        use ThermalLevel::{Nominal, Serious};
+        let mut c = blinking(20);
+        with(&mut c, |s| s.peek.thermal = true, T0);
+        cmd(&mut c, Command::Thermal { level: Nominal }, T0);
+        let eye = T0 + 20 * MIN;
+        run_to(&mut c, eye);
+        assert_eq!(compact(&c, eye).peek, Some(PeekKind::EyeBreak));
+        cmd(&mut c, Command::Thermal { level: Serious }, eye + 1_000);
+        assert_eq!(
+            compact(&c, eye + 1_000).peek,
+            Some(PeekKind::EyeBreak),
+            "not cut short"
+        );
+        run_to(&mut c, eye + EYE_MS);
+        assert_eq!(
+            compact(&c, eye + EYE_MS).peek,
+            Some(PeekKind::Thermal),
+            "follows it"
+        );
     }
 
     #[test]
@@ -961,6 +1443,126 @@ mod tests {
         assert_eq!(w.empty_at_ms, Some(T0 + 45 * MIN), "half of 90 min");
         assert_eq!(b.stretch.and_then(|s| s.empty_at_ms), Some(T0 + 30 * MIN));
         assert_eq!(compact(&c, T0).peek, None, "not announced as empty");
+    }
+
+    fn meeting(c: &mut Core, from: u64, to: u64) {
+        let events = vec![crate::calendar::EventInput {
+            id: "m".into(),
+            title: "Standup".into(),
+            start_ms: from,
+            end_ms: to,
+            ..Default::default()
+        }];
+        cmd(c, Command::CalendarEvents { events }, T0);
+    }
+
+    #[test]
+    fn a_meeting_quiets_the_eye_break_and_gauges_when_asked() {
+        for on in [true, false] {
+            let mut c = Core::default();
+            with(
+                &mut c,
+                |s| {
+                    s.calendar.enabled = true;
+                    s.calendar.alert_at_start = false;
+                    s.calendar.alert_minutes = 0;
+                    s.peek.quiet_in_meetings = on;
+                    s.peek.eye_break_mins = 20;
+                    s.body.water_mins = 60;
+                },
+                T0,
+            );
+            meeting(&mut c, T0 + MIN, T0 + 35 * MIN);
+            // The eye break at 20 minutes, the water gauge empty at 30.
+            for (at, kind) in [(20, PeekKind::EyeBreak), (30, PeekKind::Move)] {
+                run_to(&mut c, T0 + at * MIN);
+                let seen = compact(&c, T0 + at * MIN).peek;
+                assert_eq!(seen, (!on).then_some(kind), "at {at}, quiet {on}");
+            }
+            // The gauge's peek waited for the meeting to end; the eye
+            // break did not.
+            run_to(&mut c, T0 + 35 * MIN);
+            let seen = compact(&c, T0 + 35 * MIN).peek;
+            assert_eq!(seen, on.then_some(PeekKind::Move), "after, quiet {on}");
+            // The count went on: the next eye break, after the meeting.
+            run_to(&mut c, T0 + 40 * MIN);
+            assert_eq!(compact(&c, T0 + 40 * MIN).peek, Some(PeekKind::EyeBreak));
+        }
+    }
+
+    #[test]
+    fn a_gauge_filled_during_a_meeting_is_not_said_after_it() {
+        let mut c = Core::default();
+        with(
+            &mut c,
+            |s| {
+                s.calendar.enabled = true;
+                s.calendar.alert_at_start = false;
+                s.calendar.alert_minutes = 0;
+                s.peek.quiet_in_meetings = true;
+                s.body.water_mins = 60;
+            },
+            T0,
+        );
+        meeting(&mut c, T0 + MIN, T0 + 35 * MIN);
+        run_to(&mut c, T0 + 31 * MIN);
+        cmd(&mut c, Command::BodyDrink, T0 + 31 * MIN);
+        run_to(&mut c, T0 + 35 * MIN);
+        assert_eq!(compact(&c, T0 + 35 * MIN).peek, None);
+    }
+
+    #[test]
+    fn a_gauge_passing_a_mark_is_saved() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.body.water_mins = 60, T0);
+        c.take_dirty();
+        // From half, the low mark is at 18 minutes and empty at 30.
+        for at in [18, 30] {
+            run_to(&mut c, T0 + (at - 1) * MIN);
+            assert!(!c.take_dirty(), "nothing between marks");
+            run_to(&mut c, T0 + at * MIN);
+            assert!(c.take_dirty(), "at {at}");
+        }
+    }
+
+    #[test]
+    fn a_meeting_quiets_the_break_check_and_line() {
+        let mut c = Core::default();
+        with(
+            &mut c,
+            |s| {
+                s.calendar.enabled = true;
+                s.calendar.alert_at_start = false;
+                s.calendar.alert_minutes = 0;
+                s.peek.quiet_in_meetings = true;
+            },
+            T0,
+        );
+        meeting(&mut c, T0, T0 + 60 * MIN);
+        cmd(&mut c, Command::PomodoroToggle, T0);
+        let mut at = T0;
+        while let Some(t) = c.next_deadline().filter(|&t| t <= T0 + 32 * MIN) {
+            at = t;
+            c.apply(Input::Tick, t);
+            assert!(!c.wants_idle(), "no idle check in a meeting");
+            let peek = compact(&c, t).peek;
+            assert!(peek != Some(PeekKind::Quote), "no line after the break");
+        }
+        assert!(at > T0 + 25 * MIN, "the break was reached");
+    }
+
+    #[test]
+    fn gauge_levels_survive_a_restart() {
+        let mut c = Core::default();
+        with(&mut c, |s| s.body.water_mins = 60, T0);
+        // Half of 60 minutes, then 10 of screen time.
+        c.apply(Input::Tick, T0 + 10 * MIN);
+        let json = serde_json::to_string(&c.persisted()).expect("json");
+        let mut back = Core::new(serde_json::from_str(&json).expect("saved"));
+        let later = T0 + 600 * MIN;
+        back.apply(Input::Tick, later);
+        let w = back.view(later).body.and_then(|b| b.water).expect("water");
+        assert_eq!(w.empty_at_ms, Some(later + 20 * MIN), "closed is away");
     }
 
     #[test]

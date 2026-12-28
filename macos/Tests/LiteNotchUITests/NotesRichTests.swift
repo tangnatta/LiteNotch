@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 
 @testable import LiteNotchUI
@@ -119,6 +120,29 @@ final class NotesRichTests: XCTestCase {
         // A table at the very end leaves room for the caret, not a line.
         let tableLast = [NoteLine(runs: [NoteRun("a")]), NoteLine(cells: [[[NoteRun("x")]]])]
         XCTAssertEqual(RichNoteText.lines(RichNoteText.attributed(tableLast)), tableLast)
+    }
+
+    /// A key in one plain line reads only that line again; every other edit
+    /// reads the whole text. Either way the result is the full parse.
+    func testAnEditInOneLineReadsOnlyThatLine() throws {
+        let lines = try XCTUnwrap(NoteDoc(html: Self.styled)).contents + [NoteLine(runs: [NoteRun("tail")])]
+        let st = NSTextStorage(attributedString: RichNoteText.attributed(lines))
+        let typing = RichNoteText.attributes(NoteStyle())
+        // (where, how much to replace, with what); a newline or a table cell falls back.
+        let tailAt = (st.string as NSString).range(of: "tail").location
+        let tableAt = st.length > 0 ? (0..<st.length).first { RichNoteText.block(st, NSRange(location: $0, length: 0)) != nil } : nil
+        var edits: [(Int, Int, String)] = [(0, 0, "X"), (1, 1, ""), (tailAt, 0, "ab"), (tailAt + 1, 0, "\n"), (2, 0, "\u{FFFC}")]
+        if let t = tableAt { edits.append((t, 0, "c")) }
+        for (at, len, text) in edits {
+            let old = RichNoteText.lineRanges(st)
+            let length = st.length
+            st.replaceCharacters(in: NSRange(location: at, length: len), with: NSAttributedString(string: text, attributes: typing))
+            let edited = NSRange(location: at, length: (text as NSString).length)
+            let fast = RichNoteText.lineRanges(st, after: old, length: length, edited: edited)
+            let full = RichNoteText.lineRanges(st)
+            XCTAssertEqual(fast.map(\.line), full.map(\.line), "edit at \(at)")
+            XCTAssertEqual(fast.map(\.range), full.map(\.range), "edit at \(at)")
+        }
     }
 
     private func editor(_ lines: [NoteLine]) -> (NSTextView, RichNoteController, () -> [NoteLine]) {
@@ -242,6 +266,57 @@ final class NotesRichTests: XCTestCase {
             ])
     }
 
+    /// Reported: `>` showed as `&gt;`. Every entity reads as its character,
+    /// and what is written back cannot become markup.
+    func testEntitiesReadAsTheirCharacters() throws {
+        let doc = try XCTUnwrap(NoteDoc(html: "<div><b>a</b> &gt; &#62; &#x3E; &lt;b&gt; &amp;lt; &apos; &copy;</div>"))
+        XCTAssertEqual(doc.contents[0].plain, "a > > > <b> &lt; ' &copy;")
+        let line = NoteLine(runs: [NoteRun("x < y & <b>")])
+        XCTAssertEqual(NoteDoc(html: NoteDoc.empty.html(lines: [line]))?.contents, [line])
+    }
+
+    /// Reported: typing `- ` at a line's start stayed plain text.
+    func testTypingAMarkerAndSpaceStartsAList() {
+        var saved: [NoteLine] = []
+        let rich = RichNoteController()
+        let editor = RichNoteEditor(
+            lines: [], revision: 0, editable: true, controller: rich, onChange: { saved = $0 }, onClick: {})
+        let co = editor.makeCoordinator()
+        let tv = NoteTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 300))
+        tv.delegate = co
+        rich.textView = tv
+        co.load([NoteLine(runs: [NoteRun("1. https://x")])], into: tv)
+        func type(_ s: String) { for c in s { tv.insertText(String(c), replacementRange: tv.selectedRange()) } }
+        tv.setSelectedRange(NSRange(location: (tv.string as NSString).length, length: 0))
+        for (start, kind) in [("- ", NoteLine.List.dash), ("* ", .bullet), ("1. ", .number)] {
+            tv.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            if saved.last?.list != NoteLine.List.none { tv.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
+            type(start + "a")
+            XCTAssertEqual(saved.last, NoteLine(list: kind, depth: 1, runs: [NoteRun("a")]), start)
+        }
+        XCTAssertEqual(saved.first, NoteLine(runs: [NoteRun("1. https://x")]), "a loaded line stays plain")
+    }
+
+    /// On an empty item at the end of the note the list button lights, and
+    /// one Backspace takes the whole marker (it took two: space, then dash).
+    func testAnEmptyItemLightsItsListAndOneBackspaceEndsIt() {
+        var saved: [NoteLine] = []
+        let rich = RichNoteController()
+        let co = RichNoteEditor(lines: [], revision: 0, editable: true, controller: rich, onChange: { saved = $0 }, onClick: {})
+            .makeCoordinator()
+        let tv = NoteTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 300))
+        tv.delegate = co
+        rich.textView = tv
+        co.load([NoteLine(runs: [NoteRun("Task")])], into: tv)
+        tv.setSelectedRange(NSRange(location: (tv.string as NSString).length, length: 0))
+        tv.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        for c in "- " { tv.insertText(String(c), replacementRange: tv.selectedRange()) }
+        XCTAssertEqual(rich.currentList, .dash)
+        tv.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+        XCTAssertEqual(saved.last, NoteLine(runs: []))
+        XCTAssertEqual(rich.currentList, NoteLine.List.none)
+    }
+
     /// Typing below a table that ends the note starts a new line.
     func testTypingAfterATableAtTheEndIsANewLine() {
         let rich = RichNoteController()
@@ -265,5 +340,40 @@ final class NotesRichTests: XCTestCase {
         RichNoteText.restyle(st, in: NSRange(location: 2, length: 0))
         XCTAssertEqual(st.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor, .red, "first line left alone")
         XCTAssertNotEqual(st.attribute(.foregroundColor, at: 2, effectiveRange: nil) as? NSColor, .red, "second line restyled")
+    }
+
+    /// Reported: `=>` became `=&gt` then `=&ampampgt` over syncs. Notes
+    /// writes some entities without their `;` (`=&gt Sputum`), which HTML
+    /// reads as the character; read literally, each save escaped it again.
+    func testEntitiesWithoutSemicolonReadAsHTMLDoes() throws {
+        let doc = try XCTUnwrap(NoteDoc(html: "<div>=&gt Sputum &amp x &lt;y &ampgt a;b</div>"))
+        XCTAssertEqual(doc.contents[0].plain, "=> Sputum & x <y &gt a;b")
+        let text = "=> & ; < a;b &gt; &amp ส่ง"
+        var html = NoteDoc.empty.html(lines: [NoteLine(runs: [NoteRun(text)])])
+        for _ in 0..<5 {
+            // What Notes hands back: entities with their `;` dropped.
+            html = html.replacingOccurrences(of: "&amp;", with: "&amp").replacingOccurrences(of: "&gt;", with: "&gt")
+            let read = try XCTUnwrap(NoteDoc(html: html))
+            XCTAssertEqual(read.contents[0].plain, text)
+            html = read.html(lines: read.contents)
+        }
+    }
+
+    /// Reported: a long note could not be scrolled to its last lines.
+    func testALongNoteScrollsToItsLastLine() throws {
+        let lines = (0..<80).map { NoteLine(runs: [NoteRun("line \($0)")]) }
+        let editor = RichNoteEditor(
+            lines: lines, revision: 0, editable: true, controller: RichNoteController(), onChange: { _ in }, onClick: {})
+        let host = NSHostingView(rootView: editor.frame(width: 300, height: 150))
+        host.frame = NSRect(x: 0, y: 0, width: 300, height: 150)
+        host.layoutSubtreeIfNeeded()
+        func find(_ v: NSView) -> NSScrollView? { (v as? NSScrollView) ?? v.subviews.lazy.compactMap(find).first }
+        let scroll = try XCTUnwrap(find(host))
+        let tv = try XCTUnwrap(scroll.documentView as? NSTextView)
+        let lm: NSLayoutManager = try XCTUnwrap(tv.layoutManager)
+        let tc: NSTextContainer = try XCTUnwrap(tv.textContainer)
+        lm.ensureLayout(for: tc)
+        XCTAssertGreaterThanOrEqual(tv.frame.height, lm.usedRect(for: tc).height, "the document holds every line")
+        XCTAssertGreaterThan(tv.frame.height, scroll.contentSize.height)
     }
 }

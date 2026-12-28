@@ -84,6 +84,14 @@ pub enum BannerAction {
     PauseFocus,
     /// End the running break (the user kept working through it).
     SkipBreak,
+    /// Start the finished countdown again, at the same length.
+    TimerAgain,
+    /// Open the finished session's page on its last reply (Claude Code
+    /// sessions; the session id is the banner's `group` after `agent-`).
+    ReadReply,
+    /// Ask for the password and set sleep back (an earlier run's helper
+    /// was killed with sleep disabled; the runtime's `restore_sleep`).
+    RestoreSleep,
 }
 
 /// Where a click on a notification or session takes the user.
@@ -306,6 +314,32 @@ impl NotificationCenter {
             self.hide_banner(now, &mut events);
         }
         self.trim();
+        events
+    }
+
+    /// Forgets every item `gone` picks out, wherever it is (inbox, banner,
+    /// queue), and shows the next waiting one if it was the banner.
+    pub fn remove_where(
+        &mut self,
+        gone: impl Fn(&Notification) -> bool,
+        now: u64,
+    ) -> Vec<NotifyEvent> {
+        let ids: Vec<u64> = self
+            .history
+            .iter()
+            .filter(|n| gone(n))
+            .map(|n| n.id)
+            .collect();
+        let mut events = Vec::new();
+        if ids.is_empty() {
+            return events;
+        }
+        self.history.retain(|n| !ids.contains(&n.id));
+        self.queue.retain(|q| !ids.contains(q));
+        self.held.retain(|h| !ids.contains(h));
+        if self.banner.is_some_and(|b| ids.contains(&b)) {
+            self.hide_banner(now, &mut events);
+        }
         events
     }
 
@@ -562,6 +596,17 @@ mod tests {
         assert_eq!(id, 0);
         assert!(ev.is_empty());
         assert!(c.history().is_empty() && c.current_banner().is_none());
+    }
+
+    #[test]
+    fn remove_where_forgets_the_banner_and_shows_the_next() {
+        let mut c = center();
+        let (a, _) = c.post(inp("a", Priority::High), 0);
+        let (b, _) = c.post(inp("b", Priority::Normal), 0);
+        c.remove_where(|n| n.title == "a", 1);
+        assert_eq!(c.current_banner().map(|n| n.id), Some(b));
+        assert!(c.history().iter().all(|n| n.id != a));
+        assert_eq!(c.queue_len(), 0);
     }
 
     #[test]

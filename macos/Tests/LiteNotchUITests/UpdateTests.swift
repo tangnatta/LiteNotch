@@ -2,13 +2,6 @@ import XCTest
 
 @testable import LiteNotchUI
 
-private func fixture(_ name: String) throws -> ViewModel {
-    let url = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/\(name).json")
-    return try ViewModel.decode(Data(contentsOf: url))
-}
-
 final class UpdateTests: XCTestCase {
     func testTheShellShowsWhatTheCoreSaysAboutTheCheck() throws {
         let idle = try fixture("idle").update
@@ -21,7 +14,7 @@ final class UpdateTests: XCTestCase {
 
         let found = try fixture("update-available").update
         XCTAssertEqual(found.status, .available)
-        XCTAssertEqual(found.latest?.hasPrefix("0.3.0"), true)
+        XCTAssertEqual(found.latest?.hasPrefix("9.9.0"), true)
         XCTAssertEqual(found.command, UpdateText.command(found), "the core's text is the one the shell copies")
         XCTAssertNotNil(UpdateText.releasePage(found.url), "the core's page opens")
 

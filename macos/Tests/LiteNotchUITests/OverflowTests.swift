@@ -4,24 +4,20 @@ import XCTest
 
 @testable import LiteNotchUI
 
-private func fixture(_ name: String) throws -> ViewModel {
-    let url = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/\(name).json")
-    return try ViewModel.decode(Data(contentsOf: url))
-}
-
 /// Reported: the bottom rows of a Settings pane could not be scrolled into
 /// view. The list of sections had grown taller than the panel, which pushed
 /// the whole tab, scroll view included, past the bottom edge.
 ///
-/// Every tab must fit the space the open panel gives it; whatever is longer
-/// has to scroll inside that space.
+/// Every tab must fit the space the open panel gives it, in height and width;
+/// whatever is longer has to scroll inside that space. (Too wide, once: a
+/// label beside a pill pushed the whole Settings tab out on both sides.)
 @MainActor
 final class OverflowTests: XCTestCase {
     /// The space a tab gets inside the open panel (see `ExpandedView`).
     private var room: CGSize {
-        let header = max(NotchGeometry.fallbackSize.height, NotchGeometry.islandHeaderHeight)
+        // The island's extra top room is added to its panel, not taken from the tab.
+        let header = max(
+            NotchGeometry.fallbackSize.height, NotchGeometry.islandHeaderHeight - NotchGeometry.islandHeaderTop)
         return CGSize(
             width: NotchGeometry.expandedSize.width - 2 * (NotchGeometry.expandedEar + 14),
             height: NotchGeometry.expandedSize.height - header - 8 - 20)
@@ -31,6 +27,16 @@ final class OverflowTests: XCTestCase {
     private func height<V: View>(_ view: V) -> CGFloat {
         let host = NSHostingController(rootView: view.frame(width: room.width))
         return host.sizeThatFits(in: room).height
+    }
+
+    /// Neither taller nor wider than `room`. The width is asked without a
+    /// frame, which would report its own width however wide the content is.
+    private func assertFits<V: View>(
+        _ view: V, _ message: String, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        XCTAssertLessThanOrEqual(height(view), room.height, message, file: file, line: line)
+        let width = NSHostingController(rootView: view).sizeThatFits(in: room).width
+        XCTAssertLessThanOrEqual(width, room.width + 0.5, "too wide: " + message, file: file, line: line)
     }
 
     private func panel(_ name: String, _ change: (inout ViewModel) -> Void = { _ in }) throws -> (ViewModel, PanelState) {
@@ -51,31 +57,79 @@ final class OverflowTests: XCTestCase {
     static func everythingOn(_ vm: inout ViewModel, icons: DayIcons) {
         vm.settings.calendar.enabled = true
         vm.settings.notes.enabled = true
+        vm.settings.mac.enabled = true
+        // A full library of long names.
+        vm.settings.eq = EqConfig(
+            all: "p0",
+            presets: (0..<SettingsLimits.eqMaxPresets).map {
+                EqUserPreset(
+                    id: "p\($0)", name: "\($0) " + String(repeating: "W", count: SettingsLimits.eqNameMax - 4),
+                    bands: EqPreset.loudness.gains)
+            })
+        vm.settings.shelf.enabled = true
+        vm.settings.mac.brew = true
+        vm.settings.mac.batteryHealth = true
+        vm.settings.mac.buildFolders = true
+        vm.settings.mac.buildRoot = "/Users/me/code"
+        vm.settings.general.panelShortcut = true
+        vm.settings.clipboard.shortcut = true
+        vm.settings.clipboard.screenshots = true
+        vm.settings.notch.micInUse = true
+        vm.settings.notch.cameraInUse = true
+        vm.settings.peek.battery = true
+        vm.settings.peek.soundOutput = true
+        vm.settings.peek.thermal = true
+        vm.settings.peek.levelHud = true
+        vm.settings.peek.quietInMeetings = true
         vm.settings.wellness.enabled = true
+        vm.settings.peek.eyeBreakMins = 20
         vm.wellnessKept = 90
         vm.settings.notify.system = true
         vm.settings.caffeine.lidClosed = true
         vm.settings.day.enabled = true
         vm.settings.day.motion = true
         vm.settings.day.icons = icons
+        vm.settings.agent.currency = .thb
+        vm.settings.agent.approvalRing = true
+        vm.settings.notch.waitingCount = true
         vm.settings.body.wander = true
+        // Every row of Settings › Privacy's "Talks to the internet".
+        vm.settings.general.checkUpdates = true
+        vm.settings.media.lyrics = true
+        vm.settings.agent.oauthUsage = true
+        vm.settings.agent.antigravityUsage = true
+        vm.settings.agent.webAccounts = [WebAccount(id: ClaudeAppSignIn.accountId, label: "Claude")]
     }
 
     func testEverySettingsSectionFitsThePanel() throws {
         for name in ["idle", "media", "pair", "body", "body-wander"] {
             for section in SettingsSection.allCases {
-                // Without a notch General has rows of its own (Closed notch, Shrink in full screen).
+                // Without a notch Look has rows of its own (Closed notch, Shrink in full screen).
                 for (icons, notch) in DayIcons.allCases.flatMap({ i in [true, false].map { (i, $0) } }) {
                     let (vm, p) = try panel(name) { Self.everythingOn(&$0, icons: icons) }
                     p.settingsSection = section
                     p.hasNotch = notch
                     p.app?.accessibilityNeeded = true
                     p.app?.calendarAccess = .denied
-                    XCTAssertLessThanOrEqual(
-                        height(SettingsTab(vm: vm, model: p)), room.height,
+                    assertFits(
+                        SettingsTab(vm: vm, model: p),
                         "Settings › \(section.title) with the \(name) fixture, \(icons) icons, notch \(notch)")
                 }
             }
+        }
+    }
+
+    func testKeepAwakeWithLidModeAndAnEndTimeFitsThePanel() throws {
+        for notch in [true, false] {
+            let (vm, p) = try panel("caffeine") {
+                Self.everythingOn(&$0, icons: .sun)
+                $0.caffeine.mode = .display
+                $0.caffeine.lid = .on
+                $0.caffeine.untilMs = Int(Date().timeIntervalSince1970 * 1000) + 23 * 3_600_000
+            }
+            p.settingsSection = .keepAwake
+            p.hasNotch = notch
+            assertFits(SettingsTab(vm: vm, model: p), "Settings › Keep awake, lid on with an end time, notch \(notch)")
         }
     }
 
@@ -86,40 +140,204 @@ final class OverflowTests: XCTestCase {
         let store = NotesStore(source: fake)
         p.app?.notes = store
         await store.refresh()
-        XCTAssertLessThanOrEqual(height(NotesTab(model: p)), room.height, "Notes list")
+        assertFits(NotesTab(model: p), "Notes list")
         await store.openNote("n0")
-        XCTAssertLessThanOrEqual(height(NotesTab(model: p)), room.height, "Notes editor")
+        assertFits(NotesTab(model: p), "Notes editor")
         store.edit("Mine")
         fake.set("n0", "Theirs")
         await store.flush()
         XCTAssertNotNil(store.conflict)
-        XCTAssertLessThanOrEqual(height(NotesTab(model: p)), room.height, "Notes conflict")
+        assertFits(NotesTab(model: p), "Notes conflict")
+    }
+
+    func testATruncatedApprovalFitsThePanel() throws {
+        var r = try XCTUnwrap(try fixture("approval").agents.pending.first)
+        r.truncated = true
+        r.detail = String(repeating: "x\n", count: 80)
+        for id in ["s", "antigravity:s"] {
+            r.sessionId = id
+            assertFits(ApprovalView(request: r, send: { _ in }), "truncated approval, \(id)")
+        }
+    }
+
+    /// The kind filter must not push the row past either window's width.
+    func testTheClipboardRowFitsBothWindows() throws {
+        let (vm, p) = try panel("idle")
+        let popup = CGSize(
+            width: ClipboardPopupView.size.width - 2 * NSpace.l, height: ClipboardPopupView.size.height - 2 * NSpace.l)
+        for (name, size, view) in [
+            ("tab", room, ClipboardTab(vm: vm, model: p)),
+            ("window", popup, ClipboardTab(vm: vm, model: p, afterCopy: {})),
+        ] {
+            let fit = NSHostingController(rootView: view).sizeThatFits(in: size)
+            XCTAssertLessThanOrEqual(fit.width, size.width, name)
+            XCTAssertLessThanOrEqual(fit.height, size.height, name)
+        }
+        // Without Accessibility the window also carries the caption below the tab.
+        let hint = NSHostingController(rootView: PasteHint(open: {})).sizeThatFits(in: popup)
+        XCTAssertLessThanOrEqual(hint.width, popup.width)
+        let above = CGSize(width: popup.width, height: popup.height - hint.height - NSpace.m)
+        let tab = NSHostingController(rootView: ClipboardTab(vm: vm, model: p, afterCopy: {}))
+        XCTAssertLessThanOrEqual(tab.sizeThatFits(in: above).height, above.height)
+    }
+
+    func testARunningCountdownFitsThePanel() throws {
+        var (vm, p) = try panel("idle")
+        vm.timer.runState = .running
+        vm.timer.endsAtMs = 1_000_000
+        p.timerPane = .countdown
+        assertFits(TimerTab(vm: vm, model: p), "Timer, running countdown")
+    }
+
+    /// Every tile kind at every size, each preset, edit mode and the
+    /// catalogue get built (a view that never finishes would hang here).
+    func testEveryHomeTileAndTheEditorFitThePanel() throws {
+        for name in ["media", "body", "day"] {
+            let (vm0, p) = try panel(name)
+            var vm = vm0
+            Self.everythingOn(&vm, icons: .sun)
+            var lists = HomeConfig.presets.map(\.tiles) + [HomeConfig.default.tiles]
+            lists.append([HomeTile([.timer, .agents, .notification, .usage, .awake], .small, auto: true)])
+            for k in TileKind.allCases { for size in HomeConfig.sizes(k) { lists.append([HomeTile(k, size)]) } }
+            for tiles in lists {
+                vm.settings.home.tiles = tiles
+                for (editing, catalogue) in [(false, false), (true, false), (true, true)] {
+                    p.homeEditing = editing
+                    p.homeCatalogue = catalogue
+                    assertFits(HomeTab(vm: vm, model: p), "Home \(tiles), editing \(editing), catalogue \(catalogue), \(name)")
+                }
+                p.homeCatalogue = false
+                p.homeStackEdit = tiles[0].kind
+                assertFits(HomeTab(vm: vm, model: p), "Edit Stack of \(tiles), \(name)")
+                p.homeStackEdit = nil
+            }
+            p.endHomeEdit()
+        }
     }
 
     func testEveryOtherTabFitsThePanel() throws {
         for name in ["idle", "media", "pomodoro", "pair", "banner", "caffeine", "calendar", "day", "body", "body-water", "body-wander"] {
             let (vm, p) = try panel(name)
-            XCTAssertLessThanOrEqual(height(HomeTab(vm: vm, model: p)), room.height, "Home, \(name)")
-            XCTAssertLessThanOrEqual(height(MusicTab(vm: vm, model: p)), room.height, "Music, \(name)")
-            XCTAssertLessThanOrEqual(height(ClipboardTab(vm: vm, model: p)), room.height, "Clipboard, \(name)")
-            XCTAssertLessThanOrEqual(height(InboxTab(vm: vm, model: p)), room.height, "Inbox, \(name)")
+            assertFits(HomeTab(vm: vm, model: p), "Home, \(name)")
+            assertFits(MusicTab(vm: vm, model: p), "Music, \(name)")
+            assertFits(ClipboardTab(vm: vm, model: p), "Clipboard, \(name)")
+            assertFits(InboxTab(vm: vm, model: p), "Inbox, \(name)")
             for pane in TimerPane.allCases {
                 p.timerPane = pane
-                XCTAssertLessThanOrEqual(height(TimerTab(vm: vm, model: p)), room.height, "Timer › \(pane), \(name)")
+                assertFits(TimerTab(vm: vm, model: p), "Timer › \(pane), \(name)")
             }
             for pane in AgentsPane.allCases {
                 p.agentsPane = pane
-                XCTAssertLessThanOrEqual(height(AgentsTab(vm: vm, model: p)), room.height, "Agents › \(pane), \(name)")
+                assertFits(AgentsTab(vm: vm, model: p), "Agents › \(pane), \(name)")
+            }
+            p.agentsPane = .usage
+            for period in UsagePeriod.allCases {
+                p.usagePeriod = period
+                assertFits(AgentsTab(vm: vm, model: p), "Usage › \(period), \(name)")
+                for group in UsageGroup.allCases where period != .now {
+                    let pane = UsagePane(usage: vm.usage, period: period, thbPerUsd: 33, group: .constant(group))
+                    // Below the tab's 24 pt header row and its 8 pt gap.
+                    let below = CGSize(width: room.width, height: room.height - 32)
+                    let h = NSHostingController(rootView: pane.frame(width: room.width)).sizeThatFits(in: below).height
+                    XCTAssertLessThanOrEqual(h, below.height, "Usage › \(period) › \(group), \(name)")
+                    let w = NSHostingController(rootView: pane).sizeThatFits(in: below).width
+                    XCTAssertLessThanOrEqual(w, below.width + 0.5, "too wide: Usage › \(period) › \(group), \(name)")
+                }
             }
         }
     }
 
+    func testEverySessionPageFitsThePanel() throws {
+        let (vm, p) = try panel("agent-activity") {
+            // As long as the core lets through: a cut reply, every step.
+            $0.agents.activity?["s1"]?.reply = String(repeating: "word ", count: 800)
+            $0.agents.activity?["s1"]?.replyCut = true
+        }
+        p.agentsPane = .sessions
+        assertFits(AgentsTab(vm: vm, model: p), "Sessions with activity")
+        for s in vm.agents.sessions {
+            p.sessionPage = s.id
+            assertFits(AgentsTab(vm: vm, model: p), "Session page \(s.id)")
+        }
+    }
+
+    func testTheHistoryPageFitsThePanel() throws {
+        let (vm, p) = try panel("agent-history") {
+            // As much as the core lets through: 200 messages, long ones.
+            let long = String(repeating: "word ", count: 1600)
+            $0.agents.activity?["s2"]?.history = (0..<200).map {
+                HistoryTurn(role: [.user, .agent, .tool][$0 % 3], text: $0 % 3 == 2 ? "Bash \u{00B7} " + long : long)
+            }
+        }
+        p.agentsPane = .sessions
+        p.sessionPage = "s2"
+        assertFits(AgentsTab(vm: vm, model: p), "Session page with its history")
+    }
+
     func testTheWellnessPagesFitThePanel() throws {
         let (vm, p) = try panel("wellness-wander")
-        XCTAssertLessThanOrEqual(height(WellnessTab(vm: vm, model: p)), room.height, "Overview")
+        assertFits(WellnessTab(vm: vm, model: p), "Overview")
         for t in WellnessTopic.allCases {
             p.showWellness(numbers: true, topic: t)
-            XCTAssertLessThanOrEqual(height(WellnessTab(vm: vm, model: p)), room.height, "All numbers, \(t)")
+            assertFits(WellnessTab(vm: vm, model: p), "All numbers, \(t)")
+        }
+    }
+
+    /// Every Utilities pane and Homebrew's page, with every switch on (Homebrew, battery, build folders).
+    func testEveryUtilitiesPaneFitsThePanel() throws {
+        let (_, p) = try panel("utilities") { OverflowTests.everythingOn(&$0, icons: .sun) }
+        p.app?.mac = .sample()
+        p.app?.audio = AudioDevices(system: StandInAudio(), report: { _ in })
+        p.app?.mixer = VolumeMixer(system: StandInMixer(), defaults: MixerTests.defaults())
+        p.app?.equalizer = Equalizer(system: StandInEqualizer())
+        XCTAssertEqual(p.utilityPanes, UtilityPane.allCases)
+        for pane in UtilityPane.allCases {
+            p.utilityPane = pane
+            assertFits(MacTab(model: p), "Utilities › \(pane)")
+        }
+        // The Equalizer on a long-named preset, on a built-in being edited, and with Delete armed; the mixer with every app on one.
+        p.utilityPane = .eq
+        p.eqSelect("p99")
+        assertFits(MacTab(model: p), "Utilities › Equalizer, a long name")
+        p.eqDelete()
+        assertFits(MacTab(model: p), "Utilities › Equalizer, Delete armed")
+        p.eqSelect("bass_boost")
+        p.eqSetBand(0, 12)
+        assertFits(MacTab(model: p), "Utilities › Equalizer, Save as new preset")
+        p.eqSelect("p0")
+        p.app?.mixer?.read()
+        for app in p.app?.mixer?.apps ?? [] { p.app?.mixer?.setEQ(app.id, "p99") }
+        p.utilityPane = .mixer
+        assertFits(MacTab(model: p), "Utilities › Volume mixer, apps on a long-named preset")
+        p.macPage = .brew
+        assertFits(MacTab(model: p), "Utilities › Homebrew")
+        // Nothing read yet, and every reading failed.
+        p.macPage = .main
+        let probe = FakeMacProbe()
+        probe.portsAnswer = .failed
+        p.app?.mac = MacStore(probe: probe)
+        for pane in UtilityPane.allCases {
+            p.utilityPane = pane
+            assertFits(MacTab(model: p), "Utilities › \(pane), nothing read")
+        }
+    }
+
+    /// The Shelf off, empty, a few files (one missing, one picked) and full, in both styles.
+    func testEveryShelfStateFitsThePanel() throws {
+        for island in [false, true] {
+            let (_, p) = try panel("idle") { $0.settings.appearance.notchStyle = island ? .island : .attached }
+            assertFits(ShelfTab(model: p), "Shelf off, island \(island)")
+            let (_, on) = try panel("idle") {
+                $0.settings.shelf.enabled = true
+                $0.settings.appearance.notchStyle = island ? .island : .attached
+            }
+            for (label, store) in [
+                ("empty", FileShelfStore(file: nil)), ("some", .sample(count: 4, pick: 1)), ("full", .sample(count: FileShelf.cap)),
+            ] {
+                on.app?.shelf = store
+                store.notice = "Shelf is full: \(FileShelf.cap) files at most."
+                assertFits(ShelfTab(model: on), "Shelf \(label), island \(island)")
+            }
         }
     }
 
@@ -129,10 +347,10 @@ final class OverflowTests: XCTestCase {
             let key = vm.calendar.events.first?.key ?? "0-none"
             for page in [CalendarPage.list, .event(key), .edit(key), .new] {
                 p.calendarPage = page
-                XCTAssertLessThanOrEqual(height(CalendarTab(vm: vm, model: p)), room.height, "Calendar › \(page), \(name)")
+                assertFits(CalendarTab(vm: vm, model: p), "Calendar › \(page), \(name)")
             }
             p.app?.calendarAccess = .denied
-            XCTAssertLessThanOrEqual(height(CalendarTab(vm: vm, model: p)), room.height, "Calendar, no permission")
+            assertFits(CalendarTab(vm: vm, model: p), "Calendar, no permission")
         }
         // A detail with as much as the core lets through.
         let (vm, p) = try panel("calendar-detail") {
@@ -145,12 +363,34 @@ final class OverflowTests: XCTestCase {
             $0.calendar.detail?.url = "https://" + String(repeating: "a", count: 290)
         }
         p.calendarPage = .event(vm.calendar.detail!.key)
-        XCTAssertLessThanOrEqual(height(CalendarTab(vm: vm, model: p)), room.height, "Calendar, the longest detail")
+        assertFits(CalendarTab(vm: vm, model: p), "Calendar, the longest detail")
     }
 
-    func testTheWelcomeFitsThePanel() {
-        // Its own height, not the room it is offered: nothing here scrolls.
-        XCTAssertLessThanOrEqual(height(WelcomeCard {}.fixedSize(horizontal: false, vertical: true)), room.height)
+    /// Every page on and the most switches beside a 185 pt camera notch.
+    /// The bar's smallest width holds the spacer that keeps the icons off
+    /// the camera. Six pages fit; the rest go under the grid button.
+    func testTheTabBarWithEveryTabOnBesideACameraNotch() throws {
+        for island in [false, true] {
+            let (_, p) = try panel("idle") {
+                Self.everythingOn(&$0, icons: .sun)
+                $0.settings.appearance.notchStyle = island ? .island : .attached
+                $0.settings.tabBar.toggles = [.keepAwake, .focus]
+            }
+            p.hasNotch = true
+            p.notch = CGSize(width: 185, height: 32)
+            let fits = TabBar.fits(hasNotch: true, island: island)
+            XCTAssertEqual(TabBar.left(p.view?.settings, fits: fits).count, island ? TabBarConfig.allPages.count : 6)
+            p.togglePin()
+            p.moreOpen = true
+            let bar = TabBar(model: p, ear: NotchGeometry.expandedEar).frame(height: 32)
+            let smallest = NSHostingController(rootView: bar).sizeThatFits(in: CGSize(width: 0, height: 32)).width
+            // Room for a third switch, which the core allows.
+            let third = NB.barButton + NSpace.xs
+            print(
+                "tab bar, every tab, \(island ? "island" : "attached"): needs \(smallest) + \(third) of \(NotchGeometry.expandedSize.width) pt"
+            )
+            XCTAssertLessThanOrEqual(smallest + third, NotchGeometry.expandedSize.width)
+        }
     }
 
     func testTheCheckNoticesAViewThatIsTooTall() {
@@ -159,5 +399,7 @@ final class OverflowTests: XCTestCase {
         let tall = VStack(spacing: 0) { ForEach(0..<20, id: \.self) { _ in Color.clear.frame(height: 26) } }
         XCTAssertGreaterThan(height(tall), room.height)
         XCTAssertLessThanOrEqual(height(NotchScroll { tall }), room.height)
+        let wide = Color.clear.frame(width: room.width + 1, height: 26)
+        XCTAssertGreaterThan(NSHostingController(rootView: wide).sizeThatFits(in: room).width, room.width)
     }
 }

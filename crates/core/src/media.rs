@@ -65,10 +65,19 @@ pub struct MediaSnapshot {
     pub progress: Option<f32>,
 }
 
+/// Tracks whose artwork is remembered; the helper keeps as many files.
+const RECENT_ART: usize = 8;
+
 /// Holds the latest now-playing state.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Media {
     current: Option<NowPlaying>,
+    /// Artwork of the last few tracks (title, artist, path), newest first:
+    /// a browser resuming a track after another tab played (with its own
+    /// artwork) often sends no artwork again. One entry was not enough:
+    /// the other tab's artwork replaced the music's.
+    #[serde(skip)]
+    recent_art: Vec<(String, String, String)>,
 }
 
 impl Media {
@@ -84,6 +93,21 @@ impl Media {
         let changed = np
             .as_ref()
             .is_some_and(|n| n.playing && before != Some((&n.title, &n.artist)));
+        let mut np = np;
+        if let Some(n) = np.as_mut() {
+            let found = self
+                .recent_art
+                .iter()
+                .position(|(t, a, _)| *t == n.title && *a == n.artist);
+            let found = found.map(|i| self.recent_art.remove(i));
+            let path = n.artwork_path.clone().or(found.map(|(_, _, p)| p));
+            if let Some(path) = path.filter(|_| !n.title.is_empty()) {
+                n.artwork_path = Some(path.clone());
+                self.recent_art
+                    .insert(0, (n.title.clone(), n.artist.clone(), path));
+                self.recent_art.truncate(RECENT_ART);
+            }
+        }
         self.current = np;
         changed
     }
@@ -187,6 +211,116 @@ pub fn parse_helper_line(line: &str, now: u64) -> Option<Option<NowPlaying>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_resumed_track_keeps_its_artwork() {
+        let track = |title: &str, art: Option<&str>| NowPlaying {
+            title: title.into(),
+            artist: "Room39".into(),
+            artwork_path: art.map(Into::into),
+            playing: true,
+            ..Default::default()
+        };
+        let mut m = Media::new();
+        m.set(Some(track("Song", Some("/d/artwork/art-1"))));
+        m.set(Some(track("Show", None)));
+        assert_eq!(m.active().unwrap().artwork_path, None);
+        m.set(Some(track("Song", None)));
+        assert_eq!(
+            m.active().unwrap().artwork_path.as_deref(),
+            Some("/d/artwork/art-1")
+        );
+    }
+
+    fn np(title: &str, artist: &str, art: Option<&str>) -> NowPlaying {
+        NowPlaying {
+            title: title.into(),
+            artist: artist.into(),
+            artwork_path: art.map(Into::into),
+            playing: true,
+            ..Default::default()
+        }
+    }
+
+    fn art(m: &Media) -> Option<&str> {
+        m.active().unwrap().artwork_path.as_deref()
+    }
+
+    #[test]
+    fn music_resumed_after_a_video_with_its_own_artwork_keeps_its_artwork() {
+        let mut m = Media::new();
+        m.set(Some(np("Song", "Room39", Some("/a/art-song"))));
+        m.set(Some(np("Episode 1", "Netflix", Some("/a/art-show"))));
+        assert_eq!(art(&m), Some("/a/art-show"));
+        m.set(Some(np("Song", "Room39", None)));
+        assert_eq!(art(&m), Some("/a/art-song"));
+        // And back to the video, which also comes back without artwork.
+        m.set(Some(np("Episode 1", "Netflix", None)));
+        assert_eq!(art(&m), Some("/a/art-show"));
+        m.set(None);
+        m.set(Some(np("Song", "Room39", None)));
+        assert_eq!(art(&m), Some("/a/art-song"));
+    }
+
+    #[test]
+    fn only_the_newest_tracks_are_remembered() {
+        let mut m = Media::new();
+        for i in 0..=RECENT_ART {
+            m.set(Some(np(
+                &format!("T{i}"),
+                "A",
+                Some(&format!("/a/art-{i}")),
+            )));
+        }
+        m.set(Some(np("T0", "A", None)));
+        assert_eq!(art(&m), None, "the oldest was evicted");
+        m.set(Some(np("T1", "A", None)));
+        assert_eq!(art(&m), Some("/a/art-1"));
+        // Using an entry makes it newest again: after eight more, T1 stays.
+        for i in 10..10 + RECENT_ART - 1 {
+            m.set(Some(np(
+                &format!("T{i}"),
+                "A",
+                Some(&format!("/a/art-{i}")),
+            )));
+        }
+        m.set(Some(np("T1", "A", None)));
+        assert_eq!(art(&m), Some("/a/art-1"));
+    }
+
+    #[test]
+    fn new_artwork_replaces_the_remembered_one() {
+        let mut m = Media::new();
+        m.set(Some(np("Song", "A", Some("/a/art-old"))));
+        m.set(Some(np("Song", "A", Some("/a/art-new"))));
+        m.set(Some(np("Other", "B", Some("/a/art-b"))));
+        m.set(Some(np("Song", "A", None)));
+        assert_eq!(art(&m), Some("/a/art-new"));
+    }
+
+    #[test]
+    fn artwork_is_borrowed_only_by_the_same_title_and_artist() {
+        let mut m = Media::new();
+        m.set(Some(np("Song", "A", Some("/a/art-1"))));
+        m.set(Some(np("Song", "B", None)));
+        assert_eq!(art(&m), None);
+        m.set(Some(np("song", "A", None)));
+        assert_eq!(art(&m), None, "matching is exact, not normalised");
+        m.set(Some(np("Song ", "A", None)));
+        assert_eq!(art(&m), None);
+        m.set(Some(np("Song", "A", None)));
+        assert_eq!(art(&m), Some("/a/art-1"));
+    }
+
+    #[test]
+    fn an_empty_title_neither_remembers_nor_borrows() {
+        let mut m = Media::new();
+        m.set(Some(np("", "", Some("/a/art-1"))));
+        assert_eq!(art(&m), Some("/a/art-1"), "its own artwork still shows");
+        m.set(Some(np("", "", None)));
+        assert_eq!(art(&m), None);
+        assert!(m.recent_art.is_empty());
+    }
+
     use super::*;
 
     const NOW: u64 = 1_700_000_100_000;

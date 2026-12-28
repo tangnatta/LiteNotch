@@ -9,6 +9,7 @@ enum SettingsLimits {
     static let bannerSecs = 2...30
     static let clipboardItems = 10...200
     static let approvalSecs = 15...120
+    static let thbPerUsd = 10...100
     static let alertMinutes = 0...60
     static let batteryFloor = 0...50
     /// Closed-lid mode ends after this long with the lid shut or nobody at the Mac.
@@ -25,4 +26,10 @@ enum SettingsLimits {
     static let dayMinSpan = 30
     static let dayStart = 0...(24 * 60 - dayMinSpan)
     static let dayEnd = dayMinSpan...(24 * 60)
+    /// Utilities › Equalizer: each band's gain in dB, and how many bands.
+    static let eqDB = -12...12
+    static let eqBands = 10
+    /// The user's presets: how many, the longest name.
+    static let eqMaxPresets = 100
+    static let eqNameMax = 40
 }

@@ -40,6 +40,8 @@ public protocol NotesSource: AnyObject {
     /// Moves the note to Recently Deleted (Notes keeps it 30 days).
     func delete(id: String) async throws
     func show(id: String)
+    /// Ids of unlocked notes whose text holds `query`, ignoring case and accents.
+    func search(_ query: String) async throws -> [String]
 }
 
 public struct NotesError: Error, Equatable {
@@ -136,6 +138,44 @@ public enum NotesText {
         !note.locked && note.pictures == 0 && NoteDoc(html: note.html) != nil
     }
 
+    /// The list's search: names holding `query`, whatever the case or accents.
+    static func matching(_ notes: [NoteSummary], _ query: String) -> [NoteSummary] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty ? notes : notes.filter { $0.name.localizedStandardContains(q) }
+    }
+
+    /// Name matches first, then notes found only by their text, each in list order.
+    static func matching(_ notes: [NoteSummary], _ query: String, content: Set<String>) -> [NoteSummary] {
+        let byName = matching(notes, query)
+        let named = Set(byName.map(\.id))
+        return byName + notes.filter { content.contains($0.id) && !named.contains($0.id) }
+    }
+
+    /// Asks the source after typing pauses; nil when cancelled (newer typing) or too short.
+    static func searchContent(_ source: NotesSource, _ query: String, pause: Duration = .milliseconds(400)) async -> Set<String>? {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard q.count >= 2, (try? await Task.sleep(for: pause)) != nil else { return nil }
+        let ids = (try? await source.search(q)) ?? []
+        return Task.isCancelled ? nil : Set(ids)
+    }
+
+    public static func count(_ n: Int) -> String { n == 1 ? "1 note" : "\(n) notes" }
+
+    /// A list row's date: the time today, "Yesterday", else the short date.
+    public static func rowDate(_ modified: Date, now: Date, calendar: Calendar = .current) -> String {
+        var style = Date.FormatStyle(date: .omitted, time: .shortened)
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        if calendar.isDate(modified, inSameDayAs: now) { return modified.formatted(style) }
+        if let y = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(modified, inSameDayAs: y) {
+            return "Yesterday"
+        }
+        style = Date.FormatStyle(date: .abbreviated, time: .omitted)
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        return modified.formatted(style)
+    }
+
     /// Why an open note cannot be edited here, in one line.
     public static func readOnlyReason(_ o: NotesStore.Open) -> String {
         if o.locked { return "Locked: open it in Notes." }
@@ -157,8 +197,11 @@ public enum NotesText {
 
     /// The text the editor shows: `NoteDoc`'s lines, else Notes' plaintext.
     public static func text(_ note: NoteBody) -> String {
-        NoteDoc(html: note.html)?.text ?? note.text
+        text(note, doc: NoteDoc(html: note.html))
     }
+
+    /// The same with the note's HTML already parsed.
+    static func text(_ note: NoteBody, doc: NoteDoc?) -> String { doc?.text ?? note.text }
 
     /// Notes' HTML for plain text: one `div` per line, the first a heading
     /// when the note had one.
@@ -174,10 +217,48 @@ public enum NotesText {
             .replacingOccurrences(of: ">", with: "&gt;")
     }
 
+    private static let named: [String: String] = [
+        "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{00A0}",
+    ]
+
+    /// The entities HTML also reads without a `;` that Notes uses.
+    private static let legacy = [("amp", "&"), ("lt", "<"), ("gt", ">"), ("quot", "\""), ("nbsp", "\u{00A0}")]
+
+    /// HTML text to plain text in one pass: the named entities above and any
+    /// numeric one (`&#62;`, `&#x3E;`); anything else stays as written.
     static func unescape(_ s: String) -> String {
-        s.replacingOccurrences(of: "&nbsp;", with: "\u{00A0}").replacingOccurrences(of: "&lt;", with: "<")
-            .replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&quot;", with: "\"")
-            .replacingOccurrences(of: "&#39;", with: "'").replacingOccurrences(of: "&amp;", with: "&")
+        guard s.contains("&") else { return s }
+        var out = ""
+        var rest = Substring(s)
+        while let amp = rest.firstIndex(of: "&") {
+            out += rest[..<amp]
+            rest = rest[amp...]
+            if let semi = rest.prefix(12).firstIndex(of: ";") {
+                let name = rest[rest.index(after: rest.startIndex)..<semi]
+                var value = named[String(name)]
+                if value == nil, name.hasPrefix("#") {
+                    let hex = name.dropFirst().first.map { $0 == "x" || $0 == "X" } ?? false
+                    let digits = name.dropFirst(hex ? 2 : 1)
+                    if let n = UInt32(digits, radix: hex ? 16 : 10), let c = Unicode.Scalar(n) { value = String(c) }
+                }
+                if let value {
+                    out += value
+                    rest = rest[rest.index(after: semi)...]
+                    continue
+                }
+            }
+            // Notes writes some entities without their `;` (`=&gt x`); HTML reads
+            // these as the character, and keeping them literal re-escaped them on
+            // every save (`=>` became `=&ampampgt`).
+            if let (name, value) = legacy.first(where: { rest.dropFirst().hasPrefix($0.0) }) {
+                out += value
+                rest = rest.dropFirst(name.count + 1)
+                continue
+            }
+            out += "&"
+            rest = rest.dropFirst()
+        }
+        return out + rest
     }
 }
 
@@ -567,7 +648,21 @@ public final class NotesStore: ObservableObject {
     public struct Open: Equatable {
         public var id: String
         /// The editor's text (markers before items); follows `lines`.
-        public var text: String
+        public var text: String {
+            get { textFromLines ? NoteDoc.text(lines) : storedText }
+            set {
+                storedText = newValue
+                textFromLines = false
+            }
+        }
+        var storedText: String
+        /// Typing set only `lines`: the text is worked out when read, not on every key.
+        var textFromLines = false
+        /// The text's first line, without working out the rest.
+        public var title: String {
+            let t = textFromLines ? NoteDoc.text(Array(lines.prefix(1))) : storedText
+            return String(t.prefix(while: { $0 != "\n" }))
+        }
         /// Notes' text at the last sync.
         public var base: String
         public var editable: Bool
@@ -606,6 +701,11 @@ public final class NotesStore: ObservableObject {
     @Published public private(set) var missing = false
     @Published public private(set) var error: String?
     @Published public private(set) var loading = false
+    /// A sync's write is on its way; `saved` once it got there, until typing.
+    @Published public private(set) var saving = false
+    @Published public private(set) var saved = false
+    /// Truly no notes: a failed read says why instead.
+    var isEmpty: Bool { notes.isEmpty && !loading && error == nil }
 
     let source: NotesSource
     /// Whether the tab is showing; Notes is only asked while it is.
@@ -664,9 +764,9 @@ public final class NotesStore: ObservableObject {
     /// The open note as Notes has it now.
     private func load(_ id: String, _ body: NoteBody) -> Open {
         let doc = NoteDoc(html: body.html)
-        let text = NotesText.text(body)
+        let text = NotesText.text(body, doc: doc)
         return Open(
-            id: id, text: text, base: text, editable: NotesText.editable(body),
+            id: id, storedText: text, base: text, editable: NotesText.editable(body),
             heading: body.html.hasPrefix("<div><h1>"), doc: doc, html: body.html,
             locked: body.locked, attachments: body.pictures, lines: doc?.contents ?? [], baseLines: doc?.contents,
             revision: nextRevision())
@@ -678,6 +778,7 @@ public final class NotesStore: ObservableObject {
         open = load(id, body)
         conflict = nil
         missing = false
+        saved = false
     }
 
     public func close() async {
@@ -717,16 +818,18 @@ public final class NotesStore: ObservableObject {
     /// The rich editor's content.
     public func edit(lines: [NoteLine]) {
         guard let o = open, o.editable, conflict == nil, !missing, lines != o.lines else { return }
-        changed(text: NoteDoc.text(lines), lines: lines)
+        changed(text: nil, lines: lines)
     }
 
-    private func changed(text: String, lines: [NoteLine]) {
+    /// `text` nil: it follows `lines`, worked out only when read (not per key).
+    private func changed(text: String?, lines: [NoteLine]) {
+        var next = openNote
+        if let text { next?.text = text } else { next?.textFromLines = true }
+        next?.lines = lines
         // Only the header (the first line) shows typed text outside the editor.
-        if open?.text.prefix(while: { $0 != "\n" }) != text.prefix(while: { $0 != "\n" }) {
-            objectWillChange.send()
-        }
-        openNote?.text = text
-        openNote?.lines = lines
+        if next?.title != openNote?.title { objectWillChange.send() }
+        openNote = next
+        if saved { saved = false }
         saveTask?.cancel()
         let delay = saveDelay
         saveTask = Task { [weak self] in
@@ -761,8 +864,9 @@ public final class NotesStore: ObservableObject {
         guard let now = open, now.id == o.id else { return }
         // Typing that arrived while Notes was asked is the editor's content now.
         let local = snapshot(now)
-        let remoteDoc = NoteDoc(html: remote.html)
-        let theirs = NoteSnapshot(text: NotesText.text(remote), lines: remoteDoc?.contents)
+        // Unchanged in Notes since the last sync: its HTML is parsed already.
+        let remoteDoc = remote.html == now.html ? now.doc : NoteDoc(html: remote.html)
+        let theirs = NoteSnapshot(text: NotesText.text(remote, doc: remoteDoc), lines: remoteDoc?.contents)
         switch NotesSync.decide(base: NoteSnapshot(text: o.base, lines: o.baseLines), local: local, remote: theirs) {
         case .nothing:
             open?.base = local.text
@@ -778,7 +882,12 @@ public final class NotesStore: ObservableObject {
             // Notes' HTML now, not at the last sync: the same content, maybe restyled since.
             let html = (remoteDoc ?? .empty).html(lines: now.lines)
             // shortcut: a change in Notes between this read and the write is lost; Notes offers no compare-and-set.
-            guard await attempt({ try await source.write(id: o.id, html: html) }) != nil, open?.id == o.id else { return }
+            saving = true
+            saved = false
+            let written: Void? = await attempt({ try await source.write(id: o.id, html: html) })
+            saving = false
+            guard written != nil, open?.id == o.id else { return }
+            saved = open?.lines == now.lines
             await settle(after: html, wrote: now)
         }
     }
@@ -789,8 +898,9 @@ public final class NotesStore: ObservableObject {
     private func settle(after html: String, wrote: Open) async {
         let back = try? await source.read(id: wrote.id)
         guard let o = open, o.id == wrote.id else { return }
-        let doc = back.flatMap { NoteDoc(html: $0.html) } ?? NoteDoc(html: html)
-        open?.base = back.map(NotesText.text) ?? wrote.text
+        let backDoc = back.flatMap { NoteDoc(html: $0.html) }
+        let doc = backDoc ?? NoteDoc(html: html)
+        open?.base = back.map { NotesText.text($0, doc: backDoc) } ?? wrote.text
         open?.baseLines = doc?.contents ?? wrote.lines
         open?.doc = doc
         open?.html = back?.html ?? html

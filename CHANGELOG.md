@@ -4,6 +4,68 @@ What changed in each release. The release workflow copies the section whose
 heading is the version (`## 0.2.4`) into the GitHub release notes, so add
 the section in the pull request that bumps the version in `Cargo.toml`.
 
+## 0.3.0-beta
+
+LiteNotch is now signed with a stable certificate when the release has
+one, so macOS keeps the permissions you gave it (Calendar, Accessibility,
+audio, control of Terminal) across updates. The first release signed this
+way asks once more.
+
+### New
+- **Utilities tab** (off by default, Settings › Utilities): an overview of
+  cards and a page per tool: sound devices, the volume mixer, the
+  equalizer, startup disk, pending updates, clean up, Downloads, build
+  folders and listening ports.
+- **Volume mixer**: a slider per app up to 120 %, mute per app, the output
+  and the microphone. Silent apps wait behind Show all, and each app's level
+  and mute are remembered.
+- **Equalizer**: ten bands with five built-in presets and your own, edited
+  on a graph (drag, or ← → and ↑ ↓). One preset for all apps, and Off or
+  another preset per app from the mixer. **Match loudness** (on by default)
+  keeps a preset as loud as Flat, and a limiter at −1 dBTP always keeps
+  the output from clipping.
+- **Shelf** (Settings › Utilities): drag files onto the notch to keep them
+  at hand; the panel opens on the Shelf with a drop zone while you drag.
+- **Session history**: a Claude Code session's page shows the conversation
+  so far, with Copy as Markdown to carry it into a new session.
+- **Lyrics** (Settings › Music): synced lyrics from lrclib.net beside the
+  song, filled word by word where the timing is known.
+- **Home layouts**: Classic, Cards, or your own grid of tiles and stacks.
+- **Volume and brightness** can show in the notch instead of macOS's
+  overlay.
+- **Settings search** and **Settings › Privacy**: every permission and
+  every request that goes out, in one place.
+- **Keyboard**: a shortcut opens the panel, arrows walk tabs and rows,
+  Return presses, Esc closes; a guided tour on first launch.
+
+### Improved
+- **Icons**: the selected tab and sidebar rows show filled icons, the larger
+  icons on Home and Utilities cards have two-tone shading, and icon sizes
+  follow one scale.
+- The tab bar puts Shelf before Wellness by default.
+- Limits in the notch follow the terminal tab or VS Code window in front,
+  not the whole app.
+- Utilities, Wellness and Settings scroll alike: past a page's end the
+  next swipe steps to the next one.
+- AppKit's AutoFill is off (no field takes passwords), which saves its
+  background service.
+
+### Fixed
+- Swipes keep working while the panel has the keyboard; only a text field
+  being typed in holds them.
+- A click in a panel opened by hovering now gives it the keyboard.
+- Closed-lid keep-awake restores sleep if its helper is stopped, and
+  offers Restore if it was killed.
+- A resumed track keeps its artwork after another app played.
+- Shrink in full screen works on Macs with a notch.
+
+### Known issues
+- Typing in a long note uses more memory than our budget (about 90 MB
+  while typing, back down after). It comes from macOS's TextKit 1 text
+  engine, which the editor needs for tables.
+- The Calendar tab and Settings can use a few MB more memory than their
+  budgets on a busy Mac.
+
 ## 0.2.13-beta
 
 ### New
@@ -64,7 +126,40 @@ The second stable release this month. It brings everything from
 
 ## 0.2.12-beta
 
+### Improved
+- **Day is part of Wellness** in Settings: day progress, office hours and
+  icons sit with the gauges and the eye break.
+- Wellness cards give their numbers a row of their own, and the wander chart
+  uses the card's width.
+- Reduce Motion now also stills the progress ring and the day icon.
+- Session states and usage gauges near their limit are marked by shape as
+  well as colour.
+- **Settings by task**: General, Look, Notch, Agents, Notifications, Timer &
+  breaks and so on, with a header over each group. Look choices have their
+  own section, every "Briefly show" note is in Notch, and eye break, water
+  and stretch are in Timer & breaks.
+- **The Mac tab is now Utilities**, with the speaker and microphone pickers at
+  the top (in Settings › Utilities while the tab is off).
+- **Settings › Notch** shows the preview first, then the order with an eye on
+  each row. The microphone and camera have one switch each, there.
+- **Microphone and camera in use rank first**, so a meeting or an event
+  cannot push them out of the closed notch.
+- **Clearer Settings**: brief notes start "Briefly show", alerts "Notify
+  me", captions are one line; General's "Notch" row is now "Style" and the
+  big card choice "Body" is "Water and stretch".
+- A question from an agent is headed "Question", not "Approval needed".
+- Settings > Notch shows its switches first; "Gauge colour" shows only while
+  limits are in the notch.
+- An agent connected without limits has an "Add limits" button, and the
+  Music tab's "Turn on" turns now playing on where you are.
+- The Inbox offers other apps' notifications only while it is empty.
+- **A calmer Agents > Usage**: 7 and 30 days are one view, a bar a day over
+  a list by project or model; the legend shows each agent's cost and picks
+  it out of the bars.
+
 ### New
+- **Office hours as a strip** (Settings › Day): drag the two handles over
+  a day-and-night sky, or focus one and press ← / →.
 - **Lid mode limit** (Settings › Keep awake › Lid mode ends after): 4, 8,
   12 or 24 hours. It counts only while the lid is closed or nobody is
   using the Mac; opening the lid or typing starts it over.

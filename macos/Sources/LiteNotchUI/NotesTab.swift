@@ -9,12 +9,10 @@ struct NotesTab: View {
 
     var body: some View {
         if model.view?.settings.notes.enabled != true {
-            EmptyState(symbol: "note.text", title: "Notes is off", hint: "Turn it on to read and edit your Apple Notes here.") {
-                TextPill(title: "Turn on", tint: NT.onAccent, background: NT.accent, weight: .semibold) {
-                    guard var s = model.view?.settings else { return }
-                    s.notes.enabled = true
-                    model.send(.setSettings(s))
-                }
+            OffState(symbol: "note.text", title: "Notes is off", hint: "Turn it on to read and edit your Apple Notes here.") {
+                guard var s = model.view?.settings else { return }
+                s.notes.enabled = true
+                model.send(.setSettings(s))
             }
         } else if let store = model.app?.notes {
             NotesPane(store: store, model: model)
@@ -25,9 +23,14 @@ struct NotesTab: View {
 }
 
 struct NotesPane: View {
+    @Environment(\.clock) private var clock
     @ObservedObject var store: NotesStore
     @ObservedObject var model: PanelState
     @StateObject private var rich = RichNoteController()
+    @State private var search = ""
+    @FocusState private var searching: Bool
+    /// Notes found by their text for `search`; nil while that search runs.
+    @State private var content: Set<String>? = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: NSpace.m) {
@@ -36,6 +39,7 @@ struct NotesPane: View {
         .onAppear { store.active = true }
         .onDisappear {
             store.active = false
+            search = ""
             model.requestKeyboard(false)
             Task { await store.flush() }
         }
@@ -45,25 +49,58 @@ struct NotesPane: View {
 
     @ViewBuilder private var list: some View {
         HStack(spacing: NSpace.m) {
-            Text(verbatim: store.loading && store.notes.isEmpty ? "Reading Notes\u{2026}" : "\(store.notes.count) notes")
-                .nfont(.body).foregroundStyle(NT.text3)
-            Spacer(minLength: NSpace.xs)
+            SearchField(
+                prompt: "Search notes", text: $search, focused: $searching, height: NControl.regular,
+                onTap: { model.requestKeyboard(true) }, onSubmit: { searching = false }
+            )
+            .onExitCommand {
+                search = ""
+                searching = false
+            }
+            .onChange(of: searching) { _, f in model.requestKeyboard(f) }
+            .onChange(of: model.searchRequest) { _, r in
+                guard let r else { return }
+                search += r.text
+                searching = true
+            }
+            .onDisappear { if searching { model.requestKeyboard(false) } }
+            // Cancelled by the next keystroke, so Notes is asked once typing pauses.
+            .task(id: search) {
+                content = search.trimmingCharacters(in: .whitespaces).count >= 2 ? nil : []
+                if let ids = await NotesText.searchContent(store.source, search) { content = ids }
+            }
+            if store.loading || content == nil { Spinner(size: .mini) }
+            Text(
+                verbatim: store.loading && store.notes.isEmpty
+                    ? "Reading Notes\u{2026}" : content == nil ? "Searching\u{2026}" : NotesText.count(store.notes.count)
+            )
+            .nfont(.body).foregroundStyle(NT.text3).fixedSize()
             TextPill(title: "New note", height: NControl.regular) { Task { await store.newNote() } }
         }
         .frame(height: NControl.regular)
-        if let error = store.error { WarningText(text: error) }
-        if store.notes.isEmpty && !store.loading {
+        if let error = store.error {
+            HStack(spacing: NSpace.m) {
+                WarningText(text: error)
+                Spacer(minLength: NSpace.xs)
+                TextPill(title: "Try again", height: NControl.small, loading: store.loading) { Task { await store.refresh() } }
+            }
+        }
+        let found = NotesText.matching(store.notes, search, content: content ?? [])
+        if store.isEmpty {
             EmptyState(symbol: "note.text", title: "No notes", hint: "Notes you write in the Notes app appear here.")
+        } else if found.isEmpty && !store.notes.isEmpty && content != nil {
+            EmptyState(symbol: "magnifyingglass", title: "No notes match")
         } else {
             NotchScroll {
                 LazyVStack(spacing: 0) {
-                    ForEach(store.notes) { n in
+                    ForEach(found) { n in
                         Button {
                             Task { await store.openNote(n.id) }
                         } label: {
                             row(n)
                         }
                         .buttonStyle(.plain)
+                        .keySelected(model.listSelection == n.id, inset: 0)
                     }
                 }
                 .padding(.horizontal, NSpace.s)
@@ -78,7 +115,8 @@ struct NotesPane: View {
                 .frame(width: 20)
             VText(n.name.isEmpty ? "New note" : n.name).nfont(.body).foregroundStyle(NT.text1).lineLimit(1)
             Spacer(minLength: NSpace.xs)
-            Text(Date(timeIntervalSince1970: n.modified), style: .date).nfont(.caption).foregroundStyle(NT.text3)
+            Text(verbatim: NotesText.rowDate(Date(timeIntervalSince1970: n.modified), now: Date(ms: clock.ms())))
+                .nfont(.caption).foregroundStyle(NT.text3)
         }
         .padding(.vertical, NSpace.s)
         .contentShape(Rectangle())
@@ -90,8 +128,12 @@ struct NotesPane: View {
     @ViewBuilder private func editor(_ open: NotesStore.Open) -> some View {
         HStack(spacing: NSpace.m) {
             BackButton { Task { await store.close() } }
-            VText(open.text.components(separatedBy: "\n").first ?? "").nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
+            VText(open.title).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
             Spacer(minLength: NSpace.xs)
+            if store.saving { Spinner(size: .mini) }
+            if store.saving || store.saved {
+                Text(verbatim: store.saving ? "Saving\u{2026}" : "Saved").nfont(.caption).foregroundStyle(NT.text3).fixedSize()
+            }
             IconButton(
                 symbol: "doc.on.clipboard", label: "Copy as Markdown", size: NGlyph.small,
                 help: "Copy as Markdown, for Notion or Obsidian"
@@ -134,7 +176,7 @@ struct NotesPane: View {
                 Button("Monostyled") { rich.paragraph(.mono) }
             } label: {
                 Image(systemName: "textformat").glyph(NGlyph.small)
-                    .foregroundStyle(rich.current.size > 0 || rich.current.mono ? NT.accent : NT.text2)
+                    .foregroundStyle(rich.current.size > 0 || rich.current.mono ? NT.accentText : NT.text2)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -142,40 +184,49 @@ struct NotesPane: View {
             .help("Title (⇧⌘T), heading (⇧⌘H), body (⇧⌘B) or monostyled (⇧⌘M)")
             .accessibilityLabel(Text(verbatim: "Text style"))
             IconButton(
-                symbol: "bold", label: "Bold", size: NGlyph.small, tint: rich.current.bold ? NT.accent : NT.text2,
-                frame: NControl.regular, help: "Bold (⌘B)"
+                symbol: "bold", label: "Bold", size: NGlyph.small, tint: rich.current.bold ? NT.accentText : NT.text2,
+                frame: NControl.regular, help: "Bold (⌘B)",
+                selected: rich.current.bold
             ) { rich.toggle(\.bold) }
             IconButton(
-                symbol: "italic", label: "Italic", size: NGlyph.small, tint: rich.current.italic ? NT.accent : NT.text2,
-                frame: NControl.regular, help: "Italic (⌘I)"
+                symbol: "italic", label: "Italic", size: NGlyph.small, tint: rich.current.italic ? NT.accentText : NT.text2,
+                frame: NControl.regular, help: "Italic (⌘I)",
+                selected: rich.current.italic
             ) { rich.toggle(\.italic) }
             IconButton(
-                symbol: "underline", label: "Underline", size: NGlyph.small, tint: rich.current.underline ? NT.accent : NT.text2,
-                frame: NControl.regular, help: "Underline (⌘U)"
+                symbol: "underline", label: "Underline", size: NGlyph.small, tint: rich.current.underline ? NT.accentText : NT.text2,
+                frame: NControl.regular, help: "Underline (⌘U)",
+                selected: rich.current.underline
             ) {
                 rich.toggle(\.underline)
             }
             IconButton(
-                symbol: "strikethrough", label: "Strikethrough", size: NGlyph.small, tint: rich.current.strike ? NT.accent : NT.text2,
-                frame: NControl.regular, help: "Strikethrough (⇧⌘X)"
+                symbol: "strikethrough", label: "Strikethrough", size: NGlyph.small, tint: rich.current.strike ? NT.accentText : NT.text2,
+                frame: NControl.regular, help: "Strikethrough (⇧⌘X)",
+                selected: rich.current.strike
             ) {
                 rich.toggle(\.strike)
             }
             IconButton(
-                symbol: "list.bullet", label: "Bulleted list", size: NGlyph.small, tint: rich.currentList == .bullet ? NT.accent : NT.text2,
-                frame: NControl.regular, help: "Bulleted list (⇧⌘7)"
+                symbol: "list.bullet", label: "Bulleted list", size: NGlyph.small,
+                tint: rich.currentList == .bullet ? NT.accentText : NT.text2,
+                frame: NControl.regular, help: "Bulleted list (⇧⌘7)",
+                selected: rich.currentList == .bullet
             ) {
                 rich.list(.bullet)
             }
             IconButton(
-                symbol: "list.dash", label: "Dashed list", size: NGlyph.small, tint: rich.currentList == .dash ? NT.accent : NT.text2,
-                frame: NControl.regular, help: "Dashed list (⇧⌘8)"
+                symbol: "list.dash", label: "Dashed list", size: NGlyph.small, tint: rich.currentList == .dash ? NT.accentText : NT.text2,
+                frame: NControl.regular, help: "Dashed list (⇧⌘8)",
+                selected: rich.currentList == .dash
             ) {
                 rich.list(.dash)
             }
             IconButton(
-                symbol: "list.number", label: "Numbered list", size: NGlyph.small, tint: rich.currentList == .number ? NT.accent : NT.text2,
-                frame: NControl.regular, help: "Numbered list (⇧⌘9)"
+                symbol: "list.number", label: "Numbered list", size: NGlyph.small,
+                tint: rich.currentList == .number ? NT.accentText : NT.text2,
+                frame: NControl.regular, help: "Numbered list (⇧⌘9)",
+                selected: rich.currentList == .number
             ) {
                 rich.list(.number)
             }
@@ -229,7 +280,7 @@ struct NotesPane: View {
         }
         .padding(.horizontal, NSpace.m)
         .frame(height: 30)
-        .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        .tileBackground(squircle(NB.radiusButton))
     }
 }
 
@@ -278,7 +329,7 @@ struct NoteDiffView: View {
         }
         .padding(.horizontal, NSpace.xs)
         .background(
-            row == nil || kind == .same ? Color.clear : NT.fill,
-            in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+            row == nil || kind == .same ? Color.clear : NB.tile,
+            in: squircle(NB.radiusButton))
     }
 }

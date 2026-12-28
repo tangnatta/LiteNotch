@@ -9,20 +9,18 @@ import SwiftUI
 struct CalendarTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
 
     var body: some View {
         Group {
             if !vm.settings.calendar.enabled {
-                EmptyState(
+                OffState(
                     symbol: "calendar", title: "Calendar is off",
                     hint: "Turn it on to see your next events here and add or change them."
                 ) {
-                    TextPill(title: "Turn on", tint: NT.onAccent, background: NT.accent, weight: .semibold) {
-                        guard var s = model.view?.settings else { return }
-                        s.calendar.enabled = true
-                        model.send(.setSettings(s))
-                    }
+                    guard var s = model.view?.settings else { return }
+                    s.calendar.enabled = true
+                    model.send(.setSettings(s))
                 }
             } else if model.calendarAccess == .denied {
                 EmptyState(
@@ -47,14 +45,23 @@ struct CalendarTab: View {
                     }
                 case .new:
                     EventForm(
-                        model: model, draft: .new(now: Date(ms: nowMs(Date(), offset: offset)), calendarId: nil),
+                        model: model, draft: .new(now: Date(ms: clock.ms()), calendarId: nil),
                         recurring: false)
                 }
             }
         }
         // The window of days lives as long as the tab: an event page and
         // back keeps it (and the list's place); another tab lets it go.
-        .onAppear { model.browseCalendar(nowMs: nowMs(Date(), offset: offset)) }
+        .onAppear { model.browseCalendar(nowMs: clock.ms()) }
+        // Turned on from the off page: the tab is already here.
+        .onChange(of: vm.settings.calendar.enabled) { _, on in
+            if on { model.browseCalendar(nowMs: clock.ms()) }
+        }
+        // Building the list for a new window frees as much as it keeps;
+        // without this the footprint sat 5–15 MB above what is in use.
+        .onChange(of: vm.calendar.range) { _, _ in
+            PanelState.releaseFreedMemory(after: PanelState.releaseDelay, stillClosed: { true })
+        }
         .onDisappear { model.endCalendarBrowse() }
     }
 }
@@ -101,6 +108,11 @@ private struct CalendarList: View {
             list(days, now: now, today: today)
                 .onAppear { place(today) }
                 .onChange(of: loaded) { _, _ in place(today) }
+        }
+        // ↑ ↓ moved to a day off screen: bring it to the top.
+        .onChange(of: model.listSelection) { _, id in
+            guard model.tab == .calendar, let d = id.flatMap(CalendarText.row)?.day, !lit.shown.contains(d) else { return }
+            withAnimation(NMotion.base) { top = d }
         }
         .onChange(of: top) { _, t in
             guard let t else { return }
@@ -169,14 +181,14 @@ private struct CalendarList: View {
             .padding(.horizontal, NSpace.xs)
             NotchScroll {
                 LazyVStack(alignment: .leading, spacing: NSpace.xxs) {
-                    if loading(back: true) { LoadingRow() }
+                    if loading(back: true) { LoadingRow(label: "Loading more days") }
                     ForEach(Array(days.enumerated()), id: \.element.id) { i, day in
-                        DaySection(day: day, first: i == 0, now: now, loaded: loaded, model: model)
+                        DaySection(day: day, first: i == 0, now: now, loaded: loaded, selected: model.listSelection, model: model)
                             .equatable()
                             .id(day.id)
                             .background(FrameReporter(id: day.id, report: moved))
                     }
-                    if loading(back: false) { LoadingRow() }
+                    if loading(back: false) { LoadingRow(label: "Loading more days") }
                     if vm.calendar.range?.truncated == true {
                         TextPill(title: "More in Calendar", height: NControl.small) {
                             model.app?.calendarEditor?.showInCalendar(startMs: days.last?.startMs ?? now)
@@ -273,10 +285,13 @@ private struct DaySection: View, Equatable {
     let first: Bool
     let now: Int
     let loaded: Bool
+    /// The event ↑ ↓ are on.
+    let selected: String?
     let model: PanelState
 
     static func == (a: Self, b: Self) -> Bool {
-        a.day == b.day && a.first == b.first && a.now == b.now && a.loaded == b.loaded && a.model === b.model
+        a.day == b.day && a.first == b.first && a.now == b.now && a.loaded == b.loaded && a.selected == b.selected
+            && a.model === b.model
     }
 
     var body: some View {
@@ -292,17 +307,9 @@ private struct DaySection: View, Equatable {
             }
             ForEach(day.events, id: \.key) { e in
                 EventRow(event: e, nowMs: now) { model.calendarPage = .event(e.key) }
+                    .keySelected(selected == CalendarText.rowID(day: day.id, key: e.key), inset: 0)
             }
         }
-    }
-}
-
-/// Shown at an end of the list while more days are on their way there.
-private struct LoadingRow: View {
-    var body: some View {
-        ProgressView().controlSize(.small)
-            .frame(maxWidth: .infinity, minHeight: 30)
-            .accessibilityLabel(Text(verbatim: "Loading more days"))
     }
 }
 
@@ -501,9 +508,9 @@ private struct DateCircle: View, Equatable {
             .frame(width: Self.size, height: Self.size)
             // The lit ones sit on the strip's sliding pill; today keeps a
             // ring either way, so it can be found while scrolling.
-            .background(Circle().fill(NT.fill).opacity(lit ? 0 : 1))
+            .background(Circle().fill(NB.tile).opacity(lit ? 0 : 1))
             .overlay(
-                Circle().strokeBorder(lit ? NT.onAccent.opacity(0.55) : NT.accent, lineWidth: 1.5)
+                Circle().strokeBorder(lit ? NT.onAccent.opacity(0.55) : NT.accentText, lineWidth: 1.5)
                     .opacity(today ? 1 : 0)
             )
             .contentShape(Circle())
@@ -569,8 +576,7 @@ private struct EventRow: View {
                     Text(verbatim: Format.startsIn(startMs: event.startMs, nowMs: nowMs))
                         .nfont(.caption).monospacedDigit().foregroundStyle(NT.text3).lineLimit(1).fixedSize()
                 }
-                Image(systemName: "chevron.right").glyph(NGlyph.small).foregroundStyle(NT.text3)
-                    .accessibilityHidden(true)
+                Chevron()
             }
             .padding(.horizontal, NSpace.s)
             .frame(minHeight: 34)
@@ -599,7 +605,7 @@ private struct EventPage: View {
     @ObservedObject var model: PanelState
     let key: String
 
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
     @State private var error: String?
     @State private var busy = false
     @State private var copied = false
@@ -700,7 +706,7 @@ private struct EventPage: View {
             field("When") {
                 VText(
                     CalendarText.when(
-                        startMs: d.startMs, endMs: d.endMs, nowMs: nowMs(Date(), offset: offset),
+                        startMs: d.startMs, endMs: d.endMs, nowMs: clock.ms(),
                         allDay: listed?.allDay ?? false)
                 )
                 .nfont(.body).foregroundStyle(NT.text1)
@@ -853,10 +859,10 @@ private struct EventForm: View {
                     Text(verbatim: why).nfont(.caption).foregroundStyle(NT.text2).lineLimit(1)
                 }
                 TextPill(
-                    title: busy ? "Saving\u{2026}" : (draft.isNew ? "Add" : "Save"),
+                    title: draft.isNew ? "Add" : "Save",
                     tint: canSave ? NT.onAccent : NT.text2,
                     background: canSave ? NT.accent : NT.accent.opacity(0.22),
-                    height: NControl.small, weight: .semibold, action: save
+                    height: NControl.small, weight: .semibold, loading: busy, action: save
                 )
                 .disabled(!canSave)
                 .help(blocked ?? (draft.isNew ? "Add it to your calendar" : "Save the changes"))
@@ -961,7 +967,7 @@ private struct EventForm: View {
         content
             .padding(.horizontal, NSpace.s)
             .frame(height: NControl.regular)
-            .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+            .tileBackground(squircle(NB.radiusButton))
     }
 
     /// Several lines; Return starts a new one (Save is the button).
@@ -979,7 +985,7 @@ private struct EventForm: View {
                         .lineLimit(1...5)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, NSpace.s).padding(.vertical, NSpace.xs)
-                        .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+                        .tileBackground(squircle(NB.radiusButton))
                 } else {
                     TextField(
                         "", text: $draft.notes,
@@ -993,7 +999,7 @@ private struct EventForm: View {
                     .simultaneousGesture(TapGesture().onEnded { model.requestKeyboard(true) })
                     .accessibilityLabel(Text(verbatim: "Notes"))
                     .padding(.horizontal, NSpace.s).padding(.vertical, NSpace.xs)
-                    .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+                    .tileBackground(squircle(NB.radiusButton))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1089,6 +1095,19 @@ extension CalendarText {
         let i = out.firstIndex { $0.startMs > today } ?? out.count
         out.insert(Day(startMs: today, title: "Today", events: []), at: i)
         return out
+    }
+
+    /// A drawn row's id for ↑ ↓: an event over several days has a row on each,
+    /// and one id per event lit every one of them.
+    static func rowID(day: Int, key: String) -> String { "\(day)/\(key)" }
+    /// The day and the event of a row id.
+    static func row(_ id: String) -> (day: Int, key: String)? {
+        guard let slash = id.firstIndex(of: "/"), let day = Int(id[..<slash]) else { return nil }
+        return (day, String(id[id.index(after: slash)...]))
+    }
+    /// Every drawn row, in list order.
+    static func rowIDs(_ days: [Day]) -> [String] {
+        days.flatMap { d in d.events.map { rowID(day: d.id, key: $0.key) } }
     }
 
     /// Local midnight that starts the day of `ms`.

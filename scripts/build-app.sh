@@ -104,24 +104,31 @@ for SIZE in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$(dirname "$ICONSET")"
-# macOS wants plain numbers in the bundle version; a pre-release suffix such
-# as -beta.1 stays in the release name and the Homebrew cask.
+# CFBundleVersion must be plain numbers; the version shown (About, Finder)
+# keeps the pre-release suffix, so a beta says 0.3.0-beta, not 0.3.0.
 BUNDLE_VERSION=${VERSION%%-*}
-sed "s/@VERSION@/$BUNDLE_VERSION/g" macos/Info.plist > "$APP/Contents/Info.plist"
-if [ "$PROFILE" = release ]; then
+sed -e "s/@FULL_VERSION@/$VERSION/g" -e "s/@VERSION@/$BUNDLE_VERSION/g" macos/Info.plist > "$APP/Contents/Info.plist"
+# LITENOTCH_NO_STRIP=1 keeps the symbols, so `sample` names Swift callers.
+if [ "$PROFILE" = release ] && [ -z "${LITENOTCH_NO_STRIP:-}" ]; then
     strip -x "$APP/Contents/MacOS/LiteNotch"
 fi
-# Ad-hoc signature: enough to run locally. Distribution needs a Developer ID
-# identity and notarization.
+# Signature: LITENOTCH_SIGN_ID names a code-signing identity in the keychain
+# (a self-signed certificate is enough); unset, the build is ad-hoc. macOS keeps
+# permissions (Calendar, Accessibility, Automation, audio capture) per signing
+# identity, so a fixed certificate keeps them across rebuilds and updates; an
+# ad-hoc build is a new app to macOS each time. Gatekeeper still wants a
+# Developer ID and notarization either way.
+SIGN_ID=${LITENOTCH_SIGN_ID:--}
+[ "$SIGN_ID" = - ] || echo "==> signing with \"$SIGN_ID\""
 # The hardened runtime makes macOS refuse DYLD_* injection, so code that
 # launches LiteNotch cannot borrow its Accessibility permission. The
 # now-playing library is loaded by /usr/bin/perl, not by the app, so it is
 # signed without it.
-codesign --force --options runtime --sign - "$APP/Contents/Helpers/litenotch"
-codesign --force --sign - "$APP/Contents/Helpers/libnowplaying.dylib"
+codesign --force --options runtime --sign "$SIGN_ID" "$APP/Contents/Helpers/litenotch"
+codesign --force --sign "$SIGN_ID" "$APP/Contents/Helpers/libnowplaying.dylib"
 # The two entitlements let macOS ask whether LiteNotch may control the
 # terminal (to raise a session's window) and read the calendars; see
 # macos/LiteNotch.entitlements.
-codesign --force --options runtime --entitlements macos/LiteNotch.entitlements --sign - "$APP"
+codesign --force --options runtime --entitlements macos/LiteNotch.entitlements --sign "$SIGN_ID" "$APP"
 
 du -sh "$APP" | awk '{print "==> " $2 " (" $1 ")"}'

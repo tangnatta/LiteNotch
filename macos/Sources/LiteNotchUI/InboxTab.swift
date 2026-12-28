@@ -3,21 +3,23 @@ import SwiftUI
 struct InboxTab: View {
     let vm: ViewModel
     @ObservedObject var model: PanelState
-    @Environment(\.clockOffsetMs) private var offset
+    @Environment(\.clock) private var clock
 
     private var send: (ShellCommand) -> Void { model.send }
 
     private var rows: [NotificationItem] {
-        var r = vm.inbox.history
-        if let b = vm.inbox.banner {
-            r.removeAll { $0.id == b.id }
-            r.insert(b, at: 0)
-        }
-        return r
+        model.inboxRows
+    }
+
+    static func emptyHint(_ connectors: [ConnectorView], otherApps: Bool) -> String {
+        var names = ["LiteNotch", "Claude Code"] + connectors.filter { $0.installed == true }.map(\.name)
+        if otherApps { names.append("other apps") }
+        let last = names.removeLast()
+        return "Notifications from \(names.joined(separator: ", ")) and \(last) appear here."
     }
 
     var body: some View {
-        let now = nowMs(Date(), offset: offset)
+        let now = clock.ms()
         VStack(spacing: NSpace.m) {
             HStack(spacing: NSpace.m) {
                 if vm.inbox.dnd {
@@ -44,9 +46,7 @@ struct InboxTab: View {
             if rows.isEmpty {
                 EmptyState(
                     symbol: "bell", title: "No notifications",
-                    hint: vm.settings.notify.system
-                        ? "Notifications from LiteNotch, Claude Code and other apps appear here."
-                        : "Notifications from LiteNotch and Claude Code appear here.")
+                    hint: Self.emptyHint(vm.agents.connectors ?? [], otherApps: vm.settings.notify.system))
             } else {
                 NotchScroll {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { i, n in
@@ -60,9 +60,10 @@ struct InboxTab: View {
         }
     }
 
-    /// Offers other apps' notifications, or says what is still missing.
+    /// Offers other apps' notifications while the inbox is empty, or says
+    /// what is still missing.
     @ViewBuilder private var systemRow: some View {
-        if !vm.settings.notify.system {
+        if !vm.settings.notify.system && rows.isEmpty {
             notice(
                 symbol: "app.badge", text: "Also show notifications from other apps", action: "Turn on",
                 help: "LiteNotch reads other apps\u{2019} banners through Accessibility"
@@ -71,7 +72,7 @@ struct InboxTab: View {
                 s.notify.system = true
                 send(.setSettings(s))
             }
-        } else if model.accessibilityNeeded {
+        } else if vm.settings.notify.system && model.accessibilityNeeded {
             notice(
                 symbol: "exclamationmark.triangle.fill",
                 text: "Allow LiteNotch to read other apps\u{2019} notifications in System Settings",
@@ -113,13 +114,11 @@ struct InboxTab: View {
         }
         .padding(.leading, NSpace.m).padding(.trailing, NSpace.xs)
         .frame(height: 32)
-        .background(NT.fill, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+        .tileBackground(squircle(NB.radiusButton))
     }
 
     private func row(_ n: NotificationItem, isBanner: Bool, now: Int) -> some View {
         HStack(alignment: .top, spacing: NSpace.m) {
-            Circle().fill(n.read ? Color.clear : NT.accent).frame(width: 7, height: 7).padding(.top, NSpace.xs)
-                .accessibilityLabel(Text(verbatim: n.read ? "Read" : "Unread"))
             Button {
                 model.openNotification(n, isBanner: isBanner)
             } label: {
@@ -133,7 +132,15 @@ struct InboxTab: View {
             .padding(.top, -6)
         }
         .padding(.vertical, NSpace.s)
+        // In the gutter, so the text lines up with the header.
+        .overlay(alignment: .topLeading) {
+            Circle().fill(n.read ? Color.clear : NT.accentText).frame(width: NSpace.s, height: NSpace.s)
+                // 4 pt clear of the title: flush against it, it read as a stray mark.
+                .offset(x: -(NSpace.s + NSpace.xs), y: NSpace.m)
+                .accessibilityLabel(Text(verbatim: n.read ? "Read" : "Unread"))
+        }
         .rowHover()
+        .keySelected(model.listSelection == String(n.id), armed: model.deleteArmed == String(n.id))
     }
 
     /// Title and time on the first line, the message below, the source

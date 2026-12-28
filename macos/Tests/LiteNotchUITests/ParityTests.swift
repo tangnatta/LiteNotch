@@ -46,6 +46,7 @@ final class ParityTests: XCTestCase {
         try check("material", MaterialChoice.self)
         try check("gauge_style", GaugeStyle.self)
         try check("gauge_colors", GaugeColors.self)
+        try check("currency", Currency.self)
         try check("home_card", HomeCard.self)
         try check("day_icons", DayIcons.self)
         try check("body_show", BodyShow.self)
@@ -57,11 +58,34 @@ final class ParityTests: XCTestCase {
         try check("phase", Phase.self)
         try check("run_state", RunState.self)
         try check("tab", Tab.self)
+        try check("bar_toggle", BarToggle.self)
         try check("attendee_status", AttendeeStatus.self)
         try check("update_status", UpdateStatus.self)
         try check("update_channel", UpdateChannel.self)
         try check("peek_kind", PeekKind.self)
         try check("activity_kind", ActivityKind.self)
+    }
+
+    func testHomeTilesAreTheCores() throws {
+        let schema = try json("schema")
+        let enums = try XCTUnwrap(schema["enums"] as? [String: [String]])
+        XCTAssertEqual(TileKind.allCases.map(\.rawValue), enums["tile_kind"])
+        XCTAssertEqual(TileSize.allCases.map(\.rawValue), enums["tile_size"])
+        let home = try XCTUnwrap(schema["home"] as? [String: Any])
+        func tiles(_ any: Any?) throws -> [HomeTile] {
+            try JSONDecoder().decode([HomeTile].self, from: JSONSerialization.data(withJSONObject: try XCTUnwrap(any)))
+        }
+        XCTAssertEqual(try tiles(home["default"]), HomeConfig.default.tiles)
+        let presets = try XCTUnwrap(home["presets"] as? [String: Any])
+        XCTAssertEqual(Set(presets.keys), Set(HomeConfig.presets.map(\.name)))
+        for p in HomeConfig.presets { XCTAssertEqual(try tiles(presets[p.name]), p.tiles, p.name) }
+        let sizes = try XCTUnwrap(home["sizes"] as? [String: [String]])
+        for k in TileKind.allCases { XCTAssertEqual(HomeConfig.sizes(k).map(\.rawValue), sizes[k.rawValue], k.rawValue) }
+    }
+
+    func testTheBarPagesAreTheCores() throws {
+        let core = try XCTUnwrap(try json("schema")["enums"] as? [String: [String]])["bar_page"]
+        XCTAssertEqual(TabBarConfig.allPages.map(\.rawValue), core)
     }
 
     func testTheTerminalListIsTheCores() throws {
@@ -115,6 +139,7 @@ final class ParityTests: XCTestCase {
         try within(SettingsLimits.bannerSecs, "notify.banner_secs")
         try within(SettingsLimits.clipboardItems, "clipboard.max_items")
         try within(SettingsLimits.approvalSecs, "agent.approval_timeout_secs")
+        try within(SettingsLimits.thbPerUsd, "agent.thb_per_usd")
         try within(SettingsLimits.alertMinutes, "calendar.alert_minutes")
         try within(SettingsLimits.batteryFloor, "caffeine.battery_floor_pct")
         for h in SettingsLimits.lidLimitHours {
@@ -125,6 +150,19 @@ final class ParityTests: XCTestCase {
         try choices(SettingsLimits.eyeBreakMins, "peek.eye_break_mins")
         try choices([0, SettingsLimits.waterMins], "body.water_mins")
         try choices([0, SettingsLimits.stretchMins], "body.stretch_mins")
+    }
+
+    func testTheEqualizerLimitsAreTheCores() throws {
+        let eq = try XCTUnwrap(try json("schema")["eq"] as? [String: Any])
+        XCTAssertEqual(eq["bands"] as? Int, SettingsLimits.eqBands)
+        XCTAssertEqual(EQMath.bands.count, SettingsLimits.eqBands)
+        XCTAssertEqual(eq["db"] as? [Int], [SettingsLimits.eqDB.lowerBound, SettingsLimits.eqDB.upperBound])
+        XCTAssertEqual(eq["max_presets"] as? Int, SettingsLimits.eqMaxPresets)
+        XCTAssertEqual(eq["name_max"] as? Int, SettingsLimits.eqNameMax)
+        XCTAssertEqual(eq["builtins"] as? [String], EqPreset.allCases.map(\.rawValue))
+        XCTAssertEqual(try json("schema")["mixer_max_level"] as? Int, Int(MixerText.levelMax * 100), "an app's level cap")
+        let id = EqLibrary.newID()
+        XCTAssertLessThanOrEqual(id.count, try XCTUnwrap(eq["id_max"] as? Int), "the shell's ids pass the core's check")
     }
 
     func testTheOfficeHoursSpanIsTheCores() throws {
@@ -189,6 +227,8 @@ final class ParityTests: XCTestCase {
     /// Settings the core has that Settings shows no control for, and why. A
     /// new core setting must either get a control or be added here on purpose.
     private static let withoutControl: [String: String] = [
+        "home.tiles": "edited on Home itself (Edit Home), not in Settings",
+        "day.home_card": "only read once, to turn an old big card into its stack (`HomeTile.cardStack`)",
         "pomodoro.utc_offset_secs": "the system's time zone, sent by the shell itself",
         "clipboard.max_item_bytes": "a memory limit, not a preference",
         "clipboard.max_total_bytes": "a memory limit, not a preference",
@@ -199,10 +239,13 @@ final class ParityTests: XCTestCase {
         "agent.session_keep_secs": "timing of the session list, no control",
         "agent.auto_allow_tools": "no editor yet; allowing tools unseen stays a file-only choice",
         "analytics.share": "uploading is not implemented",
+        "mixer.apps": "set on each app's row in Utilities › Volume mixer, not in Settings",
+        "eq.all": "set at the top of Utilities › Equalizer, not in Settings",
+        "eq.presets": "the preset library in Utilities › Equalizer, not in Settings",
     ]
 
     func testEverySettingHasAControlOrAStatedReason() throws {
-        let src = try ["SettingsTab", "NotchPriority", "AgentSettings"].map {
+        let src = try ["SettingsTab", "NotchPriority", "AgentSettings", "Equalizer"].map {
             try String(
                 contentsOf: URL(fileURLWithPath: #filePath)
                     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

@@ -336,10 +336,11 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn the_lid_state_can_be_read_on_a_laptop() {
-        // A desktop Mac has no lid and reports nothing; a laptop running the
-        // tests has its lid open.
+        // A desktop Mac has no lid and reports nothing; a laptop reports
+        // the same state twice (the lid may be shut with a display attached,
+        // so open is not assumed).
         if let Some(c) = clamshell() {
-            assert!(!c.closed);
+            assert_eq!(clamshell().map(|d| d.closed), Some(c.closed));
         }
     }
 
@@ -350,10 +351,10 @@ mod tests {
         let watcher = LidWatcher::start(move |c| {
             let _ = tx.send(c);
         });
-        if clamshell().is_some() {
+        if let Some(now) = clamshell() {
             let watcher = watcher.expect("a laptop offers lid notifications");
             let first = rx.recv_timeout(Duration::from_secs(5)).unwrap();
-            assert!(!first.closed);
+            assert_eq!(first.closed, now.closed);
             let started = std::time::Instant::now();
             drop(watcher);
             assert!(started.elapsed() < Duration::from_secs(2));

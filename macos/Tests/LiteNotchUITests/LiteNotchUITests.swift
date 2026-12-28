@@ -72,6 +72,16 @@ final class DecodingTests: XCTestCase {
         XCTAssertTrue(v.usage.summary.hasPrefix("1.2M tokens today across 3 projects"))
     }
 
+    func testMediaSecondLineIsArtistThenAlbumThenApp() throws {
+        var m = try XCTUnwrap(loadFixture("media").media)
+        (m.artist, m.album, m.app) = ("Artist", "Album", "Player")
+        XCTAssertEqual(MediaText.secondLine(m), "Artist")
+        m.artist = ""
+        XCTAssertEqual(MediaText.secondLine(m), "Album")
+        m.album = ""
+        XCTAssertEqual(MediaText.secondLine(m), "Player")
+    }
+
     func testArtworkPathDecodes() throws {
         let json = try String(contentsOf: fixtureURL("media"), encoding: .utf8)
             .replacingOccurrences(of: "\"controllable\": true", with: "\"controllable\": true, \"artwork_path\": \"/tmp/a.png\"")
@@ -218,6 +228,7 @@ final class CommandTests: XCTestCase {
             (.notifyDismissBanner, #"{"cmd":"notify_dismiss_banner"}"#),
             (.notifyDismiss(id: 9), #"{"cmd":"notify_dismiss","id":9}"#),
             (.notifyMarkRead, #"{"cmd":"notify_mark_read"}"#),
+            (.mediaSeek(secs: 12.5), #"{"cmd":"media_seek","secs":12.5}"#),
             (.notifyClear, #"{"cmd":"notify_clear"}"#),
             (.media(.playPause), #"{"cmd":"media","action":"play_pause"}"#),
             (.media(.next), #"{"cmd":"media","action":"next"}"#),
@@ -258,7 +269,9 @@ final class CommandTests: XCTestCase {
             Set(inner.allKeys as! [String]),
             [
                 "general", "appearance", "pomodoro", "clipboard", "media", "notify", "caffeine", "agent", "analytics",
-                "calendar", "notch", "peek", "sound", "day", "body", "notes", "wellness",
+                "calendar", "notch", "peek", "sound", "day", "body", "notes", "mac", "eq", "mixer", "keyboard", "tab_bar", "home",
+                "wellness",
+                "shelf",
             ])
         XCTAssertEqual((inner["general"] as! NSDictionary)["all_screens"] as? Bool, false)
         XCTAssertEqual(
@@ -266,7 +279,9 @@ final class CommandTests: XCTestCase {
             [
                 "track_change": true, "time_warning_secs": 300,
                 "eye_break_mins": 0, "break_quote": true,
-                "still_working": true,
+                "still_working": true, "battery": false, "sound_output": false,
+                "quiet_in_meetings": false,
+                "thermal": false, "level_hud": false,
             ])
         XCTAssertEqual(
             inner["appearance"] as? NSDictionary,
@@ -278,7 +293,7 @@ final class CommandTests: XCTestCase {
         XCTAssertEqual((inner["notify"] as! NSDictionary)["system"] as? Bool, false)
         XCTAssertEqual(
             Tab.allCases.map(\.rawValue),
-            ["home", "music", "timer", "clipboard", "agents", "inbox", "settings", "calendar", "notes", "wellness"])
+            ["home", "music", "timer", "clipboard", "agents", "inbox", "settings", "calendar", "notes", "mac", "wellness", "shelf"])
         XCTAssertEqual((inner["pomodoro"] as! NSDictionary)["focus_secs"] as? Int, 1800)
         XCTAssertEqual((inner["general"] as! NSDictionary)["persist_clipboard"] as? Bool, false)
         XCTAssertEqual((inner["notify"] as! NSDictionary)["dnd_min_priority"] as? String, "high")
@@ -340,7 +355,7 @@ final class GeometryTests: XCTestCase {
         XCTAssertGreaterThan(active.width, idle.width)
         XCTAssertEqual(active.height, 32)
         XCTAssertEqual(NotchGeometry.size(for: .expanded, compact: pomo, notch: notch), NotchGeometry.expandedSize)
-        XCTAssertEqual(NotchGeometry.expandedSize, CGSize(width: 600, height: 280))
+        XCTAssertEqual(NotchGeometry.expandedSize, CGSize(width: 646, height: 280))
         let toast = NotchGeometry.size(for: .toast, compact: nil, notch: notch)
         XCTAssertGreaterThan(toast.height, 32)
         XCTAssertLessThan(toast.height, 260)
@@ -416,8 +431,8 @@ final class GeometryTests: XCTestCase {
         XCTAssertFalse(working.value.isEmpty)
         XCTAssertEqual(NotchGeometry.wingWidth(for: working), 130)
         XCTAssertEqual(NotchGeometry.islandWingWidth(for: working), 80)
-        XCTAssertEqual(ClosedActivityView.nudgeSymbol(working), "cup.and.saucer.fill")
-        XCTAssertNotNil(NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: nil))
+        XCTAssertEqual(ClosedActivityView.nudgeSymbol(working), "leaf.fill")
+        XCTAssertNotNil(NSImage(systemSymbolName: "leaf.fill", accessibilityDescription: nil))
 
         // A nudge from a newer core with a peek this shell does not know
         // still fits its line, within the usual cap.
@@ -444,6 +459,29 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(
             bridge.sentObjects.compactMap { $0["cmd"] as? String },
             ["pomodoro_skip", "notify_opened", "notify_dismiss_banner"])
+    }
+
+    func testTheTimerDoneBannerRunsItAgain() throws {
+        let banner = try XCTUnwrap(try loadFixture("banner-timer-again").inbox.banner)
+        XCTAssertEqual(banner.action, .timerAgain)
+        let bridge = MockBridge()
+        let model = AppModel(bridge: bridge)
+        model.primary.banner(banner, perform: .timerAgain)
+        XCTAssertEqual(
+            bridge.sentObjects.compactMap { $0["cmd"] as? String },
+            ["timer_toggle", "notify_opened", "notify_dismiss_banner"])
+    }
+
+    func testTheSleepNoticeRestoresSleepOnlyOnItsButton() throws {
+        let banner = try XCTUnwrap(try loadFixture("banner-timer-again").inbox.banner)
+        let bridge = MockBridge()
+        let model = AppModel(bridge: bridge)
+        model.primary.banner(banner, perform: .restoreSleep)
+        XCTAssertEqual(
+            bridge.sentObjects.compactMap { $0["cmd"] as? String },
+            ["restore_sleep", "notify_opened", "notify_dismiss_banner"])
+        XCTAssertEqual(
+            try JSONDecoder().decode(BannerAction.self, from: Data(#""restore_sleep""#.utf8)), .restoreSleep)
     }
 
     func testTheFaceBlinksWithACoreAnimationKeyframe() {
@@ -716,19 +754,24 @@ final class GeometryTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(NotchGeometry.islandPanelDrop, 4, "a visible gap under the menu bar")
         XCTAssertEqual(
             bare.size(for: .expanded, compact: pomo).height,
-            24 + NotchGeometry.islandPanelDrop + NotchGeometry.expandedSize.height)
+            24 + NotchGeometry.islandPanelDrop + NotchGeometry.expandedSize.height + NotchGeometry.islandHeaderTop)
         // A hidden menu bar falls back to the stand-in's height.
         XCTAssertEqual(NotchLayout(style: .island, notch: NotchGeometry.fallbackSize, hasNotch: false).bar, 32)
-        // With a notch the capsule keeps the notch's width and height band.
+        // With a notch the capsule keeps the notch's width and covers its bottom.
         let notched = NotchLayout(style: .island, notch: CGSize(width: 185, height: 38), hasNotch: true, menuBarHeight: 38)
         XCTAssertEqual(notched.centerWidth, 185)
-        XCTAssertEqual(notched.capsuleHeight, 32)
-        XCTAssertEqual(notched.top(for: .expanded), 38 + NotchGeometry.islandPanelDrop)
+        XCTAssertEqual(notched.capsuleHeight, 38)
+        XCTAssertGreaterThanOrEqual(
+            notched.top(for: .closed) + notched.capsuleHeight, 38 + NotchGeometry.islandMargin,
+            "nothing of the camera housing shows below the capsule")
+        XCTAssertEqual(notched.size(for: .closed, compact: nil).height, 38 + NotchGeometry.islandMargin)
+        XCTAssertEqual(notched.top(for: .expanded), 38 + NotchGeometry.islandMargin + NotchGeometry.islandPanelDrop)
         // Beside a notch the toast starts where the panel does, below the
         // camera, not over it.
         XCTAssertEqual(notched.top(for: .toast), notched.top(for: .expanded))
         XCTAssertEqual(notched.toastRowTop, notched.top(for: .toast))
-        XCTAssertEqual(notched.size(for: .toast, compact: nil).height, 38 + NotchGeometry.islandPanelDrop + NotchGeometry.toastExtraHeight)
+        XCTAssertEqual(
+            notched.size(for: .toast, compact: nil).height, notched.top(for: .expanded) + NotchGeometry.toastExtraHeight)
         XCTAssertEqual(bare.toastRowTop, 24 + NotchGeometry.islandPanelDrop)
         // Above the open panel only the column under the notch takes the pointer.
         let open = bare.size(for: .expanded, compact: nil)
@@ -813,6 +856,28 @@ final class FormatTests: XCTestCase {
         XCTAssertEqual(Format.resetsIn(resetsAtMs: -1, nowMs: now), "resetting now")
     }
 
+    func testPomodoroCaptionsAndLabels() {
+        // phase, then the caption for stopped / running / paused.
+        let captions: [(Phase, String, String, String)] = [
+            (.idle, "Ready to focus", "Ready to focus", "Paused · Focus"),
+            (.focus, "Ready to focus", "Focus", "Paused · Focus"),
+            (.shortBreak, "Ready for break", "Short break", "Paused · Break"),
+            (.longBreak, "Ready for break", "Long break", "Paused · Break"),
+        ]
+        for (phase, stopped, running, paused) in captions {
+            XCTAssertEqual(Format.pomodoroCaption(phase, .stopped), stopped)
+            XCTAssertEqual(Format.pomodoroCaption(phase, .running), running)
+            XCTAssertEqual(Format.pomodoroCaption(phase, .paused), paused)
+            let isBreak = phase == .shortBreak || phase == .longBreak
+            let what = isBreak ? "break" : "focus timer"
+            XCTAssertEqual(Format.pomodoroPlayLabel(phase, .stopped), "Start \(what)")
+            XCTAssertEqual(Format.pomodoroPlayLabel(phase, .running), "Pause \(what)")
+            XCTAssertEqual(Format.pomodoroPlayLabel(phase, .paused), "Resume \(what)")
+            XCTAssertEqual(
+                Format.pomodoroSkipLabel(phase), isBreak ? "End the break" : "End focus early (not counted)")
+        }
+    }
+
     func testMisc() {
         XCTAssertEqual(Format.tokens(950), "950")
         XCTAssertEqual(Format.tokens(12_300), "12.3k")
@@ -875,21 +940,23 @@ final class FormatTests: XCTestCase {
         }
         XCTAssertEqual(Format.agentsHeadline([]), "No active sessions")
         XCTAssertEqual(Format.agentsHeadline([s("a", .ended)]), "No active sessions")
-        XCTAssertEqual(Format.agentsHeadline([s("a", .working)]), "1 active session")
-        XCTAssertEqual(Format.agentsHeadline([s("a", .working), s("b", .idle), s("c", .ended)]), "2 active sessions")
-        XCTAssertEqual(Format.agentsHeadline([s("a", .working), s("b", .waitingInput)]), "b needs you")
-        XCTAssertEqual(Format.agentsHeadline([s("a", .waitingInput), s("b", .waitingApproval)]), "b needs approval")
+        XCTAssertEqual(Format.agentsHeadline([s("a", .working)]), "1 working")
+        XCTAssertEqual(Format.agentsHeadline([s("a", .idle)]), "1 active session")
+        XCTAssertEqual(Format.agentsHeadline([s("a", .working), s("b", .idle), s("c", .ended)]), "1 working")
+        XCTAssertEqual(Format.agentsHeadline([s("a", .working), s("b", .waitingInput)]), "1 waiting \u{00B7} 1 working")
+        XCTAssertEqual(Format.agentsHeadline([s("a", .waitingInput), s("b", .waitingApproval)]), "2 waiting")
 
         let media = try loadFixture("media").usage
-        XCTAssertEqual(Format.agentsDetail(media).tokens, "1.2M tokens today")
-        XCTAssertEqual(Format.agentsDetail(media).limit, "42% of 5-hour limit")
+        let now = try XCTUnwrap(media.week.last).dayStartMs
+        XCTAssertEqual(Format.agentsDetail(media, nowMs: now).tokens, "1.2M tokens today")
+        XCTAssertEqual(Format.agentsDetail(media, nowMs: now).limit, "42% of 5-hour limit")
         XCTAssertTrue(Format.hasTokenData(media))
         var none = try loadFixture("idle").usage
         none.week = []
         none.models = []
         none.projects = []
         none.today = TokenTotals(input: 0, output: 0, cacheRead: 0, cacheWrite: 0, messages: 0)
-        XCTAssertEqual(Format.agentsDetail(none).tokens, "0 tokens today")
+        XCTAssertNil(Format.agentsDetail(none, nowMs: now).tokens, "no \"0 tokens today\"")
         XCTAssertFalse(Format.hasTokenData(none))
         XCTAssertFalse(Format.hasTokenData(try loadFixture("idle").usage))
     }
@@ -919,8 +986,8 @@ final class ApprovalSecurityTests: XCTestCase {
         XCTAssertFalse(p.offeredDecisions.contains(.allow))
         XCTAssertEqual(p.offeredDecisions, [.deny, .pass])
         XCTAssertEqual(
-            ApprovalPresentation.truncatedNotice,
-            "Command too long to review here \u{2014} answer in Terminal")
+            ApprovalPresentation.truncatedNotice(request(truncated: true)),
+            "Answer in Terminal: too long to review here (over 4000 characters, 60 lines, or padded with blank lines).")
     }
 
     func testAllowOfferedWhenComplete() {
@@ -928,6 +995,8 @@ final class ApprovalSecurityTests: XCTestCase {
         XCTAssertTrue(p.showAllow)
         XCTAssertFalse(p.showTruncatedNotice)
         XCTAssertEqual(p.offeredDecisions, [.deny, .pass, .allow])
+        // Answer in Terminal is drawn apart, never between Deny and Allow.
+        XCTAssertEqual(p.mainDecisions, [.deny, .allow])
     }
 
     func testBidiOverridesAreNeutralised() {
@@ -1094,7 +1163,8 @@ final class HoverAndClickTests: XCTestCase {
         XCTAssertEqual(model.tab, .settings)
         XCTAssertEqual(model.settingsSection, .timer)
         XCTAssertEqual(bridge.sent.last, #"{"cmd":"tab_opened","tab":"settings"}"#)
-        XCTAssertEqual(SettingsSection.allCases.count, 13)
+        XCTAssertEqual(SettingsSection.allCases.count, 15)
+        XCTAssertEqual(SettingsSection.day, .wellness, "old links to Day land in Wellness")
     }
 }
 
@@ -1631,7 +1701,7 @@ final class NewCommandTests: XCTestCase {
         XCTAssertTrue(b.contains(.fullScreenAuxiliary))
     }
 
-    func testFullScreenShrinksOnlyWithoutANotch() {
+    func testFullScreenShrinksWithAndWithoutANotch() {
         let m = AppModel(bridge: MockBridge())
         m.receive(viewJSON: try! Data(contentsOf: fixtureURL("pomodoro")))
         let s = m.primary
@@ -1639,8 +1709,9 @@ final class NewCommandTests: XCTestCase {
         s.fullScreen = true
         s.hasNotch = false
         XCTAssertTrue(s.layout.minimized)
+        // Beside a notch the shrunk shape is the bare notch.
         s.hasNotch = true
-        XCTAssertFalse(s.layout.minimized)
+        XCTAssertTrue(s.layout.minimized)
     }
 
     func testFullScreenSpacesAreReadPerDisplay() {
@@ -1969,27 +2040,11 @@ final class PanelStateTests: XCTestCase {
         }
     }
 
-    func testTheFirstLaunchOpensOnTheWelcomeOnce() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "litenotch-welcome-test"))
-        defaults.removePersistentDomain(forName: "litenotch-welcome-test")
-        defer { defaults.removePersistentDomain(forName: "litenotch-welcome-test") }
-
-        let app = try makeApp()
-        app.primary.selectTab(.timer)
-        app.welcomeIfFirstRun(defaults: defaults, after: 0)
-        spin(0.05)
-        XCTAssertTrue(app.primary.welcome)
-        XCTAssertTrue(app.primary.expanded)
-        XCTAssertEqual(app.primary.tab, .home)
-        app.dismissWelcome()
-        XCTAssertFalse(app.primary.welcome)
-
-        // Seen once is enough, even without "Got it".
-        let again = try makeApp()
-        again.welcomeIfFirstRun(defaults: defaults, after: 0)
-        spin(0.05)
-        XCTAssertFalse(again.primary.welcome)
-        XCTAssertFalse(again.primary.expanded)
+    func testAConnectedAgentAsksForASessionUntilOneIsHeard() {
+        for (name, id) in [("Claude Code", "abc"), ("Codex", "codex:abc"), ("Antigravity", "antigravity:abc")] {
+            XCTAssertEqual(AccountsText.connected(name, sessionIds: []), "Connected \u{00B7} start a new \(name) session")
+            XCTAssertEqual(AccountsText.connected(name, sessionIds: [id]), "Connected \u{00B7} sessions, approvals, limits")
+        }
     }
 
     func testHoverAndClicksOnlyAffectTheirOwnPanel() throws {
@@ -2130,6 +2185,43 @@ final class ContrastTests: XCTestCase {
         // The default orange alone is too pale for text on a light panel.
         let orange = ColorMath.RGB(r: 1, g: 0.62, b: 0.04)
         XCTAssertLessThan(ColorMath.contrast(orange, ColorMath.RGB(r: 0.965, g: 0.965, b: 0.965)), 4.5)
+    }
+
+    /// Navy, yellow and the hue strip's blue, as accent text, on black, the
+    /// panel, a tile and a control, in both schemes.
+    func testAccentTextReadsOnEverySurface() throws {
+        let black = ColorMath.RGB(r: 0, g: 0, b: 0)
+        defer { _ = NT.setAccent(AppearanceConfig.defaultAccent) }
+        for hex in AccentPresets.all + ["#0A1F5C", "#FFFF26", "#2626FF", "#000000", "#FFFFFF"] {
+            _ = NT.setAccent(hex)
+            for dark in [true, false] {
+                let panel = dark ? black : NB.lightPanelRGB
+                let tile = dark ? try XCTUnwrap(ColorMath.parse("#1C1C1E")) : ColorMath.RGB(r: 1, g: 1, b: 1)
+                let control = dark ? NB.darkControlRGB : NB.lightControlRGB
+                let text = try XCTUnwrap(ColorMath.parse(try XCTUnwrap(ColorMath.hex(of: NSColor(NT.accentText).in(dark: dark)))))
+                for bg in [black, panel, tile, control] where dark || bg != black {
+                    // The hex round trip costs up to a hundredth.
+                    XCTAssertGreaterThanOrEqual(ColorMath.contrast(text, bg), 4.45, "\(hex) \(dark ? "dark" : "light")")
+                }
+            }
+        }
+    }
+
+    func testReadableLeavesAColourThatAlreadyReads() {
+        let white = ColorMath.RGB(r: 1, g: 1, b: 1)
+        let black = ColorMath.RGB(r: 0, g: 0, b: 0)
+        XCTAssertEqual(ColorMath.readable(white, on: black), white)
+        XCTAssertGreaterThanOrEqual(ColorMath.contrast(ColorMath.readable(black, on: black), black), 4.5)
+    }
+
+    func testDenyLabelPassesAAOnItsFillAndIncreaseContrastStrengthens() {
+        let panel = NB.lightPanelRGB
+        let fill = ColorMath.over(NT.denyRGB.light, alpha: 0.16, panel)
+        XCTAssertGreaterThanOrEqual(ColorMath.contrast(NT.denyRGB.light, fill), 4.5)
+        for dark in [true, false] {
+            XCTAssertEqual(NT.Tone.text3.increased(dark: dark).alpha, NT.Tone.text2.value(dark: dark).alpha)
+            XCTAssertGreaterThan(NT.Tone.hairline.increased(dark: dark).alpha, NT.Tone.hairline.value(dark: dark).alpha)
+        }
     }
 }
 
@@ -2604,6 +2696,25 @@ final class CopyTests: XCTestCase {
         XCTAssertEqual(Format.statusLabel(.ended), "Done")
     }
 
+    func testCountdownResetIsOffOnlyWhenStoppedAtFullLength() {
+        var t = CountdownView.empty
+        XCTAssertTrue(t.resetDoesNothing)
+        t.remainingSecs = 10
+        XCTAssertFalse(t.resetDoesNothing)
+        t.remainingSecs = t.durationSecs
+        for state in [TimerRunState.running, .paused, .done] {
+            t.runState = state
+            XCTAssertFalse(t.resetDoesNothing, "\(state)")
+        }
+    }
+
+    func testTimerEndIsTheLocalShortTime() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Bangkok"))
+        XCTAssertEqual(
+            Format.timerEnd(endsAtMs: 7 * 3_600_000 + 32 * 60_000, timeZone: zone, locale: Locale(identifier: "en_GB")),
+            "Ends at 14:32")
+    }
+
     func testKeepAwakeTooltipSaysWhatHappensAndForHowLong() {
         XCTAssertEqual(KeepAwakeText.help(on: false, untilMs: nil, nowMs: 0), "Keep the Mac awake")
         XCTAssertEqual(
@@ -2618,6 +2729,12 @@ final class CopyTests: XCTestCase {
         XCTAssertEqual(
             KeepAwakeText.help(on: true, untilMs: 1_000, nowMs: 5_000),
             "Keeping the Mac awake, 1 min left. Click to stop.")
+        XCTAssertEqual(
+            KeepAwakeText.help(on: true, untilMs: nil, nowMs: 0, lid: true),
+            "Keeping the Mac awake, lid closed too, until you turn it off. Click to stop.")
+        XCTAssertEqual(
+            KeepAwakeText.help(on: true, untilMs: 42 * 60_000, nowMs: 0, lid: true),
+            "Keeping the Mac awake, lid closed too, 42 min left. Click to stop.")
     }
 
     func testNoTrackedCapsLabelsInViews() throws {
@@ -2647,6 +2764,8 @@ final class RoundTwoTests: XCTestCase {
         r.sessionId = "antigravity:9f46"
         XCTAssertEqual(ApprovalPresentation.headline(r), "Antigravity wants to run a command in LiteNotch")
         XCTAssertEqual(ApprovalPresentation.fallbackPlace(r), "Antigravity")
+        XCTAssertFalse(ApprovalPresentation.truncatedNotice(r).contains("Terminal"))
+        XCTAssertTrue(ApprovalPresentation.truncatedNotice(r).hasPrefix("Answer in Antigravity:"))
         r.sessionId = "codex:c1"
         XCTAssertEqual(ApprovalPresentation.headline(r), "Codex wants to run a command in LiteNotch")
         XCTAssertEqual(ApprovalPresentation.fallbackPlace(r), "terminal")
@@ -2872,7 +2991,7 @@ final class AppearanceOptionsTests: XCTestCase {
         island.open()
         XCTAssertEqual(
             island.targetSize.height,
-            24 + NotchGeometry.islandPanelDrop + NotchGeometry.expandedSize.height)
+            24 + NotchGeometry.islandPanelDrop + NotchGeometry.expandedSize.height + NotchGeometry.islandHeaderTop)
         // Above the open panel the menu bar stays usable except under the notch.
         XCTAssertFalse(island.shapeContains(CGPoint(x: 5, y: 5)))
         XCTAssertTrue(island.shapeContains(CGPoint(x: island.targetSize.width / 2, y: 5)))
@@ -2963,5 +3082,63 @@ final class UsageGaugeMarkTests: XCTestCase {
         XCTAssertEqual(UsageGauge.mark(windowMins: 7 * 1440), "W")
         XCTAssertEqual(UsageGauge.mark(windowMins: 30), "1")
         XCTAssertEqual(UsageGauge.mark(windowMins: 2 * 1440), "2")
+    }
+}
+
+/// Reported: the usage gauges showed on every display while Claude was in
+/// front on one. Only the front app's display shows them.
+final class FrontDisplayTests: XCTestCase {
+    private func window(_ pid: pid_t, layer: Int = 0, _ r: CGRect) -> [String: Any] {
+        [
+            kCGWindowOwnerPID as String: pid, kCGWindowLayer as String: layer,
+            kCGWindowBounds as String: r.dictionaryRepresentation as NSDictionary as! [String: Any],
+        ]
+    }
+
+    func testTheFrontmostNormalWindowOfTheAppCounts() {
+        let list = [
+            window(7, layer: 25, CGRect(x: 0, y: 0, width: 300, height: 30)),  // its menu-bar extra
+            window(9, CGRect(x: 0, y: 0, width: 800, height: 600)),  // another app above it
+            window(7, CGRect(x: 2000, y: 100, width: 900, height: 700)),
+            window(7, CGRect(x: 10, y: 10, width: 500, height: 400)),
+        ]
+        XCTAssertEqual(FrontDisplay.frontWindow(list, pid: 7), CGRect(x: 2000, y: 100, width: 900, height: 700))
+        XCTAssertNil(FrontDisplay.frontWindow(list, pid: 3))
+    }
+
+    @MainActor func testOnlyThePanelOfTheFrontDisplayShowsTheGauges() throws {
+        let model = AppModel(bridge: MockBridge())
+        var vm = try loadFixture("usage-gauges")
+        let normal = vm.compact
+        let idle = try loadFixture("idle").compact
+        vm.compactElsewhere = CompactPair(compact: idle, compactSecondary: nil)
+        model.apply(vm)
+        let other = model.addPanel()
+        other.showsFrontApp = false
+        XCTAssertEqual(model.primary.view?.compact, normal)
+        XCTAssertEqual(other.view?.compact, idle)
+        vm.compactElsewhere = nil
+        model.apply(vm)
+        XCTAssertEqual(other.view?.compact, normal, "no gauges: every display alike")
+    }
+}
+
+final class SecondsLeftTests: XCTestCase {
+    func testRunningCountsToTheEndElseTheRemainder() {
+        XCTAssertEqual(Format.secondsLeft(running: true, endsAtMs: 10_500, remaining: 99, nowMs: 1_000), 10)
+        XCTAssertEqual(Format.secondsLeft(running: false, endsAtMs: 10_500, remaining: 99, nowMs: 1_000), 99)
+        XCTAssertEqual(Format.secondsLeft(running: true, endsAtMs: nil, remaining: 7, nowMs: 1_000), 7)
+        XCTAssertEqual(Format.secondsLeft(running: true, endsAtMs: 500, remaining: 7, nowMs: 1_000), 0)
+    }
+}
+
+extension NSColor {
+    /// A dynamic colour as it is drawn in one scheme.
+    fileprivate func `in`(dark: Bool) -> NSColor {
+        var out = self
+        NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+            out = usingColorSpace(.sRGB) ?? self
+        }
+        return out
     }
 }

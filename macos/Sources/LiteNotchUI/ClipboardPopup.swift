@@ -9,7 +9,7 @@ struct ShortcutKey: Equatable {
     var carbonModifiers: UInt32
     var display: String
 
-    private static let codes: [Character: Int] = [
+    static let codes: [Character: Int] = [
         "a": kVK_ANSI_A, "b": kVK_ANSI_B, "c": kVK_ANSI_C, "d": kVK_ANSI_D, "e": kVK_ANSI_E, "f": kVK_ANSI_F,
         "g": kVK_ANSI_G, "h": kVK_ANSI_H, "i": kVK_ANSI_I, "j": kVK_ANSI_J, "k": kVK_ANSI_K, "l": kVK_ANSI_L,
         "m": kVK_ANSI_M, "n": kVK_ANSI_N, "o": kVK_ANSI_O, "p": kVK_ANSI_P, "q": kVK_ANSI_Q, "r": kVK_ANSI_R,
@@ -18,7 +18,7 @@ struct ShortcutKey: Equatable {
         "4": kVK_ANSI_4, "5": kVK_ANSI_5, "6": kVK_ANSI_6, "7": kVK_ANSI_7, "8": kVK_ANSI_8, "9": kVK_ANSI_9,
     ]
     /// Name, Carbon flag, symbol, AppKit flag; in the core's order.
-    private static let mods: [(String, Int, String, NSEvent.ModifierFlags)] = [
+    static let mods: [(String, Int, String, NSEvent.ModifierFlags)] = [
         ("ctrl", controlKey, "\u{2303}", .control), ("opt", optionKey, "\u{2325}", .option),
         ("shift", shiftKey, "\u{21E7}", .shift), ("cmd", cmdKey, "\u{2318}", .command),
     ]
@@ -48,6 +48,51 @@ struct ShortcutKey: Equatable {
     }
 }
 
+/// A key in the open panel (`settings.keyboard`, the core's
+/// `normalize_nav_key`): any modifiers, then an arrow, a letter or a digit.
+struct NavBinding: Equatable {
+    var keyCode: Int
+    var flags: NSEvent.ModifierFlags
+    var display: String
+
+    private static let arrows: [(String, Int, String)] = [
+        ("left", kVK_LeftArrow, "\u{2190}"), ("right", kVK_RightArrow, "\u{2192}"),
+        ("up", kVK_UpArrow, "\u{2191}"), ("down", kVK_DownArrow, "\u{2193}"),
+    ]
+
+    init?(_ text: String) {
+        let parts = text.split(separator: "+").map(String.init)
+        guard let last = parts.last else { return nil }
+        if let a = Self.arrows.first(where: { $0.0 == last }) {
+            keyCode = a.1
+            display = a.2
+        } else if last.count == 1, let ch = last.first, let code = ShortcutKey.codes[ch] {
+            keyCode = code
+            display = last.uppercased()
+        } else {
+            return nil
+        }
+        let mods = ShortcutKey.mods.filter { parts.dropLast().contains($0.0) }
+        guard mods.count == parts.count - 1 else { return nil }
+        flags = NSEvent.ModifierFlags(mods.map(\.3))
+        display = mods.map(\.2).joined() + display
+    }
+
+    /// A press in the recorder in the core's form; nil for any other key.
+    static func text(keyCode: Int, modifiers: NSEvent.ModifierFlags, characters: String?) -> String? {
+        let key =
+            arrows.first { $0.1 == keyCode }?.0
+            ?? characters?.lowercased().first.flatMap { ShortcutKey.codes[$0] != nil ? String($0) : nil }
+        guard let key else { return nil }
+        let names = ShortcutKey.mods.filter { modifiers.contains($0.3) }.map(\.0)
+        return (names + [key]).joined(separator: "+")
+    }
+
+    func matches(keyCode: Int, flags: NSEvent.ModifierFlags) -> Bool {
+        keyCode == self.keyCode && flags.intersection([.command, .shift, .option, .control]) == self.flags
+    }
+}
+
 /// The arrow-key rules of the ⇧⌘V clipboard window, kept apart so tests can run them.
 enum ClipPick {
     /// The selection after an arrow key, kept inside the list.
@@ -70,22 +115,49 @@ struct ClipboardPopupView: View {
     /// Its own panel state, so the notch's tab and preview are left alone.
     let panel: PanelState
     let copied: () -> Void
+    /// False without the Accessibility permission: a pick only copies.
+    var canPaste = true
     let close: () -> Void
+    /// The system's scheme, for a theme that follows it.
+    @Environment(\.colorScheme) private var systemScheme
 
     static let size = CGSize(width: 420, height: 380)
 
+    private var appearance: AppearanceConfig { model.view?.settings.appearance ?? .default }
+
     var body: some View {
-        Group {
+        VStack(spacing: NSpace.m) {
             if let vm = model.view {
                 ClipboardTab(vm: vm, model: panel, afterCopy: copied)
             }
+            if !canPaste { PasteHint(open: model.onOpenAccessibilitySettings) }
         }
         .padding(NSpace.l)
         .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
-        .background(NT.panel, in: RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+        // Drawn like the open panel: its theme, accent and Solid or Liquid Glass.
+        .background(PanelFill(shape: squircle(NB.radiusTile), glass: appearance.drawsGlass(approvalPending: false)))
+        .environment(\.colorScheme, appearance.theme.scheme(system: systemScheme))
+        // Only the search takes the keys: with focus off it, ↓ moved it to the
+        // eyedropper and Return opened the colour picker instead of pasting.
+        .environment(\.panelKeysOff, true)
+        .id(NT.accentHex)
         .onKeyPress(.escape) {
             close()
             return .handled
+        }
+    }
+}
+
+/// Why the ⇧⌘V window did not paste, and where to allow it.
+struct PasteHint: View {
+    let open: () -> Void
+
+    var body: some View {
+        HStack(spacing: NSpace.m) {
+            Text(verbatim: "Copies only. Allow Accessibility to paste.")
+                .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+            Spacer(minLength: 0)
+            TextPill(title: "Open", height: NControl.small, action: open)
         }
     }
 }

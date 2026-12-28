@@ -2,6 +2,17 @@ import Foundation
 import LiteNotchUI
 
 var args = CommandLine.arguments
+// `--design <out-dir>` writes the design-system gallery (DESIGN.md).
+if args.count == 3 && args[1] == "--design" {
+    do {
+        let out = URL(fileURLWithPath: args[2])
+        for u in try MainActor.assumeIsolated({ try DesignGalleryRenderer.renderAll(outDir: out) }) { print(u.path) }
+        exit(0)
+    } catch {
+        FileHandle.standardError.write(Data("error: \(error)\n".utf8))
+        exit(1)
+    }
+}
 // `-AppleLocale en_GB` and the like are read by Foundation itself (the
 // argument domain); scripts/previews.sh uses it so the README shows one
 // locale whatever the Mac's. Leave such pairs out of the positional ones.
@@ -18,7 +29,8 @@ if args.count > 2 && args[1] == "--samples" {
     args.removeSubrange(1...2)
 }
 guard args.count == 3 else {
-    FileHandle.standardError.write(Data("usage: LiteNotchSnapshot [--previews | --samples <pattern,...>] <fixtures-dir> <out-dir>\n".utf8))
+    FileHandle.standardError.write(
+        Data("usage: LiteNotchSnapshot [--previews | --samples <pattern,...>] <fixtures-dir> <out-dir> | --design <out-dir>\n".utf8))
     exit(2)
 }
 do {

@@ -21,7 +21,16 @@ use litenotch_platform::{battery, display};
 /// be found.
 pub type UpdateDone = Box<dyn FnOnce(Result<Release, String>) + Send>;
 
+/// Called, from another thread, with what lrclib.net answered.
+pub type LyricsDone = Box<dyn FnOnce(litenotch_core::lyrics::Answer) + Send>;
+
 pub trait Ports: Send {
+    /// Asks lrclib.net for a track's lyrics (`Effect::FetchLyrics`). The
+    /// default answers Failed at once: tests and fakes never reach the network.
+    fn fetch_lyrics(&mut self, _track: litenotch_core::lyrics::Track, done: LyricsDone) {
+        done(litenotch_core::lyrics::Answer::Failed)
+    }
+
     fn set_assertion(&mut self, mode: AwakeMode);
     /// Starts the privileged closed-lid step; `done` is called from another
     /// thread once the user has answered the password prompt.
@@ -31,12 +40,25 @@ pub trait Ports: Send {
     /// sleep disabled (the root helper stopped). One `pmset -g`; called
     /// when the lid closes, not on a timer.
     fn lid_active(&mut self) -> bool;
+    /// At launch: true when an earlier run's root helper was killed with
+    /// sleep disabled and it still is (`lid::check_stale`). The default,
+    /// for tests and fakes, finds nothing.
+    fn sleep_left_disabled(&mut self) -> bool {
+        false
+    }
+    /// Sets sleep back with an administrator prompt (the user's click);
+    /// `done` is called from another thread with whether it worked.
+    fn restore_sleep(&mut self, done: Box<dyn FnOnce(bool) + Send>) {
+        done(false)
+    }
     fn write_clipboard(&mut self, text: &str);
     /// `Some`: start reporting what is playing, one helper line per call of
     /// the sink (from another thread). `None`: stop.
     fn now_playing(&mut self, sink: Option<Box<dyn Fn(String) + Send>>);
     /// Sends a transport command to whatever is playing.
     fn media_command(&mut self, code: u32);
+    /// Moves the playing track to `ms` from its start.
+    fn media_seek(&mut self, ms: u64);
     fn power(&mut self) -> Option<PowerStatus>;
     /// The new pasteboard content if it changed since the last call. Images
     /// and formatting are saved to disk only when `keep` accepts the copy.
@@ -133,6 +155,12 @@ pub struct MacPorts {
     /// Where copied images are saved; empty means images are not kept.
     clips_dir: PathBuf,
     lid_watcher: Option<display::LidWatcher>,
+    /// The data directory, where closed-lid mode keeps its marker.
+    data_dir: Option<PathBuf>,
+    /// Benchmark stand-in: answer every lyrics request with this file's
+    /// LRCLIB-shaped JSON instead of asking lrclib.net. Set only from the
+    /// start config, which only the `--bench` shell fills in.
+    pub lyrics_file: Option<PathBuf>,
 }
 
 impl Default for MacPorts {
@@ -155,6 +183,8 @@ impl MacPorts {
             stream: None,
             clips_dir: PathBuf::new(),
             lid_watcher: None,
+            data_dir: None,
+            lyrics_file: None,
         }
     }
 
@@ -165,6 +195,7 @@ impl MacPorts {
             now_playing_lib: now_playing_lib.filter(|path| path.is_file()),
             artwork_dir: crate::runtime::artwork_dir(data_dir),
             clips_dir: crate::runtime::clips_dir(data_dir),
+            data_dir: Some(data_dir.to_path_buf()),
             ..Self::new()
         }
     }
@@ -211,8 +242,9 @@ impl Ports for MacPorts {
         state.in_flight = true;
         drop(state);
         let lid = Arc::clone(&self.lid);
+        let data_dir = self.data_dir.clone();
         std::thread::spawn(move || {
-            let result = LidGuard::enable();
+            let result = LidGuard::enable(data_dir.as_deref());
             let mut state = lock(&lid);
             state.in_flight = false;
             let ok = match result {
@@ -243,6 +275,19 @@ impl Ports for MacPorts {
             && litenotch_platform::battery::sleep_disabled() != Some(false)
     }
 
+    fn sleep_left_disabled(&mut self) -> bool {
+        self.data_dir.as_deref().is_some_and(|dir| {
+            litenotch_platform::lid::check_stale(dir) == litenotch_platform::lid::Stale::Leaked
+        })
+    }
+
+    fn restore_sleep(&mut self, done: Box<dyn FnOnce(bool) + Send>) {
+        let Some(dir) = self.data_dir.clone() else {
+            return done(false);
+        };
+        std::thread::spawn(move || done(litenotch_platform::lid::restore_sleep(&dir).is_ok()));
+    }
+
     fn write_clipboard(&mut self, text: &str) {
         pasteboard::write_text(text);
     }
@@ -266,6 +311,12 @@ impl Ports for MacPorts {
     fn media_command(&mut self, code: u32) {
         if let Some(lib) = &self.now_playing_lib {
             nowplaying::send_command(lib, code);
+        }
+    }
+
+    fn media_seek(&mut self, ms: u64) {
+        if let Some(lib) = &self.now_playing_lib {
+            nowplaying::seek(lib, ms);
         }
     }
 
@@ -331,6 +382,30 @@ impl Ports for MacPorts {
 
     fn play_sound(&mut self, name: &str) {
         litenotch_platform::sound::play(name);
+    }
+
+    fn fetch_lyrics(&mut self, track: litenotch_core::lyrics::Track, done: LyricsDone) {
+        use litenotch_core::lyrics::Answer;
+        use litenotch_platform::lyrics::{fetch, Reply};
+        if let Some(path) = &self.lyrics_file {
+            done(std::fs::read_to_string(path).map_or(Answer::Failed, Answer::Body));
+            return;
+        }
+        std::thread::spawn(move || {
+            done(
+                match fetch(
+                    &track.title,
+                    &track.artist,
+                    &track.album,
+                    track.duration_secs,
+                ) {
+                    Reply::Body(body) => Answer::Body(body),
+                    Reply::NotFound => Answer::NotFound,
+                    Reply::TooMany(secs) => Answer::TooMany(secs),
+                    Reply::Failed => Answer::Failed,
+                },
+            );
+        });
     }
 
     fn check_update(&mut self, beta: bool, done: UpdateDone) {

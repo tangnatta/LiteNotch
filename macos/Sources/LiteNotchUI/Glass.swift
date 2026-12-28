@@ -40,7 +40,7 @@ public enum GlassSupport {
 }
 
 /// The open panel's background: the theme's solid colour, or Liquid Glass
-/// (Frosted; untinted in the light scheme, darkened in the dark one).
+/// (Frosted; lightened in the light scheme, darkened in the dark one).
 struct PanelFill<S: Shape>: View {
     let shape: S
     let glass: Bool
@@ -62,7 +62,7 @@ struct PanelFill<S: Shape>: View {
                 // at alpha 0, so a scroll on an empty part of the panel scrolled
                 // the app underneath. A fill too faint to see keeps them.
                 shape.fill(Color.black.opacity(0.01))
-                    .glassEffect(scheme == .dark ? .regular.tint(NT.glassDarkTint) : .regular, in: shape)
+                    .glassEffect(.regular.tint(scheme == .dark ? NT.glassDarkTint : NT.glassLightTint), in: shape)
             } else {
                 shape.fill(NT.panel)
             }

@@ -1,4 +1,5 @@
 import Combine
+import JavaScriptCore
 import XCTest
 
 @testable import LiteNotchUI
@@ -8,6 +9,9 @@ final class FakeNotes: NotesSource {
     var bodies: [String: String] = [:]
     var writes = 0
     var created: [String] = []
+    var listFails = false
+    /// Awaited inside `write`: a slow Notes.
+    var onWrite: (@MainActor () async -> Void)?
 
     static func plain(_ html: String) -> String {
         html.replacingOccurrences(of: "</div>", with: "\n").replacingOccurrences(of: "<br>", with: "")
@@ -19,7 +23,8 @@ final class FakeNotes: NotesSource {
     func set(_ id: String, _ text: String) { bodies[id] = NotesText.html(text, heading: false) }
 
     func list() async throws -> [NoteSummary] {
-        bodies.keys.sorted().map {
+        if listFails { throw NotesError("Notes did not answer.") }
+        return bodies.keys.sorted().map {
             NoteSummary(id: $0, name: String(Self.plain(bodies[$0]!).prefix(while: { $0 != "\n" })), modified: 0, locked: false)
         }
     }
@@ -29,6 +34,7 @@ final class FakeNotes: NotesSource {
     }
     func write(id: String, html: String) async throws {
         guard bodies[id] != nil else { throw NotesError(OsaNotesMissing.message) }
+        await onWrite?()
         writes += 1
         bodies[id] = html
     }
@@ -42,10 +48,106 @@ final class FakeNotes: NotesSource {
         guard bodies.removeValue(forKey: id) != nil else { throw NotesError(OsaNotesMissing.message) }
     }
     func show(id: String) {}
+    var searches: [String] = []
+    func search(_ query: String) async throws -> [String] {
+        searches.append(query)
+        return bodies.keys.sorted().filter { Self.plain(bodies[$0]!).localizedStandardContains(query) }
+    }
 }
 
 @MainActor
 final class NotesTests: XCTestCase {
+    func testSearchListsNameMatchesThenContentMatchesInListOrder() {
+        let notes = ["a", "b", "c", "d"].map { NoteSummary(id: $0, name: $0 == "c" ? "Milk" : $0, modified: 0, locked: false) }
+        XCTAssertEqual(NotesText.matching(notes, "milk", content: ["d", "c", "a"]).map(\.id), ["c", "a", "d"])
+        XCTAssertEqual(NotesText.matching(notes, "", content: []).count, 4)
+    }
+
+    func testContentSearchWaitsForAPauseAndNewTypingCancelsIt() async {
+        let fake = FakeNotes()
+        fake.set("x", "Groceries\ncafé au lait")
+        let short = await NotesText.searchContent(fake, "c", pause: .zero)
+        XCTAssertNil(short)
+        let first = Task { await NotesText.searchContent(fake, "ca", pause: .seconds(5)) }
+        first.cancel()
+        let cancelled = await first.value
+        XCTAssertNil(cancelled)
+        let found = await NotesText.searchContent(fake, "café", pause: .zero)
+        XCTAssertEqual(found, ["x"])
+        XCTAssertEqual(fake.searches, ["café"])
+    }
+
+    func testSearchScriptFoldsCaseAndAccentsAndSkipsLockedNotes() {
+        let ctx = JSContext()!
+        ctx.evaluateScript(
+            """
+            const notesOf = (n, t, l) => ({ id: () => n, plaintext: () => t, passwordProtected: () => l });
+            function Application() { return { folders: () => [
+                { name: () => 'Notes', notes: notesOf(['a', 'b', 'c'], ['Café OK', 'cafe locked', 'tea'], [false, true, false]) },
+                { name: () => 'Recently Deleted', notes: notesOf(['d'], ['cafe'], [false]) }] }; }
+            """)
+        ctx.evaluateScript(OsaNotesSource.searchScript)
+        XCTAssertEqual(ctx.evaluateScript("run(['CAFE'])")?.toString(), #"["a"]"#)
+    }
+    func testEveryScriptSkipsRecentlyDeletedInEachLanguage() {
+        let names = OsaNotesSource.deletedNames
+        XCTAssertTrue(names.allSatisfy(\.isASCII), names)
+        XCTAssertEqual(
+            JSContext().evaluateScript(names)?.toArray() as? [String], OsaNotesSource.recentlyDeleted)
+        XCTAssertTrue(OsaNotesSource.recentlyDeleted.contains("ที่ลบล่าสุด"))
+        for script in [
+            OsaNotesSource.listScript, OsaNotesSource.readScript, OsaNotesSource.writeScript, OsaNotesSource.deleteScript,
+        ] {
+            XCTAssertTrue(script.contains(names + ".includes("), script)
+            XCTAssertFalse(script.contains("=== 'Recently Deleted'"), script)
+        }
+    }
+
+    func testSearchMatchesNamesIgnoringCaseAndAccents() {
+        let notes = ["Café list", "Plan", "ประชุม"].map { NoteSummary(id: $0, name: $0, modified: 0, locked: false) }
+        func ids(_ q: String) -> [String] { NotesText.matching(notes, q).map(\.id) }
+        XCTAssertEqual(ids(""), ["Café list", "Plan", "ประชุม"])
+        XCTAssertEqual(ids("  "), ["Café list", "Plan", "ประชุม"])
+        XCTAssertEqual(ids("CAFE"), ["Café list"])
+        XCTAssertEqual(ids("ประ"), ["ประชุม"])
+        XCTAssertEqual(ids("zzz"), [])
+    }
+
+    func testCountAndRowDate() {
+        XCTAssertEqual(NotesText.count(0), "0 notes")
+        XCTAssertEqual(NotesText.count(1), "1 note")
+        XCTAssertEqual(NotesText.count(2), "2 notes")
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        func date(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+            cal.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+        }
+        let now = date(24, 0, 1)
+        let time = NotesText.rowDate(date(24, 0), now: now, calendar: cal)
+        XCTAssertTrue(time.contains("00") && !time.contains("2026"), time)
+        XCTAssertEqual(NotesText.rowDate(date(23, 23, 59), now: now, calendar: cal), "Yesterday", "two minutes ago, another day")
+        XCTAssertEqual(NotesText.rowDate(date(23, 0), now: now, calendar: cal), "Yesterday")
+        let older = NotesText.rowDate(date(22, 23), now: now, calendar: cal)
+        XCTAssertTrue(older.contains("22") && older.contains("2026"), older)
+    }
+
+    /// What the list's "Try again" does.
+    func testRefreshAfterAFailureReadsTheListAndClearsTheError() async {
+        let fake = FakeNotes()
+        fake.set("n", "Hello")
+        fake.listFails = true
+        let store = NotesStore(source: fake)
+        await store.refresh()
+        XCTAssertEqual(store.error, "Notes did not answer.")
+        XCTAssertTrue(store.notes.isEmpty)
+        XCTAssertFalse(store.isEmpty, "a failed read is not \"No notes\"")
+        fake.listFails = false
+        await store.refresh()
+        XCTAssertNil(store.error)
+        XCTAssertEqual(store.notes.map(\.id), ["n"])
+        XCTAssertFalse(store.loading)
+    }
+
     func testDecide() {
         XCTAssertEqual(NotesSync.decide(base: "a", local: "a", remote: "a"), .nothing)
         XCTAssertEqual(NotesSync.decide(base: "a", local: "b", remote: "a"), .write)
@@ -147,6 +249,27 @@ final class NotesTests: XCTestCase {
         XCTAssertNil(store.conflict)
     }
 
+    func testSavingShowsWhileTheWriteRunsThenSaved() async {
+        let fake = FakeNotes()
+        fake.set("n", "Hello")
+        let store = NotesStore(source: fake)
+        store.saveDelay = 60_000_000_000
+        await store.openNote("n")
+        XCTAssertFalse(store.saved)
+        var during: [Bool] = []
+        fake.onWrite = {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+            during.append(await store.saving)
+        }
+        store.edit("Hello there")
+        await store.flush()
+        XCTAssertEqual(during, [true])
+        XCTAssertFalse(store.saving)
+        XCTAssertTrue(store.saved)
+        store.edit("Hello there!")
+        XCTAssertFalse(store.saved, "unsaved typing")
+    }
+
     func testAConflictKeepsBoth() async {
         let fake = FakeNotes()
         fake.set("n", "Base")
@@ -229,6 +352,7 @@ final class NotesTests: XCTestCase {
             func create(html: String) async throws -> String { "" }
             func delete(id: String) async throws {}
             func show(id: String) {}
+            func search(_ query: String) async throws -> [String] { [] }
         }
         let source = Pictured()
         let store = NotesStore(source: source)
@@ -355,6 +479,36 @@ final class NotesTests: XCTestCase {
         store.edit("Title2\nbody typed")
         XCTAssertEqual(published, 1)
         sub.cancel()
+    }
+
+    /// The rich editor's typing sets only lines; the text and title follow them when read.
+    func testRichTypingTextFollowsTheLinesAndPublishesOnlyOnATitleChange() async {
+        let fake = FakeNotes()
+        fake.bodies["n"] = "<div><b>Bold</b></div><ul><li>item</li></ul>"
+        let store = NotesStore(source: fake)
+        await store.openNote("n")
+        func lines(_ html: String) -> [NoteLine] { NoteDoc(html: html)!.contents }
+        var published = 0
+        let sub = store.objectWillChange.sink { published += 1 }
+        store.edit(lines: lines("<div><b>Bold</b></div><ul><li>item 2</li></ul>"))
+        XCTAssertEqual(published, 0)
+        XCTAssertEqual(store.open?.text, "Bold\n\u{2022} item 2")
+        XCTAssertEqual(store.open?.title, "Bold")
+        store.edit(lines: lines("<div><b>Bolder</b></div><ul><li>item 2</li></ul>"))
+        XCTAssertEqual(published, 1)
+        XCTAssertEqual(store.open?.title, "Bolder")
+        sub.cancel()
+        // Plain text set after rich typing wins again.
+        store.edit("Plain\n\u{2022} item 2")
+        XCTAssertEqual(store.open?.text, "Plain\n\u{2022} item 2")
+        await store.flush()
+        XCTAssertEqual(fake.bodies["n"], "<div><b>Plain</b></div><ul><li>item 2</li></ul>")
+        // Unchanged in Notes: the next sync writes nothing; changed there: taken.
+        await store.sync()
+        XCTAssertEqual(fake.writes, 1)
+        fake.bodies["n"] = "<div><b>Theirs</b></div>"
+        await store.sync()
+        XCTAssertEqual(store.open?.text, "Theirs")
     }
 
     /// A conflict shows what differs, like `git diff`: `+` yours, `−` Notes'.

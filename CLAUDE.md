@@ -193,8 +193,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (`NotchLayout.mediaEdge`, 6 pt on a 32 pt notch; 12 pt looked wider than
   the space below) and 8 pt from the camera. Checked in
   the running app by the user with a demo of every peek and banner. The
-  README previews draw the camera housing as a dashed outline
-  (`NotchOutline`, previews only, not the test snapshots).
+  README previews draw the camera housing black (`NotchHousing`, previews
+  only, not the test snapshots); a dashed outline was used first and
+  left a lit hole in the panel's top that the real Mac never shows.
   Three wellbeing peeks (`ActivityKind::Nudge`), each with an Off choice
   (all in Settings › Wellbeing). The eye break and the gauges both count screen time only
   (`Core::is_away`: the shell's `screen_away` or `lid_shut`, which is the lid
@@ -2472,7 +2473,20 @@ store in previews, snapshots, the card and the video now comes from
 `SnapshotRenderer.standInUtilities` (`StandInMacProbe`, `StandInAudio`,
 `StandInMixer`, `StandInEqualizer`), settled (each reading dated, so no
 "Checking"); `PreviewDataTests` checks that a forced refresh reads only
-those. Never give a preview path a real reader. A capture of the wrong
+those. Never give a preview path a real reader.
+**Previews looked lighter and purpler than the app** (reported Dec 2026,
+against a screenshot of the running app): two causes. The capture window
+was an inactive window, and Liquid Glass draws inactive grey frost there;
+the open panel claims the active look (`NotchPanel._hasActiveAppearance`),
+so `WindowShot.window` is now a `ShotWindow` that claims it too while it
+can never become key or main (`PreviewDataTests`). And the backdrop was a
+light lilac gradient that the glass blurred into the panel; it is now a
+dark desktop (`PreviewRenderer.backdrop`). The selected tab's solid
+`NB.control` pill read as a hard box on the light glass; on dark glass it
+is the subtle grey the app shows. The tab bar differs from a user's on
+purpose: the fixtures keep Calendar off (its default), so Utilities sits
+in the bar and the grid holds the rest; with Calendar on, Utilities moves
+into the grid. Checked by side-by-side frames, not in the running app. A capture of the wrong
 size or none is asked again (a short frame once ended a GIF early, and one
 of 680 x 321 slipped in), and a frame still missing fails the render.
 An interactive demo
@@ -2517,16 +2531,14 @@ video's painted glass, were tried first and looked unreal; now
 `CardShots.swift` captures the live view from an off-screen window, so macOS
 draws the glass. `CGWindowListCreateImage` captures an app's own window even
 past the edge of the displays; `ImageRenderer` never draws glass. Redrawn
-for 0.3.0-beta (Dec 2026): the first card set the open panel on a monitor
-behind a MacBook with the notch closed; the panel floated mid-screen with no
-notch, the Open and Closed labels sat on the pictures between two
-overlapping screens, and the MacBook's screen was mostly empty around a tiny
-notch. Now it is one MacBook screen (800 x 500 pt desktop, dark, Liquid
-Glass, a black camera housing drawn over it) with Home hanging from the
-notch, and under it the same desktop's closed notch enlarged; the captions
-sit on the card left of each picture. The frame is drawn flat in `cardText`
-(no 3D scene) from DESIGN.md's tokens (radius 14, border #48484a, text2,
-spacing 8 / 12 / 24). It shows Home, not an approval, so LiteNotch does not look like a
+for 0.3.0-beta as one flat MacBook screen with the closed notch enlarged
+under it and Open / Closed captions; the user preferred the first layout,
+so it is back (Dec 2026): the name, tagline, badges and repository on the
+left, a monitor at the top right with Home open (Island, no notch) and a
+MacBook in front, lower, with the notch closed under its menu bar, in
+the 3D scene (`cardNotch`). No captions or labels at all (the user's
+choice). The captures use `WindowShot.window`, so the glass is dark and
+active as in the app. It shows Home, not an approval, so LiteNotch does not look like a
 tool for coding agents only, and has no memory or CPU figure and no list of
 agents, so it rarely needs redrawing.
 

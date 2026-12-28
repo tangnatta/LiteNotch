@@ -168,7 +168,9 @@ const KEY=[
 ...[[28.7,0,212,0,21.8,-6,-3,.06,0],[33.6,0,208,0,20.8,6,-3,.06,0],
 [34.4,0,170,0,20.5,3,-4,.05,0],[35.2,0,215,0,21.8,0,-4,.05,0],[38.3,0,212,0,21,-5,-3,.05,0],
 [40.0,0,800,4,84,0,-1,.10,0],[43.8,0,800,4,80,0,0,.10,0],[60,0,800,4,80,0,0,.1,0]].map(([t,...r])=>[t+DL,...r])];
-function camAt(t){let i=0;while(i<KEY.length-2&&KEY[i+1][0]<=t)i++;const a=KEY[i],b=KEY[i+1],h=b[0]-a[0],u=clamp((t-a[0])/h),p=KEY[Math.max(0,i-1)],n=KEY[Math.min(KEY.length-1,i+2)];
+// The card's camera, in KEY's terms; SHIFT moves its target right of centre, clear of the words.
+const SHOT=[0,0,-158,0,63,-4,-2,.05,0],SHIFT=CARD?.36:0;
+function camAt(t){if(CARD)return SHOT;let i=0;while(i<KEY.length-2&&KEY[i+1][0]<=t)i++;const a=KEY[i],b=KEY[i+1],h=b[0]-a[0],u=clamp((t-a[0])/h),p=KEY[Math.max(0,i-1)],n=KEY[Math.min(KEY.length-1,i+2)];
  return a.map((v,j)=>{if(!j)return t;const m=(q,r,s)=>{const d1=(r[j]-q[j])/((r[0]-q[0])||1),d2=(s[j]-r[j])/((s[0]-r[0])||1);return d1*d2<=0?0:2*d1*d2/(d1+d2)};const m0=m(p,a,b)*h,m1=m(a,b,n)*h,u2=u*u,u3=u2*u;return(2*u3-3*u2+1)*v+(u3-2*u2+u)*m0+(-2*u3+3*u2)*b[j]+(u3-u2)*m1})}
 const V=(x,y,z)=>new THREE.Vector3(x*K,TOP-y*K,z);
 const R=Math.PI/180;
@@ -227,41 +229,44 @@ function titles(t){
   cap(t,OUT+1.5,50.6,908,'First time with this tap:  brew trust tangnatta/litenotch',{size:25,weight:500,color:'#8790a1',track:0});
   cap(t,OUT+2.2,50.6,980,'github.com/tangnatta/LiteNotch   ·   Apple silicon   ·   macOS 14+',{size:28,weight:500,color:'#b4bccb',track:0})}
 }
-// ---------- the social preview: the panel open on a MacBook, and the closed notch enlarged beside it
-// Both are pictures of the live app taken by CardShots.swift (800 x 500 pt desktops at 2x).
-// Drawn flat: the captures carry macOS's own glass, so nothing here imitates it.
-let screens;
-// Frame tokens from DESIGN.md: radiusContainer 14, NB border #48484a, text2 #b8b8bd, NSpace 8 / 12 / 24.
-const DT={r:14,border:'#48484a',text2:'#b8b8bd',m:8,l:12,xxl:24};
+// ---------- the social preview: closed on the MacBook, open on a monitor behind it
+// Both screens are pictures of the live app taken by CardShots.swift. The displays are
+// 688 and 800 pt wide, fewer than real ones, so the notch stays readable in a small image.
+let panel,screens;const MW=39,MH=MW*9/16,PK=MW/800,NZ=1512/688; // cm, cm, cm per pt, and the notch plane's scale
+function cardNotch(){
+ notch.scale.setScalar(NZ);notch.position.set(0,TOP-160*K*NZ,0); // only for measuring, like panel
+ notch.visible=nsh.visible=sheen.visible=false;
+ if(panel)return;
+ const tex=i=>{const c=cv(i.width,i.height);c.getContext('2d').drawImage(i,0,0);return srgb(c)};
+ scr.material.map=tex(screens[0]);
+ const m=new THREE.Group();m.position.set(0,TOP+6.8,-6);lid.add(m);
+ const glowC=cv(1024,1024);{const q=glowC.getContext('2d'),r=q.createRadialGradient(512,512,0,512,512,512);r.addColorStop(0,'#232d5c');r.addColorStop(.5,'#12172c');r.addColorStop(1,'#07080b');q.fillStyle=r;q.fillRect(0,0,1024,1024)} // opaque: a faint alpha gradient bands
+ const halo=plane(110,80,srgb(glowC));halo.position.set(0,-6,-3);
+ const back=slab(MW+.9,MH+.9,.75,.8,.1,[alu,aluHi]);back.position.z=-.9;
+ const bezel=new THREE.Mesh(new THREE.ShapeGeometry(shapeRR(MW+.7,MH+.7,.65),16),new THREE.MeshBasicMaterial({color:'#020203'}));bezel.position.z=-.07;
+ const view=new THREE.Mesh(new THREE.ShapeGeometry(shapeRR(MW,MH,.35),16),new THREE.MeshBasicMaterial({map:tex(screens[1])})),p=view.geometry.attributes.position,u=view.geometry.attributes.uv;
+ for(let i=0;i<p.count;i++)u.setXY(i,p.getX(i)/MW+.5,p.getY(i)/MH+.5);view.position.z=-.04;
+ panel=new THREE.Mesh(new THREE.PlaneGeometry(680*PK,320*PK));panel.visible=false;panel.position.set(0,MH/2-160*PK,0); // only for measuring
+ const ls=shadow(36,24);ls.position.set(0,-17,4.5);ls.renderOrder=22; // the MacBook's shadow on the monitor
+ m.add(halo,back,bezel,view,panel,ls)}
+const box=i=>{const w=680,h=Math.round(i.height/4),c=cv(w,h),x=c.getContext('2d');x.drawImage(i,0,0,w,h);const d=x.getImageData(0,0,w,h).data;let a=w,b=0,t=h,u=0;for(let y=0;y<h;y++)for(let q=0;q<w;q++)if(d[(y*w+q)*4+3]>127){a=Math.min(a,q);b=Math.max(b,q+1);t=Math.min(t,y);u=Math.max(u,y+1)}return{x:a,y:t,w:b-a,h:u-t}};
 function cardText(){ // 1280 x 640 units; no figures that change and no list of agents, so it rarely needs redrawing
  const wrong=[],safe=(n,l,t,r,b)=>{if(l<40||t<40||r>1240||b>600)wrong.push(n+' leaves the 40 px margin: '+[l,t,r,b].map(Math.round))};
  o.save();o.scale(2,2);
- {const g=o.createRadialGradient(900,300,0,900,300,820);g.addColorStop(0,'#1a2142');g.addColorStop(.55,'#0d1020');g.addColorStop(1,'#07080b');o.fillStyle=g;o.fillRect(0,0,1280,640)}
- const text=(s,x,y,size,weight,color,track=0,font=FONT)=>{o.font=`${weight} ${size}px ${font}`;o.letterSpacing=size*track+'px';o.fillStyle=color;o.fillText(s,x,y);const m=o.measureText(s);safe(s,x,y-m.actualBoundingBoxAscent,x+m.width,y+m.actualBoundingBoxDescent);if(x<480&&x+m.width>480)wrong.push(s+' runs under the screen');return m.width};
+ const text=(s,x,y,size,weight,color,track=0,font=FONT)=>{o.font=`${weight} ${size}px ${font}`;o.letterSpacing=size*track+'px';o.fillStyle=color;o.fillText(s,x,y);const m=o.measureText(s);safe(s,x,y-m.actualBoundingBoxAscent,x+m.width,y+m.actualBoundingBoxDescent);if(x<480&&x+m.width>480)wrong.push(s+' runs under the panel');return m.width};
  o.save();rr(o,56,196,76,76,17);o.clip();o.drawImage(icon,56,196,76,76);o.restore();
  text('LiteNotch',150,256,64,700,'#f5f7fb',-.035);
  text('Your MacBook\u2019s notch as a',56,330,29,400,'#c9d0dd',-.012);text('small control centre.',56,368,29,400,'#c9d0dd',-.012);
  let x=56;for(const s of['Rust + SwiftUI','macOS 14+','Open source']){o.font=`500 16px ${FONT}`;o.letterSpacing='0px';const w=o.measureText(s).width+28;rr(o,x,404,w,36,18);o.fillStyle='rgba(255,255,255,.09)';o.fill();o.strokeStyle='rgba(255,255,255,.18)';o.lineWidth=1;o.stroke();text(s,x+14,427.5,16,500,'#e6eaf2');x+=w+9}
  text('tangnatta/LiteNotch',56,584,16,400,'#929bad',0,'SFMono');
- // The MacBook's screen: the open panel hangs from its notch. Black bezel, a hairline round it.
- const sc=.8,sw=800*sc,sh=500*sc,sx=1240-DT.m-sw,sy=40+DT.m;
- rr(o,sx-DT.m,sy-DT.m,sw+2*DT.m,sh+2*DT.m,DT.r+DT.m);o.fillStyle='#000';o.fill();o.strokeStyle=DT.border;o.lineWidth=1;o.stroke();
- o.save();rr(o,sx,sy,sw,sh,DT.r);o.clip();o.drawImage(screens[0],sx,sy,sw,sh);o.restore();
- safe('screen',sx-DT.m,sy-DT.m,sx+sw+DT.m,sy+sh+DT.m);
- // The closed notch, enlarged from the same desktop, under the screen.
- const cw=380,ch=52,z=sw/cw*.86,dw=cw*z,dh=ch*z,dx=sx+(sw-dw)/2,dy=sy+sh+DT.m+DT.xxl;
- o.save();rr(o,dx,dy,dw,dh,DT.r);o.clip();o.drawImage(screens[1],(400-cw/2)*2,0,cw*2,ch*2,dx,dy,dw,dh);o.restore();
- rr(o,dx,dy,dw,dh,DT.r);o.strokeStyle=DT.border;o.lineWidth=1;o.stroke();
- safe('closed notch',dx,dy,dx+dw,dy+dh);
- // Captions left of what they name, on the card, never on the pictures.
- o.font=`600 17px ${FONT}`;o.letterSpacing='0px';
- for(const[n,y]of[['Open',sy+70],['Closed',dy+dh/2+6]]){const w=o.measureText(n).width;text(n,sx-DT.m-DT.l-w,y,17,600,DT.text2)}
+ // where each notch lands on the card; no captions: the pictures say it (the user's choice, Dec 2026)
+ for(const[n,m,s]of[['Closed',notch,box(UI['closed-media-f0'])],['Open',panel,box(UI['glass-i-home'])]]){const at=(a,b)=>{const q=m.localToWorld(new THREE.Vector3((a-340)*m.geometry.parameters.width/680,(160-b)*m.geometry.parameters.width/680,0)).project(cam);return[(q.x+1)*640,(1-q.y)*320]},p=[[s.x,s.y],[s.x+s.w,s.y],[s.x,s.y+s.h],[s.x+s.w,s.y+s.h]].map(q=>at(...q)),X=p.map(q=>q[0]),Y=p.map(q=>q[1]);safe(n+' notch',Math.min(...X),Math.min(...Y),Math.max(...X),Math.max(...Y))}
  o.restore();
  window.wrong=wrong}
 const GA=Math.PI*(3-Math.sqrt(5));
-window.frame=(t,q=1)=>{if(CARD){cardText();return}set(t);const a=OT(t)>=OUT?0:camAt(t)[7],N=Math.round((a>.25?160:a>.15?64:a>.07?28:14)*q)||1;
+window.frame=(t,q=1)=>{set(t);if(CARD)cardNotch();const a=OT(t)>=OUT?0:camAt(t)[7],N=Math.round((a>.25?160:a>.15?64:a>.07?28:14)*q)||1;
  renderer.setRenderTarget(acc);renderer.setClearColor(0,1);renderer.clear();
- for(let i=0;i<N;i++){const r=Math.sqrt((i+.5)/N),th=i*GA,tt=t+((i*7%N)/N-.5)*(.5/60);placeCam(tt,r*Math.cos(th),r*Math.sin(th),a);const jx=((i*.7549+.5)%1-.5)*2/W,jy=((i*.5698+.5)%1-.5)*2/H;if(OT(t)>=OUT)cam.updateProjectionMatrix();cam.projectionMatrix.elements[8]+=jx;cam.projectionMatrix.elements[9]+=jy;cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+ for(let i=0;i<N;i++){const r=Math.sqrt((i+.5)/N),th=i*GA,tt=t+((i*7%N)/N-.5)*(.5/60);placeCam(tt,r*Math.cos(th),r*Math.sin(th),a);const jx=((i*.7549+.5)%1-.5)*2/W,jy=((i*.5698+.5)%1-.5)*2/H;if(OT(t)>=OUT)cam.updateProjectionMatrix();cam.projectionMatrix.elements[8]+=jx-SHIFT;cam.projectionMatrix.elements[9]+=jy;cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
   renderer.setRenderTarget(rt);renderer.autoClear=true;renderer.render(scene,cam);addM.uniforms.w.value=1/N;quad.material=addM;renderer.setRenderTarget(acc);renderer.autoClear=false;renderer.render(qs,qc)}
  const ot=OT(t),dip=ss(OUT-.35,OUT-.02,ot)*(1-ss(OUT,OUT+.35,ot));endM.uniforms.f.value=ss(0,.5,t)*(1-dip)*(1-ss(49.4,49.95,ot));endM.uniforms.s.value=(t*7.13)%1;quad.material=endM;renderer.setRenderTarget(null);renderer.render(qs,qc);renderer.autoClear=true;
  o.globalAlpha=1;o.filter='none';o.drawImage(renderer.domElement,0,0);if(CARD){cardText();return}titles(t);const e=ss(49.4,49.95,OT(t));if(e>0){o.fillStyle=`rgba(0,0,0,${e})`;o.fillRect(0,0,W,H)}};
@@ -269,7 +274,7 @@ window.send=async(a,b,url)=>{for(let i=a;i<b;i++){frame(i/60);await fetch(url+'?
 
 let icon;
 if(CARD){out.width=W;out.height=H}
-(async()=>{await Promise.all(names.map(async n=>UI[n]=await img('/ui/'+n+'.png')));icon=await img('/icon.png');if(CARD)screens=await Promise.all([img('/ui/card-open.png'),img('/ui/card-closed.png')]);if(CARD)document.fonts.add(await new FontFace('SFMono','url(/SFNSMono.ttf)').load());
+(async()=>{await Promise.all(names.map(async n=>UI[n]=await img('/ui/'+n+'.png')));icon=await img('/icon.png');if(CARD)screens=await Promise.all([img('/ui/card-mac.png'),img('/ui/card-monitor.png')]);if(CARD)document.fonts.add(await new FontFace('SFMono','url(/SFNSMono.ttf)').load());
  // the requests waiting behind the front one: the app's own approval panels
  deck=['ask-codex','ask-anti'].map((n,i)=>{const im=UI[n],k=im.width/680,c=cv(2400,1120);c.getContext('2d').drawImage(im,40*k,0,600*k,280*k,0,0,2400,1120);const m=plane(600*K,280*K,srgb(c));m.renderOrder=16-i;lid.add(m);return m});
  {const c=cv(1024,1024),x=c.getContext('2d');rr(x,0,0,1024,1024,232);x.clip();x.drawImage(icon,0,0,1024,1024);const p=plane(4.6,4.6,srgb(c));p.position.z=.02;const s=slab(4.6,4.6,1.04,.6,.06,[alu,aluHi]);s.position.z=-.62;s.renderOrder=-1;logo.add(s,p);const l=new THREE.PointLight('#fff',120,60);l.position.set(5,8,12);logo.add(l)}

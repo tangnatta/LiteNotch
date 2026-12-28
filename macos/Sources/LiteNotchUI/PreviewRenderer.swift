@@ -44,13 +44,14 @@ public enum PreviewRenderer {
         var shots: [Shot]
     }
 
-    /// Something calmer than the snapshots' flat grey to sit behind the notch.
+    /// A dark desktop like most users': the glass is blurred from it, and
+    /// the light lilac gradient used before washed the dark glass out.
     static var backdrop: some View {
         LinearGradient(
             colors: [
-                Color(red: 0.27, green: 0.33, blue: 0.52),
-                Color(red: 0.45, green: 0.36, blue: 0.56),
-                Color(red: 0.80, green: 0.52, blue: 0.48),
+                Color(red: 0.10, green: 0.12, blue: 0.20),
+                Color(red: 0.16, green: 0.19, blue: 0.30),
+                Color(red: 0.24, green: 0.22, blue: 0.30),
             ],
             startPoint: .topLeading, endPoint: .bottomTrailing)
     }

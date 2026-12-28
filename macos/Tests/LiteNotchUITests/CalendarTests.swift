@@ -870,7 +870,7 @@ final class CalendarTests: XCTestCase {
         let host = NSHostingView(rootView: CalendarTab(vm: try XCTUnwrap(model.view), model: p))
         window.contentView = host
         window.orderFront(nil)
-        defer { window.orderOut(nil) }
+        defer { Self.closeWindow(window) }
         spin(0.3)
         let opened = try XCTUnwrap(p.calendarWindow, "the tab reads a window of days")
         p.extendCalendar(back: true)
@@ -911,7 +911,7 @@ final class CalendarTests: XCTestCase {
         let host = NSHostingView(rootView: CalendarTab(vm: try XCTUnwrap(model.view), model: p))
         window.contentView = host
         window.orderFront(nil)
-        defer { window.orderOut(nil) }
+        defer { Self.closeWindow(window) }
         spin(0.3)
 
         // The window of days comes a moment later, past days with it.
@@ -963,7 +963,7 @@ final class CalendarTests: XCTestCase {
         let host = NSHostingView(rootView: CalendarTab(vm: try XCTUnwrap(model.view), model: p))
         window.contentView = host
         window.orderFront(nil)
-        defer { window.orderOut(nil) }
+        defer { Self.closeWindow(window) }
         // Every read is answered at once, an event on each day, like a
         // busy calendar; the tab is drawn again with each answer.
         editor.answer = { from, to in
@@ -1015,6 +1015,14 @@ final class CalendarTests: XCTestCase {
         let after = try XCTUnwrap(p.calendarLit.first.map { ($0 - today) / day })
         XCTAssertLessThanOrEqual(abs(after + 14), 1, "the day at the top stays there, the new days above it")
         XCTAssertEqual(editor.reads - opened, 1, "nothing more read with nobody scrolling")
+    }
+
+    /// Gone, not only hidden: a hidden window kept its hosted tab, still
+    /// scrolling and reading, and a later test's window lost Tab on CI.
+    private static func closeWindow(_ window: NSWindow) {
+        window.isReleasedWhenClosed = false
+        window.contentView = nil
+        window.close()
     }
 
     private static func scrollViews(in view: NSView) -> [NSScrollView] {

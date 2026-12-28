@@ -57,6 +57,11 @@ struct CalendarTab: View {
         .onChange(of: vm.settings.calendar.enabled) { _, on in
             if on { model.browseCalendar(nowMs: clock.ms()) }
         }
+        // Building the list for a new window frees as much as it keeps;
+        // without this the footprint sat 5–15 MB above what is in use.
+        .onChange(of: vm.calendar.range) { _, _ in
+            PanelState.releaseFreedMemory(after: PanelState.releaseDelay, stillClosed: { true })
+        }
         .onDisappear { model.endCalendarBrowse() }
     }
 }

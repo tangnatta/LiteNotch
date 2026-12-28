@@ -14,7 +14,7 @@ final class UpdateTests: XCTestCase {
 
         let found = try fixture("update-available").update
         XCTAssertEqual(found.status, .available)
-        XCTAssertEqual(found.latest?.hasPrefix("0.3.0"), true)
+        XCTAssertEqual(found.latest?.hasPrefix("9.9.0"), true)
         XCTAssertEqual(found.command, UpdateText.command(found), "the core's text is the one the shell copies")
         XCTAssertNotNil(UpdateText.releasePage(found.url), "the core's page opens")
 

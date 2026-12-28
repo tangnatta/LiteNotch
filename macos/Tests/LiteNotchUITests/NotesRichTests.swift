@@ -122,6 +122,29 @@ final class NotesRichTests: XCTestCase {
         XCTAssertEqual(RichNoteText.lines(RichNoteText.attributed(tableLast)), tableLast)
     }
 
+    /// A key in one plain line reads only that line again; every other edit
+    /// reads the whole text. Either way the result is the full parse.
+    func testAnEditInOneLineReadsOnlyThatLine() throws {
+        let lines = try XCTUnwrap(NoteDoc(html: Self.styled)).contents + [NoteLine(runs: [NoteRun("tail")])]
+        let st = NSTextStorage(attributedString: RichNoteText.attributed(lines))
+        let typing = RichNoteText.attributes(NoteStyle())
+        // (where, how much to replace, with what); a newline or a table cell falls back.
+        let tailAt = (st.string as NSString).range(of: "tail").location
+        let tableAt = st.length > 0 ? (0..<st.length).first { RichNoteText.block(st, NSRange(location: $0, length: 0)) != nil } : nil
+        var edits: [(Int, Int, String)] = [(0, 0, "X"), (1, 1, ""), (tailAt, 0, "ab"), (tailAt + 1, 0, "\n"), (2, 0, "\u{FFFC}")]
+        if let t = tableAt { edits.append((t, 0, "c")) }
+        for (at, len, text) in edits {
+            let old = RichNoteText.lineRanges(st)
+            let length = st.length
+            st.replaceCharacters(in: NSRange(location: at, length: len), with: NSAttributedString(string: text, attributes: typing))
+            let edited = NSRange(location: at, length: (text as NSString).length)
+            let fast = RichNoteText.lineRanges(st, after: old, length: length, edited: edited)
+            let full = RichNoteText.lineRanges(st)
+            XCTAssertEqual(fast.map(\.line), full.map(\.line), "edit at \(at)")
+            XCTAssertEqual(fast.map(\.range), full.map(\.range), "edit at \(at)")
+        }
+    }
+
     private func editor(_ lines: [NoteLine]) -> (NSTextView, RichNoteController, () -> [NoteLine]) {
         let tv = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 300))
         tv.textStorage?.setAttributedString(RichNoteText.attributed(lines))

@@ -908,9 +908,9 @@
   ],
   "update": {
     "current": "0.3.0-beta",
-    "status": "up_to_date",
-    "latest": null,
-    "url": null,
+    "status": "available",
+    "latest": "9.9.0-beta",
+    "url": "https://github.com/tangnatta/LiteNotch/releases/tag/v9.9.0-beta",
     "checked_ms": 1794400000002,
     "channel": "beta",
     "command": "brew update && brew upgrade --cask litenotch@beta && open -a LiteNotch"

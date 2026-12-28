@@ -2878,9 +2878,40 @@ repeated with the screen on. A `sample` of `notesbrowse` (8 s): the main
 thread's own work is mostly case-insensitive string search
 (`CFStringFindWithOptionsAndLocale`, `__CFStringFoldCharacterClusterAtIndex`,
 `characterAtIndex`, `Substring.index`) and text layout; the release binary
-has no Swift symbols, so the caller was not named. Next step: the same
-sample on a build with symbols, looking for a per-keystroke search over the
-whole note. Not fixed; budgets unchanged.
+has no Swift symbols, so the caller was not named.
+Bench-fix run (28 Dec 2026, screen unlocked, `LITENOTCH_NO_STRIP=1
+scripts/build-app.sh --bench` keeps the symbols for `sample`). Alone, before
+→ after: `notesbrowse` CPU 21.3 % → 10.4 % (16.8 % with the first fix
+only), `notestyping` CPU 5.3 → 3.8 %, `calendarpanel` memory 30.6–44.8 MB
+(41.5 typical) → 39.2–39.3 MB in three runs; `glass` 32–38.5, `glassisland`
+32–38.8, `settingsbrowse` 46.7–49.3 MB (peak 63–66) in those runs. The
+`bench.sh --check` that followed (load ~4, every figure a few MB higher:
+timer 25 MB) failed: `glass` and `glassisland` 41.8 MB, `calendarpanel`
+45.6 MB, `notestyping` 93 MB; `notesbrowse` 14.7 % passed (stripped build),
+`settingsbrowse` 45 MB. So glass and calendarpanel memory still swing
+across the 40 MB line from run to run, not only with the screen locked.
+- `notesbrowse`: every key parsed the whole note into lines
+  (`RichNoteText.lineRanges`) for `NotesStore.edit(lines:)`, and each run's
+  `replacingOccurrences(of: "\u{FFFC}")` was the case-folding string search
+  the sample showed. Now runs strip U+FFFC with a UTF-16 scan, and the
+  editor keeps its last parse: a key inside one plain paragraph reads that
+  line again and shifts the ranges after it (`lineRanges(_:after:length:
+  edited:)`; a newline, a table, an empty line, undo or redo read it all).
+  `testAnEditInOneLineReadsOnlyThatLine` holds it to the full parse. The
+  store's own compare and `NoteDoc.text` of the whole note per key remain.
+- `calendarpanel`: about 16 MB of 25–28 MB malloc is live after the tab is
+  built; the rest is pages freed while building the list. The tab now calls
+  `malloc_zone_pressure_relief` 2 s after a new window arrives, as the panel
+  does on close; xzone malloc still kept ~9 MB fragmented, so it helps
+  little. Not reliably under the budget (39.3 three times, 45.6 once): the list's
+  SwiftUI graph itself (165k allocations, `PropertyList`, `DisplayList`)
+  is most of what is live, and some runs build less of it (31–32 MB).
+- `notestyping` memory is not fixed: 82–94 MB alone. 40 MB is "owned
+  unmapped (graphics)", 31 regions, only while keys arrive; tried without
+  change: inline predictions, spelling, grammar, completion and
+  replacement off, `canDrawSubviewsIntoLayer` on the scroll view, no
+  insertion point. Untested guess: layer tiles of the whole text view
+  (31 tiles of about 1.3 MB fit a 200-line view at 2x). Budget unchanged.
 
 A feature was removed for cost: bars that followed the music through a
 Core Audio tap cost about 3 % CPU and 7 MB while playing, against 0 % for

@@ -131,7 +131,7 @@ public enum RichNoteText {
         var out: [NSRange] = []
         var loc = 0
         while true {
-            let nl = s.range(of: "\n", options: [], range: NSRange(location: loc, length: s.length - loc))
+            let nl = s.range(of: "\n", options: .literal, range: NSRange(location: loc, length: s.length - loc))
             guard nl.location != NSNotFound else {
                 out.append(NSRange(location: loc, length: s.length - loc))
                 return out
@@ -152,7 +152,10 @@ public enum RichNoteText {
         guard range.length > 0 else { return out }
         a.enumerateAttribute(.noteStyle, in: range) { v, r, _ in
             // Pictures pasted in cannot be saved to Notes.
-            let text = (a.string as NSString).substring(with: r).replacingOccurrences(of: "\u{FFFC}", with: "")
+            // A UTF-16 scan, not `replacingOccurrences`: that folds character
+            // clusters and was most of a keystroke in a long note (Dec 2026).
+            let raw = (a.string as NSString).substring(with: r)
+            let text = raw.utf16.contains(0xFFFC) ? String(raw.unicodeScalars.filter { $0 != "\u{FFFC}" }) : raw
             out.append(NoteRun(text, style(v)))
         }
         return NoteRich.merged(out)
@@ -200,6 +203,34 @@ public enum RichNoteText {
     }
 
     public static func lines(_ a: NSAttributedString) -> [NoteLine] { lineRanges(a).map(\.line) }
+
+    /// `lineRanges` after an edit that stayed inside one plain paragraph:
+    /// that line is read again and the ranges after it shift, so a key in a
+    /// 3800-line note does not parse it all (17 % CPU browsing notes, Dec
+    /// 2026). `edited` is the changed span in the new text, `old` the result
+    /// before it. Anything else (a newline, a table, an empty line) reads all.
+    static func lineRanges(
+        _ a: NSAttributedString, after old: [(line: NoteLine, range: NSRange)], length: Int, edited: NSRange
+    ) -> [(line: NoteLine, range: NSRange)] {
+        let s = a.string as NSString
+        guard NSMaxRange(edited) <= s.length,
+            s.range(of: "\n", options: .literal, range: edited).location == NSNotFound
+        else { return lineRanges(a) }
+        let delta = s.length - length
+        var p = s.paragraphRange(for: edited)
+        if NSMaxRange(p) > p.location, NSMaxRange(p) <= s.length, s.character(at: NSMaxRange(p) - 1) == 10 { p.length -= 1 }
+        guard p.length > 0, block(a, p) == nil,
+            let i = old.firstIndex(where: { $0.range.location == p.location }),
+            old[i].line.cells == nil, old[i].range.length + delta == p.length
+        else { return lineRanges(a) }
+        var out = old
+        let m = marker(a, p)
+        out[i] = (
+            NoteLine(list: m.list, depth: m.depth, runs: runs(a, NSRange(location: p.location + m.length, length: p.length - m.length))), p
+        )
+        for k in (i + 1)..<out.count { out[k].range.location += delta }
+        return out
+    }
 
     /// Draws every character from its style and greys the list markers, in
     /// the whole paragraphs that `range` touches (all of the text when nil).
@@ -536,6 +567,8 @@ struct RichNoteEditor: NSViewRepresentable {
             tv.setSelectedRange(NSRange(location: min(at, tv.string.utf16.count), length: 0))
             tv.typingAttributes = RichNoteText.attributes(NoteStyle())
             tv.undoManager?.removeAllActions()
+            parsed = nil
+            change = nil
             loading = false
         }
 
@@ -545,6 +578,7 @@ struct RichNoteEditor: NSViewRepresentable {
         func textView(_ tv: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
             let r = NSRange(location: range.location, length: replacementString.map { ($0 as NSString).length } ?? range.length)
             edited = edited.map { NSUnionRange($0, r) } ?? r
+            change = change.map { NSUnionRange($0, r) } ?? r
             return true
         }
 
@@ -556,9 +590,20 @@ struct RichNoteEditor: NSViewRepresentable {
                 RichNoteText.restyle(st, in: edited.map { NSUnionRange($0, tv.selectedRange()) } ?? tv.selectedRange())
                 edited = nil
             }
-            parent.onChange(RichNoteText.lines(st))
+            let um = tv.undoManager
+            let span = (um?.isUndoing == true || um?.isRedoing == true) ? nil : change
+            change = nil
+            let ranges =
+                span.flatMap { e in parsed.map { RichNoteText.lineRanges(st, after: $0.ranges, length: $0.length, edited: e) } }
+                ?? RichNoteText.lineRanges(st)
+            parsed = (ranges, st.length)
+            parent.onChange(ranges.map(\.line))
             parent.controller.refreshState()
         }
+
+        /// The last parse and the span typed since, so a key reads one line again.
+        private var parsed: (ranges: [(line: NoteLine, range: NSRange)], length: Int)?
+        private var change: NSRange?
 
         /// A space typed after `-`, `*` or `1.` at the start of a plain line
         /// makes it a list item, as in Notes. Only live typing: a loaded

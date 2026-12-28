@@ -108,7 +108,8 @@ rm -rf "$(dirname "$ICONSET")"
 # as -beta.1 stays in the release name and the Homebrew cask.
 BUNDLE_VERSION=${VERSION%%-*}
 sed "s/@VERSION@/$BUNDLE_VERSION/g" macos/Info.plist > "$APP/Contents/Info.plist"
-if [ "$PROFILE" = release ]; then
+# LITENOTCH_NO_STRIP=1 keeps the symbols, so `sample` names Swift callers.
+if [ "$PROFILE" = release ] && [ -z "${LITENOTCH_NO_STRIP:-}" ]; then
     strip -x "$APP/Contents/MacOS/LiteNotch"
 fi
 # Signature: LITENOTCH_SIGN_ID names a code-signing identity in the keychain

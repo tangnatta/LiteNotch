@@ -4,11 +4,24 @@ The visual standard for the SwiftUI shell. Read it before any change to what
 the user sees. A change that needs a new token, template or component updates
 this file in the same pull request, with the reason.
 
-## Rule zero
+## How strict this is
 
-Never invent a font, size, colour, spacing or radius. Use the tokens in
-`macos/Sources/LiteNotchUI/Theme.swift`. If none fits, add a token there
-first, with a one-line reason, then use it.
+The goal is that every page reads as one app, not that every page is the
+same. Three levels:
+
+- **Fixed.** Values come from the tokens in
+  `macos/Sources/LiteNotchUI/Theme.swift`; if none fits, add one there with
+  a one-line reason (`DesignTokenTests` fails on a font, colour, spacing or
+  radius typed by hand). Text stays readable (4.5:1), a state is never colour
+  alone, Reduce Motion is honoured, a page fits 220 pt or scrolls, and the
+  decision sheet keeps its rules (template 6).
+- **Default.** Which token a place uses: spacing step, radius, control
+  height, card size, template. Start from what is written here. Depart when
+  the content reads better that way, and say why in one line where you do. A
+  second page wanting the same departure means the default should change.
+- **Free.** The inside of a drawing (a ring, a chart, a tank, an icon), a
+  nudge that lines things up by eye, and prototypes until they are proposed
+  for `main`.
 
 ## The picture
 
@@ -108,10 +121,12 @@ Outside the open panel: **closed notch** (`ClosedActivityView`), **peek**
 
 ## Panel templates
 
-Pick one; an eighth needs a reason.
+Starting points, not a closed list. Begin with the nearest one and bend it to
+the content; add one here once a second page needs it. The numbers are
+defaults, except in template 6, where a wrong click costs most.
 
 1. **Lead card + list:** card 226 wide, gap 12, rows on the right (Timer, Meeting, Usage).
-   Home is a **tile grid** instead: 4 × 2 units, gap `NSpace.s`, tiles on `NB.tile` with `NB.radiusTile`, padding `NSpace.m` (`NSpace.s` for the small music tile); Small and Big stack icon row over two lines, Wide and Strip lay out as a row (`HomeRow`, size from `\.homeTileSize`; `\.homeInList` draws it as a row of the Overview list, hairlines between, no tile). Edit mode: the tiles stay live at `NT.editDimmed` with a ⊖ badge (24 pt) on the corner; drag one onto another of the same size to stack, elsewhere to reorder (accent ring on the target); a right click on any tile (edited or not) is the size, Edit Stack…, Move Earlier/Later, Remove; Edit Stack is a list page (`BackButton`, 36 pt rows, `Hairline`s, `NotchToggle` for Smart Rotate); the Add gallery draws each kind live at every size at 0.4 scale (no presets there: they are the Layout menu's). Water and stretch tiles are the Big card's tanks with a round `+` (`NControl.small`) on `NT.fillHi`; usage rows are name, a 4 pt capsule bar (`NT.accent`, `NT.deny` from 90 %) and the percent in `caption`. The bar gives its switches and the pin to Layout, + and Done. A stack's page dots are the big card's. A tab with sub-pages (Timer, Agents) keeps its `SegmentedPill` for the names and adds `PaneRail`: the same dots, in the side margin right of the pane (`-NSpace.l`), meaning up/down or ⌥↑ ⌥↓ switch; the pane slides with `paneSlide`. New sub-pages use these two, never a new switch. Utilities is built like Wellness: an Overview of cards (`wellnessCard`, `CardPress`, four to a row at `NPanel.smallCardWidth`, gap `NPanel.leadCardGap`, padding `NSpace.l`; icon and name in `bodyMedium` `text2`, the figure in `display`, a `caption` `text3` line), and each utility's page beside a sidebar of `SidebarRow`s (the one Wellness › All numbers uses, `NPanel.topicListWidth`, a hairline after it); every page is a list pane (`MacPane.subpage`, the volume mixer's style; the Sound, Startup disk and Updates tiles were moved onto it, Dec 2026): its title, the total or a refresh right, then 36 pt rows on one tile with `Hairline`s; Homebrew's page adds a `BackButton` before its title.
+   Home is a **tile grid** instead: 4 × 2 units, gap `NSpace.s`, tiles on `NB.tile` with `NB.radiusTile`, padding `NSpace.m` (`NSpace.s` for the small music tile); Small and Big stack icon row over two lines, Wide and Strip lay out as a row (`HomeRow`, size from `\.homeTileSize`; `\.homeInList` draws it as a row of the Overview list, hairlines between, no tile). Edit mode: the tiles stay live at `NT.editDimmed` with a ⊖ badge (24 pt) on the corner; drag one onto another of the same size to stack, elsewhere to reorder (accent ring on the target); a right click on any tile (edited or not) is the size, Edit Stack…, Move Earlier/Later, Remove; Edit Stack is a list page (`BackButton`, 36 pt rows, `Hairline`s, `NotchToggle` for Smart Rotate); the Add gallery draws each kind live at every size at 0.4 scale (no presets there: they are the Layout menu's). Water and stretch tiles are the Big card's tanks with a round `+` (`NControl.small`) on `NT.fillHi`; usage rows are name, a 4 pt capsule bar (`NT.accent`, `NT.deny` from 90 %) and the percent in `caption`. The bar gives its switches and the pin to Layout, + and Done. A stack's page dots are the big card's. A tab with sub-pages (Timer, Agents) keeps its `SegmentedPill` for the names and adds `PaneRail`: the same dots, in the side margin right of the pane (`-NSpace.l`), meaning up/down or ⌥↑ ⌥↓ switch; the pane slides with `paneSlide`. New sub-pages start from these two. Utilities is built like Wellness: an Overview of cards (`wellnessCard`, `CardPress`, four to a row at `NPanel.smallCardWidth`, gap `NPanel.leadCardGap`, padding `NSpace.l`; icon and name in `bodyMedium` `text2`, the figure in `display`, a `caption` `text3` line), and each utility's page beside a sidebar of `SidebarRow`s (the one Wellness › All numbers uses, `NPanel.topicListWidth`, a hairline after it); every page is a list pane (`MacPane.subpage`, the volume mixer's style; the Sound, Startup disk and Updates tiles were moved onto it, Dec 2026): its title, the total or a refresh right, then 36 pt rows on one tile with `Hairline`s; Homebrew's page adds a `BackButton` before its title.
 2. **Full-width list:** top row of controls 24 high, rows with icon 20 + gap 8 (Sessions, Inbox, Clipboard, Calendar); Shelf lays its rows out as tiles instead: 92 wide, gap `NSpace.s`, the file's icon 40, name and detail in `caption`, on `NB.tile` with `NB.radiusCell`, a picked one `NB.control` with the accent ring `NB.focusRing` (fill alone did not read).
 3. **Sidebar + pane:** sidebar `NB.sidebarWidth` (150, rows `NB.sidebarRow` 28, icons `NB.sidebarGlyph` 15), no hairline; pane of `SectionLabel` headers over panels (`NB.tile`, `NB.radiusPanel` 12) of title + caption + control rows (Settings).
 4. **Detail with label column:** `BackButton` header, labels 62 wide in caption text3 (Calendar detail and edit).
@@ -120,7 +135,7 @@ Pick one; an eighth needs a reason.
 7. **Insight cards:** two rows, gap 12: wide cards of half the width, a small
    card and a list of a quarter each. A card is one topic and one takeaway,
    and a button to its detail (template 3). Four topics or fewer: all wide.
-   A page that answers "what matters today?" fits none of the six
+   A page that answers "what matters today?" needs its own
    (Wellness › Overview).
 
 ## Components to reuse
@@ -198,8 +213,8 @@ when pressed (`NMotion.fast`), as nothing else would show it can be clicked.
 shadow, keys in `captionStrong`, what they do in `body` text2) is drawn over
 the page, at most eight lines so it fits 220 pt.
 
-Another focus look or another pressed look would be the first one: add it here and to the
-component, not to one screen.
+Another focus or pressed look is welcome where it helps: put it in the
+component, so every screen gets it, and in this table.
 
 ## Why the values are what they are
 

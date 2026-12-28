@@ -4,6 +4,10 @@ What changed in each release. The release workflow copies the section whose
 heading is the version (`## 0.2.4`) into the GitHub release notes, so add
 the section in the pull request that bumps the version in `Cargo.toml`.
 
+## Unreleased
+
+- Approvals and questions now stay on Liquid Glass when you chose Glass, with a scrim under the text so it reads over any wallpaper (dark mode; light mode stays opaque for contrast).
+
 ## 0.3.0-beta
 
 LiteNotch is now signed with a stable certificate when the release has

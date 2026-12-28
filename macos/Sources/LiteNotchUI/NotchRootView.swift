@@ -63,8 +63,9 @@ public struct NotchRootView: View {
             // `NT.panel` is black in the dark scheme, so "Match theme" with a
             // dark theme draws exactly what the default does.
             // With Liquid Glass chosen (and drawable) the open panel is glass and
-            // the closed fill fades out under it. Not while an approval waits:
-            // its text is contrast-tested against the solid colour only.
+            // the closed fill fades out under it. While an approval waits the
+            // glass gets a scrim (`NT.approvalScrim`: 90 % dark, opaque light),
+            // so its text reads over any wallpaper (tested on white and black).
             // Without a camera housing the closed notch and the toast are glass
             // as well (`closedDrawsGlass`), in the closed scheme (dark glass
             // with "Always dark"), and the glass stays through opening and
@@ -72,15 +73,18 @@ public struct NotchRootView: View {
             let approvalPending = !(model.view?.agents.pending.isEmpty ?? true)
             let glassClosed = appearance.closedDrawsGlass(
                 hardwareNotch: model.hasNotch,
-                approvalPending: approvalPending,
                 minimized: layout.minimized)
-            if appearance.drawsGlass(approvalPending: approvalPending) {
+            if appearance.usesGlass {
                 shape.fill(appearance.closedFollowsTheme(hardwareNotch: model.hasNotch) ? NT.panel : Color.black)
                     .opacity(mode == .expanded || glassClosed ? 0 : 1)
                 if mode == .expanded || glassClosed {
                     PanelFill(shape: shape, glass: true)
                         .environment(\.colorScheme, mode == .expanded ? scheme : closedScheme)
                         .transition(.opacity)
+                    if approvalPending && mode == .expanded {
+                        shape.fill(NT.panel.opacity(NT.approvalScrim(dark: scheme == .dark)))
+                            .environment(\.colorScheme, scheme)
+                    }
                 }
             } else {
                 shape.fill(mode == .expanded || appearance.closedFollowsTheme(hardwareNotch: model.hasNotch) ? NT.panel : Color.black)

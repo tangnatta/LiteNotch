@@ -1006,8 +1006,16 @@ what was Settings › Day, first in the section: two sections overlapped,
   the window's NSAppearance, not SwiftUI's colorScheme, so a Light theme on
   a Dark system drew dark glass. Checked in the running app on Sea's fork
   (macOS 27.2) with live renders of each look; snapshots never draw glass.
-  While an approval is waiting the panel is drawn Solid even with Glass
-  chosen: its text is contrast-tested against the solid colour only.
+  While an approval or question is waiting, Glass stays glass with the
+  panel colour laid over it (`NT.approvalScrim`): 90 % in dark, opaque in
+  light (Dec 2026; it used to switch to Solid). `ApprovalGlassContrastTests`
+  holds every text colour of those pages (text1–3, accent text for each
+  preset, deny, warning) to 4.5:1 on the page, a control and a tile over a
+  white and a black wallpaper in both schemes, not counting the glass. In
+  light a black wallpaper put accent text on option rows at 3.7:1 under a
+  90 % scrim and 4.3:1 at 97 %, so light is opaque and keeps only the glass
+  edge. Checked with live-glass `WindowShot` renders of all four layouts;
+  not yet in the running app.
 - **Session activity and last reply** (Agents › Sessions, Dec 2026):
   a row opens the session's page (`PanelState.sessionPage`, back with
   the chevron, Esc or ←); its trailing `arrow.up.forward.app` button

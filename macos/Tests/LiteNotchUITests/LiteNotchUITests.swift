@@ -1601,9 +1601,6 @@ final class NewFieldsDecodingTests: XCTestCase {
         let v = try ViewModel.decode(Data(json.utf8))
         XCTAssertEqual(v.settings.appearance.material, .glass)
         XCTAssertEqual(v.settings.appearance.usesGlass, GlassSupport.available)
-        // An approval is always read on the solid panel.
-        XCTAssertEqual(v.settings.appearance.drawsGlass(approvalPending: false), GlassSupport.available)
-        XCTAssertFalse(v.settings.appearance.drawsGlass(approvalPending: true))
         XCTAssertFalse(try loadFixture("media").settings.appearance.usesGlass)
         // Settings go back with the choice even where glass cannot be drawn,
         // so a newer build on a newer system shows it.
@@ -1743,32 +1740,30 @@ final class NewCommandTests: XCTestCase {
             closedNotch: .theme, material: .glass)
         // Exactly when the open panel would be glass (needs the SDK and macOS 26).
         XCTAssertEqual(
-            glass.closedDrawsGlass(hardwareNotch: false, approvalPending: false, minimized: false),
+            glass.closedDrawsGlass(hardwareNotch: false, minimized: false),
             GlassSupport.available)
         // A camera housing keeps it black.
-        XCTAssertFalse(glass.closedDrawsGlass(hardwareNotch: true, approvalPending: false, minimized: false))
-        // An approval is read on the solid colour.
-        XCTAssertFalse(glass.closedDrawsGlass(hardwareNotch: false, approvalPending: true, minimized: false))
+        XCTAssertFalse(glass.closedDrawsGlass(hardwareNotch: true, minimized: false))
         // The Shrink strip stays solid.
-        XCTAssertFalse(glass.closedDrawsGlass(hardwareNotch: false, approvalPending: false, minimized: true))
+        XCTAssertFalse(glass.closedDrawsGlass(hardwareNotch: false, minimized: true))
         // "Always dark" picks the scheme only: still glass, drawn dark.
         var dark = glass
         dark.closedNotch = .dark
         XCTAssertEqual(
-            dark.closedDrawsGlass(hardwareNotch: false, approvalPending: false, minimized: false),
+            dark.closedDrawsGlass(hardwareNotch: false, minimized: false),
             GlassSupport.available)
         XCTAssertEqual(dark.closedScheme(system: .light), .dark)
         // The default panel is Solid, so nothing is glass.
-        XCTAssertFalse(AppearanceConfig.default.closedDrawsGlass(hardwareNotch: false, approvalPending: false, minimized: false))
+        XCTAssertFalse(AppearanceConfig.default.closedDrawsGlass(hardwareNotch: false, minimized: false))
         // Solid panel: nothing is glass.
         var solid = glass
         solid.material = .solid
-        XCTAssertFalse(solid.closedDrawsGlass(hardwareNotch: false, approvalPending: false, minimized: false))
+        XCTAssertFalse(solid.closedDrawsGlass(hardwareNotch: false, minimized: false))
         // Attached without a notch follows the same rule as Island.
         var attached = glass
         attached.notchStyle = .attached
         XCTAssertEqual(
-            attached.closedDrawsGlass(hardwareNotch: false, approvalPending: false, minimized: false),
+            attached.closedDrawsGlass(hardwareNotch: false, minimized: false),
             GlassSupport.available)
     }
 }
@@ -3025,28 +3020,25 @@ final class AppearanceOptionsTests: XCTestCase {
                     XCTAssertEqual(a.closedFollowsTheme(hardwareNotch: false), closed == .theme)
                     XCTAssertFalse(a.closedFollowsTheme(hardwareNotch: true))
                     XCTAssertEqual(a.usesGlass, material == .glass && GlassSupport.available)
-                    XCTAssertFalse(a.drawsGlass(approvalPending: true))
                 }
             }
         }
     }
 
-    func testAnApprovalIsNeverDrawnOnGlass() throws {
+    func testAnApprovalOnGlassGetsTheScrim() throws {
         let vm = try loadFixture("approval")
         XCTAssertFalse(vm.agents.pending.isEmpty)
         var glass = vm.settings.appearance
         glass.material = .glass
-        XCTAssertFalse(glass.drawsGlass(approvalPending: !vm.agents.pending.isEmpty))
-        // The view asks exactly that question.
+        XCTAssertEqual(glass.usesGlass, GlassSupport.available)
+        // The view lays the scrim over the glass exactly while one waits.
         let src = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
                 .appendingPathComponent("Sources/LiteNotchUI/NotchRootView.swift"), encoding: .utf8)
         XCTAssertTrue(src.contains("let approvalPending = !(model.view?.agents.pending.isEmpty ?? true)"))
-        XCTAssertTrue(src.contains("appearance.drawsGlass(approvalPending: approvalPending)"))
-        // The closed notch and the toast ask it too.
-        XCTAssertTrue(src.contains("approvalPending: approvalPending,"))
-        XCTAssertFalse(glass.closedDrawsGlass(hardwareNotch: false, approvalPending: true, minimized: false))
+        XCTAssertTrue(src.contains("if approvalPending && mode == .expanded {"))
+        XCTAssertTrue(src.contains("shape.fill(NT.panel.opacity(NT.approvalScrim(dark: scheme == .dark)))"))
     }
 
     func testBarColoursAreResolvedForTheSchemeTheyAreDrawnIn() {
@@ -3134,7 +3126,7 @@ final class SecondsLeftTests: XCTestCase {
 
 extension NSColor {
     /// A dynamic colour as it is drawn in one scheme.
-    fileprivate func `in`(dark: Bool) -> NSColor {
+    func `in`(dark: Bool) -> NSColor {
         var out = self
         NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
             out = usingColorSpace(.sRGB) ?? self

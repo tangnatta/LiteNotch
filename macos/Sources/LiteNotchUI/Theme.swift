@@ -174,6 +174,13 @@ enum NT {
     /// Its light twin: untinted light glass over a dark desktop read grey
     /// and let dark text behind show through the tab bar (Dec 2026).
     static let glassLightTint = Color.white.opacity(0.15)
+    /// The panel colour laid over the glass while an approval waits, so its
+    /// text reads over any wallpaper (`ApprovalGlassContrastTests`). Dark:
+    /// 90 % keeps a white wallpaper below a control's grey, which every text
+    /// colour is held to. Light: opaque, since against a black wallpaper
+    /// anything less put the accent text on option rows under 4.5:1 (3.7 at
+    /// 90 %, 4.3 at 97 %); the glass keeps only its edge there.
+    static func approvalScrim(dark: Bool) -> Double { dark ? 0.9 : 1 }
     /// Stars, words and handles drawn on a sky picture (`DayHoursPicker`),
     /// which is opaque and so the same in both schemes.
     static let skyInk = Color.white
@@ -295,9 +302,8 @@ extension AppearanceConfig {
     /// cut-out in a translucent band. "Always dark" only picks the scheme
     /// (dark glass), not the material. The Shrink strip stays solid: on an
     /// 8 pt strip the glass would be little more than its edge highlight.
-    /// Never while an approval waits (see `drawsGlass`).
-    func closedDrawsGlass(hardwareNotch: Bool, approvalPending: Bool, minimized: Bool) -> Bool {
-        !minimized && !hardwareNotch && drawsGlass(approvalPending: approvalPending)
+    func closedDrawsGlass(hardwareNotch: Bool, minimized: Bool) -> Bool {
+        !minimized && !hardwareNotch && usesGlass
     }
 }
 

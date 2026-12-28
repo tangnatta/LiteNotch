@@ -128,7 +128,7 @@ struct NotesPane: View {
     @ViewBuilder private func editor(_ open: NotesStore.Open) -> some View {
         HStack(spacing: NSpace.m) {
             BackButton { Task { await store.close() } }
-            VText(open.text.components(separatedBy: "\n").first ?? "").nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
+            VText(open.title).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
             Spacer(minLength: NSpace.xs)
             if store.saving { Spinner(size: .mini) }
             if store.saving || store.saved {

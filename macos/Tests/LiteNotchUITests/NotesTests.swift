@@ -481,6 +481,36 @@ final class NotesTests: XCTestCase {
         sub.cancel()
     }
 
+    /// The rich editor's typing sets only lines; the text and title follow them when read.
+    func testRichTypingTextFollowsTheLinesAndPublishesOnlyOnATitleChange() async {
+        let fake = FakeNotes()
+        fake.bodies["n"] = "<div><b>Bold</b></div><ul><li>item</li></ul>"
+        let store = NotesStore(source: fake)
+        await store.openNote("n")
+        func lines(_ html: String) -> [NoteLine] { NoteDoc(html: html)!.contents }
+        var published = 0
+        let sub = store.objectWillChange.sink { published += 1 }
+        store.edit(lines: lines("<div><b>Bold</b></div><ul><li>item 2</li></ul>"))
+        XCTAssertEqual(published, 0)
+        XCTAssertEqual(store.open?.text, "Bold\n\u{2022} item 2")
+        XCTAssertEqual(store.open?.title, "Bold")
+        store.edit(lines: lines("<div><b>Bolder</b></div><ul><li>item 2</li></ul>"))
+        XCTAssertEqual(published, 1)
+        XCTAssertEqual(store.open?.title, "Bolder")
+        sub.cancel()
+        // Plain text set after rich typing wins again.
+        store.edit("Plain\n\u{2022} item 2")
+        XCTAssertEqual(store.open?.text, "Plain\n\u{2022} item 2")
+        await store.flush()
+        XCTAssertEqual(fake.bodies["n"], "<div><b>Plain</b></div><ul><li>item 2</li></ul>")
+        // Unchanged in Notes: the next sync writes nothing; changed there: taken.
+        await store.sync()
+        XCTAssertEqual(fake.writes, 1)
+        fake.bodies["n"] = "<div><b>Theirs</b></div>"
+        await store.sync()
+        XCTAssertEqual(store.open?.text, "Theirs")
+    }
+
     /// A conflict shows what differs, like `git diff`: `+` yours, `−` Notes'.
     func testConflictDiffMarksEachSideAndFoldsUnchangedLines() {
         typealias R = NoteDiff.Row

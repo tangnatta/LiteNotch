@@ -197,8 +197,11 @@ public enum NotesText {
 
     /// The text the editor shows: `NoteDoc`'s lines, else Notes' plaintext.
     public static func text(_ note: NoteBody) -> String {
-        NoteDoc(html: note.html)?.text ?? note.text
+        text(note, doc: NoteDoc(html: note.html))
     }
+
+    /// The same with the note's HTML already parsed.
+    static func text(_ note: NoteBody, doc: NoteDoc?) -> String { doc?.text ?? note.text }
 
     /// Notes' HTML for plain text: one `div` per line, the first a heading
     /// when the note had one.
@@ -645,7 +648,21 @@ public final class NotesStore: ObservableObject {
     public struct Open: Equatable {
         public var id: String
         /// The editor's text (markers before items); follows `lines`.
-        public var text: String
+        public var text: String {
+            get { textFromLines ? NoteDoc.text(lines) : storedText }
+            set {
+                storedText = newValue
+                textFromLines = false
+            }
+        }
+        var storedText: String
+        /// Typing set only `lines`: the text is worked out when read, not on every key.
+        var textFromLines = false
+        /// The text's first line, without working out the rest.
+        public var title: String {
+            let t = textFromLines ? NoteDoc.text(Array(lines.prefix(1))) : storedText
+            return String(t.prefix(while: { $0 != "\n" }))
+        }
         /// Notes' text at the last sync.
         public var base: String
         public var editable: Bool
@@ -747,9 +764,9 @@ public final class NotesStore: ObservableObject {
     /// The open note as Notes has it now.
     private func load(_ id: String, _ body: NoteBody) -> Open {
         let doc = NoteDoc(html: body.html)
-        let text = NotesText.text(body)
+        let text = NotesText.text(body, doc: doc)
         return Open(
-            id: id, text: text, base: text, editable: NotesText.editable(body),
+            id: id, storedText: text, base: text, editable: NotesText.editable(body),
             heading: body.html.hasPrefix("<div><h1>"), doc: doc, html: body.html,
             locked: body.locked, attachments: body.pictures, lines: doc?.contents ?? [], baseLines: doc?.contents,
             revision: nextRevision())
@@ -801,16 +818,17 @@ public final class NotesStore: ObservableObject {
     /// The rich editor's content.
     public func edit(lines: [NoteLine]) {
         guard let o = open, o.editable, conflict == nil, !missing, lines != o.lines else { return }
-        changed(text: NoteDoc.text(lines), lines: lines)
+        changed(text: nil, lines: lines)
     }
 
-    private func changed(text: String, lines: [NoteLine]) {
+    /// `text` nil: it follows `lines`, worked out only when read (not per key).
+    private func changed(text: String?, lines: [NoteLine]) {
+        var next = openNote
+        if let text { next?.text = text } else { next?.textFromLines = true }
+        next?.lines = lines
         // Only the header (the first line) shows typed text outside the editor.
-        if open?.text.prefix(while: { $0 != "\n" }) != text.prefix(while: { $0 != "\n" }) {
-            objectWillChange.send()
-        }
-        openNote?.text = text
-        openNote?.lines = lines
+        if next?.title != openNote?.title { objectWillChange.send() }
+        openNote = next
         if saved { saved = false }
         saveTask?.cancel()
         let delay = saveDelay
@@ -846,8 +864,9 @@ public final class NotesStore: ObservableObject {
         guard let now = open, now.id == o.id else { return }
         // Typing that arrived while Notes was asked is the editor's content now.
         let local = snapshot(now)
-        let remoteDoc = NoteDoc(html: remote.html)
-        let theirs = NoteSnapshot(text: NotesText.text(remote), lines: remoteDoc?.contents)
+        // Unchanged in Notes since the last sync: its HTML is parsed already.
+        let remoteDoc = remote.html == now.html ? now.doc : NoteDoc(html: remote.html)
+        let theirs = NoteSnapshot(text: NotesText.text(remote, doc: remoteDoc), lines: remoteDoc?.contents)
         switch NotesSync.decide(base: NoteSnapshot(text: o.base, lines: o.baseLines), local: local, remote: theirs) {
         case .nothing:
             open?.base = local.text
@@ -879,8 +898,9 @@ public final class NotesStore: ObservableObject {
     private func settle(after html: String, wrote: Open) async {
         let back = try? await source.read(id: wrote.id)
         guard let o = open, o.id == wrote.id else { return }
-        let doc = back.flatMap { NoteDoc(html: $0.html) } ?? NoteDoc(html: html)
-        open?.base = back.map(NotesText.text) ?? wrote.text
+        let backDoc = back.flatMap { NoteDoc(html: $0.html) }
+        let doc = backDoc ?? NoteDoc(html: html)
+        open?.base = back.map { NotesText.text($0, doc: backDoc) } ?? wrote.text
         open?.baseLines = doc?.contents ?? wrote.lines
         open?.doc = doc
         open?.html = back?.html ?? html

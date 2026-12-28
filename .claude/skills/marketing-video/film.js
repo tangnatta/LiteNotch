@@ -1,5 +1,5 @@
 // The release this video is about. make.sh refuses to render if Cargo.toml says otherwise.
-const VERSION='0.2.13-beta';
+const VERSION='0.3.0-beta';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
@@ -13,10 +13,38 @@ const cv=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;r
 const img=s=>new Promise((r,j)=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>j(s);i.src=s});
 const rr=(c,x,y,w,h,r)=>{c.beginPath();c.roundRect(x,y,w,h,r)};
 
-// ---------- UI layers from the app
-const names=['closed-idle','closed-media','closed-g5w','closed-ggc','home','home-light','sessions','wellness','wander','notes','ask-claude','ask-codex','ask-anti','i-home','i-home-light','glass-i-home','i-closed','glass-i-music','glass-i-calendar','glass-i-clipboard','glass-i-body','glass-i-bodydry',...[0,1,2,3,4,5,6,7].map(i=>'glass-i-timer'+i)];
+// ---------- UI layers from the app, all made by VideoAssets.swift (see SKILL.md)
+// The feature chapters: [seconds before scaling, chapter, caption, close-up, frames shown in turn].
+// audio.py has its own copy of the seconds.
+const BEATS=[
+ [3.0,'Home','Home: music, focus, your agents, your day.',0,'p-overview-4','p-day-10'],
+ [2.6,'The notch','Music, with its progress ring and equaliser.',1,'closed-media'],
+ [2.6,'The notch','A focus timer, or two things side by side.',1,'p-timer-1','p-notch-priority-1'],
+ [3.2,'The notch','Peeks: a new track, time running low, an eye break.',1,'p-peeks-1','p-peeks-4','p-peeks-6'],
+ [2.6,'Music','Synced lyrics, word by word when the song has them.',0,'v-lyrics-1','v-lyrics-2','v-lyrics-3'],
+ [2.8,'Focus','While you focus, the rest waits in the inbox.',0,'v-held-1','p-inbox-3'],
+ [2.6,'Clipboard','Clipboard history, with the colours you picked.',0,'p-clipboard-1','p-clipboard-5'],
+ [2.2,'Clipboard','Or turn on \u21e7\u2318V and pick from it anywhere.',0,'v-popup-1'],
+ [2.8,'Coding agents','Every session on one board, its history a click away.',0,'p-agents-1','v-history-1'],
+ [2.6,'Coding agents','Answer an agent\u2019s questions from the notch.',0,'p-questions-5','p-questions-8'],
+ [2.4,'Coding agents','A dot when one waits; its limits in the notch.',1,'p-agents-3','p-agents-8'],
+ [2.2,'Coding agents','Usage by day, agent and model.',0,'p-agents-5'],
+ [3.0,'Calendar','The next event, its notice, the days ahead.',0,'p-calendar-1','p-calendar-3','p-calendar-10'],
+ [2.2,'Notes','Your Apple Notes, in a rich editor.',0,'v-notes-1'],
+ [2.6,'Wellness','Water and stretch, filled with a tap.',0,'body'],
+ [3.2,'Utilities','Your Mac at a glance, a mixer up to 120 %, an equalizer.',0,'p-utilities-1','p-utilities-3','v-eq-1'],
+ [2.4,'Shelf','Drop files on the notch; they wait on the Shelf.',0,'p-shelf-1','p-shelf-3'],
+ [2.0,'Keep awake','Keep the Mac awake from the tab bar.',0,'v-caffeine-1'],
+ [2.0,'Keyboard','\u23181\u2026\u23189 or a two-finger swipe changes tabs.',0,'p-overview-4','p-overview-6','p-overview-8','p-music-3'],
+ [2.0,'Appearance','Any accent colour, dark or light.',0,'p-appearance-7','p-appearance-9']];
+// The chapters run from C0 for CH s (19 bars of the music); after them the film is the 50 s cut, DL s later.
+const C0=21.3,CH=45.6,DL=CH-7.1,C1=C0+CH,O=t=>t<C1?t:t-DL,OT=t=>t>=C0&&t<C1?21.2:O(t); // OT: in the 50 s cut's time, the chapters held at its quiet moment
+{const k=CH/BEATS.reduce((a,b)=>a+b[0],0);let t=C0;for(const b of BEATS){b.t0=t;t+=b[0]*k;b.t1=t}}
+// Core Animation, captured over time: 60 frames at 30 fps, looped.
+const SEQ={'closed-media':60,'i-closed':60,'body':60};
+const names=[...new Set(['closed-idle','closed-g5w','closed-ggc','home','home-light','v-eq-1','p-utilities-3','p-shelf-3','ask-claude','ask-codex','ask-anti','i-home','i-home-light','glass-i-home',...BEATS.flatMap(b=>b.slice(4))])].filter(n=>!SEQ[n]).concat(...Object.entries(SEQ).map(([n,c])=>[...Array(c).keys()].map(i=>n+'-f'+i)));
 const UI={};
-const box=i=>{const w=680,h=Math.round(i.height/4),c=cv(w,h),x=c.getContext('2d');x.drawImage(i,0,0,w,h);const d=x.getImageData(0,0,w,h).data;let a=w,b=0,t=h,u=0;for(let y=0;y<h;y++)for(let q=0;q<w;q++)if(d[(y*w+q)*4+3]>127){a=Math.min(a,q);b=Math.max(b,q+1);t=Math.min(t,y);u=Math.max(u,y+1)}return{x:a,y:t,w:b-a,h:u-t}};
+const fr=(n,t)=>SEQ[n]?UI[n+'-f'+(Math.floor(Math.max(0,t)*30)%SEQ[n])]:UI[n];
 
 // ---------- renderer
 const renderer=new THREE.WebGLRenderer({antialias:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
@@ -62,9 +90,8 @@ const wall=cv(3024,1964);
  g=c.createRadialGradient(700,300,0,700,300,1100);g.addColorStop(0,'rgba(70,140,220,.45)');g.addColorStop(1,'rgba(60,120,220,0)');c.fillStyle=g;c.fillRect(0,0,3024,1964);
  const hills=[['#3b2f5c','#2a2148',1080,90,.0016,.4],['#2b2549','#1c1838',1280,120,.0012,2],['#1a1935','#10112a',1500,130,.0015,4.1],['#0d1024','#070916',1720,90,.0019,1]];
  for(const[a,b,y,A,f,p]of hills){g=c.createLinearGradient(0,y-A,0,1964);g.addColorStop(0,a);g.addColorStop(1,b);c.fillStyle=g;c.beginPath();c.moveTo(0,1964);for(let x=0;x<=3024;x+=8)c.lineTo(x,y+Math.sin(x*f+p)*A+Math.sin(x*f*2.3+p*2)*A*.35);c.lineTo(3024,1964);c.fill()}
- if(!location.search){c.fillStyle='rgba(0,0,0,.18)';c.fillRect(0,0,3024,64);c.fillStyle='#f3f4f8';c.font=`600 26px ${FONT}`;c.textBaseline='middle';c.fillText('Finder',60,33);c.font=`400 26px ${FONT}`;['File','Edit','View','Go','Window'].forEach((s,i)=>c.fillText(s,180+[0,78,160,250,320][i],33));c.textAlign='right';c.fillText('Thu 24 Dec  9:41',2968,33)}}
-window.wallpaper=()=>wall.toDataURL(); // ?wall: without the menu bar, for CardShots.swift
-const wallBlur=cv(1512,982);{const c=wallBlur.getContext('2d');c.filter='blur(16px) saturate(1.35)';c.drawImage(wall,-24,-24,1560,1030)}
+ if(!location.search||location.search==='?wallbar'){c.fillStyle='rgba(0,0,0,.18)';c.fillRect(0,0,3024,64);c.fillStyle='#f3f4f8';c.font=`600 26px ${FONT}`;c.textBaseline='middle';c.fillText('Finder',60,33);c.font=`400 26px ${FONT}`;['File','Edit','View','Go','Window'].forEach((s,i)=>c.fillText(s,180+[0,78,160,250,320][i],33));c.textAlign='right';c.fillText('Thu 24 Dec  9:41',2968,33)}}
+window.wallpaper=()=>wall.toDataURL(); // ?wall: without the menu bar, for CardShots.swift; ?wallbar: with it, for VideoAssets.swift
 const scr=new THREE.Mesh(new THREE.ShapeGeometry(shapeRR(30,19.48,.45),16),new THREE.MeshBasicMaterial({map:srgb(wall)}));
 {const p=scr.geometry.attributes.position,u=scr.geometry.attributes.uv;for(let i=0;i<p.count;i++)u.setXY(i,p.getX(i)/30+.5,p.getY(i)/19.48+.5)}
 scr.position.set(0,SY,-.03);lid.add(scr);
@@ -100,49 +127,34 @@ const wins=[
 ].map(([m,x,y,z],i)=>{m.renderOrder=30+Math.round(z*4);const s=shadow(m.userData.w*K,m.userData.h*K);s.renderOrder=m.renderOrder-1;lid.add(s,m);return{m,s,x,y,z,i}});
 const icons=['♫','◷','▦','⧉','◔'].map((s,i)=>{const c=cv(256,256),x=c.getContext('2d');x.fillStyle='#262a33';rr(x,20,20,216,216,60);x.fill();x.strokeStyle='rgba(255,255,255,.2)';x.lineWidth=4;x.stroke();x.fillStyle=['#ff8fa3','#ffb454','#6cc7ff','#c4b5fd','#4bd07f'][i];x.font='130px -apple-system';x.textAlign='center';x.textBaseline='middle';x.fillText(s,128,134);const m=plane(1.5,1.5,srgb(c));m.renderOrder=60;lid.add(m);return m});
 
-// ---------- carousel cards
 const slabMat=new THREE.MeshPhysicalMaterial({color:'#0d0f16',metalness:0,roughness:.18,transparent:true,opacity:.86,clearcoat:1,clearcoatRoughness:.08,envMapIntensity:1.1});
 const edgeMat=new THREE.MeshStandardMaterial({color:'#aab4cc',metalness:1,roughness:.18,transparent:true,opacity:.75});
-let cards=[],deck=[];
-const cardCv=n=>{const c=cv(2400,1120);c.getContext('2d').drawImage(UI[n],160,120,2400,1120,0,0,2400,1120);return c};
+let deck=[];
 // ---------- proof tiles
-const tiles=[['~15 MB','Memory, idle'],['< 0.5 %','CPU, idle'],['0','Required permissions'],['No telemetry','GPL-3.0 · open source']].map(([a,b],i)=>{const g=new THREE.Group(),w=7.7,h=4.1;const s=slab(w,h,.55,.35,.07,[slabMat.clone(),edgeMat.clone()]);s.position.z=-.36;g.add(s);const c=cv(1540,820),x=c.getContext('2d');x.textAlign='center';x.fillStyle='#f5f7fb';x.letterSpacing='-6px';x.font=`600 ${a.length>8?196:270}px ${FONT}`;x.fillText(a,770,430);x.letterSpacing='0px';x.fillStyle='#b4bccb';x.font=`500 98px ${FONT}`;x.fillText(b,770,630);const p=plane(w,h,srgb(c));p.renderOrder=81;p.position.z=.02;s.renderOrder=80;g.add(p);g.userData={s,p};scene.add(g);return g});
+const tiles=[['~12 MB','Memory, idle'],['0.0 %','CPU, idle'],['0','Required permissions'],['No telemetry','GPL-3.0 · open source']].map(([a,b],i)=>{const g=new THREE.Group(),w=7.7,h=4.1;const s=slab(w,h,.55,.35,.07,[slabMat.clone(),edgeMat.clone()]);s.position.z=-.36;g.add(s);const c=cv(1540,820),x=c.getContext('2d');x.textAlign='center';x.fillStyle='#f5f7fb';x.letterSpacing='-6px';x.font=`600 ${a.length>8?196:270}px ${FONT}`;x.fillText(a,770,430);x.letterSpacing='0px';x.fillStyle='#b4bccb';x.font=`500 98px ${FONT}`;x.fillText(b,770,630);const p=plane(w,h,srgb(c));p.renderOrder=81;p.position.z=.02;s.renderOrder=80;g.add(p);g.userData={s,p};scene.add(g);return g});
 // ---------- logo
 const logo=new THREE.Group();scene.add(logo);
 
-// ---------- notch states
-const S={}; // name → {img,x,y,w,h,ear,br,tc,kind}
-const events=[ // [time, state, sweep?]
- [0,'none'],[7.5,'closed-media'],[9.0,'home'],[11.2,'ask-claude'],[14.15,'ask-codex'],[15.35,'ask-anti'],[16.65,'closed-g5w'],[18.7,'closed-ggc'],[20.5,'home'],[21.3,'closed-media'],[28.6,'notes'],[31.0,'wellness'],[32.6,'wander'],[33.9,'closed-media'],
- [34.35,'i-closed',.75],[35.15,'i-home'],[35.85,'i-home-light',.75],[36.95,'glass-i-home',.75]];
-function path(c,s){const{x,y,w,h,ear:e,br,tc}=s;c.beginPath();if(tc>0){c.roundRect(x,y,w,h,[tc,tc,br,br]);return}
- c.moveTo(x,y);c.quadraticCurveTo(x+e,y,x+e,y+e);c.lineTo(x+e,y+h-br);c.quadraticCurveTo(x+e,y+h,x+e+br,y+h);c.lineTo(x+w-e-br,y+h);c.quadraticCurveTo(x+w-e,y+h,x+w-e,y+h-br);c.lineTo(x+w-e,y+e);c.quadraticCurveTo(x+w-e,y,x+w,y);c.closePath()}
-function bars(c,t,s){const X=s.barX,on='#FF9E0A';c.fillStyle='#000';c.fillRect(X-1,s.y+s.h/2-8,18,16);c.fillStyle=on;for(let i=0;i<4;i++){const h=4+8*Math.abs(Math.sin(t*(3.1+i*.9)+i*1.7));c.beginPath();c.roundRect(X+i*4.4,s.y+s.h/2-h/2,2.4,h,1.2);c.fill()}}
-function body(c,s,st,t,alpha,scale){ // one state's content inside a shape
- if(!st.img||alpha<=0)return;c.save();c.globalAlpha=alpha;const cx=340;c.translate(cx,s.y);c.scale(scale,scale);c.translate(-cx,-s.y);c.drawImage(st.img,0,0,680,st.img.height/4);if(st.barX)bars(c,t,st);c.restore()}
-function drawState(c,t,s,layers,housing){
- c.save();path(c,s);c.clip();
- if(s.kind==='glass'){c.drawImage(wallBlur,416,0,680,320,0,0,680,320);c.fillStyle='rgba(20,20,26,.36)';c.fillRect(0,0,680,320);const g=c.createLinearGradient(s.x,s.y,s.x+s.w,s.y+s.h);g.addColorStop(0,'rgba(255,255,255,.20)');g.addColorStop(.35,'rgba(255,255,255,.03)');g.addColorStop(.7,'rgba(255,255,255,0)');g.addColorStop(1,'rgba(255,255,255,.12)');c.fillStyle=g;c.fillRect(0,0,680,320)}
- else{c.fillStyle=s.kind==='light'?'#f6f6f7':'#000';c.fillRect(0,0,680,320)}
- for(const[st,a,k]of layers)body(c,s,st,t,a,k);c.restore();
- if(s.kind==='glass'){c.save();path(c,s);c.clip();path(c,s);const g=c.createLinearGradient(0,s.y,0,s.y+s.h);g.addColorStop(0,'rgba(255,255,255,.75)');g.addColorStop(.3,'rgba(255,255,255,.18)');g.addColorStop(1,'rgba(255,255,255,.5)');c.strokeStyle=g;c.lineWidth=2.4;c.stroke();c.restore()}
- else if(s.h>60&&s.kind!=='light'){c.save();path(c,s);c.clip();path(c,s);c.strokeStyle='rgba(255,255,255,.13)';c.lineWidth=1.5;c.stroke();c.restore()}
- if(housing){c.fillStyle='#000';c.beginPath();c.moveTo(245,0);c.lineTo(245,22);c.quadraticCurveTo(245,32,255,32);c.lineTo(425,32);c.quadraticCurveTo(435,32,435,22);c.lineTo(435,0);c.fill();c.fillStyle='#0d1020';c.beginPath();c.arc(340,15,3.4,0,7);c.fill();c.fillStyle='#26345c';c.beginPath();c.arc(339.2,14.2,1.3,0,7);c.fill()}
-}
-const mix=(a,b,k)=>{const o={kind:b.kind};for(const q of['x','y','w','h','ear','br','tc'])o[q]=lerp(a[q],b[q],k);o.br=clamp(o.br,0,o.h/2);o.tc=clamp(o.tc,0,o.h/2);return o};
+// ---------- what the notch shows: the app's captures in turn, cross-faded or wiped; nothing drawn here
+const EV=[ // [time, layer, wipe?]
+ [0,'none'],[7.5,'closed-media'],[9.0,'home'],[11.2,'ask-claude'],[14.15,'ask-codex'],[15.35,'ask-anti'],[16.65,'closed-g5w'],[18.7,'closed-ggc'],[20.5,'home'],
+ ...BEATS.flatMap(b=>b.slice(4).map((n,i,a)=>[b.t0+(b.t1-b.t0)*i/a.length,n])),
+ ...[[28.6,'v-eq-1'],[30.4,'p-utilities-3'],[32.1,'p-shelf-3'],[33.9,'closed-media'],[34.35,'i-closed',.75],[35.15,'i-home'],[35.85,'i-home-light',.75],[36.95,'glass-i-home',.75]].map(([t,...r])=>[t+DL,...r])];
+const ISL=34.35+DL;
+function layer(c,n,t,a){const i=n&&fr(n,t);if(!i||a<=0)return;c.globalAlpha=a;
+ if(i.height/i.width>320/680){const h=300,w=i.width*h/i.height;c.drawImage(i,(680-w)/2,10,w,h)} // the ⇧⌘V window
+ else c.drawImage(i,0,0,680,i.height*680/i.width);c.globalAlpha=1}
+// The MacBook's camera housing (hardware, not the app).
+function housing(c){c.fillStyle='#000';c.beginPath();c.moveTo(245,0);c.lineTo(245,22);c.quadraticCurveTo(245,32,255,32);c.lineTo(425,32);c.quadraticCurveTo(435,32,435,22);c.lineTo(435,0);c.fill();c.fillStyle='#0d1020';c.beginPath();c.arc(340,15,3.4,0,7);c.fill();c.fillStyle='#26345c';c.beginPath();c.arc(339.2,14.2,1.3,0,7);c.fill()}
 const CL={claude:13.5,codex:14.95,anti:16.15};
 function cursor(c,t){const k=ss(12.1,13.2,t),out=1-ss(16.3,16.6,t);if(t<11.9||out<=0)return;const jx=Math.sin(t*1.7)*5,x=lerp(650,530,k)+jx*k,y=lerp(330,246,k)-Math.sin(k*3.14)*16+Math.cos(t*1.3)*2;let p=1;for(const q of Object.values(CL))p-=.14*Math.exp(-Math.pow((t-q)/.07,2));c.save();c.globalAlpha=out*ss(11.9,12.2,t);c.translate(x,y);c.scale(p*1.25,p*1.25);c.shadowColor='rgba(0,0,0,.5)';c.shadowBlur=18;c.shadowOffsetY=6;c.beginPath();[[0,0],[0,17],[3.9,13.4],[6.6,19.4],[9.3,18.2],[6.7,12.4],[12,12.2]].forEach((q,i)=>i?c.lineTo(...q):c.moveTo(...q));c.closePath();c.fillStyle='#000';c.fill();c.shadowColor='transparent';c.strokeStyle='#fff';c.lineWidth=1.3;c.stroke();c.restore()}
 let sweepX=null;
-function drawNotch(t){const c=nx;c.setTransform(4,0,0,4,0,0);c.clearRect(0,0,680,320);let i=events.length-1;while(events[i][0]>t)i--;
- const[t0,n,sw]=events[i],cur=S[n],prev=S[events[Math.max(0,i-1)][1]],dt=t-t0;sweepX=null;const hw=t<34.35;
+function drawNotch(t){const c=nx;c.setTransform(4,0,0,4,0,0);c.clearRect(0,0,680,320);let i=EV.length-1;while(EV[i][0]>t)i--;
+ const[t0,n,sw]=EV[i],p=EV[Math.max(0,i-1)][1],dt=t-t0;sweepX=null;
  if(sw&&dt<sw){const X=lerp(-960,960,ss(0,sw,dt));sweepX=X;const lx=clamp(340+X,0,680);
-  c.save();c.beginPath();c.rect(lx,0,680-lx,320);c.clip();drawState(c,t,prev,[[prev,1,1]],n==='i-closed');c.restore();
-  c.save();c.beginPath();c.rect(0,0,lx,320);c.clip();drawState(c,t,cur,[[cur,1,1]],false);c.restore();return}
- const k=sw?1:spring(dt),same=prev.w===cur.w&&prev.h===cur.h;const s=mix(prev,cur,k);
- const slide=same&&n!=='closed-ggc'&&!n.startsWith('ask');
- drawState(c,t,s,[[prev,sw?0:1-ss(0,.14,dt),1],[cur,sw?1:ss(.06,.32,dt),lerp(.96,1,ss(.06,.4,dt))]],hw);
- // Allow: press, then a soft emerald wave
- for(const q of Object.values(CL)){const d=t-q;if(d>-.02&&d<.75){c.save();path(c,s);c.clip();c.fillStyle=`rgba(255,255,255,${.35*Math.exp(-d*14)})`;rr(c,437,225,178,34,9);c.fill();const r=ss(0,.75,d)*620,g=c.createRadialGradient(526,242,Math.max(0,r-130),526,242,r+1);g.addColorStop(0,'rgba(48,209,88,0)');g.addColorStop(.75,`rgba(48,209,88,${.34*(1-d/.75)})`);g.addColorStop(1,'rgba(48,209,88,0)');c.fillStyle=g;c.fillRect(0,0,680,320);c.restore()}}
+  c.save();c.beginPath();c.rect(lx,0,680-lx,320);c.clip();layer(c,p,t,1);if(n==='i-closed')housing(c);c.restore();
+  c.save();c.beginPath();c.rect(0,0,lx,320);c.clip();layer(c,n,t,1);c.restore();return}
+ if(!sw)layer(c,p,t,1-ss(.12,.32,dt));layer(c,n,t,sw?1:ss(0,.22,dt));if(t<ISL)housing(c);
  cursor(c,t)}
 
 // ---------- camera keys: t, target x,y (pt from top centre), z (cm), dist, az, el, aperture, focus shift
@@ -151,15 +163,16 @@ const KEY=[
 [7.4,30,110,0,17,-10,2,.10,0],[8.8,0,75,0,14,-6,2,.07,0],[10.9,0,212,0,21.8,2,-3,.06,0],
 [12,0,215,1,21.5,-9,-3,.09,0],[16.3,0,215,1,20.8,8,-3,.09,0],
 [17.5,0,46,0,10.4,-5,1,.05,0],[20.2,0,46,0,9.8,5,1,.05,0],
-[21.7,0,440,7,25.5,-13,-4,.2,0],[27.3,0,440,7,25.5,12,-5,.2,0],
-[28.7,0,212,0,21.8,-6,-3,.06,0],[33.6,0,208,0,20.8,6,-3,.06,0],
+// chapters: the open panel, or close on the closed notch; a slow drift across each beat
+...BEATS.flatMap((b,i)=>{const v=b[3]?[0,50,0,13.5]:[0,175,0,20.5],s=i%2?1:-1;return[[b.t0+.3,...v,-4*s,b[3]?1:-3,.05,0],[b.t1-.3,...v,4*s,b[3]?1:-3,.05,0]]}),
+...[[28.7,0,212,0,21.8,-6,-3,.06,0],[33.6,0,208,0,20.8,6,-3,.06,0],
 [34.4,0,170,0,20.5,3,-4,.05,0],[35.2,0,215,0,21.8,0,-4,.05,0],[38.3,0,212,0,21,-5,-3,.05,0],
-[40.0,0,800,4,84,0,-1,.10,0],[43.8,0,800,4,80,0,0,.10,0],[60,0,800,4,80,0,0,.1,0]];
+[40.0,0,800,4,84,0,-1,.10,0],[43.8,0,800,4,80,0,0,.10,0],[60,0,800,4,80,0,0,.1,0]].map(([t,...r])=>[t+DL,...r])];
 function camAt(t){let i=0;while(i<KEY.length-2&&KEY[i+1][0]<=t)i++;const a=KEY[i],b=KEY[i+1],h=b[0]-a[0],u=clamp((t-a[0])/h),p=KEY[Math.max(0,i-1)],n=KEY[Math.min(KEY.length-1,i+2)];
  return a.map((v,j)=>{if(!j)return t;const m=(q,r,s)=>{const d1=(r[j]-q[j])/((r[0]-q[0])||1),d2=(s[j]-r[j])/((s[0]-r[0])||1);return d1*d2<=0?0:2*d1*d2/(d1+d2)};const m0=m(p,a,b)*h,m1=m(a,b,n)*h,u2=u*u,u3=u2*u;return(2*u3-3*u2+1)*v+(u3-2*u2+u)*m0+(-2*u3+3*u2)*b[j]+(u3-u2)*m1})}
 const V=(x,y,z)=>new THREE.Vector3(x*K,TOP-y*K,z);
 const R=Math.PI/180;
-function placeCam(t,lx,ly,ap){if(t>=OUT){cam.position.set(lx*.0,300,30);cam.lookAt(0,300,0);cam.updateMatrixWorld();return}
+function placeCam(t,lx,ly,ap){if(OT(t)>=OUT){cam.position.set(lx*.0,300,30);cam.lookAt(0,300,0);cam.updateMatrixWorld();return}
  const[,x,y,z,d,az,el,,fs]=camAt(t),T=V(x,y,z),dir=new THREE.Vector3(Math.sin(az*R)*Math.cos(el*R),Math.sin(el*R),Math.cos(az*R)*Math.cos(el*R));
  const P=T.clone().addScaledVector(dir,d);lid.localToWorld(P);lid.localToWorld(T);cam.position.copy(P);cam.up.set(0,1,0);cam.lookAt(T);cam.updateMatrixWorld();
  const e=cam.matrixWorld.elements,f=d+fs; // lens sample: shift the eye, keep the focal plane still
@@ -169,8 +182,9 @@ const OUT=44.1;
 
 // ---------- time → scene
 function set(t){
+ drawNotch(t);ntex.needsUpdate=true;t=OT(t);
  const out=t>=OUT;mac.visible=mirror.visible=floor.visible=contact.visible=!out;logo.visible=out;
- drawNotch(t);ntex.needsUpdate=true;
+
  const open=ss(11.2,11.7,t)*(1-ss(16.6,16.9,t));notch.position.set(0,TOP-160*K,.05+open*1.3);
  nsh.position.set(0,TOP-150*K,.04+open*.3);nsh.material.opacity=.75*Math.max(open,.0+(ss(9,9.3,t)*(1-ss(16.6,16.8,t))+ss(28.6,28.9,t)*(1-ss(33.8,34,t))+ss(35.15,35.4,t))*.6);
  beam.visible=sweepX!==null;if(beam.visible)beam.position.x=sweepX*K;
@@ -179,12 +193,6 @@ function set(t){
  // stacked requests behind the front one
  const adv=ss(14.05,14.4,t)+ss(15.25,15.6,t);deck.forEach((g,i)=>{const d=i+1-adv,a=open*ss(11.5,12.1,t)*clamp(d*3);g.visible=a>.01;g.position.copy(V(0,140+d*26,1.3-d*.55));g.scale.setScalar(1-d*.055);g.material.opacity=a;g.material.color.setScalar(1-.38*clamp(d*.6))});
  pulseL.intensity=0;for(const q of Object.values(CL)){const d=t-q;if(d>0)pulseL.intensity+=260*Math.exp(-d*4.5)*(1-Math.exp(-d*40))}
- // carousel
- const inn=spring((t-21.25)*.55),ret=ss(27.45,28.25,t),f=inn*(1-ret);let p=0;for(let i=0;i<4;i++)p+=ss(22.75+i*1.12,23.35+i*1.12,t);
- cards.forEach((g,i)=>{const j=i-p,a=clamp(f*1.3);g.visible=f>.004&&t>21.2&&t<28.4;if(!g.visible)return;const q=V(0,390,7);const tx=j*11.4,tz=7-Math.min(Math.abs(j),3)*3.4,ty=q.y+Math.abs(j)*.35;g.position.set(tx*f,lerp(TOP-1,ty,f),lerp(.2,tz,f));g.rotation.y=-clamp(j,-1.4,1.4)*.42*f;g.scale.setScalar(lerp(.12,1,f));const dim=1-.5*clamp(Math.abs(j));g.userData.p.material.opacity=a;g.userData.p.material.color.setScalar(dim);g.userData.s.material[0].opacity=.97*a;g.userData.s.material[1].opacity=.75*a;g.userData.sh.material.opacity=.5*a;const o=Math.round(100-Math.abs(j)*10);g.userData.sh.renderOrder=o-2;g.userData.s.renderOrder=o-1;g.userData.p.renderOrder=o});
- if(cards[1].visible){const n=clamp(Math.floor(t-22.9),0,7);if(cards[1].userData.n!==n){cards[1].userData.n=n;cards[1].userData.c.getContext('2d').clearRect(0,0,2400,1120);cards[1].userData.c.getContext('2d').drawImage(UI['glass-i-timer'+n],160,120,2400,1120,0,0,2400,1120);cards[1].userData.tex.needsUpdate=true}}
- if(cards[4].visible){const c=cards[4].userData.c.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,2400,1120);c.drawImage(UI['glass-i-bodydry'],160,120,2400,1120,0,0,2400,1120);for(const[x0,x1,y,ph]of tanks){c.save();c.beginPath();c.moveTo(x0,1120);const slosh=9*Math.exp(-Math.max(0,t-26.6)*.9)+5;for(let x=x0;x<=x1;x+=6)c.lineTo(x,y+Math.sin(x*.0145+t*3.4+ph)*slosh+Math.sin(x*.031-t*2.3+ph)*slosh*.4);c.lineTo(x1,1120);c.closePath();c.clip();c.clearRect(x0,y-60,x1-x0,1120);c.drawImage(UI['glass-i-body'],160,120,2400,1120,0,0,2400,1120);
-   const col=c.getImageData(Math.round(x0+30),Math.round(y+70),1,1).data;c.globalCompositeOperation='destination-over';c.fillStyle=`rgba(${col[0]},${col[1]},${col[2]},${col[3]/255})`;c.fillRect(x0,y-60,x1-x0,62);c.restore()}cards[4].userData.tex.needsUpdate=true}
  // tiles
  tiles.forEach((g,i)=>{const k=spring((t-39.7-i*.16)*.8),a=clamp(k*1.2)*(1-ss(43.3,43.9,t));g.visible=t>39.7&&a>.01;g.scale.setScalar(1.42);g.position.set((i-1.5)*11.5,3.4+(1-k)*-3+Math.sin(t*1.1+i)*.05,17);g.rotation.x=-.05+(1-k)*.8;g.userData.p.material.opacity=a;g.userData.s.material[0].opacity=.985*a;g.userData.s.material[1].opacity=.8*a});
  if(out){const k=spring((t-OUT)*.5);logo.position.set(0,302.7,0);logo.scale.setScalar(lerp(.8,1,k)*(1+.012*Math.sin((t-OUT)*1.9)));logo.rotation.set(.06*Math.sin(t*.8),lerp(-.9,0,k)+.13*Math.sin((t-OUT)*.9),0)}
@@ -202,16 +210,16 @@ function cap(t,a,b,y,txt,{size=54,weight=600,color='#f5f7fb',x=W/2,align='center
 function foot(k){if(k<=0)return;const g=o.createLinearGradient(0,700,0,1080);g.addColorStop(0,'rgba(5,6,9,0)');g.addColorStop(1,`rgba(5,6,9,${.86*k})`);o.fillStyle=g;o.fillRect(0,700,W,380)}
 const span=(t,a,b)=>ss(a,a+.5,t)*(1-ss(b-.4,b,t));
 function titles(t){
+ if(t>=C0&&t<C1){foot(1);const b=BEATS.find(b=>t>=b.t0&&t<b.t1);if(b){cap(t,b.t0+.05,b.t1,876,b[1].toUpperCase(),{size:24,weight:600,color:'#8fb8ff',track:.12,fi:.25});cap(t,b.t0+.1,b.t1,944,b[2],{size:54,fi:.25})}return}
+ t=O(t);
  foot(Math.max(span(t,9.4,38.4),0));
  {const k=span(t,1.1,6.1);if(k>0){o.fillStyle=`rgba(6,7,11,${.5*k})`;o.fillRect(0,0,W,H)}}
  cap(t,1.3,3.5,575,'Stay in flow.',{size:138,track:-.035});cap(t,3.6,6.0,575,'Stop switching terminals.',{size:118,track:-.035});
- cap(t,9.5,11.35,930,'LiteNotch',{size:84,track:-.03});cap(t,9.75,11.35,992,'Rust + SwiftUI  ·  ~15 MB idle',{size:32,weight:500,color:'#b4bccb',track:0});
+ cap(t,9.5,11.35,930,'LiteNotch',{size:84,track:-.03});cap(t,9.75,11.35,992,'Rust + SwiftUI  ·  ~12 MB idle',{size:32,weight:500,color:'#b4bccb',track:0});
  cap(t,11.9,16.7,940,'Approve coding agents from the notch.',{size:58});cap(t,12.2,16.7,994,'Claude Code  ·  Codex  ·  Antigravity',{size:32,weight:500,color:'#b4bccb',track:0});
  cap(t,17.2,18.75,940,'5-hour and weekly limits, at a glance.',{size:58});cap(t,18.8,20.6,940,'One gauge for each Antigravity model group.',{size:58});
- ['Now Playing','Focus timer','Calendar','Clipboard history','Water and stretch'].forEach((s,i)=>cap(t,i?22.95+(i-1)*1.12:21.8,i==4?27.5:23.05+i*1.12,846,s,{size:42,fi:.18}));
- cap(t,22.0,28.4,964,'One quiet panel instead of five menu bar apps.',{size:54});
  cap(t,28.9,33.8,874,'NEW IN '+VERSION.toUpperCase(),{size:24,weight:600,color:'#ffb454',track:.12});
- cap(t,29.0,31.15,944,'Your Apple Notes, in the notch.',{size:58});cap(t,31.25,33.8,944,'Wellness: your day, in your own numbers.',{size:58});cap(t,31.5,33.8,996,'Stays on this Mac. Off until you turn it on.',{size:30,weight:500,color:'#b4bccb',track:0});
+ cap(t,29.0,30.3,944,'An equalizer you draw on a graph.',{size:58});cap(t,30.45,32.0,944,'A volume slider for every app.',{size:58});cap(t,32.15,33.8,944,'Shelf: drop files on the notch.',{size:58});cap(t,29.2,33.8,996,'Off until you turn them on.',{size:30,weight:500,color:'#b4bccb',track:0});
  cap(t,33.95,34.75,940,'Attached to the notch',{size:58});cap(t,34.8,35.9,940,'Or an Island, on any display',{size:58});cap(t,35.95,37.05,940,'Dark. Light.',{size:58});cap(t,37.1,38.5,940,'Or macOS 26 Liquid Glass.',{size:58});
  cap(t,39.8,43.8,104,'Built light. Private by default.',{size:62});
  const u=t-OUT;if(u>0){cap(t,OUT+.35,50.6,660,'LiteNotch',{size:112,track:-.035});cap(t,OUT+.6,50.6,718,'Approve coding agents from the notch. Stay in flow.',{size:32,weight:500,color:'#b4bccb',track:0});
@@ -251,29 +259,22 @@ function cardText(){ // 1280 x 640 units; no figures that change and no list of 
  o.restore();
  window.wrong=wrong}
 const GA=Math.PI*(3-Math.sqrt(5));
-window.frame=(t,q=1)=>{if(CARD){cardText();return}set(t);const a=t>=OUT?0:camAt(t)[7],N=Math.round((a>.25?160:a>.15?64:a>.07?28:14)*q)||1;
+window.frame=(t,q=1)=>{if(CARD){cardText();return}set(t);const a=OT(t)>=OUT?0:camAt(t)[7],N=Math.round((a>.25?160:a>.15?64:a>.07?28:14)*q)||1;
  renderer.setRenderTarget(acc);renderer.setClearColor(0,1);renderer.clear();
- for(let i=0;i<N;i++){const r=Math.sqrt((i+.5)/N),th=i*GA,tt=t+((i*7%N)/N-.5)*(.5/60);placeCam(tt,r*Math.cos(th),r*Math.sin(th),a);const jx=((i*.7549+.5)%1-.5)*2/W,jy=((i*.5698+.5)%1-.5)*2/H;if(t>=OUT)cam.updateProjectionMatrix();cam.projectionMatrix.elements[8]+=jx;cam.projectionMatrix.elements[9]+=jy;cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+ for(let i=0;i<N;i++){const r=Math.sqrt((i+.5)/N),th=i*GA,tt=t+((i*7%N)/N-.5)*(.5/60);placeCam(tt,r*Math.cos(th),r*Math.sin(th),a);const jx=((i*.7549+.5)%1-.5)*2/W,jy=((i*.5698+.5)%1-.5)*2/H;if(OT(t)>=OUT)cam.updateProjectionMatrix();cam.projectionMatrix.elements[8]+=jx;cam.projectionMatrix.elements[9]+=jy;cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
   renderer.setRenderTarget(rt);renderer.autoClear=true;renderer.render(scene,cam);addM.uniforms.w.value=1/N;quad.material=addM;renderer.setRenderTarget(acc);renderer.autoClear=false;renderer.render(qs,qc)}
- const dip=ss(OUT-.35,OUT-.02,t)*(1-ss(OUT,OUT+.35,t));endM.uniforms.f.value=ss(0,.5,t)*(1-dip)*(1-ss(49.4,49.95,t));endM.uniforms.s.value=(t*7.13)%1;quad.material=endM;renderer.setRenderTarget(null);renderer.render(qs,qc);renderer.autoClear=true;
- o.globalAlpha=1;o.filter='none';o.drawImage(renderer.domElement,0,0);if(CARD){cardText();return}titles(t);const e=ss(49.4,49.95,t);if(e>0){o.fillStyle=`rgba(0,0,0,${e})`;o.fillRect(0,0,W,H)}};
+ const ot=OT(t),dip=ss(OUT-.35,OUT-.02,ot)*(1-ss(OUT,OUT+.35,ot));endM.uniforms.f.value=ss(0,.5,t)*(1-dip)*(1-ss(49.4,49.95,ot));endM.uniforms.s.value=(t*7.13)%1;quad.material=endM;renderer.setRenderTarget(null);renderer.render(qs,qc);renderer.autoClear=true;
+ o.globalAlpha=1;o.filter='none';o.drawImage(renderer.domElement,0,0);if(CARD){cardText();return}titles(t);const e=ss(49.4,49.95,OT(t));if(e>0){o.fillStyle=`rgba(0,0,0,${e})`;o.fillRect(0,0,W,H)}};
 window.send=async(a,b,url)=>{for(let i=a;i<b;i++){frame(i/60);await fetch(url+'?i='+i,{method:'POST',body:o.getImageData(0,0,W,H).data})}};
 
-let tanks=[],icon;
+let icon;
 if(CARD){out.width=W;out.height=H}
 (async()=>{await Promise.all(names.map(async n=>UI[n]=await img('/ui/'+n+'.png')));icon=await img('/icon.png');if(CARD)screens=await Promise.all([img('/ui/card-open.png'),img('/ui/card-closed.png')]);if(CARD)document.fonts.add(await new FontFace('SFMono','url(/SFNSMono.ttf)').load());
- S.none={x:245,y:0,w:190,h:32,ear:0,br:10,tc:0,kind:'dark'};
- for(const n of['closed-idle','closed-media','closed-g5w','closed-ggc','home','home-light','sessions','wellness','wander','notes','ask-claude','ask-codex','ask-anti','i-home','i-home-light','i-closed']){const b=box(UI[n]),isl=n.startsWith('i-'),cl=n.includes('closed');S[n]={...b,img:UI[n],kind:n.includes('light')?'light':'dark',ear:isl?0:cl?6:10,br:cl?(isl?b.h/2:10):28,tc:isl?(cl?b.h/2:28):0}}
- S['glass-i-home']={...S['i-home'],img:UI['glass-i-home'],kind:'glass'};
- // equaliser: find its orange bars between the artwork and the camera
- for(const n of['closed-media','i-closed']){const s=S[n],c=cv(2720,240),x=c.getContext('2d');x.drawImage(UI[n],0,0);const y=Math.round((s.y+s.h/2)*4),d=x.getImageData(0,y,2720,1).data;let runs=[],on=false;for(let q=Math.round((s.x+(n==='i-closed'?18:26))*4);q<1360;q++){const h=d[q*4]>200&&d[q*4+1]>110&&d[q*4+1]<190&&d[q*4+2]<80;if(h&&!on)runs.push(q/4);on=h}s.barX=runs.length>=4?runs[runs.length-4]:0}
- cards=['glass-i-music','glass-i-timer0','glass-i-calendar','glass-i-clipboard','glass-i-body'].map(n=>{const g=new THREE.Group(),c=cardCv(n),tex=srgb(c),w=600*K,h=280*K;const s=slab(w,h,.6,.22,.045,[slabMat.clone(),edgeMat.clone()]);s.position.z=-.24;const p=plane(w,h,tex);p.position.z=.012;const sh=shadow(w,h);sh.position.set(0,-.4,-1);g.add(sh,s,p);g.userData={s,p,c,tex,sh};lid.add(g);return g});
- // tank rectangles, in card pixels: where the wet and the dry render differ
- {const a=cardCv('glass-i-body').getContext('2d').getImageData(0,0,1040,1120).data,b=cardCv('glass-i-bodydry').getContext('2d').getImageData(0,0,1040,1120).data;const df=(x,y)=>{const i=(y*1040+x)*4;return Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])+Math.abs(a[i+3]-b[i+3])>12};let on=false,st=0;const yy=930;for(let x=0;x<1040;x++){const h=df(x,yy);if(h&&!on)st=x;if(!h&&on&&x-st>150)tanks.push([st,x]);if(h!==on)on=h}tanks=tanks.map(([l,r],i)=>{let q=yy;while(q>0&&df(l+24,q))q--;return[l,r,q+1,i*1.9]})}
- deck=['ask-codex','ask-anti'].map((n,i)=>{const c=cv(2400,1120),x=c.getContext('2d');rr(x,40,0,2320,1120,112);x.clip();x.fillStyle='#000';x.fillRect(0,0,2400,1120);x.drawImage(UI[n],160,0,2400,1120,0,0,2400,1120);x.strokeStyle='rgba(255,255,255,.28)';x.lineWidth=8;rr(x,42,2,2316,1116,110);x.stroke();const m=plane(600*K,280*K,srgb(c));m.renderOrder=16-i;lid.add(m);return m});
+ // the requests waiting behind the front one: the app's own approval panels
+ deck=['ask-codex','ask-anti'].map((n,i)=>{const im=UI[n],k=im.width/680,c=cv(2400,1120);c.getContext('2d').drawImage(im,40*k,0,600*k,280*k,0,0,2400,1120);const m=plane(600*K,280*K,srgb(c));m.renderOrder=16-i;lid.add(m);return m});
  {const c=cv(1024,1024),x=c.getContext('2d');rr(x,0,0,1024,1024,232);x.clip();x.drawImage(icon,0,0,1024,1024);const p=plane(4.6,4.6,srgb(c));p.position.z=.02;const s=slab(4.6,4.6,1.04,.6,.06,[alu,aluHi]);s.position.z=-.62;s.renderOrder=-1;logo.add(s,p);const l=new THREE.PointLight('#fff',120,60);l.position.set(5,8,12);logo.add(l)}
  lid.updateWorldMatrix(true,true);
  mirror=new THREE.Group();const mm=mac.clone(true);mirror.add(mm);mirror.scale.y=-1;scene.add(mirror);
  // the mirror shares textures and materials; its hook windows and cards are not wanted
  {const l=mm.children[mm.children.length-1],keep=new Set([scr.geometry,notch.geometry]);l.children.slice().forEach((m,i)=>{if(i>1&&!(m.geometry===scr.geometry||m.geometry===notch.geometry))l.remove(m);if(m.geometry===notch.geometry)mirror.userData.n=m})}
- window.info={S:Object.fromEntries(Object.entries(S).map(([k,v])=>[k,[v.x,v.y,v.w,v.h,v.barX]])),tanks};window.ready=true})().catch(e=>{window.err=String(e.stack||e)});
+ window.info={beats:BEATS.map(b=>[b.t0.toFixed(2),b[2]]),end:50+DL};window.ready=true})().catch(e=>{window.err=String(e.stack||e)});

@@ -1,7 +1,11 @@
 import numpy as np
 from scipy.signal import fftconvolve, butter, sosfilt
 from scipy.io import wavfile
-SR=48000; N=SR*50; rng=np.random.default_rng(4)
+# The 50 s cut with the feature chapters (film.js BEATS) put in at 21.3 s for 45.6 s.
+C0=21.3; CH=45.6; DL=CH-7.1; TOT=50+DL
+BEATS=[3.0,2.6,2.6,3.2,2.6,2.8,2.6,2.2,2.8,2.6,2.4,2.2,3.0,2.2,2.6,3.2,2.4,2.0,2.0,2.0]
+L=lambda t:t if t<28.4 else t+DL  # a time of the 50 s cut, in the film
+SR=48000; N=int(SR*TOT); rng=np.random.default_rng(4)
 dry=np.zeros((N,2)); wet=np.zeros((N,2)); duck=np.ones(N)
 def put(b,x,t,g=1,p=0):
     i=int(t*SR)
@@ -23,8 +27,8 @@ def noise(d): return rng.standard_normal(int(d*SR))
 bar=2.4; o=1.6  # 100 BPM; bar 5 lands on 11.2 where the approvals start
 ch=[[47,54,61,62,66],[43,50,59,62,66],[50,57,61,64,66],[45,52,59,61,64]]
 put(wet,pad(38,3.4,.2),0,.9)
-for b in range(18):
-    t=o+b*bar; c=ch[b%4]; full=4<=b<16
+for b in range(37):
+    t=o+b*bar; c=ch[b%4]; full=4<=b<35
     for j,m in enumerate(c): put(wet,pad(m,bar,.5 if full else .1),t,.95 if full else .7,(j-2)*.3)
     if full: 
         x=T(bar); put(dry,np.sin(2*np.pi*hz(c[0]-12)*x)*np.minimum(1,x/.03)*np.exp(-x*.7),t,.17)
@@ -35,8 +39,8 @@ for b in range(18):
         for q in range(4):
             x=T(.3); put(dry,np.sin(2*np.pi*(46*x+18*(1-np.exp(-x*32))/8))*np.exp(-x*13),t+q*.6,.34 if q%2==0 else .2)
             h=bp(noise(.05),7000,14000)*np.exp(-T(.05)*90); put(dry,h,t+q*.6+.3,.05,.2)
-for j,m in enumerate([38,50,57,62,64,66,69,74]): put(wet,pad(m,3.6,.35),44.8,1.0,(j-3.5)*.2)
-for j,m in enumerate([62,66,69,74,78]): x=mar(m+12,.12); put(dry,x,44.8+j*.09,.7,(j-2)*.3); put(wet,x,44.8+j*.09,1,(j-2)*.3)
+for j,m in enumerate([38,50,57,62,64,66,69,74]): put(wet,pad(m,3.6,.35),L(44.8),1.0,(j-3.5)*.2)
+for j,m in enumerate([62,66,69,74,78]): x=mar(m+12,.12); put(dry,x,L(44.8)+j*.09,.7,(j-2)*.3); put(wet,x,L(44.8)+j*.09,1,(j-2)*.3)
 # foley
 def click(t,g=1): x=bp(noise(.03),1800,6500)*np.exp(-T(.03)*190); put(dry,x,t,.32*g,.2); y=T(.03); put(dry,np.sin(2*np.pi*190*y)*np.exp(-y*130),t,.12*g)
 def snap(t,g=1):
@@ -55,18 +59,18 @@ for t in(.8,1.9,3.1,4.3,5.2): put(wet,np.sin(2*np.pi*233*T(.5))*np.exp(-T(.5)*9)
 whoosh(5.8,1.5,1.2); snap(7.5,.5); snap(9.0); whoosh(11.05,.5,.7)
 for t in(13.5,14.95,16.15): click(t); glass(t+.03)
 snap(16.65,.7); click(18.7,.4); snap(20.5,.6); whoosh(21.2,.8,1.1)
-for i in range(4): whoosh(22.7+i*1.12,.55,.65,500,3200)
-drop(26.55,420); drop(26.78,560,.7); drop(27.02,470,.5); whoosh(27.4,.8,.9,2600,300)
-snap(28.25+.35,.9); whoosh(30.95,.35,.5); whoosh(32.55,.35,.5); snap(33.9,.5)
-for t in(34.35,35.85,36.95): whoosh(t,.8,1.0,600,6000)
-snap(35.15,.8); whoosh(38.5,1.4,1.0,250,1500)
+k=CH/sum(BEATS); t=C0
+for d in BEATS: whoosh(t-.2,.5,.45,500,3200); t+=d*k
+snap(L(28.6),.9); whoosh(L(30.95),.35,.5); whoosh(L(32.55),.35,.5); snap(L(33.9),.5)
+for t in(34.35,35.85,36.95): whoosh(L(t),.8,1.0,600,6000)
+snap(L(35.15),.8); whoosh(L(38.5),1.4,1.0,250,1500)
 for i in range(4):
-    x=mar([74,78,81,86][i],.12); put(wet,x,39.75+i*.16,1,(i-1.5)*.4); put(dry,x,39.75+i*.16,.6,(i-1.5)*.4)
-whoosh(43.7,.9,.8)
+    x=mar([74,78,81,86][i],.12); put(wet,x,L(39.75)+i*.16,1,(i-1.5)*.4); put(dry,x,L(39.75)+i*.16,.6,(i-1.5)*.4)
+whoosh(L(43.7),.9,.8)
 n=53
-for i in range(n): click(45.3+1.9*(i+1)/n+rng.uniform(-.006,.006),.16+.1*rng.random())
+for i in range(n): click(L(45.3)+1.9*(i+1)/n+rng.uniform(-.006,.006),.16+.1*rng.random())
 d=2.8; y=T(d); ir=np.stack([lp(rng.standard_normal(len(y)),5200)*np.exp(-y*2.3)*np.minimum(1,y/.012) for _ in range(2)],1); ir/=np.sqrt((ir**2).sum(0))
 rev=np.stack([fftconvolve(wet[:,c],ir[:,c])[:N] for c in range(2)],1)
 m=dry+wet*.6+rev*.42
-m=sosfilt(butter(2,28/(SR/2),'high',output='sos'),m,axis=0); tt=np.arange(N)/SR; m*=(np.clip(tt/.6,0,1)*np.clip((50-tt)/1.6,0,1))[:,None]
+m=sosfilt(butter(2,28/(SR/2),'high',output='sos'),m,axis=0); tt=np.arange(N)/SR; m*=(np.clip(tt/.6,0,1)*np.clip((TOT-tt)/1.6,0,1))[:,None]
 m=np.tanh(m/np.percentile(np.abs(m),99.9)*.8)*.9; wavfile.write('mix.wav',SR,(m*32767).astype(np.int16)); print('peak',abs(m).max())

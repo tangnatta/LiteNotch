@@ -2489,15 +2489,25 @@ the views are a patch applied in a throwaway worktree, not app code: shipping
 them would put marketing switches in the drawing path. The price is that the
 patch must be refreshed when those lines move. Full-quality files are not
 committed; each web copy adds about 8 MB to history. `run.mjs` lets the
-page load nothing but its own local server. **Not redone for 0.3.0-beta**
-(Dec 2026): the video still imitates the app in `film.js` (painted Liquid
-Glass over a blurred wallpaper, the notch's shape morphing between states,
-the equaliser bars, the water's wave, glass slabs under the carousel's
-cards), which the rule below forbids, so it stays the 0.2.13-beta video
-until those are replaced by captures. `VideoAssets.swift` already draws the
-new scene's layers (`eq`, `mixer`, `shelf`, from stand-ins); the planned
-film.js edits (that scene, idle figures 12 MB and 0.00 % CPU from the
-0.3.0-beta CI run) are not applied.
+page load nothing but its own local server. **Redone for 0.3.0-beta** (Dec
+2026): 88.5 s instead of 50 (the user wanted almost every feature shown), with
+20 feature beats of 2–3 s in chapters between the approvals and the "NEW IN"
+scene, then the idle figures (12 MB, 0.00 % CPU, CI run 52257187233) and the
+install command. The 0.2.13-beta video imitated the app in film.js (painted
+Liquid Glass over a blurred wallpaper, the notch's shape morphing between
+states with its own fills, redrawn equaliser bars and water wave, glass slabs
+under carousel cards); all of that is gone. Every layer is now the app's own:
+`ImageRenderer` where there is no glass; live glass from a window past the
+screen's edge (`WindowShot.window`, dark appearance) over the film's own
+wallpaper slice, so the capture sits in register on the MacBook's screen; the
+equaliser and the wave as 60 frames at 30 fps from that live window; the
+feature beats from `PreviewRenderer.scenes` (the README previews' shots) plus
+a few extra shots. Changes of state are cross-fades or wipes between captures.
+film.js draws only the frame (room, MacBook, camera housing, wallpaper,
+terminals, captions, tiles). `ImageRenderer` draws AppKit menus and sliders as
+yellow blocks, so the Utilities layers are window captures. The skill's table
+says where each layer comes from. Checked by frames extracted from the render,
+not by watching it with sound.
 
 **Social preview** (Dec 2026): `assets/social-preview.png`, the card GitHub
 shows for a shared link, is drawn by the launch video's page (`make.sh

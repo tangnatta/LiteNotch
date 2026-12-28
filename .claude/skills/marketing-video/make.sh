@@ -16,12 +16,15 @@ case $cmd in
 layers) # the app's own views as 4x PNGs, built from HEAD in a throwaway worktree
     src="$work/src"; trap 'git -C "$repo" worktree remove --force "$src"' EXIT
     git -C "$repo" worktree add -q --detach "$src" HEAD
-    git -C "$src" apply --3way "$here/app.patch"
+    git -C "$src" apply "$here/app.patch"
+    node run.mjs wallbar # the film's wallpaper, which the glass captures sit on
     cp "$here/VideoAssets.swift" "$here/CardShots.swift" "$src/macos/Sources/LiteNotchUI/"
     SDKROOT=${SDKROOT:-$(xcrun --sdk macosx --show-sdk-path)}; export SDKROOT
+    cargo build -q --release -p litenotch-app --manifest-path "$src/Cargo.toml"
     swift build -c release --package-path "$src/macos" --product LiteNotchSnapshot
     cp "$(swift build -c release --package-path "$src/macos" --show-bin-path)/LiteNotchSnapshot" "$work/snapshot" # `card` uses it too
-    "$work/snapshot" --video \
+    rm -rf "$work/ui"; mkdir "$work/ui"
+    VIDEO_WALL="$work/wallbar.png" "$work/snapshot" --video \
         "$src/macos/Fixtures" "$work/ui" "$work/art.png" -AppleLocale en_GB -AppleLanguages '(en-GB)'
     echo "$(ls ui | wc -l) layers in $work/ui" ;;
 card) # assets/social-preview.png, the card GitHub shows for a shared link
@@ -41,7 +44,7 @@ video)
     grep -q "^version = \"$v\"" "$repo/Cargo.toml" || { echo "film.js says $v, Cargo.toml does not"; exit 1; }
     [ ! -e "$1" ] || { echo "$1 exists; choose another name"; exit 1; }
     uv run -q --with numpy --with scipy python audio.py &
-    node run.mjs video 0 3000 4; wait $!
+    node run.mjs video 0 5310 4; wait $! # 88.5 s
     printf "file seg%s.mp4\n" 0 1 2 3 > list.txt
     ffmpeg -loglevel error -f concat -safe 0 -i list.txt -i mix.wav -map 0:v -map 1:a -c:v copy \
         -af loudnorm=I=-14:TP=-1.5:LRA=9 -ar 48000 -c:a aac -b:a 256k -movflags +faststart -shortest "$1"

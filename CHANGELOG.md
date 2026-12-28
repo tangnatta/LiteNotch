@@ -56,6 +56,13 @@ way asks once more.
 - A resumed track keeps its artwork after another app played.
 - Shrink in full screen works on Macs with a notch.
 
+### Known issues
+- Typing in a long note uses more memory than our budget (about 90 MB
+  while typing, back down after). It comes from macOS's TextKit 1 text
+  engine, which the editor needs for tables.
+- The Calendar tab and Settings can use a few MB more memory than their
+  budgets on a busy Mac.
+
 ## 0.2.13-beta
 
 ### New

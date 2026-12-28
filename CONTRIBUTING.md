@@ -69,7 +69,9 @@ design choice or trade-off, something tried and dropped, a CI or release
 change, a bug whose cause was not obvious, a limit of a macOS API. Correct
 what your change makes wrong instead of adding beside it, and say what you
 checked in the running app and what you did not. See "Keeping this file
-current" at its top. User-facing behaviour also goes in
+current" at its top. A new decision also gets an ADR in [docs/adr](docs/adr/README.md) in the
+same pull request; topic guides for contributors are in
+[docs/knowledge](docs/knowledge/README.md). User-facing behaviour also goes in
 [docs/guide.md](docs/guide.md) (and the README when it is a headline feature).
 
 ## Rules that are easy to break

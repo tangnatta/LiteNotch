@@ -139,7 +139,7 @@ struct AgentsTab: View {
                         selected: model.sessionSelection == s.id,
                         open: { model.openSessionPage(s.id) },
                         terminal: { model.openSession(s) })
-                    if i < list.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
+                    if i < list.count - 1 { Hairline() }
                 }
                 .padding(.horizontal, NSpace.s)
             }

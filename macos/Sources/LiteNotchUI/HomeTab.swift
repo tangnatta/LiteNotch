@@ -1205,9 +1205,9 @@ struct StackEditor: View {
         let t = tiles[index]
         let more = HomeConfig(tiles: tiles).stackable(index)
         VStack(alignment: .leading, spacing: NSpace.s) {
-            HStack(spacing: NSpace.xs) {
+            HStack(spacing: NSpace.s) {
                 BackButton(label: "Back to Home") { model.homeStackEdit = nil }
-                Text(verbatim: "Edit Stack").nfont(.heading).foregroundStyle(NT.text1)
+                Text(verbatim: "Edit Stack").nfont(.title).foregroundStyle(NT.text1)
                 Spacer(minLength: 0)
                 if t.kinds.count > 1 {
                     Text(verbatim: "Smart Rotate").nfont(.caption).foregroundStyle(NT.text2)
@@ -1296,9 +1296,9 @@ struct HomeCatalogue: View {
     var body: some View {
         let tiles = vm.settings.home.tiles
         VStack(alignment: .leading, spacing: NSpace.s) {
-            HStack(spacing: NSpace.xs) {
+            HStack(spacing: NSpace.s) {
                 BackButton(label: "Back to Home") { model.homeCatalogue = false }
-                Text(verbatim: "Add a tile").nfont(.heading).foregroundStyle(NT.text1)
+                Text(verbatim: "Add a tile").nfont(.title).foregroundStyle(NT.text1)
             }
             NotchScroll {
                 VStack(alignment: .leading, spacing: NSpace.s) {

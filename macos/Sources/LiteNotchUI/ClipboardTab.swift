@@ -67,13 +67,12 @@ struct ClipboardTab: View {
                 // The narrower shortcut window gives the filter its own row.
                 if afterCopy == nil { filterPill }
                 IconButton(
-                    symbol: "eyedropper", label: "Pick a colour from the screen", size: NGlyph.regular, frame: 30,
+                    symbol: "eyedropper", label: "Pick a colour from the screen", size: NGlyph.regular,
                     help: "Pick a colour from anywhere on the screen and copy it as #RRGGBB"
                 ) { model.pickColor() }
                 ConfirmPill(
                     title: "Clear history", question: ConfirmGate.question(count: clearCount),
-                    help: "Remove everything except pinned items, and the picked colours", enabled: hasUnpinned && model.clipFilter == .all,
-                    height: 30
+                    help: "Remove everything except pinned items, and the picked colours", enabled: hasUnpinned && model.clipFilter == .all
                 ) {
                     model.send(.clipClear)
                 }
@@ -90,7 +89,7 @@ struct ClipboardTab: View {
                     let now = clock.ms()
                     ForEach(Array(shown.enumerated()), id: \.element.id) { idx, item in
                         row(item, now: now)
-                        if idx < shown.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
+                        if idx < shown.count - 1 { Hairline() }
                     }
                     .padding(.horizontal, NSpace.s)
                 }
@@ -147,7 +146,7 @@ struct ClipboardTab: View {
     private var filterPill: some View {
         SegmentedPill(
             options: ClipFilter.allCases.map { (value: $0, title: $0.title) },
-            selection: $model.clipFilter, label: "Kind", height: 30)
+            selection: $model.clipFilter, label: "Kind")
     }
 
     /// Colours picked from the screen; a click copies one again.
@@ -177,7 +176,6 @@ struct ClipboardTab: View {
                     VText(first).nfont(.caption).monospaced().foregroundStyle(NT.text3)
                 }
             }
-            .padding(.horizontal, NSpace.xs)
             .frame(height: NControl.regular)
         }
     }

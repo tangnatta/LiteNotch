@@ -378,7 +378,7 @@ struct CountdownPane: View {
                     Text(verbatim: Format.timerPreset(secs))
                         .nfont(selected ? .emphasis : .bodyMedium)
                         .foregroundStyle(selected ? NT.text1 : NT.text2)
-                        .frame(maxWidth: .infinity, minHeight: 28)
+                        .frame(maxWidth: .infinity, minHeight: NControl.regular)
                         .background(selected ? NB.control : NB.tile, in: Capsule())
                         .overlay(Capsule().strokeBorder(selected ? NT.text3 : Color.clear, lineWidth: 1))
                         .contentShape(Capsule())

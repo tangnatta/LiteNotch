@@ -51,7 +51,7 @@ struct InboxTab: View {
                 NotchScroll {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { i, n in
                         row(n, isBanner: n.id == vm.inbox.banner?.id, now: now)
-                        if i < rows.count - 1 { Hairline().padding(.horizontal, NSpace.s) }
+                        if i < rows.count - 1 { Hairline() }
                     }
                     .padding(.horizontal, NSpace.s)
                 }
@@ -132,13 +132,6 @@ struct InboxTab: View {
             .padding(.top, -6)
         }
         .padding(.vertical, NSpace.s)
-        // In the gutter, so the text lines up with the header.
-        .overlay(alignment: .topLeading) {
-            Circle().fill(n.read ? Color.clear : NT.accentText).frame(width: NSpace.s, height: NSpace.s)
-                // 4 pt clear of the title: flush against it, it read as a stray mark.
-                .offset(x: -(NSpace.s + NSpace.xs), y: NSpace.m)
-                .accessibilityLabel(Text(verbatim: n.read ? "Read" : "Unread"))
-        }
         .rowHover()
         .keySelected(model.listSelection == String(n.id), armed: model.deleteArmed == String(n.id))
     }
@@ -154,6 +147,12 @@ struct InboxTab: View {
                     VText(tag).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
                 }
                 Spacer(minLength: 4)
+                // Not in the gutter left of the title: the scroll view cuts it off there.
+                if !n.read {
+                    Circle().fill(NT.accentText).frame(width: NSpace.s, height: NSpace.s)
+                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
+                        .accessibilityLabel(Text(verbatim: "Unread"))
+                }
                 Text(verbatim: Format.relative(from: n.createdMs, nowMs: now))
                     .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1).fixedSize()
                 if n.open != nil {

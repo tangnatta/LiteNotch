@@ -108,7 +108,7 @@ struct MacPane: View {
             overview.transition(.offset(y: -Self.slide).combined(with: .opacity))
         } else {
             HStack(spacing: 0) {
-                sidebar(shown).frame(width: NPanel.topicListWidth)
+                sidebar(shown).frame(width: NB.sidebarWidth)
                 Rectangle().fill(NT.hairline).frame(width: 1).accessibilityHidden(true)
                 detail(shown).padding(.leading, NSpace.l)
             }
@@ -155,7 +155,7 @@ struct MacPane: View {
                         SidebarRow(
                             title: UtilityPane.title(p), on: p == on,
                             icon: Image(systemName: p == .overview ? "arrow.up" : p.symbol).glyph(
-                                p == .overview ? NGlyph.tiny : NGlyph.small)
+                                p == .overview ? NGlyph.regular : NB.sidebarGlyph)
                         ) { go(p) }
                         .id(p)
                     }
@@ -386,7 +386,7 @@ struct MacPane: View {
         @ViewBuilder rows: () -> C
     ) -> some View {
         VStack(alignment: .leading, spacing: NSpace.m) {
-            HStack(spacing: NSpace.xs) {
+            HStack(spacing: NSpace.s) {
                 if back { BackButton(label: "Back to Utilities") { page = .main } }
                 if let onBack { BackButton(label: "Back to Volume mixer", action: onBack) }
                 Text(verbatim: title).nfont(.title).foregroundStyle(NT.text1).lineLimit(1)

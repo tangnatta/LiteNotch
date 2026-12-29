@@ -171,11 +171,10 @@ struct MeetingStartCard: View {
                     .nfont(.caption).foregroundStyle(NT.text2)
                 Spacer(minLength: 6)
                 TextPill(
-                    title: "Start meeting", tint: NT.onAccent, background: NT.accent, height: 30,
+                    title: "Start meeting", tint: NT.onAccent, background: NT.accent,
                     weight: .semibold
                 ) { send(.meetingToggle) }
                 .disabled(m.items.isEmpty)
-                .opacity(m.items.isEmpty ? 0.4 : 1)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -261,7 +260,7 @@ struct MeetingSummaryCard: View {
                     .nfont(.caption).monospacedDigit().foregroundStyle(NT.text2)
                 Spacer(minLength: 6)
                 TextPill(
-                    title: "New meeting", tint: NT.onAccent, background: NT.accent, height: 30,
+                    title: "New meeting", tint: NT.onAccent, background: NT.accent,
                     weight: .semibold
                 ) { send(.meetingReset) }
             }

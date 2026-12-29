@@ -4,11 +4,24 @@ The visual standard for the SwiftUI shell. Read it before any change to what
 the user sees. A change that needs a new token, template or component updates
 this file in the same pull request, with the reason.
 
-## Rule zero
+## How strict this is
 
-Never invent a font, size, colour, spacing or radius. Use the tokens in
-`macos/Sources/LiteNotchUI/Theme.swift`. If none fits, add a token there
-first, with a one-line reason, then use it.
+The goal is that every page reads as one app, not that every page is the
+same. Three levels:
+
+- **Fixed.** Values come from the tokens in
+  `macos/Sources/LiteNotchUI/Theme.swift`; if none fits, add one there with
+  a one-line reason (`DesignTokenTests` fails on a font, colour, spacing or
+  radius typed by hand). Text stays readable (4.5:1), a state is never colour
+  alone, Reduce Motion is honoured, a page fits 220 pt or scrolls, and the
+  decision sheet keeps its rules (template 6).
+- **Default.** Which token a place uses: spacing step, radius, control
+  height, card size, template. Start from what is written here. Depart when
+  the content reads better that way, and say why in one line where you do. A
+  second page wanting the same departure means the default should change.
+- **Free.** The inside of a drawing (a ring, a chart, a tank, an icon), a
+  nudge that lines things up by eye, and prototypes until they are proposed
+  for `main`.
 
 Every component follows the user's theme (dark or light) and material
 (Solid or Glass), the way the open panel does: draw backgrounds with
@@ -48,18 +61,81 @@ counted per file and may only go down.
 | Spacing | `NSpace.x` | xxs 2 · xs 4 · s 6 · m 8 · l 12 · xl 16 · xxl 24 |
 | Control height | `NControl.x` | small 22 (pills in rows, Settings controls) · regular 24 (segmented controls, toolbars; the pills' default) · decision 34 (approval and question buttons) · valueColumn 32 (width of a right-aligned value after a slider, the mixer's percent; its icon buttons are `small` square and an app's icon `NGlyph.large`) |
 | Direction B | `NB.x`, `squircle(r)` | "Cards on black" (Dec 2026), now on every open-panel page (Dec 2026, phase 5: `Card`, `TextPill`, `ConfirmPill`, `SegmentedPill`, `SearchField`, `ProgressBar`, `Hairline`, `StatusTag` draw from it, and the Timer, Meeting, Music, Clipboard, Inbox, Approval, Question, Calendar and Notes pages use `NB.tile`/`NB.control`; buttons are 8 pt squircles, segmented switches stay capsules; the decision sheet's content box is `NB.radiusCell`; big artwork `NB.radiusTile`). The closed notch and the toast are not changed. Dark: panel #000 · tile #1c1c1e · control #2c2c2e (selected tab, hovered row, hairline) · border #48484a · text1 #fff · text2 #b8b8bd · text3 #94949a; light: panel #F2F2F4 · tile white with the 8 % hairline NB.edge (`.tileBackground`, since white on that panel barely parts); under light glass the tile is white 55 % (`NB.setGlass`, set with the accent from each view model), since opaque white slabs on glass read as pasted on · control black 10 %. With Increase Contrast, text3 reads as text2, and fills, hairlines, control and border are stronger. Radii tile 16 · popover 12 (with `NB.popoverShadow` at `NB.popoverShadowRadius` 12, so it lifts off the page under it) · Settings panel 12 · cell 10 · button 8, always `.continuous` corners (`squircle`). Bar button 26 (the grid 24 wide), its glyph 13, popover row 32. Why: opaque greys read the same over any wallpaper and under glass, where white at low alpha did not |
-| Panel | `NotchGeometry`, `NPanel` | 646 × 280 (600, then 630, Dec 2026: six pages beside a notch with the tab bar lined up with the content and 24 pt around the camera) · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 598 × 220 · lead card `NPanel.leadCardWidth` 226, gap `NPanel.leadCardGap` 12 · wellness: card inset `insightInset` 11/14/8/12 (title, bars filling the rest, numbers, each its own row), small card `smallCardWidth` 129, topic list `topicListWidth` 146 |
+| Panel | `NotchGeometry`, `NPanel` | 646 × 280 (600, then 630, Dec 2026: six pages beside a notch with the tab bar lined up with the content and 24 pt around the camera) · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 598 × 220 · lead card `NPanel.leadCardWidth` 226, gap `NPanel.leadCardGap` 12 · wellness: card inset `insightInset` 11/14/8/12 (title, bars filling the rest, numbers, each its own row), small card `smallCardWidth` 129 |
 
 Text: SF Pro only. Hierarchy from size, weight and text1/2/3; never capitals
 or letter spacing. Labels in sentence case. Strings from the view model go
 through `VText` / `Text(verbatim:)`.
 
+## Names
+
+Use these words in wireframes, requests, pull requests and code. Four
+layers, each built only from the ones above it:
+
+1. **Tokens**: colour, type, spacing (above).
+2. **Components**: what is shown or clicked. They fill the width they are
+   given and do not know which page they are on.
+3. **Containers and navigation**: where components sit.
+4. **Templates**: how containers fill a page (below).
+
+A layout change should touch layers 3 and 4 only. If it keeps needing changes
+inside a component, that component knows too much about its page.
+
+### Containers and navigation
+
+| Name | What | Use it for | In code |
+|---|---|---|---|
+| Tab bar | the pages, left of the notch, with the grid of more pages at its end | moving between pages. Not "menu bar": that is macOS's | `TabBar`, `MoreMenu` |
+| Utility group | the switches (keep awake and others), pin, Inbox, Settings, right of the notch | what is reached from any page and is not one of them. Not the Utilities page | `TabBar.right`, `pinButton` |
+| Sub-menu | two or three names at the top of a page | a page with a few sub-pages (Timer, Agents) | `SegmentedPill` with `PaneRail` |
+| Sidebar | a column of sections beside a pane | more sections than a sub-menu holds (Settings, Wellness, Utilities) | `SidebarRow` |
+| Tile grid | Home's 4 × 2 units, which the user arranges | glancing at several features. A tile may be a **stack** of kinds, flipped one at a time | `HomeTile`, `TileSize` |
+| Card L | `NPanel.leadCardWidth` wide, full height, usually one, on the left | the page's main thing (template 1's lead card) | `Card` |
+| Card M | half the width, half the height | one topic with a chart | `wide` in `WellnessTab` |
+| Card S | a quarter of the width, half the height | one topic with one number (Wellness, Utilities) | `wellnessCard`, `CardPress` |
+| Panel | rows of one group on one tile | settings, a utility's list | `panel` in `SettingsTab`, `MacPane.subpage` |
+| Popover, sheet | something laid over the page | a menu, the keys, a tour step | `MoreMenu`, `KeysSheet`, `TourCard` |
+
+A Home tile's sizes are named as in the app: Small (a quarter), Medium (half),
+Big (half, two rows) and Wide (one full row); in code `small`, `wide`, `big`,
+`strip`. So Card S is as big as a Small tile and Card M as a Medium one: a
+tile is a card the user can move. A card holds one subject. Several rows of
+the same kind are a list, not several cards.
+
+### Components
+
+What each looks like and when it is used is under Components to reuse.
+
+| Name | What it answers | In code |
+|---|---|---|
+| List, row | "which one?": things of one kind to scan or open; a row is one thing | `SessionListRow`, `HomeRow`, `LoadingRow`, `EmptyRowText`, `Hairline`, `Chevron`, `.rowHover()`, `.keySelected()` |
+| Form, setting row | "what should it be?": title, caption, control on the right; never for reading a value | `row`, `wideRow`, `toggle`, `stepper` in `SettingsTab` |
+| Button | "do it" | `TextPill`, `ConfirmPill` (asks twice), `IconButton`, `roundButton` (a page's main play or start), `BackButton` |
+| Choice | "which of these?" | `SegmentedPill`, `TextSwitch`, `NotchToggle` |
+| Input | "type or set it" | `SearchField`, `MiniStepper`, `DayHoursPicker` (two times), `EQGraph` (a curve), `ShelfDropZone` (files) |
+| Chart | "how has it been?": many values over time | `DayBars`, `WeekChart`, `WanderChart` |
+| Gauge | "how much now?": one value against its full amount, as a tank, a ring or a bar | `GaugeColumn`, `UsageGauge`, `CountdownRing`, `ProgressBar` |
+| Feedback | "what is going on?" | `StatusTag`, `ApprovalDot`, `CountBadge`, `Spinner`, `WarningText`, `EmptyState`, `OffState` |
+| Reading | long text to scroll | `ReplyView`, `HistoryView`, `LyricsPage` |
+| Structure | what holds the rest together | `SectionLabel`, `Hairline`, `NotchScroll` |
+
+A part of a page made of these needs no name of its own: the left of
+Agents › Usage is a Card L with bar gauges under section labels.
+
+### Notch surfaces
+
+Outside the open panel: **closed notch** (`ClosedActivityView`), **peek**
+(the same view, about 4 s), **banner** (`ToastView`), **decision sheet**
+(`ApprovalView`, `QuestionForm`; template 6).
+
 ## Panel templates
 
-Pick one; an eighth needs a reason.
+Starting points, not a closed list. Begin with the nearest one and bend it to
+the content; add one here once a second page needs it. The numbers are
+defaults, except in template 6, where a wrong click costs most.
 
 1. **Lead card + list:** card 226 wide, gap 12, rows on the right (Timer, Meeting, Usage).
-   Home is a **tile grid** instead: 4 × 2 units, gap `NSpace.s`, tiles on `NB.tile` with `NB.radiusTile`, padding `NSpace.m` (`NSpace.s` for the small music tile); Small and Big stack icon row over two lines, Wide and Strip lay out as a row (`HomeRow`, size from `\.homeTileSize`; `\.homeInList` draws it as a row of the Overview list, hairlines between, no tile). Edit mode: the tiles stay live at `NT.editDimmed` with a ⊖ badge (24 pt) on the corner; drag one onto another of the same size to stack, elsewhere to reorder (accent ring on the target); a right click on any tile (edited or not) is the size, Edit Stack…, Move Earlier/Later, Remove; Edit Stack is a list page (`BackButton`, 36 pt rows, `Hairline`s, `NotchToggle` for Smart Rotate); the Add gallery draws each kind live at every size at 0.4 scale (no presets there: they are the Layout menu's). Water and stretch tiles are the Big card's tanks with a round `+` (`NControl.small`) on `NT.fillHi`; usage rows are name, a 4 pt capsule bar (`NT.accent`, `NT.deny` from 90 %) and the percent in `caption`. The bar gives its switches and the pin to Layout, + and Done. A stack's page dots are the big card's. A tab with sub-pages (Timer, Agents) keeps its `SegmentedPill` for the names and adds `PaneRail`: the same dots, in the side margin right of the pane (`-NSpace.l`), meaning up/down or ⌥↑ ⌥↓ switch; the pane slides with `paneSlide`. New sub-pages use these two, never a new switch. Utilities is built like Wellness: an Overview of cards (`wellnessCard`, `CardPress`, four to a row at `NPanel.smallCardWidth`, gap `NPanel.leadCardGap`, padding `NSpace.l`; icon and name in `bodyMedium` `text2`, the figure in `display`, a `caption` `text3` line), and each utility's page beside a sidebar of `SidebarRow`s (the one Wellness › All numbers uses, `NPanel.topicListWidth`, a hairline after it); every page is a list pane (`MacPane.subpage`, the volume mixer's style; the Sound, Startup disk and Updates tiles were moved onto it, Dec 2026): its title, the total or a refresh right, then 36 pt rows on one tile with `Hairline`s; Homebrew's page adds a `BackButton` before its title.
+   Home is a **tile grid** instead: 4 × 2 units, gap `NSpace.s`, tiles on `NB.tile` with `NB.radiusTile`, padding `NSpace.m` (`NSpace.s` for the small music tile); Small and Big stack icon row over two lines, Wide and Strip lay out as a row (`HomeRow`, size from `\.homeTileSize`; `\.homeInList` draws it as a row of the Overview list, hairlines between, no tile). Edit mode: the tiles stay live at `NT.editDimmed` with a ⊖ badge (24 pt) on the corner; drag one onto another of the same size to stack, elsewhere to reorder (accent ring on the target); a right click on any tile (edited or not) is the size, Edit Stack…, Move Earlier/Later, Remove; Edit Stack is a list page (`BackButton`, 36 pt rows, `Hairline`s, `NotchToggle` for Smart Rotate); the Add gallery draws each kind live at every size at 0.4 scale (no presets there: they are the Layout menu's). Water and stretch tiles are the Big card's tanks with a round `+` (`NControl.small`) on `NT.fillHi`; usage rows are name, a 4 pt capsule bar (`NT.accent`, `NT.deny` from 90 %) and the percent in `caption`. The bar gives its switches and the pin to Layout, + and Done. A stack's page dots are the big card's. A tab with sub-pages (Timer, Agents) keeps its `SegmentedPill` for the names and adds `PaneRail`: the same dots, in the side margin right of the pane (`-NSpace.l`), meaning up/down or ⌥↑ ⌥↓ switch; the pane slides with `paneSlide`. New sub-pages start from these two. Utilities is built like Wellness: an Overview of cards (`wellnessCard`, `CardPress`, four to a row at `NPanel.smallCardWidth`, gap `NPanel.leadCardGap`, padding `NSpace.l`; icon and name in `bodyMedium` `text2`, the figure in `display`, a `caption` `text3` line), and each utility's page beside a sidebar of `SidebarRow`s (the one Wellness › All numbers uses, `NB.sidebarWidth`, a hairline after it); every page is a list pane (`MacPane.subpage`, the volume mixer's style; the Sound, Startup disk and Updates tiles were moved onto it, Dec 2026): its title, the total or a refresh right, then 36 pt rows on one tile with `Hairline`s; Homebrew's page adds a `BackButton` before its title.
 2. **Full-width list:** top row of controls 24 high, rows with icon 20 + gap 8 (Sessions, Inbox, Clipboard, Calendar); Shelf lays its rows out as tiles instead: 92 wide, gap `NSpace.s`, the file's icon 40, name and detail in `caption`, on `NB.tile` with `NB.radiusCell`, a picked one `NB.control` with the accent ring `NB.focusRing` (fill alone did not read).
 3. **Sidebar + pane:** sidebar `NB.sidebarWidth` (150, rows `NB.sidebarRow` 28, icons `NB.sidebarGlyph` 15), no hairline; pane of `SectionLabel` headers over panels (`NB.tile`, `NB.radiusPanel` 12) of title + caption + control rows (Settings).
 4. **Detail with label column:** `BackButton` header, labels 62 wide in caption text3 (Calendar detail and edit).
@@ -68,7 +144,7 @@ Pick one; an eighth needs a reason.
 7. **Insight cards:** two rows, gap 12: wide cards of half the width, a small
    card and a list of a quarter each. A card is one topic and one takeaway,
    and a button to its detail (template 3). Four topics or fewer: all wide.
-   A page that answers "what matters today?" fits none of the six
+   A page that answers "what matters today?" needs its own
    (Wellness › Overview).
 
 ## Components to reuse
@@ -88,8 +164,8 @@ value on hover and a dashed line at the usual. No data has no bar, zero a
 bar per 15 min, green, orange at 20 % and under; times away shaded 16 %,
 unknown time empty. A page passes a topic, never a colour. A takeaway is a
 `StatusTag` of at most 18 characters: green good news, blue an invitation,
-never red; in a list it is a 6 pt dot, green or amber. Green there is not
-Allow; it is never on a button.
+never red; in a list it is a 6 pt dot, green or amber. Green on a button
+means Allow, or sending an answer in the question form, and nothing else.
 
 `EQGraph` (`Equalizer.swift`, Dec 2026): ten points on a curve, ±12 dB, 112 pt
 tall, for any band editor. A `Canvas` redrawn only when the bands change (no
@@ -146,8 +222,8 @@ when pressed (`NMotion.fast`), as nothing else would show it can be clicked.
 shadow, keys in `captionStrong`, what they do in `body` text2) is drawn over
 the page, at most eight lines so it fits 220 pt.
 
-Another focus look or another pressed look would be the first one: add it here and to the
-component, not to one screen.
+Another focus or pressed look is welcome where it helps: put it in the
+component, so every screen gets it, and in this table.
 
 ## Why the values are what they are
 
@@ -190,6 +266,11 @@ component, not to one screen.
 
 ## Not settled yet
 
+- Some names above still have more than one copy in the code, so a change to
+  one misses the other: the card's surface (`Card`, `wellnessCard`,
+  `GaugeColumn`), the text field (Calendar, Meeting, Question beside
+  `SearchField`) and the week as bars (`DayBars`, `WeekChart`). Merge copies
+  before restyling one, unless they are meant to differ.
 - The usage gauge's window mark ("5", "W") is 6.5 pt inside a 12 pt ring.
   At the 9 pt minimum the ring must be 16 pt, which no longer fits the
   closed notch's gauge wings (`ClosedSpaceTests`); widening the wings is a

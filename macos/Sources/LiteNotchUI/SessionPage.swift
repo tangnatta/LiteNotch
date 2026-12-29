@@ -208,7 +208,7 @@ struct SessionPage: View {
             BackButton(label: "Back to the sessions", action: model.closeSessionPage)
             Circle().fill(NT.agent(SessionActivityText.agent(session))).frame(width: 6, height: 6)
                 .accessibilityHidden(true)
-            VText(session.project).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
+            VText(session.project).nfont(.title).foregroundStyle(NT.text1).lineLimit(1)
             StatusChip(status: session.status)
             Text(verbatim: Format.relative(from: session.lastEventMs, nowMs: now))
                 .nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)

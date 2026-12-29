@@ -83,7 +83,7 @@ struct WellnessTab: View {
             .wellnessCard()
         }
         .buttonStyle(CardPress())
-        .keyFocus(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous)) {
+        .keyFocus(squircle(NB.radiusTile)) {
             model.openSettings(connected ? .wellness : .agents)
         }
     }
@@ -120,7 +120,7 @@ struct WellnessTab: View {
             .wellnessCard()
         }
         .buttonStyle(CardPress())
-        .keyFocus(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous)) { open(f.topic) }
+        .keyFocus(squircle(NB.radiusTile)) { open(f.topic) }
         .help(i.say.line)
     }
 
@@ -145,7 +145,7 @@ struct WellnessTab: View {
             .wellnessCard()
         }
         .buttonStyle(CardPress())
-        .keyFocus(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous)) { open(f.topic) }
+        .keyFocus(squircle(NB.radiusTile)) { open(f.topic) }
         .help(i.say.line)
     }
 
@@ -194,7 +194,7 @@ private struct AllNumbers: View {
     var body: some View {
         let shown = facts.first { $0.topic == model.wellnessTopic } ?? facts.first
         return HStack(spacing: 0) {
-            sidebar(shown?.topic).frame(width: NPanel.topicListWidth)
+            sidebar(shown?.topic).frame(width: NB.sidebarWidth)
             Rectangle().fill(NT.hairline).frame(width: 1).accessibilityHidden(true)
             if let shown {
                 detail(shown).id(shown.topic)
@@ -213,7 +213,7 @@ private struct AllNumbers: View {
 
     private func sidebar(_ on: WellnessTopic?) -> some View {
         VStack(alignment: .leading, spacing: NSpace.xxs) {
-            row("Overview", on: false, icon: Image(systemName: "arrow.up").glyph(NGlyph.tiny)) {
+            row("Overview", on: false, icon: Image(systemName: "arrow.up").glyph(NGlyph.regular)) {
                 model.showWellness(numbers: false)
             }
             ScrollViewReader { proxy in
@@ -227,13 +227,13 @@ private struct AllNumbers: View {
                                 let t = f.topic
                                 row(
                                     t.shortName, on: t == on,
-                                    icon: Image(systemName: t.symbol).glyph(NGlyph.small),
+                                    icon: Image(systemName: t.symbol).glyph(NB.sidebarGlyph),
                                     tone: WellnessPages.say(f, at: part).tone
                                 ) { model.wellnessTopic = t }
                                 .id(t)
                             }
                             if agents, !connected {
-                                row("Connect\u{2026}", on: false, icon: Image(systemName: "plus").glyph(NGlyph.small)) {
+                                row("Connect\u{2026}", on: false, icon: Image(systemName: "plus").glyph(NGlyph.regular)) {
                                     model.openSettings(.agents)
                                 }
                                 .help("Connect Claude Code or another agent in Settings \u{203A} Agents to see its numbers here")
@@ -340,7 +340,7 @@ private struct TakeawayTag: View {
     }
 }
 
-/// A row of a page's sidebar (Wellness › All numbers, Utilities).
+/// A row of a page's sidebar (Settings, Wellness › All numbers, Utilities).
 /// `tone` puts a dot at the end: green going well, amber worth a look.
 struct SidebarRow<Icon: View>: View {
     let title: String
@@ -352,25 +352,27 @@ struct SidebarRow<Icon: View>: View {
     var body: some View {
         Button(action: go) {
             HStack(spacing: NSpace.s) {
-                icon.activeSymbol(on).frame(width: 16).foregroundStyle(NT.text2).accessibilityHidden(true)
-                Text(verbatim: title).nfont(on ? .emphasis : .body).lineLimit(1)
+                icon.activeSymbol(on).frame(width: 20).foregroundStyle(on ? NB.text1 : NB.text3).accessibilityHidden(true)
+                // Two lines for the long names; cut off, "Timer & brea\u{2026}" said nothing.
+                Text(verbatim: title).nfont(on ? .emphasis : .body).lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if let tone, tone != .calm {
                     // Filled or a ring, so the two differ without colour.
-                    Circle().strokeBorder(tone == .cheer ? NT.allow : NT.warning, lineWidth: tone == .cheer ? 3 : 1.5)
+                    Circle().strokeBorder(tone == .cheer ? NT.cheer : NT.warning, lineWidth: tone == .cheer ? 3 : 1.5)
                         .frame(width: 6, height: 6)
                         .accessibilityLabel(Text(verbatim: tone == .cheer ? "Going well" : "Worth a look"))
                 }
             }
-            .foregroundStyle(on ? NT.text1 : NT.text2)
-            .padding(.horizontal, NSpace.m)
-            .frame(height: NControl.regular)
-            .background(on ? NT.fillHi : Color.clear, in: RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous))
+            .foregroundStyle(on ? NB.text1 : NB.text2)
+            .padding(.horizontal, NSpace.s)
+            .frame(minHeight: NB.sidebarRow)
+            .background(on ? NB.control : Color.clear, in: squircle(NB.radiusButton))
             .contentShape(Rectangle())
             .rowHover(inset: 0)
         }
         .buttonStyle(.plain)
-        .keyFocus(RoundedRectangle(cornerRadius: NT.radiusControl, style: .continuous), action: go)
+        .keyFocus(squircle(NB.radiusButton), action: go)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -379,8 +381,8 @@ extension View {
     /// A full-size card, cut by its corners (Wellness and Utilities overviews).
     func wellnessCard() -> some View {
         frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(NT.fill)
-            .clipShape(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous))
+            .clipShape(squircle(NB.radiusTile))
+            .tileBackground(squircle(NB.radiusTile))
             .contentShape(Rectangle())
     }
 }

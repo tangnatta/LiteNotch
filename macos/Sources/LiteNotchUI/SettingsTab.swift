@@ -406,32 +406,10 @@ struct SettingsTab: View {
     @ViewBuilder private var sectionList: some View {
         ForEach(SettingsSearch.matches(search), id: \.self) { s in
             let on = s == model.settingsSection
-            Button {
-                model.settingsSection = s
-                model.settingsFocus = nil
-            } label: {
-                HStack(spacing: NSpace.s) {
-                    Image(systemName: s.symbol).glyph(NB.sidebarGlyph).activeSymbol(on)
-                        .foregroundStyle(on ? NB.text1 : NB.text3)
-                        .frame(width: 20)
-                    // Two lines for the long names; cut off, "Timer & brea\u{2026}" said nothing.
-                    Text(verbatim: s.title).nfont(on ? .emphasis : .body).lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .foregroundStyle(on ? NB.text1 : NB.text2)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, NSpace.s)
-                .frame(minHeight: NB.sidebarRow)
-                .background(on ? NB.control : Color.clear, in: squircle(NB.radiusButton))
-                .contentShape(Rectangle())
-                .rowHover(inset: 0)
-            }
-            .buttonStyle(.plain)
-            .keyFocus(squircle(NB.radiusButton)) {
+            SidebarRow(title: s.title, on: on, icon: Image(systemName: s.symbol).glyph(NB.sidebarGlyph)) {
                 model.settingsSection = s
                 model.settingsFocus = nil
             }
-            .accessibilityAddTraits(on ? .isSelected : [])
             .id(s)
         }
     }
@@ -762,7 +740,10 @@ struct SettingsTab: View {
         if u.status == .available, let latest = u.latest {
             row("Version \(latest) is available") {
                 HStack(spacing: NSpace.s) {
-                    TextPill(title: "Copy update command", tint: .black, background: NT.allowFill, height: NControl.small) {
+                    TextPill(
+                        title: "Copy update command", tint: NT.onAccent, background: NT.accent, height: NControl.small,
+                        weight: .semibold
+                    ) {
                         model.app?.copyText(UpdateText.command(u))
                     }
                     .help(UpdateText.command(u))

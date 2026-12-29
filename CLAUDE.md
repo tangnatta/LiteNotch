@@ -2775,10 +2775,12 @@ command after changing the core.
   colour, spacing or radius outside `Theme.swift` and lets the Dec 2026
   leftovers only go down; asked for by the user for contributors). Before changing anything the user sees in the
   SwiftUI shell, read `DESIGN.md`: the tokens in `Theme.swift` (`NType`,
-  `NT`, `NGlyph`, `NSpace`, radii), the six panel templates and the
-  components to reuse. Never set a font, size, colour, spacing or radius by
-  hand; if no token fits, add one in `Theme.swift` and to `DESIGN.md` in the
-  same pull request, with the reason. Agents kept picking new fonts and
+  `NT`, `NGlyph`, `NSpace`, radii), the panel templates and the
+  components to reuse. Never type a value by hand; if no
+  token fits, add one in `Theme.swift` and to `DESIGN.md` in the same pull
+  request, with the reason. Which spacing step, size, radius or template a
+  place uses is a default: depart when the content reads better, with a
+  one-line reason in the code (`DESIGN.md` › How strict this is). Agents kept picking new fonts and
   spacing before this existed (Dec 2026 interface inventory: 15 spacing
   values, three lead-card widths).
 - Shell views read "now" from `@Environment(\.clock)` (`clock.ms()`,
@@ -3147,6 +3149,34 @@ Other vendors' undocumented formats and endpoints (see How it works):
 
 ## Decisions and why
 
+- UI parts have one set of names (`DESIGN.md` › Names, Dec 2026), in four
+  layers: tokens, components, containers, templates. Reason: the base layout
+  will change more often, and a card mixed up with what is in it made every
+  layout change a change to the content too. Names follow Apple's (tab bar,
+  sidebar, gauge); "menu bar" is kept for macOS's own. Documentation only:
+  the duplicated views it lists are not merged yet.
+- `DESIGN.md` has three levels, fixed, default and free (Dec 2026), instead
+  of one "never invent a value" rule. Reason: a closed list of templates and
+  exact sizes blocked layouts that read better, while the code already
+  departed from them (30 pt controls in Clipboard). Values still come from
+  tokens (`DesignTokenTests`); what protects reading and trust stays fixed.
+- One look for the parts tabs share (Dec 2026). Lists have one text edge,
+  hairlines that start at it, the row's hover 8 pt outside it, and a chevron
+  on rows that open. Settings, Wellness and Utilities share `SidebarRow` at
+  Settings' size (`NB.sidebarWidth`); the price is about one row fewer in
+  sight in the last two, and the mixer cuts "Google Chrome" short. A detail
+  page's title is `.title` with the back button at the same place. A
+  disabled accent button is grey, not faded orange. Green fills only Allow
+  and sending an answer, so "Next" and "Copy update command" are the
+  accent. The inbox's unread dot is before the time: in the gutter left of
+  the title the scroll view cut it off in renders. Reason: each tab had
+  drifted a few points from the next, so the panel did not read as one app.
+  Seen in the running app (Attached, no notch): Inbox, Calendar, the
+  Utilities and Wellness overviews (light), Settings (dark). In still images
+  only: the sidebars beside a Utilities or Wellness page, detail pages, the
+  disabled button. `bench.sh` had `wellness` over its CPU budget and
+  `calendarpanel` over its memory on a Mac in use, with `main` measuring the
+  same in turns, so not from this change.
 - Lyrics come from LRCLIB (Dec 2026, owner-approved): free, no key, synced
   LRC. The request goes through `/usr/bin/curl` like the update check, so
   no HTTP library is added; parsing is in the core so it is tested without

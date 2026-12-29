@@ -29,12 +29,9 @@ public struct CacheSpot: Identifiable, Equatable {
     /// Apps that must not be running while it is cleaned.
     public var apps: [String] = []
 
-    /// The places, fixed. `~/Library/Caches` covers pip, Homebrew and Yarn,
-    /// so they are not listed apart (they would be counted twice).
+    /// The places, fixed. `~/Library/Caches` is listed per app (`AppCache`);
+    /// it covers pip, Homebrew and Yarn, so they are not listed apart.
     public static let all: [CacheSpot] = [
-        CacheSpot(
-            id: "caches", title: "App caches", hint: "Apps rebuild them as needed.", path: "Library/Caches",
-            contentsOnly: true),
         CacheSpot(
             id: "derived", title: "Xcode build data", hint: "Xcode rebuilds it on the next build.",
             path: "Library/Developer/Xcode/DerivedData", contentsOnly: true, apps: ["com.apple.dt.Xcode"]),
@@ -50,6 +47,19 @@ public struct CacheSpot: Identifiable, Equatable {
             id: "cargo", title: "Cargo downloads", hint: "Cargo downloads crates again.", path: ".cargo/registry/cache"),
         CacheSpot(id: "gradle", title: "Gradle caches", hint: "Gradle downloads them again.", path: ".gradle/caches"),
     ]
+}
+
+/// One app's folders directly inside `~/Library/Caches`, found by the scan.
+public struct AppCache: Identifiable, Equatable, Sendable {
+    /// The bundle id (lowercased) when an app owns it, else the folder's name.
+    public var id: String
+    /// The app's name, or the folder's, shown with bidi and invisible marks as U+FFFD.
+    public var name: String
+    /// Names one level inside `~/Library/Caches`.
+    public var folders: [String]
+    public var bytes: Int64
+    /// The installed app it belongs to: it must not be running while it is cleaned.
+    public var bundleId: String?
 }
 
 public struct BigFile: Identifiable, Equatable {
@@ -102,6 +112,8 @@ public protocol MacProbe: Sendable {
     func brewOutdated() async -> BrewState
     func trash(_ url: URL) throws
     func isRunning(_ bundleId: String) -> Bool
+    /// The installed app's name for a bundle id; nil when no app has it.
+    func appName(_ bundleId: String) -> String?
     /// The TCP ports in LISTEN state (`PortsText`).
     func listeningPorts() async -> PortsState
 }
@@ -130,6 +142,62 @@ public enum MacText {
             let theirs = parts(URL(fileURLWithPath: cwd))
             return theirs.starts(with: mine) || mine.starts(with: theirs)
         }
+    }
+
+    public static let cachesPath = "Library/Caches"
+    /// Smaller app caches are summed in one line, not listed.
+    public static let appCacheMin: Int64 = 1_000_000
+    public static let appCacheLimit = 30
+    /// Never listed: Apple's own (`com.apple.*` and the services below keep
+    /// state in Caches that is slow or risky to rebuild, and macOS holds many
+    /// of them open), LiteNotch's own, and hidden names.
+    static let keptCaches: Set<String> = [
+        "cloudkit", "geoservices", "familycircle", "metadata", "passkit", "siritts", "com.crashreporter", "dev.litenotch.app",
+    ]
+
+    /// A name the scan may list and the cleaner may move: one level, not kept.
+    static func isCleanableCache(_ name: String) -> Bool {
+        let n = name.lowercased()
+        return !n.isEmpty && !n.contains("/") && !n.hasPrefix(".") && !n.hasPrefix("com.apple.") && !keptCaches.contains(n)
+    }
+
+    /// One entry per app, largest first. A folder named like an app's bundle id
+    /// takes its name; a plain folder with exactly that name (`Spotify` beside
+    /// `com.spotify.client`) joins it. The rest go by their folder's name.
+    static func groupCaches(_ found: [(name: String, bytes: Int64)], appName: (String) -> String?) -> [AppCache] {
+        var groups: [String: AppCache] = [:]
+        var plain: [(String, Int64)] = []
+        for (folder, bytes) in found where isCleanableCache(folder) {
+            guard folder.contains("."), let app = appName(folder) else {
+                plain.append((folder, bytes))
+                continue
+            }
+            let id = folder.lowercased()
+            groups[id] = AppCache(id: id, name: visible(app), folders: [folder], bytes: bytes, bundleId: folder)
+        }
+        for (folder, bytes) in plain {
+            if let key = groups.first(where: { $0.value.bundleId != nil && $0.value.name.lowercased() == folder.lowercased() })?.key {
+                groups[key]?.folders.append(folder)
+                groups[key]?.bytes += bytes
+            } else {
+                let id = "folder:" + folder.lowercased()
+                if groups[id] != nil {
+                    groups[id]?.folders.append(folder)
+                    groups[id]?.bytes += bytes
+                } else {
+                    groups[id] = AppCache(id: id, name: visible(folder), folders: [folder], bytes: bytes)
+                }
+            }
+        }
+        return groups.values.sorted { ($0.bytes, $1.name) > ($1.bytes, $0.name) }
+    }
+
+    /// What the list shows, and the count and bytes summed in "N smaller".
+    public static func shownCaches(_ all: [AppCache]) -> (shown: [AppCache], rest: Int, restBytes: Int64) {
+        let shown = Array(all.filter { $0.bytes >= appCacheMin }.prefix(appCacheLimit))
+        let ids = Set(shown.map(\.id))
+        let rest = all.filter { !ids.contains($0.id) && $0.bytes > 0 }
+        return (shown, rest.count, rest.reduce(0) { $0 + $1.bytes })
     }
 
     /// Read again on opening the tab only after this long.
@@ -236,6 +304,8 @@ public final class MacStore: ObservableObject {
     @Published public private(set) var battery: BatteryHealth?
     /// Measured size per spot id; a missing id is not on this Mac.
     @Published public private(set) var sizes: [String: Int64] = [:]
+    /// `~/Library/Caches` per app, largest first.
+    @Published public private(set) var appCaches: [AppCache] = []
     @Published public private(set) var bigFiles: [BigFile] = []
     @Published public private(set) var builds: [BigFile] = []
     @Published public private(set) var findingBuilds = false
@@ -269,6 +339,7 @@ public final class MacStore: ObservableObject {
         s.disk = probe.disk()
         s.battery = probe.battery()
         s.sizes = probe.sizes
+        s.appCaches = probe.appCaches
         s.bigFiles = probe.bigFiles(in: s.downloads, min: 0, limit: MacText.bigFileLimit)
         s.builds = probe.builds
         s.update = probe.updates
@@ -285,6 +356,22 @@ public final class MacStore: ObservableObject {
     public func blocked(_ spot: CacheSpot) -> String? {
         guard let app = spot.apps.first(where: probe.isRunning) else { return nil }
         return app == "com.apple.iphonesimulator" ? "Quit Simulator first" : "Quit Xcode first"
+    }
+
+    /// Why an app's cache cannot be cleaned right now; nil when it can.
+    public func blocked(_ cache: AppCache) -> String? {
+        guard let id = cache.bundleId, probe.isRunning(id) else { return nil }
+        return "Quit \(cache.name) first"
+    }
+
+    /// `~/Library/Caches`, when neither it nor a folder on the way is a link.
+    private var cachesRoot: URL? {
+        let root = probe.home.appendingPathComponent(MacText.cachesPath)
+        guard Self.isPlainFolder(root),
+            root.resolvingSymlinksInPath().path
+                == probe.home.resolvingSymlinksInPath().appendingPathComponent(MacText.cachesPath).path
+        else { return nil }
+        return root
     }
 
     /// On opening the tab: measure again when older than `staleSecs`, ask
@@ -365,16 +452,24 @@ public final class MacStore: ObservableObject {
         let probe = probe
         let urls = CacheSpot.all.map { ($0.id, url($0)) }
         let downloads = downloads
-        let (disk, sizes, files) = await Task.detached(priority: .utility) {
+        let caches = cachesRoot
+        let (disk, sizes, apps, files) = await Task.detached(priority: .utility) {
             var sizes: [String: Int64] = [:]
             for (id, u) in urls { sizes[id] = probe.size(of: u) }
+            var found: [(name: String, bytes: Int64)] = []
+            for u in caches.flatMap({ try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil) }) ?? [] {
+                let name = u.lastPathComponent
+                // size(of:) refuses links and files.
+                if MacText.isCleanableCache(name), let n = probe.size(of: u) { found.append((name, n)) }
+            }
             return (
-                probe.disk(), sizes,
+                probe.disk(), sizes, MacText.groupCaches(found, appName: probe.appName),
                 probe.bigFiles(in: downloads, min: MacText.bigFileMin, limit: MacText.bigFileLimit)
             )
         }.value
         self.disk = disk
         self.sizes = sizes
+        self.appCaches = apps
         self.bigFiles = files
         measuring = false
     }
@@ -403,6 +498,25 @@ public final class MacStore: ObservableObject {
         }
         problem =
             failed > 0 ? "\(failed) item\(failed == 1 ? "" : "s") in \(spot.title) could not be moved; an app may be using them." : nil
+        await refresh(force: true)
+    }
+
+    /// Moves one app's folders in `~/Library/Caches` to the Trash (Caches
+    /// itself stays), then measures again. Only what the scan found.
+    public func clean(_ cache: AppCache) async {
+        guard appCaches.contains(cache), blocked(cache) == nil else { return }
+        // Right before moving: no part of the path under home may be a link.
+        guard let root = cachesRoot else {
+            problem = "Caches is reached through a link, so it was left alone."
+            return
+        }
+        var failed = 0
+        for name in cache.folders {
+            let u = root.appendingPathComponent(name)
+            guard MacText.isCleanableCache(name), u.deletingLastPathComponent() == root, Self.isPlainFolder(u) else { continue }
+            do { try probe.trash(u) } catch { failed += 1 }
+        }
+        problem = failed > 0 ? "\(cache.name) could not be moved; it may be in use." : nil
         await refresh(force: true)
     }
 
@@ -459,7 +573,22 @@ struct StandInMacProbe: MacProbe {
     let home = URL(fileURLWithPath: "/Users/me")
     static let gb: Int64 = 1_000_000_000
     let sizes: [String: Int64] = [
-        "caches": 4_100_000_000, "derived": 1_600_000_000, "npm": 420_000_000, "cargo": 210_000_000, "gradle": 90_000_000,
+        "derived": 1_600_000_000, "npm": 420_000_000, "cargo": 210_000_000, "gradle": 90_000_000,
+    ]
+    let appCaches: [AppCache] = [
+        AppCache(
+            id: "com.spotify.client", name: "Spotify", folders: ["com.spotify.client"], bytes: 1_800_000_000, bundleId: "com.spotify.client"
+        ),
+        AppCache(
+            id: "com.google.chrome", name: "Google Chrome", folders: ["com.google.Chrome"], bytes: 1_100_000_000,
+            bundleId: "com.google.Chrome"),
+        AppCache(id: "folder:homebrew", name: "Homebrew", folders: ["Homebrew"], bytes: 640_000_000),
+        AppCache(
+            id: "com.tinyspeck.slackmacgap", name: "Slack", folders: ["com.tinyspeck.slackmacgap"], bytes: 380_000_000,
+            bundleId: "com.tinyspeck.slackmacgap"),
+        AppCache(id: "folder:pip", name: "pip", folders: ["pip"], bytes: 120_000_000),
+        AppCache(id: "folder:a", name: "a", folders: ["a"], bytes: 300_000),
+        AppCache(id: "folder:b", name: "b", folders: ["b"], bytes: 200_000),
     ]
     var builds: [BigFile] {
         [
@@ -496,6 +625,7 @@ struct StandInMacProbe: MacProbe {
     func brewOutdated() async -> BrewState { brew }
     func trash(_ url: URL) throws { throw CocoaError(.featureUnsupported) }
     func isRunning(_ bundleId: String) -> Bool { false }
+    func appName(_ bundleId: String) -> String? { nil }
     func listeningPorts() async -> PortsState { ports }
 }
 
@@ -686,5 +816,9 @@ public struct SystemMacProbe: MacProbe {
 
     public func isRunning(_ bundleId: String) -> Bool {
         !NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).isEmpty
+    }
+
+    public func appName(_ bundleId: String) -> String? {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId)?.deletingPathExtension().lastPathComponent
     }
 }

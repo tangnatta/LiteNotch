@@ -1899,9 +1899,24 @@ what was Settings › Day, first in the section: two sections overlapped,
   Refresh button (hidden while reading) or Try again after a failure;
   `parseUpdates` matches `softwareupdate`'s English lines, which are fixed
   C strings in the binary and not in its localisation tables), what
-  can be cleaned (`CacheSpot.all`: app caches, Xcode build data, Simulator
-  caches, iOS device support, npm, Cargo and Gradle downloads; `~/Library/Caches` already holds pip's, Homebrew's
-  and Yarn's, so they are not listed apart) with the Trash opened in Finder,
+  can be cleaned (`CacheSpot.all`: Xcode build data, Simulator
+  caches, iOS device support, npm, Cargo and Gradle downloads; and
+  `~/Library/Caches` one row per app, `AppCache` (Dec 2026, asked for so one
+  app's cache can go alone): each folder one level inside it, a bundle-id name
+  shown as the app LaunchServices finds for it (`MacProbe.appName`), a plain
+  folder with exactly that app's name joining it (`Spotify` beside
+  `com.spotify.client`; `Google/Chrome` is not guessed), anything else under its
+  own name (`MacText.visible`); largest first, 30 rows of 1 MB or more, the
+  rest summed in "N smaller" (`MacText.shownCaches`). Never listed or moved
+  (`MacText.isCleanableCache`): `com.apple.*` and a few Apple services'
+  folders (CloudKit, GeoServices, FamilyCircle, Metadata, PassKit, SiriTTS,
+  com.crashreporter), since macOS keeps state there that is slow or risky to
+  rebuild; LiteNotch's own (`dev.litenotch.app`); hidden names; links and
+  loose files. An app's row waits while that app runs ("Quit Spotify first").
+  Its Move to Trash moves the app's folders, never Caches itself, only names
+  the scan found, checked again at the click. App icons are not shown (an
+  icon read per row in `body` would need a cache); pip's, Homebrew's
+  and Yarn's caches are rows there too, so they are not listed apart) with the Trash opened in Finder,
   and the five largest files over 100 MB in Downloads (Show in Finder; bidi and invisible
   characters in a name show as U+FFFD, `MacText.name`).
   The walks (`SystemMacProbe.size`, `bigFiles`, `buildFolders`) drain an

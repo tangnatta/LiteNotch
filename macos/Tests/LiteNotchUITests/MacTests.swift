@@ -44,6 +44,8 @@ final class FakeMacProbe: MacProbe, @unchecked Sendable {
         try FileManager.default.removeItem(at: url)
     }
     func isRunning(_ bundleId: String) -> Bool { running.contains(bundleId) }
+    var apps: [String: String] = [:]
+    func appName(_ bundleId: String) -> String? { apps[bundleId] }
     func listeningPorts() async -> PortsState {
         portsCalls += 1
         return portsAnswer
@@ -140,20 +142,112 @@ final class MacTests: XCTestCase {
         XCTAssertEqual(MacText.name(url), "photo\u{FFFD}gpj.app\u{FFFD} x")
     }
 
-    func testCleaningMovesTheContentsOfACacheToTheTrash() async throws {
+    func testAppCachesAreListedPerAppLargestFirstAndOneGoesAlone() async throws {
         let probe = FakeMacProbe()
-        let a = probe.file("Library/Caches/com.example.a/blob", bytes: 2000)
-        probe.file("Library/Caches/com.example.b", bytes: 1000)
+        probe.apps = ["com.spotify.client": "Spotify", "com.example.b": "Bee"]
+        probe.file("Library/Caches/com.spotify.client/blob", bytes: 3000)
+        probe.file("Library/Caches/Spotify/more", bytes: 2000)
+        let b = probe.file("Library/Caches/com.example.b/x", bytes: 8000)
+        probe.file("Library/Caches/com.unknown.thing/x", bytes: 100)
+        probe.file("Library/Caches/loose-file", bytes: 100)
         let store = MacStore(probe: probe)
         await store.refresh()
-        XCTAssertGreaterThan(store.sizes["caches"] ?? 0, 0)
         XCTAssertNil(store.sizes["npm"], "not on this Mac")
-        let caches = try XCTUnwrap(CacheSpot.all.first { $0.id == "caches" })
-        await store.clean(caches)
-        XCTAssertEqual(Set(probe.trashed.map(\.lastPathComponent)), ["com.example.a", "com.example.b"])
-        XCTAssertTrue(FileManager.default.fileExists(atPath: probe.home.appendingPathComponent("Library/Caches").path), "the folder stays")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: a.path))
-        XCTAssertEqual(store.sizes["caches"], 0)
+        XCTAssertEqual(store.appCaches.map(\.name), ["Bee", "Spotify", "com.unknown.thing"], "a loose file is not listed")
+        let spotify = try XCTUnwrap(store.appCaches.first { $0.name == "Spotify" })
+        XCTAssertEqual(Set(spotify.folders), ["com.spotify.client", "Spotify"])
+        XCTAssertNil(store.appCaches.first { $0.name == "com.unknown.thing" }?.bundleId, "no app: never asked about running")
+        await store.clean(spotify)
+        XCTAssertEqual(Set(probe.trashed.map(\.lastPathComponent)), ["com.spotify.client", "Spotify"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: b.path), "the others stay")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: probe.home.appendingPathComponent("Library/Caches").path), "Caches stays")
+        XCTAssertEqual(store.appCaches.map(\.name), ["Bee", "com.unknown.thing"])
+    }
+
+    func testARunningAppsCacheWaits() async throws {
+        let probe = FakeMacProbe()
+        probe.apps = ["com.spotify.client": "Spotify"]
+        probe.file("Library/Caches/com.spotify.client/blob", bytes: 3000)
+        let store = MacStore(probe: probe)
+        await store.refresh()
+        let c = try XCTUnwrap(store.appCaches.first)
+        probe.running = ["com.spotify.client"]
+        XCTAssertEqual(store.blocked(c), "Quit Spotify first")
+        await store.clean(c)
+        XCTAssertTrue(probe.trashed.isEmpty)
+        probe.running = []
+        await store.clean(c)
+        XCTAssertEqual(probe.trashed.count, 1)
+    }
+
+    func testAppleAndLiteNotchCachesAreNeverListed() async {
+        let probe = FakeMacProbe()
+        for n in ["com.apple.Safari", "COM.APPLE.x", "CloudKit", "GeoServices", "dev.litenotch.app", ".hidden", "ok"] {
+            probe.file("Library/Caches/\(n)/x", bytes: 100)
+        }
+        let store = MacStore(probe: probe)
+        await store.refresh()
+        XCTAssertEqual(store.appCaches.map(\.name), ["ok"])
+    }
+
+    func testOnlyWhatTheScanFoundOneLevelInsideCachesCanBeMoved() async throws {
+        let probe = FakeMacProbe()
+        let precious = probe.file("Documents/precious", bytes: 10)
+        probe.file("Library/Caches/a/x", bytes: 10)
+        let store = MacStore(probe: probe)
+        await store.refresh()
+        for folders in [["../../Documents"], ["a/x"], ["com.apple.Safari"], ["missing"]] {
+            await store.clean(AppCache(id: "forged", name: "f", folders: folders, bytes: 1))
+            var listed = try XCTUnwrap(store.appCaches.first)
+            listed.folders = folders
+            await store.clean(listed)
+        }
+        XCTAssertTrue(probe.trashed.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: precious.path))
+        for bad in ["", "..", "../x", "a/b", "com.apple.Safari", ".Trash", "dev.litenotch.app"] {
+            XCTAssertFalse(MacText.isCleanableCache(bad), bad)
+        }
+    }
+
+    func testALinkedCachesFolderOrAppFolderIsNeverFollowed() async throws {
+        let probe = FakeMacProbe()
+        let precious = probe.file("Documents/app/precious", bytes: 10).deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: probe.home.appendingPathComponent("Library/Caches"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: probe.home.appendingPathComponent("Library/Caches/link"), withDestinationURL: precious)
+        let store = MacStore(probe: probe)
+        await store.refresh()
+        XCTAssertTrue(store.appCaches.isEmpty, "a linked app folder is not listed")
+        // Caches itself becomes a link after the scan: nothing moves.
+        probe.file("Library/Caches/real/x", bytes: 10)
+        await store.refresh(force: true)
+        let real = try XCTUnwrap(store.appCaches.first)
+        let caches = probe.home.appendingPathComponent("Library/Caches")
+        try FileManager.default.moveItem(at: caches, to: probe.home.appendingPathComponent("Documents/caches"))
+        try FileManager.default.createSymbolicLink(at: caches, withDestinationURL: probe.home.appendingPathComponent("Documents/caches"))
+        await store.clean(real)
+        XCTAssertTrue(probe.trashed.isEmpty)
+        XCTAssertNotNil(store.problem)
+    }
+
+    func testCacheNamesCannotDisguiseThemselves() {
+        let found = [("photo\u{202E}gpj\u{200B}", Int64(10)), ("com.x.y", 20)]
+        let groups = MacText.groupCaches(found) { $0 == "com.x.y" ? "Evil\u{202E}ppA" : nil }
+        XCTAssertEqual(groups.map(\.name), ["Evil\u{FFFD}ppA", "photo\u{FFFD}gpj\u{FFFD}"])
+    }
+
+    func testEmptyAndHugeCachesLists() {
+        XCTAssertTrue(MacText.groupCaches([]) { _ in nil }.isEmpty)
+        XCTAssertEqual(MacText.shownCaches([]).rest, 0)
+        let found = (0..<5000).map { ("f\($0)", Int64($0) * 1000) }
+        let groups = MacText.groupCaches(found) { _ in nil }
+        XCTAssertEqual(groups.count, 5000)
+        XCTAssertEqual(groups.first?.name, "f4999")
+        let shown = MacText.shownCaches(groups)
+        XCTAssertEqual(shown.shown.count, MacText.appCacheLimit)
+        XCTAssertTrue(shown.shown.allSatisfy { $0.bytes >= MacText.appCacheMin })
+        XCTAssertEqual(shown.rest, 4999 - MacText.appCacheLimit, "f0 is empty and not counted")
+        XCTAssertEqual(shown.restBytes, groups.dropFirst(MacText.appCacheLimit).reduce(0) { $0 + $1.bytes })
     }
 
     func testXcodesFoldersWaitWhileXcodeRunsThenOnlyTheirContentsGo() async throws {
@@ -200,15 +294,10 @@ final class MacTests: XCTestCase {
         try FileManager.default.createSymbolicLink(
             at: probe.home.appendingPathComponent(".npm"),
             withDestinationURL: probe.home.appendingPathComponent("Documents"))
-        probe.file("Library/Caches/blob", bytes: 10)
-        let link = probe.home.appendingPathComponent("Library/Caches/link")
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: precious)
         let store = MacStore(probe: probe)
         await store.clean(try XCTUnwrap(CacheSpot.all.first { $0.id == "npm" }))
         XCTAssertTrue(probe.trashed.isEmpty)
         XCTAssertNotNil(store.problem)
-        await store.clean(try XCTUnwrap(CacheSpot.all.first { $0.id == "caches" }))
-        XCTAssertEqual(probe.trashed.map(\.lastPathComponent), ["blob"])
         XCTAssertTrue(FileManager.default.fileExists(atPath: precious.path))
     }
 

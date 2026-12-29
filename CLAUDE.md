@@ -619,6 +619,14 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   usually opens the panel before the click lands, so the click reached an
   open panel and the keys never came). Hover alone never takes them, so
   the app in front keeps its typing.
+  Keys taken by a click do not hold the panel open (`keysByClick`,
+  `holdsOpenByKeys`; reported Dec 2026: a clicked panel stayed open after
+  the pointer left, until a click elsewhere): leaving closes it after the
+  usual delay and gives the keys back. They hold it open only after the
+  shortcut, while a text view is first responder (`fieldHasKeys`: search,
+  the note editor, a question's typing box, the key recorder), or while
+  an approval waits; the pin, drags and popovers keep their own rules.
+  `PanelKeyTests`; not yet tried in the running app.
   One panel holds the keys at a time (`requestKeyboard(true)` drops them
   in every other panel, as one window is key): with several displays a
   letter typed into one panel's search left another holding them too

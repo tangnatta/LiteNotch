@@ -11,6 +11,9 @@ the section in the pull request that bumps the version in `Cargo.toml`.
   first, each with its own Move to Trash. An app's cache waits while the app
   runs ("Quit Spotify first"). Apple's own caches and LiteNotch's are never
   listed; caches under 1 MB are summed in one line.
+- Approvals and questions now stay on Liquid Glass when you chose Glass, in dark and light, with a scrim under the text so it reads over any wallpaper. Light accent text, warnings and Deny are a little darker to keep that contrast.
+- Every part of the app follows your theme and material: the Settings › Notch preview now draws the closed notch as the real one does (Match theme, Glass) instead of always black.
+- The preview GIFs, the social card and the launch video show the glass as the app draws it: active and dark.
 
 ## 0.3.0-beta
 

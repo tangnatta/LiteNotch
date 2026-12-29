@@ -135,7 +135,7 @@ struct ClipboardPopupView: View {
         .padding(NSpace.l)
         .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
         // Drawn like the open panel: its theme, accent and Solid or Liquid Glass.
-        .background(PanelFill(shape: squircle(NB.radiusTile), glass: appearance.drawsGlass(approvalPending: false)))
+        .background(PanelFill(shape: squircle(NB.radiusTile), glass: appearance.usesGlass))
         .environment(\.colorScheme, appearance.theme.scheme(system: systemScheme))
         // Only the search takes the keys: with focus off it, ↓ moved it to the
         // eyedropper and Return opened the colour picker instead of pasting.

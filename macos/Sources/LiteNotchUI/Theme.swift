@@ -66,7 +66,7 @@ enum NT {
         func ns(_ c: ColorMath.RGB) -> NSColor { NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1) }
         return dynamic(
             dark: ns(ColorMath.readable(c, on: NB.darkControlRGB)),
-            light: ns(ColorMath.readable(c, on: NB.lightControlRGB)))
+            light: ns(ColorMath.readable(c, on: NB.lightScrimmedControlRGB)))
     }
 
     private static func accentOutline(_ hex: String) -> Color {
@@ -92,18 +92,20 @@ enum NT {
         light: NSColor(srgbRed: denyRGB.light.r, green: denyRGB.light.g, blue: denyRGB.light.b, alpha: 1))
     /// Warnings that need the user (a missing permission, a password
     /// prompt): the system's amber, darkened on the light panel to stay
-    /// readable. Kept apart from the accent, which means "act here".
+    /// readable, also on an approval's scrimmed glass over a black desktop
+    /// (0.55, 0.31, 0 was 3.9:1 there). Kept apart from the accent, which means "act here".
     static let warningRGB = (
         dark: ColorMath.RGB(r: 1.0, g: 0.72, b: 0.25),
-        light: ColorMath.RGB(r: 0.55, g: 0.31, b: 0.0)
+        light: ColorMath.RGB(r: 0.48, g: 0.27, b: 0.0)
     )
     static let warning = dynamic(
         dark: NSColor(srgbRed: warningRGB.dark.r, green: warningRGB.dark.g, blue: warningRGB.dark.b, alpha: 1),
         light: NSColor(srgbRed: warningRGB.light.r, green: warningRGB.light.g, blue: warningRGB.light.b, alpha: 1))
     /// Over-time and destructive text; `denyRGB` is what the test checks.
+    /// Light darkened from 0.66, 0.10, 0.08 for the scrimmed glass (4.47:1).
     static let denyRGB = (
         dark: ColorMath.RGB(r: 1.0, g: 0.40, b: 0.36),
-        light: ColorMath.RGB(r: 0.66, g: 0.10, b: 0.08)
+        light: ColorMath.RGB(r: 0.62, g: 0.09, b: 0.07)
     )
 
     /// Primary text: titles, values.
@@ -174,6 +176,14 @@ enum NT {
     /// Its light twin: untinted light glass over a dark desktop read grey
     /// and let dark text behind show through the tab bar (Dec 2026).
     static let glassLightTint = Color.white.opacity(0.15)
+    /// The panel colour laid over the glass while an approval waits, so its
+    /// text reads over any wallpaper (`ApprovalGlassContrastTests`). Dark:
+    /// 90 % keeps a white wallpaper below a control's grey, which every text
+    /// colour is held to. Light: 92 %, the lowest where `text3` on a control
+    /// over a black wallpaper still reads (4.53:1; 4.46 at 90 %). Accent text,
+    /// warning and deny were darkened for it (`NB.lightScrimmedControlRGB`);
+    /// it was opaque before, as the old light accent fell to 3.7:1 at 90 %.
+    static func approvalScrim(dark: Bool) -> Double { dark ? 0.9 : 0.92 }
     /// Stars, words and handles drawn on a sky picture (`DayHoursPicker`),
     /// which is opaque and so the same in both schemes.
     static let skyInk = Color.white
@@ -295,9 +305,8 @@ extension AppearanceConfig {
     /// cut-out in a translucent band. "Always dark" only picks the scheme
     /// (dark glass), not the material. The Shrink strip stays solid: on an
     /// 8 pt strip the glass would be little more than its edge highlight.
-    /// Never while an approval waits (see `drawsGlass`).
-    func closedDrawsGlass(hardwareNotch: Bool, approvalPending: Bool, minimized: Bool) -> Bool {
-        !minimized && !hardwareNotch && drawsGlass(approvalPending: approvalPending)
+    func closedDrawsGlass(hardwareNotch: Bool, minimized: Bool) -> Bool {
+        !minimized && !hardwareNotch && usesGlass
     }
 }
 
@@ -613,6 +622,12 @@ enum NB {
     static let darkControlRGB = ColorMath.parse("#2C2C2E")!
     static let lightPanelRGB = ColorMath.parse("#F2F2F4")!
     static let lightControlRGB = ColorMath.over(ColorMath.RGB(r: 0, g: 0, b: 0), alpha: 0.10, lightPanelRGB)
+    /// The darkest light surface text sits on: a control on an approval's
+    /// scrimmed glass over a black desktop. Light accent text is made to
+    /// read here, so it reads on every lighter one too.
+    static let lightScrimmedControlRGB = ColorMath.over(
+        ColorMath.RGB(r: 0, g: 0, b: 0), alpha: 0.10,
+        ColorMath.over(lightPanelRGB, alpha: NT.approvalScrim(dark: false), ColorMath.RGB(r: 0, g: 0, b: 0)))
     /// The open panel.
     static let panel = dynamic(0x000000, light: grey(0xF2F2F4))
     /// A tile or popover on the panel. Under light glass a translucent

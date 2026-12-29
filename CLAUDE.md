@@ -200,8 +200,9 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   (`NotchLayout.mediaEdge`, 6 pt on a 32 pt notch; 12 pt looked wider than
   the space below) and 8 pt from the camera. Checked in
   the running app by the user with a demo of every peek and banner. The
-  README previews draw the camera housing as a dashed outline
-  (`NotchOutline`, previews only, not the test snapshots).
+  README previews draw the camera housing black (`NotchHousing`, previews
+  only, not the test snapshots); a dashed outline was used first and
+  left a lit hole in the panel's top that the real Mac never shows.
   Three wellbeing peeks (`ActivityKind::Nudge`), each with an Off choice
   (all in Settings › Wellbeing). The eye break and the gauges both count screen time only
   (`Core::is_away`: the shell's `screen_away` or `lid_shut`, which is the lid
@@ -1038,8 +1039,33 @@ what was Settings › Day, first in the section: two sections overlapped,
   the window's NSAppearance, not SwiftUI's colorScheme, so a Light theme on
   a Dark system drew dark glass. Checked in the running app on Sea's fork
   (macOS 27.2) with live renders of each look; snapshots never draw glass.
-  While an approval is waiting the panel is drawn Solid even with Glass
-  chosen: its text is contrast-tested against the solid colour only.
+  While an approval or question is waiting, Glass stays glass with the
+  panel colour laid over it (`NT.approvalScrim`): 90 % in dark, 92 % in
+  light (Dec 2026; it used to switch to Solid). `ApprovalGlassContrastTests`
+  holds every text colour of those pages (text1–3, accent text for each
+  preset, deny, warning) to 4.5:1 on the page, a control and a tile over a
+  white and a black wallpaper in both schemes, not counting the glass. In
+  light a black wallpaper put accent text on option rows at 3.7:1 under a
+  90 % scrim, so light was opaque at first; then the light accent text
+  (made to read on `NB.lightScrimmedControlRGB`, a control on the 92 %
+  scrim over black), warning (0.55, 0.31, 0 → 0.48, 0.27, 0) and deny
+  (0.66, 0.10, 0.08 → 0.62, 0.09, 0.07) were darkened. 92 % is the lowest
+  where `text3` on a control still reads (4.53:1; 4.46 at 90 %). Checked
+  with live-glass `WindowShot` renders of all four layouts; not yet in the
+  running app.
+- **Every component follows theme and material** (Dec 2026): the open
+  panel and everything on it (approvals and questions, popovers, the tour,
+  the Notes editor, Settings), the ⇧⌘V clipboard popup and the Settings ›
+  Notch preview take `appearance.theme` and `appearance.material` as the
+  panel does (`PanelFill`, `NB.tile`, the window's NSAppearance). The
+  preview once drew the closed notch black whatever the choice; it now
+  uses the same rule as the real one (`ThemeFollowTests`). Exceptions,
+  each on purpose: the closed notch, the toast and the level/peek HUD are
+  black and dark unless Closed notch is Match theme, and always beside a
+  hardware notch (the camera housing cannot change colour); the Shrink
+  strip stays solid (glass on 8 pt is only its edge); pictures with their
+  own colours (the office-hours sky, artwork) keep them. A new component
+  must follow both settings or be added to this list with its reason.
 - **Session activity and last reply** (Agents › Sessions, Dec 2026):
   a row opens the session's page (`PanelState.sessionPage`, back with
   the chevron, Esc or ←); its trailing `arrow.up.forward.app` button
@@ -2533,7 +2559,20 @@ store in previews, snapshots, the card and the video now comes from
 `SnapshotRenderer.standInUtilities` (`StandInMacProbe`, `StandInAudio`,
 `StandInMixer`, `StandInEqualizer`), settled (each reading dated, so no
 "Checking"); `PreviewDataTests` checks that a forced refresh reads only
-those. Never give a preview path a real reader. A capture of the wrong
+those. Never give a preview path a real reader.
+**Previews looked lighter and purpler than the app** (reported Dec 2026,
+against a screenshot of the running app): two causes. The capture window
+was an inactive window, and Liquid Glass draws inactive grey frost there;
+the open panel claims the active look (`NotchPanel._hasActiveAppearance`),
+so `WindowShot.window` is now a `ShotWindow` that claims it too while it
+can never become key or main (`PreviewDataTests`). And the backdrop was a
+light lilac gradient that the glass blurred into the panel; it is now a
+dark desktop (`PreviewRenderer.backdrop`). The selected tab's solid
+`NB.control` pill read as a hard box on the light glass; on dark glass it
+is the subtle grey the app shows. The tab bar differs from a user's on
+purpose: the fixtures keep Calendar off (its default), so Utilities sits
+in the bar and the grid holds the rest; with Calendar on, Utilities moves
+into the grid. Checked by side-by-side frames, not in the running app. A capture of the wrong
 size or none is asked again (a short frame once ended a GIF early, and one
 of 680 x 321 slipped in), and a frame still missing fails the render.
 An interactive demo
@@ -2550,15 +2589,25 @@ the views are a patch applied in a throwaway worktree, not app code: shipping
 them would put marketing switches in the drawing path. The price is that the
 patch must be refreshed when those lines move. Full-quality files are not
 committed; each web copy adds about 8 MB to history. `run.mjs` lets the
-page load nothing but its own local server. **Not redone for 0.3.0-beta**
-(Dec 2026): the video still imitates the app in `film.js` (painted Liquid
-Glass over a blurred wallpaper, the notch's shape morphing between states,
-the equaliser bars, the water's wave, glass slabs under the carousel's
-cards), which the rule below forbids, so it stays the 0.2.13-beta video
-until those are replaced by captures. `VideoAssets.swift` already draws the
-new scene's layers (`eq`, `mixer`, `shelf`, from stand-ins); the planned
-film.js edits (that scene, idle figures 12 MB and 0.00 % CPU from the
-0.3.0-beta CI run) are not applied.
+page load nothing but its own local server. **Redone for 0.3.0-beta** (Dec
+2026): 88.5 s instead of 50 (the user wanted almost every feature shown), with
+20 feature beats of 2–3 s in chapters between the approvals and the "NEW IN"
+scene, then the idle figures (12 MB, 0.00 % CPU, CI run 52257187233) and the
+install command. The 0.2.13-beta video imitated the app in film.js (painted
+Liquid Glass over a blurred wallpaper, the notch's shape morphing between
+states with its own fills, redrawn equaliser bars and water wave, glass slabs
+under carousel cards); all of that is gone. Every layer is now the app's own:
+`ImageRenderer` where there is no glass; live glass from a window past the
+screen's edge (`WindowShot.window`, dark appearance) over the film's own
+wallpaper slice, so the capture sits in register on the MacBook's screen; the
+equaliser and the wave as 60 frames at 30 fps from that live window; the
+feature beats from `PreviewRenderer.scenes` (the README previews' shots) plus
+a few extra shots. Changes of state are cross-fades or wipes between captures.
+film.js draws only the frame (room, MacBook, camera housing, wallpaper,
+terminals, captions, tiles). `ImageRenderer` draws AppKit menus and sliders as
+yellow blocks, so the Utilities layers are window captures. The skill's table
+says where each layer comes from. Checked by frames extracted from the render,
+not by watching it with sound.
 
 **Social preview** (Dec 2026): `assets/social-preview.png`, the card GitHub
 shows for a shared link, is drawn by the launch video's page (`make.sh
@@ -2568,16 +2617,14 @@ video's painted glass, were tried first and looked unreal; now
 `CardShots.swift` captures the live view from an off-screen window, so macOS
 draws the glass. `CGWindowListCreateImage` captures an app's own window even
 past the edge of the displays; `ImageRenderer` never draws glass. Redrawn
-for 0.3.0-beta (Dec 2026): the first card set the open panel on a monitor
-behind a MacBook with the notch closed; the panel floated mid-screen with no
-notch, the Open and Closed labels sat on the pictures between two
-overlapping screens, and the MacBook's screen was mostly empty around a tiny
-notch. Now it is one MacBook screen (800 x 500 pt desktop, dark, Liquid
-Glass, a black camera housing drawn over it) with Home hanging from the
-notch, and under it the same desktop's closed notch enlarged; the captions
-sit on the card left of each picture. The frame is drawn flat in `cardText`
-(no 3D scene) from DESIGN.md's tokens (radius 14, border #48484a, text2,
-spacing 8 / 12 / 24). It shows Home, not an approval, so LiteNotch does not look like a
+for 0.3.0-beta as one flat MacBook screen with the closed notch enlarged
+under it and Open / Closed captions; the user preferred the first layout,
+so it is back (Dec 2026): the name, tagline, badges and repository on the
+left, a monitor at the top right with Home open (Island, no notch) and a
+MacBook in front, lower, with the notch closed under its menu bar, in
+the 3D scene (`cardNotch`). No captions or labels at all (the user's
+choice). The captures use `WindowShot.window`, so the glass is dark and
+active as in the app. It shows Home, not an approval, so LiteNotch does not look like a
 tool for coding agents only, and has no memory or CPU figure and no list of
 agents, so it rarely needs redrawing.
 

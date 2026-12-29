@@ -19,6 +19,17 @@ final class PreviewDataTests: XCTestCase {
         XCTAssertEqual(light.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]), .aqua)
     }
 
+    /// Glass drew inactive grey frost in the capture (lighter than the app's
+    /// open panel); the window claims the active look but never the keys.
+    func testCaptureWindowLooksActiveWithoutTakingTheKeys() {
+        let win = WindowShot.window(Color.clear, size: CGSize(width: 10, height: 10), theme: .dark)
+        XCTAssertFalse(win.canBecomeKey)
+        XCTAssertFalse(win.canBecomeMain)
+        XCTAssertEqual((win as? ShotWindow)?._hasActiveAppearance(), true)
+        XCTAssertEqual((win as? ShotWindow)?._hasActiveAppearanceIgnoringKeyFocus(), true)
+        XCTAssertFalse(win.isKeyWindow)
+    }
+
     func testSnapshotUtilitiesUseOnlyStandIns() async {
         let model = AppModel(bridge: MockBridge())
         SnapshotRenderer.standInUtilities(model)

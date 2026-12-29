@@ -5,8 +5,8 @@ description: Use when asked to create, update, redraw or restyle LiteNotch's soc
 
 # Social preview card
 
-`assets/social-preview.png`, 1280 x 640, under 1 MB: Home open, hanging from a
-MacBook's notch, and the closed notch enlarged under it. The code lives in the `marketing-video`
+`assets/social-preview.png`, 1280 x 640, under 1 MB: Home open on a monitor at
+the top right, and a MacBook in front of it with the notch closed. The code lives in the `marketing-video`
 skill, because the card is a still of the video's 3D scene. Edit it there; do
 not start a new renderer.
 
@@ -46,7 +46,7 @@ changing code there that is not only for the card, run
 - **Real**: both screens are captures of the live app, with macOS's own glass. Draw
   nothing on them but the black camera housing a MacBook has (no outline round
   the closed notch: the app has none).
-- **Clear**: both states in view, captioned Open and Closed on the card beside the pictures, never on them; one screen with a real notch.
+- **Clear**: both states in view, open on a monitor at the top right, closed on a MacBook in front with a real notch; no captions or labels.
 - Demo data only: no real names, songs or notes.
 
 ## Check and hand over

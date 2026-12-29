@@ -665,7 +665,7 @@ public enum SnapshotRenderer {
             // can be read against the real notch.
             .overlay(alignment: .top) {
                 if backdrop && model.primary.hasNotch {
-                    NotchOutline().frame(width: model.primary.notch.width, height: model.primary.notch.height)
+                    NotchHousing().frame(width: model.primary.notch.width, height: model.primary.notch.height)
                 }
             }
             .scaleEffect(zoom, anchor: .top)
@@ -697,7 +697,7 @@ enum WindowShot {
     /// so the window takes the theme as the panel's does (`NotchPanel`);
     /// System is dark here, as the previews are.
     static func window<V: View>(_ view: V, size: CGSize, theme: ThemeChoice) -> NSWindow {
-        let win = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        let win = ShotWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
         win.appearance = NSAppearance(named: theme == .light ? .aqua : .darkAqua)
         win.ignoresMouseEvents = true
         win.isReleasedWhenClosed = false
@@ -728,12 +728,23 @@ enum WindowShot {
     }
 }
 
-/// The hardware notch drawn as a dashed outline over a preview.
-struct NotchOutline: View {
+/// Never key (a key window would take the keyboard), yet drawn with the
+/// active appearance as the open panel claims it (`NotchPanel`): without it
+/// Liquid Glass drew its inactive grey frost, lighter than the app's.
+final class ShotWindow: NSWindow {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+    @objc func _hasActiveAppearance() -> Bool { true }
+    @objc func _hasActiveAppearanceIgnoringKeyFocus() -> Bool { true }
+}
+
+/// The hardware notch over a preview: black, as the camera housing is, so
+/// the panel's top merges with it as on the Mac (a dashed outline read as
+/// part of the app and left a lit hole in the panel's top).
+struct NotchHousing: View {
     var body: some View {
         UnevenRoundedRectangle(bottomLeadingRadius: 9, bottomTrailingRadius: 9, style: .continuous)
-            .stroke(Color.white.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-            .padding(.horizontal, 0.5)
+            .fill(Color.black)
             .allowsHitTesting(false)
     }
 }

@@ -26,7 +26,7 @@ and your coding agents. Light on memory, quiet on the CPU.
 
 <a href="https://tangnatta.github.io/LiteNotch/video/litenotch.mp4"><img src="docs/video/poster.jpg" width="680" alt="Play the LiteNotch video: the panel open under the notch of a MacBook"></a>
 
-*The 50-second video, with sound.*
+*The 90-second video, with sound.*
 
 </div>
 

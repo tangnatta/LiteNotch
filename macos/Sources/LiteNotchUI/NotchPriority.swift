@@ -193,6 +193,8 @@ struct NotchPriorityPane: View {
     let island: Bool
     /// Whether this display has a camera housing.
     var hasNotch = true
+    /// The closed notch's colours and material, as the real one draws them.
+    var appearance = AppearanceConfig.default
     @State private var situation = NotchPriority.situations[0]
 
     private var order: [ActivityKind] { NotchPriority.normalizedOrder(config.order) }
@@ -247,7 +249,7 @@ struct NotchPriorityPane: View {
             }
             NotchPreview(
                 content: NotchPriority.content(for: situation, config: config), island: island,
-                hasNotch: hasNotch)
+                hasNotch: hasNotch, appearance: appearance)
             SegmentedPill(
                 options: NotchPriority.situations.map { (value: $0.id, title: $0.title) },
                 selection: Binding(
@@ -329,6 +331,10 @@ struct NotchPreview: View {
     let content: ClosedContent
     let island: Bool
     var hasNotch = true
+    /// Drawn as the real closed notch is: black, or the theme's colour or
+    /// glass when Closed notch follows the theme (never beside a camera).
+    var appearance = AppearanceConfig.default
+    @Environment(\.colorScheme) private var scheme
 
     /// The stand-in screen: a 32 pt menu bar; a notch a little narrower
     /// than a MacBook's so two activities fit in the pane.
@@ -349,6 +355,17 @@ struct NotchPreview: View {
         return layout.island ? width : width - 2 * NotchGeometry.closedEar
     }
 
+    /// The panel's scheme is the theme's, so the closed scheme follows from it.
+    var closedScheme: ColorScheme { appearance.closedScheme(system: scheme, hardwareNotch: hasNotch) }
+
+    @ViewBuilder private func fill<S: Shape>(_ shape: S) -> some View {
+        if appearance.closedDrawsGlass(hardwareNotch: hasNotch, minimized: false) {
+            PanelFill(shape: shape, glass: true)
+        } else {
+            shape.fill(appearance.closedFollowsTheme(hardwareNotch: hasNotch) ? NT.panel : Color.black)
+        }
+    }
+
     var body: some View {
         let layout = Self.layout(island: island, hasNotch: hasNotch)
         let width = Self.shapeWidth(layout, content: content)
@@ -366,7 +383,7 @@ struct NotchPreview: View {
                         oneRow: layout.oneRow
                     )
                     .frame(width: width, height: layout.capsuleHeight)
-                    .background(Color.black, in: Capsule())
+                    .background { fill(Capsule()) }
                     .padding(.top, NotchGeometry.islandMargin)
                 } else {
                     ClosedActivityView(
@@ -375,14 +392,15 @@ struct NotchPreview: View {
                         mediaEdge: layout.mediaEdge
                     )
                     .frame(width: width, height: Self.bar)
-                    .background(
-                        Color.black,
-                        in: UnevenRoundedRectangle(
-                            bottomLeadingRadius: NotchGeometry.closedBottomRadius,
-                            bottomTrailingRadius: NotchGeometry.closedBottomRadius, style: .continuous))
+                    .background {
+                        fill(
+                            UnevenRoundedRectangle(
+                                bottomLeadingRadius: NotchGeometry.closedBottomRadius,
+                                bottomTrailingRadius: NotchGeometry.closedBottomRadius, style: .continuous))
+                    }
                 }
             }
-            .environment(\.colorScheme, .dark)
+            .environment(\.colorScheme, closedScheme)
             // Uneven sides: the notch stays in the middle, as in the app.
             .offset(x: layout.oneRow ? 0 : (wings.right - wings.left) / 2)
         }

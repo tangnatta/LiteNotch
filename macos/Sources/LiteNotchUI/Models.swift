@@ -322,11 +322,6 @@ public struct AppearanceConfig: Codable, Equatable {
     /// Whether the open panel is drawn with Liquid Glass: chosen, and this
     /// build and system can draw it.
     public var usesGlass: Bool { material == .glass && GlassSupport.available }
-
-    /// Whether to draw the open panel as glass right now. Never while an
-    /// approval is waiting: that text has to read over any wallpaper, and it
-    /// is contrast-tested against the solid panel colour only.
-    public func drawsGlass(approvalPending: Bool) -> Bool { usesGlass && !approvalPending }
 }
 
 public struct PomodoroConfig: Codable, Equatable {

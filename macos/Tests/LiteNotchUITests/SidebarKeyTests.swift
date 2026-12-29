@@ -125,9 +125,16 @@ final class SidebarKeyTests: XCTestCase {
             if ProcessInfo.processInfo.environment["CI"] != nil { return XCTFail(why) }
             throw XCTSkip(why)
         }
+        // The pointer is over the panel, as for anyone tabbing in it. Without
+        // it, Settings' search field (Tab's first stop there) let go of the
+        // keyboard on leaving the tab and hover-close shut the panel 0.4 s
+        // later (`collapseDelay`), racing this test's 0.4 s of spinning: on
+        // CI's slower runner Wellness was usually closed by the time Tab came.
+        p.hoverChanged(true)
         for tab in [Tab.settings, .wellness] {
             p.selectTab(tab)
             spin(0.3)
+            XCTAssertEqual(p.mode, .expanded, "\(tab): the panel closed")
             window.sendEvent(
                 NSEvent.keyEvent(
                     with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
@@ -135,13 +142,7 @@ final class SidebarKeyTests: XCTestCase {
                     keyCode: UInt16(kVK_Tab))!)
             spin(0.1)
             let fr = window.firstResponder.map { String(describing: type(of: $0)) } ?? "nil"
-            let diag = [
-                "fka=\(NSApp.isFullKeyboardAccessEnabled) key=\(window.isKeyWindow) active=\(NSApp.isActive) fr=\(fr)",
-                "numbers=\(p.wellnessNumbers) topics=\(p.wellnessTopics.count) tab=\(p.tab) mode=\(p.mode)",
-                "uiMode=\(UserDefaults.standard.object(forKey: "AppleKeyboardUIMode") ?? "unset")",
-            ].joined(separator: " ")
-            print("TABDIAG \(tab): \(diag)")
-            XCTAssertFalse(window.firstResponder === window, "\(tab): Tab reached no control; \(diag)")
+            XCTAssertFalse(window.firstResponder === window, "\(tab): Tab reached no control (first responder \(fr))")
         }
     }
 }

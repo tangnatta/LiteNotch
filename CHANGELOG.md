@@ -4,6 +4,14 @@ What changed in each release. The release workflow copies the section whose
 heading is the version (`## 0.2.4`) into the GitHub release notes, so add
 the section in the pull request that bumps the version in `Cargo.toml`.
 
+## Unreleased
+
+### Improved
+- **Utilities › Can be cleaned** lists app caches one app at a time, largest
+  first, each with its own Move to Trash. An app's cache waits while the app
+  runs ("Quit Spotify first"). Apple's own caches and LiteNotch's are never
+  listed; caches under 1 MB are summed in one line.
+
 ## 0.3.0-beta
 
 LiteNotch is now signed with a stable certificate when the release has

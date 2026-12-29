@@ -95,7 +95,10 @@ struct MacPane: View {
     }
 
     private var spots: [CacheSpot] { CacheSpot.all.filter { (store.sizes[$0.id] ?? 0) > 0 } }
-    private var cleanableTotal: Int64 { spots.reduce(0) { $0 + (store.sizes[$1.id] ?? 0) } }
+    private var cleanableTotal: Int64 {
+        spots.reduce(0) { $0 + (store.sizes[$1.id] ?? 0) } + store.appCaches.reduce(0) { $0 + $1.bytes }
+    }
+    private var cleanablePlaces: Int { spots.count + store.appCaches.filter { $0.bytes > 0 }.count }
 
     // MARK: Pages
 
@@ -244,8 +247,8 @@ struct MacPane: View {
             case .failed: return (dash, "Could not check")
             }
         case .clean:
-            if spots.isEmpty { return (store.measuring ? "\u{2026}" : "0 B", store.measuring ? "Measuring" : "Nothing to clean") }
-            return (MacText.bytes(cleanableTotal), "in \(spots.count) \(spots.count == 1 ? "place" : "places")")
+            if cleanablePlaces == 0 { return (store.measuring ? "\u{2026}" : "0 B", store.measuring ? "Measuring" : "Nothing to clean") }
+            return (MacText.bytes(cleanableTotal), "in \(cleanablePlaces) \(cleanablePlaces == 1 ? "place" : "places")")
         case .downloads:
             let n = store.bigFiles.count
             if n == 0 { return (store.measuring ? "\u{2026}" : "0", "over \(MacText.bytes(MacText.bigFileMin))") }
@@ -404,6 +407,25 @@ struct MacPane: View {
     }
 
     @ViewBuilder private var cleanable: some View {
+        let apps = MacText.shownCaches(store.appCaches)
+        ForEach(apps.shown) { cache in
+            row(cache.name, cache.folders.count > 1 ? "\(cache.folders.count) folders" : nil, cache.bytes) {
+                if let why = store.blocked(cache) {
+                    Text(verbatim: why).nfont(.caption).foregroundStyle(NT.text3)
+                } else {
+                    ConfirmPill(
+                        title: "Move to Trash", question: "Move \(MacText.bytes(cache.bytes))?",
+                        help: "Moves \(cache.name)'s cache to the Trash; the app rebuilds it as needed.",
+                        height: NControl.small
+                    ) { Task { await store.clean(cache) } }
+                }
+            }
+            Hairline()
+        }
+        if apps.rest > 0 {
+            row("\(apps.rest) smaller", "Small app caches, not listed.", apps.restBytes) {}
+            Hairline()
+        }
         ForEach(spots) { spot in
             let size = store.sizes[spot.id] ?? 0
             row(spot.title, spot.hint, size) {

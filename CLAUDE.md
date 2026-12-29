@@ -18,6 +18,13 @@ what it makes wrong rather than adding beside it, and say what was and was
 not checked in the running app. A reviewer should ask for it when it is
 missing. CONTRIBUTING.md points contributors here.
 
+## Decision records and topic guides
+
+Architecture decision records live in `docs/adr/` (index in
+`docs/adr/README.md`), topic guides for contributors in `docs/knowledge/`. A
+new decision gets an ADR in the same pull request, alongside its note here;
+one that replaces an earlier decision marks the old ADR superseded.
+
 ## Commands
 
 Rust is installed through Homebrew's keg-only `rustup`, so it is not on PATH

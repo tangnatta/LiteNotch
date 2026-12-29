@@ -134,7 +134,10 @@ final class SidebarKeyTests: XCTestCase {
                     context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false,
                     keyCode: UInt16(kVK_Tab))!)
             spin(0.1)
-            XCTAssertFalse(window.firstResponder === window, "\(tab): Tab reached no control")
+            let fr = window.firstResponder.map { String(describing: type(of: $0)) } ?? "nil"
+            let diag = "fka=\(NSApp.isFullKeyboardAccessEnabled) key=\(window.isKeyWindow) active=\(NSApp.isActive) fr=\(fr) numbers=\(p.wellnessNumbers) topics=\(p.wellnessTopics) tab=\(p.tab) mode=\(p.mode) screen=\(window.screen?.frame ?? .zero) uiMode=\(UserDefaults.standard.object(forKey: "AppleKeyboardUIMode") ?? "unset")"
+            print("TABDIAG \(tab): \(diag)")
+            XCTAssertFalse(window.firstResponder === window, "\(tab): Tab reached no control; \(diag)")
         }
     }
 }

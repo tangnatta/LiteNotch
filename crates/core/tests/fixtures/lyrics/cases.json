@@ -1,0 +1,2365 @@
+[
+ {
+  "album": "บอกตัวเอง (feat. โป่ง หินเหล็กไฟ) - Single",
+  "answers": [
+   {
+    "body": {
+     "albumName": "บอกตัวเอง (feat. โป่ง หินเหล็กไฟ) - Single",
+     "artistName": "Room 39",
+     "duration": 228.0,
+     "id": 19435163,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "บอกตัวเอง (feat. โป่ง หินเหล็กไฟ)"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Room 39",
+  "duration": 229,
+  "expect": 19435163,
+  "note": "thai feat title",
+  "title": "บอกตัวเอง (feat. โป่ง หินเหล็กไฟ)"
+ },
+ {
+  "album": "บอกตัวเอง - Single",
+  "answers": [
+   {
+    "body": null,
+    "req": "get",
+    "status": 404
+   },
+   {
+    "body": [
+     {
+      "albumName": "บอกตัวเอง",
+      "artistName": "Room 39, โป่ง หินเหล็กไฟ",
+      "duration": 228.0,
+      "id": 31911495,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "บอกตัวเอง"
+     }
+    ],
+    "req": "search",
+    "status": 200
+   }
+  ],
+  "artist": "Room 39, โป่ง หินเหล็กไฟ",
+  "duration": 227,
+  "expect": 31911495,
+  "note": "thai artist list",
+  "title": "บอกตัวเอง"
+ },
+ {
+  "album": "Lomosonic",
+  "answers": [
+   {
+    "body": null,
+    "req": "get",
+    "status": 404
+   },
+   {
+    "body": [],
+    "req": "search",
+    "status": 200
+   }
+  ],
+  "artist": "Lomosonic",
+  "duration": 254,
+  "expect": null,
+  "note": "thai",
+  "title": "แปลไม่ออก"
+ },
+ {
+  "album": "Believe",
+  "answers": [
+   {
+    "body": null,
+    "req": "get",
+    "status": 404
+   },
+   {
+    "body": [
+     {
+      "albumName": "dharmajāti",
+      "artistName": "Bodyslam",
+      "duration": 294.0,
+      "id": 14412780,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "คิดถึง"
+     },
+     {
+      "albumName": "BEST SELECTION FROM GREEWAVE (playlist by DJ. พี่อ้อย)",
+      "artistName": "Bodyslam",
+      "duration": 293.0,
+      "id": 35168845,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "คิดถึง"
+     },
+     {
+      "albumName": "เป็นไรไหม?",
+      "artistName": "Bodyslam",
+      "duration": 213.0,
+      "id": 39843433,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "คิดถึง"
+     },
+     {
+      "albumName": "BAD VALENTINE 4 Pleng4load.com",
+      "artistName": "bodyslam",
+      "duration": 296.0,
+      "id": 38881358,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "คิดถึง"
+     },
+     {
+      "albumName": "GMM Best of The Year 2015",
+      "artistName": "Bodyslam",
+      "duration": 292.0,
+      "id": 42422235,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "trackName": "คิดถึง"
+     }
+    ],
+    "req": "search",
+    "status": 200
+   }
+  ],
+  "artist": "Bodyslam",
+  "duration": 294,
+  "expect": 14412780,
+  "note": "thai",
+  "title": "คิดถึง"
+ },
+ {
+  "album": "アイドル - Single",
+  "answers": [
+   {
+    "body": {
+     "albumName": "アイドル - Single",
+     "artistName": "YOASOBI",
+     "duration": 213.0,
+     "id": 11288257,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "アイドル"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "YOASOBI",
+  "duration": 213,
+  "expect": 11288257,
+  "note": "japanese single",
+  "title": "アイドル"
+ },
+ {
+  "album": "THE BOOK",
+  "answers": [
+   {
+    "body": {
+     "albumName": "THE BOOK",
+     "artistName": "YOASOBI",
+     "duration": 259.0,
+     "id": 942261,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "trackName": "夜に駆ける"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "YOASOBI",
+  "duration": 261,
+  "expect": 942261,
+  "note": "japanese",
+  "title": "夜に駆ける"
+ },
+ {
+  "album": "Lemon - Single",
+  "answers": [
+   {
+    "body": {
+     "albumName": "Lemon - Single",
+     "artistName": "Kenshi Yonezu",
+     "duration": 256.0,
+     "id": 3991645,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Lemon"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Kenshi Yonezu",
+  "duration": 255,
+  "expect": 3991645,
+  "note": "japanese romaji artist",
+  "title": "Lemon"
+ },
+ {
+  "album": "Traveler",
+  "answers": [
+   {
+    "body": {
+     "albumName": "Traveler",
+     "artistName": "Official HIGE DANdism",
+     "duration": 326.0,
+     "id": 1033308,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Pretender"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Official HIGE DANdism",
+  "duration": 327,
+  "expect": 1033308,
+  "note": "japanese",
+  "title": "Pretender"
+ },
+ {
+  "album": "紅蓮華 - Single",
+  "answers": [
+   {
+    "body": null,
+    "req": "get",
+    "status": 404
+   },
+   {
+    "body": [
+     {
+      "albumName": "Best Anime Soundtracks",
+      "artistName": "LiSA",
+      "duration": 330.0,
+      "id": 5395669,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "Gurenge",
+      "artistName": "LiSA",
+      "duration": 330.0,
+      "id": 4046749,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "LEO-NiNE",
+      "artistName": "LiSA",
+      "duration": 330.0,
+      "id": 3746119,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "Gurenge",
+      "artistName": "LiSA",
+      "duration": 238.0,
+      "id": 2709069,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "LEO-NiNE",
+      "artistName": "LiSA",
+      "duration": 238.0,
+      "id": 1328894,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "紅蓮華",
+      "artistName": "LiSA",
+      "duration": 238.0,
+      "id": 1328895,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "Gurenge",
+      "artistName": "LiSA",
+      "duration": 235.0,
+      "id": 29931709,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "Spotify",
+      "artistName": "LiSA",
+      "duration": 238.0,
+      "id": 31343000,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "紅蓮華 - EP",
+      "artistName": "LiSA",
+      "duration": 238.0,
+      "id": 31505292,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "紅蓮華",
+      "artistName": "LiSA",
+      "duration": 60.0,
+      "id": 31461397,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "日文",
+      "artistName": "Lisa",
+      "duration": 236.042449,
+      "id": 18000623,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "LEO-NiNE",
+      "artistName": "LiSA",
+      "duration": 122.664,
+      "id": 20227582,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "LEO-NiNE",
+      "artistName": "LiSA",
+      "duration": 253.0,
+      "id": 18515811,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "鬼滅の刃",
+      "artistName": "LiSA",
+      "duration": 238.631474,
+      "id": 16981197,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "紅蓮華 [期間生産限定盤]",
+      "artistName": "LiSA",
+      "duration": 238.586667,
+      "id": 15120336,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "Gurenge",
+      "artistName": "LiSA",
+      "duration": 89.0,
+      "id": 25132123,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "19ShypARiKc",
+      "artistName": "LiSA",
+      "duration": 250.0,
+      "id": 24296875,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "紅蓮華",
+      "artistName": "LiSA",
+      "duration": 123.0,
+      "id": 22157536,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "LEO-NiNE",
+      "artistName": "LiSA",
+      "duration": 125.622857,
+      "id": 23325688,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     },
+     {
+      "albumName": "LEO-NiNE",
+      "artistName": "LiSA",
+      "duration": 234.0,
+      "id": 10123721,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "紅蓮華"
+     }
+    ],
+    "req": "search",
+    "status": 200
+   }
+  ],
+  "artist": "LiSA",
+  "duration": 239,
+  "expect": 16981197,
+  "note": "japanese",
+  "title": "紅蓮華"
+ },
+ {
+  "album": "Dynamite (DayTime Version) - EP",
+  "answers": [
+   {
+    "body": {
+     "albumName": "Dynamite (DayTime Version) - EP",
+     "artistName": "BTS",
+     "duration": 199.0,
+     "id": 28203662,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Dynamite"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "BTS",
+  "duration": 199,
+  "expect": 28203662,
+  "note": "korean ep",
+  "title": "Dynamite"
+ },
+ {
+  "album": "OMG - Single",
+  "answers": [
+   {
+    "body": null,
+    "req": "get",
+    "status": 404
+   },
+   {
+    "body": null,
+    "req": "search",
+    "status": 0
+   }
+  ],
+  "artist": "NewJeans",
+  "duration": 186,
+  "expect": null,
+  "note": "korean",
+  "title": "Ditto"
+ },
+ {
+  "album": "MY WORLD - The 3rd Mini Album - EP",
+  "answers": [
+   {
+    "body": {
+     "albumName": "MY WORLD - The 3rd Mini Album - EP",
+     "artistName": "aespa",
+     "duration": 197.0,
+     "id": 2216894,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Spicy"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "aespa",
+  "duration": 197,
+  "expect": 2216894,
+  "note": "korean",
+  "title": "Spicy"
+ },
+ {
+  "album": "THE ALBUM",
+  "answers": [
+   {
+    "body": {
+     "albumName": "THE ALBUM",
+     "artistName": "BLACKPINK",
+     "duration": 181.0,
+     "id": 970701,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "How You Like That"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "BLACKPINK",
+  "duration": 182,
+  "expect": 970701,
+  "note": "korean",
+  "title": "How You Like That"
+ },
+ {
+  "album": "VIDA",
+  "answers": [
+   {
+    "body": {
+     "albumName": "VIDA",
+     "artistName": "Luis Fonsi",
+     "duration": 231.0,
+     "id": 5513713,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Despacito (feat. Daddy Yankee)"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Luis Fonsi",
+  "duration": 229,
+  "expect": 5513713,
+  "note": "spanish feat title",
+  "title": "Despacito (feat. Daddy Yankee)"
+ },
+ {
+  "album": "Despacito - Single",
+  "answers": [
+   {
+    "body": {
+     "albumName": "Despacito (Single)",
+     "artistName": "Luis Fonsi; Daddy Yankee",
+     "duration": 228.0,
+     "id": 1318939,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Despacito"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Luis Fonsi & Daddy Yankee",
+  "duration": 229,
+  "expect": 1318939,
+  "note": "spanish artist list",
+  "title": "Despacito"
+ },
+ {
+  "album": "Tusa - Single",
+  "answers": [
+   {
+    "body": {
+     "albumName": "Tusa - Single",
+     "artistName": "KAROL G\r\nNicki Minaj",
+     "duration": 201.0,
+     "id": 9161698,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Tusa"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "KAROL G & Nicki Minaj",
+  "duration": 201,
+  "expect": 9161698,
+  "note": "spanish",
+  "title": "Tusa"
+ },
+ {
+  "album": "Bzrp Music Sessions, Vol. 53 - Single",
+  "answers": [
+   {
+    "body": null,
+    "req": "get",
+    "status": 404
+   },
+   {
+    "body": null,
+    "req": "search",
+    "status": 0
+   },
+   {
+    "body": [
+     {
+      "albumName": "Las Mujeres Ya No Lloran",
+      "artistName": "Bizarrap",
+      "duration": 216.137143,
+      "id": 25008826,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Bzrp Music Sessions, Vol. 53"
+     },
+     {
+      "albumName": "Las Mujeres Ya No Lloran",
+      "artistName": "Bizarrap",
+      "duration": 219.0,
+      "id": 35574818,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Bzrp Music Sessions, Vol. 53"
+     },
+     {
+      "albumName": "Las Mujeres Ya No Lloran",
+      "artistName": "Bizarrap & Shakira",
+      "duration": 216.0,
+      "id": 9070378,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Bzrp Music Sessions, Vol. 53"
+     },
+     {
+      "albumName": "Billboard Top 100 Van 2023",
+      "artistName": "Bizarrap & Shakira",
+      "duration": 215.02,
+      "id": 16279539,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Bzrp Music Sessions, Vol. 53"
+     },
+     {
+      "albumName": "UK Top 40 Singles Chart 20.01.23",
+      "artistName": "Bizarrap & Shakira",
+      "duration": 217.234286,
+      "id": 14407916,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Bzrp Music Sessions, Vol. 53"
+     },
+     {
+      "albumName": "UK Top 40 Singles Chart 03.02.23",
+      "artistName": "Bizarrap & Shakira",
+      "duration": 217.234286,
+      "id": 14402023,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Bzrp Music Sessions, Vol. 53"
+     },
+     {
+      "albumName": "Las Mujeres Ya No Lloran",
+      "artistName": "Bizarrap",
+      "duration": 217.0,
+      "id": 7299321,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Shakira: Bzrp Music Sessions, Vol. 53"
+     },
+     {
+      "albumName": "Bizarrap Songs",
+      "artistName": "Bizarrap",
+      "duration": 218.0,
+      "id": 7396081,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Shakira: Bzrp Music Sessions, Vol. 53"
+     },
+     {
+      "albumName": "shakira: bzrp music sessions, vol. 53",
+      "artistName": "bizarrap",
+      "duration": 217.0,
+      "id": 3709231,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "shakira: bzrp music sessions, vol. 53"
+     },
+     {
+      "albumName": "a",
+      "artistName": "Bizarrap",
+      "duration": 217.0,
+      "id": 3852679,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Shakira: Bzrp Music Sessions, Vol. 53"
+     },
+     {
+      "albumName": "TBA",
+      "artistName": "Bizarrap",
+      "duration": 217.0,
+      "id": 3370015,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Shakira: Bzrp Music Sessions, Vol. 53"
+     },
+     {
+      "albumName": "Shakira: Bzrp Music Sessions, Vol. 53",
+      "artistName": "Bizarrap",
+      "duration": 214.0,
+      "id": 9004452,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Shakira: Bzrp Music Sessions, Vol. 53"
+     },
+     {
+      "albumName": "Shakira – Las Mujeres Ya No Lloran",
+      "artistName": "Bizarrap",
+      "duration": 217.0,
+      "id": 29366092,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Shakira: Bzrp Music Sessions, Vol. 53"
+     },
+     {
+      "albumName": "Shazam Хит-парад World Top 200 Январь (2023)",
+      "artistName": "Bizarrap",
+      "duration": 218.0,
+      "id": 31878209,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Shakira: Bzrp Music Sessions, Vol. 53"
+     },
+     {
+      "albumName": "Billboard Hot 100 Singles Chart (March 2023)",
+      "artistName": "Bizarrap",
+      "duration": 215.0,
+      "id": 31791686,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Shakira: Bzrp Music Sessions, Vol. 53"
+     },
+     {
+      "albumName": "Shakira: Bzrp Music Sessions, Vol. 53",
+      "artistName": "Bizarrap\u0000﻿",
+      "duration": 214.987755,
+      "id": 19822217,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Shakira: Bzrp Music Sessions, Vol. 53"
+     },
+     {
+      "albumName": "Bizarrap Songs",
+      "artistName": "Bizarrap",
+      "duration": 204.0,
+      "id": 20906296,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Shakira: Bzrp Music Sessions, Vol. 53"
+     },
+     {
+      "albumName": "Shakira: Bzrp Music Sessions, Vol. 53 - WWW.AK47FULL.COM",
+      "artistName": "Bizarrap",
+      "duration": 213.080816,
+      "id": 21096615,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Shakira: Bzrp Music Sessions, Vol. 53"
+     },
+     {
+      "albumName": "Bizarrap Songs",
+      "artistName": "Bizarrap",
+      "duration": 215.58333333333337,
+      "id": 16486395,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Shakira: Bzrp Music Sessions, Vol. 53"
+     },
+     {
+      "albumName": "SHAKIRA    BZRP Music Sessions #53",
+      "artistName": "Bizarrap",
+      "duration": 218.0,
+      "id": 14819252,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Shakira: Bzrp Music Sessions, Vol. 53"
+     }
+    ],
+    "req": "search",
+    "status": 200
+   }
+  ],
+  "artist": "Bizarrap & Shakira",
+  "duration": 218,
+  "expect": 14407916,
+  "note": "spanish comma title",
+  "title": "Bzrp Music Sessions, Vol. 53"
+ },
+ {
+  "album": "La Bachata - Single",
+  "answers": [
+   {
+    "body": {
+     "albumName": "La Bachata - Single",
+     "artistName": "Manuel Turizo",
+     "duration": 163.0,
+     "id": 888,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "La Bachata"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Manuel Turizo",
+  "duration": 163,
+  "expect": 888,
+  "note": "spanish",
+  "title": "La Bachata"
+ },
+ {
+  "album": "After Hours",
+  "answers": [
+   {
+    "body": {
+     "albumName": "After Hours",
+     "artistName": "The Weeknd",
+     "duration": 200.0,
+     "id": 390,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Blinding Lights"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "The Weeknd",
+  "duration": 200,
+  "expect": 390,
+  "note": "english",
+  "title": "Blinding Lights"
+ },
+ {
+  "album": "A Night at the Opera (Remastered 2011)",
+  "answers": [
+   {
+    "body": {
+     "albumName": "A Night at the Opera (Remastered 2011)",
+     "artistName": "Queen",
+     "duration": 354.0,
+     "id": 3933175,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Bohemian Rhapsody (Remastered 2011)"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Queen",
+  "duration": 355,
+  "expect": 3933175,
+  "note": "english remastered",
+  "title": "Bohemian Rhapsody (Remastered 2011)"
+ },
+ {
+  "album": "A Night At The Opera (2011 Remaster)",
+  "answers": [
+   {
+    "body": {
+     "albumName": "A Night At The Opera (2011 Remaster)",
+     "artistName": "Queen",
+     "duration": 355.0,
+     "id": 1026706,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Bohemian Rhapsody"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Queen",
+  "duration": 354,
+  "expect": 1026706,
+  "note": "english remaster plain",
+  "title": "Bohemian Rhapsody"
+ },
+ {
+  "album": "Hell Freezes Over",
+  "answers": [
+   {
+    "body": {
+     "albumName": "Hell freezes over",
+     "artistName": "Eagles",
+     "duration": 432.169796,
+     "id": 18937581,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Hotel California, live"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Eagles",
+  "duration": 433,
+  "expect": 18937581,
+  "note": "english live asked",
+  "title": "Hotel California (Live)"
+ },
+ {
+  "album": "(What's the Story) Morning Glory? [Remastered]",
+  "answers": [
+   {
+    "body": {
+     "albumName": "[What's the Story] Morning Glory? [Remastered]",
+     "artistName": "Oasis",
+     "duration": 259.0,
+     "id": 1751354,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Wonderwall - Remastered"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Oasis",
+  "duration": 259,
+  "expect": 1751354,
+  "note": "english bracket",
+  "title": "Wonderwall (Remastered)"
+ },
+ {
+  "album": "Hot Fuss",
+  "answers": [
+   {
+    "body": {
+     "albumName": "Hot Fuss",
+     "artistName": "The Killers",
+     "duration": 222.0,
+     "id": 19780,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Mr. Brightside"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "The Killers",
+  "duration": 222,
+  "expect": 19780,
+  "note": "english",
+  "title": "Mr. Brightside"
+ },
+ {
+  "album": "Stay - Single",
+  "answers": [
+   {
+    "body": null,
+    "req": "get",
+    "status": 404
+   },
+   {
+    "body": [
+     {
+      "albumName": "NOW That's What I Call Music! Vol. 81",
+      "artistName": "The Kid LAROI",
+      "duration": 139.0,
+      "id": 7884579,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Stay"
+     },
+     {
+      "albumName": "F*ck Love 3+",
+      "artistName": "The Kid Laroi",
+      "duration": 142.0,
+      "id": 7801398,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "STAY"
+     },
+     {
+      "albumName": "miles's playlist",
+      "artistName": "The Kid LAROI",
+      "duration": 142.0,
+      "id": 5614823,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "STAY"
+     },
+     {
+      "albumName": "Liked",
+      "artistName": "The Kid Laroi",
+      "duration": 142.0,
+      "id": 4241084,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "STAY"
+     },
+     {
+      "albumName": "En; RTSC; SportForte",
+      "artistName": "The Kid LAROI",
+      "duration": 139.0,
+      "id": 3839208,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Stay"
+     },
+     {
+      "albumName": "Hot Summer Party Mix",
+      "artistName": "The Kid Laroi",
+      "duration": 142.0,
+      "id": 4251972,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "STAY"
+     },
+     {
+      "albumName": "Fuck Love 3: Over You",
+      "artistName": "The Kid LAROI",
+      "duration": 142.0,
+      "id": 3129142,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Stay"
+     },
+     {
+      "albumName": "STAY (with Justin Bieber)",
+      "artistName": "The Kid LAROI",
+      "duration": 142.0,
+      "id": 6878675,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "STAY"
+     },
+     {
+      "albumName": "STAY",
+      "artistName": "The Kid Laroi",
+      "duration": 142.0,
+      "id": 1734394,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "STAY"
+     },
+     {
+      "albumName": "F*CK LOVE 3: OVER YOU",
+      "artistName": "The Kid LAROI",
+      "duration": 142.0,
+      "id": 955778,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "STAY"
+     },
+     {
+      "albumName": "My Playlist #15",
+      "artistName": "The Kid LAROI",
+      "duration": 142.0,
+      "id": 9203693,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "STAY"
+     },
+     {
+      "albumName": "FUCK LOVE",
+      "artistName": "The Kid LAROI",
+      "duration": 141.0,
+      "id": 9117793,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "STAY"
+     },
+     {
+      "albumName": "Bravo Hits 115",
+      "artistName": "The Kid Laroi",
+      "duration": 142.0,
+      "id": 9036776,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Stay"
+     },
+     {
+      "albumName": "German Top 100 Single Charts 2021",
+      "artistName": "The Kid LAROI",
+      "duration": 142.0,
+      "id": 29605566,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Stay"
+     },
+     {
+      "albumName": "STAY (with Justin Bieber)",
+      "artistName": "The Kid LAROI",
+      "duration": 159.0,
+      "id": 30230640,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "STAY"
+     },
+     {
+      "albumName": "Billboard Hot 100 Singles 12-18-2021",
+      "artistName": "The Kid Laroi",
+      "duration": 142.0,
+      "id": 29925702,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "STAY"
+     },
+     {
+      "albumName": "Now That’s What I Call Music! 110",
+      "artistName": "The Kid LAROI",
+      "duration": 171.0,
+      "id": 33260280,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "STAY"
+     },
+     {
+      "albumName": "Megahits 2022: Die Erste",
+      "artistName": "The Kid LAROI",
+      "duration": 141.0,
+      "id": 32354761,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Stay"
+     },
+     {
+      "albumName": "F*CK LOVE 3+: OVER YOU",
+      "artistName": "The Kid LAROI",
+      "duration": 158.0,
+      "id": 32328684,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "STAY"
+     },
+     {
+      "albumName": "unknown",
+      "artistName": "The Kid LAROI",
+      "duration": 29.0,
+      "id": 21136839,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "STAY"
+     }
+    ],
+    "req": "search",
+    "status": 200
+   }
+  ],
+  "artist": "The Kid LAROI",
+  "duration": 141,
+  "expect": 9117793,
+  "note": "english with",
+  "title": "Stay (with Justin Bieber)"
+ },
+ {
+  "album": "F*CK LOVE 3: OVER YOU",
+  "answers": [
+   {
+    "body": {
+     "albumName": "F*CK LOVE 3: OVER YOU",
+     "artistName": "The Kid LAROI & Justin Bieber",
+     "duration": 142.0,
+     "id": 1869387,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Stay"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "The Kid LAROI & Justin Bieber",
+  "duration": 141,
+  "expect": 1869387,
+  "note": "english amp",
+  "title": "Stay"
+ },
+ {
+  "album": "Justice",
+  "answers": [
+   {
+    "body": {
+     "albumName": "Justice",
+     "artistName": "Justin Bieber",
+     "duration": 198.0,
+     "id": 2656668,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Peaches (feat. Daniel Caesar & Giveon)"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Justin Bieber",
+  "duration": 198,
+  "expect": 2656668,
+  "note": "english feat amp",
+  "title": "Peaches (feat. Daniel Caesar & Giveon)"
+ },
+ {
+  "album": "7 - EP",
+  "answers": [
+   {
+    "body": {
+     "albumName": "7 EP",
+     "artistName": "Lil Nas X",
+     "duration": 157.0,
+     "id": 49615,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Old Town Road (Remix) (feat. Billy Ray Cyrus)"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Lil Nas X",
+  "duration": 157,
+  "expect": 49615,
+  "note": "english remix asked",
+  "title": "Old Town Road (Remix) [feat. Billy Ray Cyrus]"
+ },
+ {
+  "album": "7 - EP",
+  "answers": [
+   {
+    "body": {
+     "albumName": "7 - EP",
+     "artistName": "Lil Nas X",
+     "duration": 113.0,
+     "id": 9064,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Old Town Road"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Lil Nas X",
+  "duration": 113,
+  "expect": 9064,
+  "note": "english original",
+  "title": "Old Town Road"
+ },
+ {
+  "album": "Hot Space",
+  "answers": [
+   {
+    "body": {
+     "albumName": "Hot Space",
+     "artistName": "Queen/David Bowie",
+     "duration": 247.0,
+     "id": 1019235,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Under Pressure"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Queen & David Bowie",
+  "duration": 248,
+  "expect": 1019235,
+  "note": "english amp",
+  "title": "Under Pressure"
+ },
+ {
+  "album": "The Lockdown Sessions",
+  "answers": [
+   {
+    "body": {
+     "albumName": "The Lockdown Sessions",
+     "artistName": "Elton John & Dua Lipa",
+     "duration": 203.0,
+     "id": 4012159,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Cold Heart (PNAU remix)"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Elton John & Dua Lipa",
+  "duration": 202,
+  "expect": 4012159,
+  "note": "english remix name",
+  "title": "Cold Heart (PNAU Remix)"
+ },
+ {
+  "album": "Savage Love - Single",
+  "answers": [
+   {
+    "body": null,
+    "req": "get",
+    "status": 404
+   },
+   {
+    "body": null,
+    "req": "search",
+    "status": 0
+   },
+   {
+    "body": null,
+    "req": "search",
+    "status": 0
+   }
+  ],
+  "artist": "Jawsh 685 x Jason Derulo",
+  "duration": 171,
+  "expect": null,
+  "note": "english x",
+  "title": "Savage Love (Laxed - Siren Beat)"
+ },
+ {
+  "album": "=",
+  "answers": [
+   {
+    "body": {
+     "albumName": "=",
+     "artistName": "Ed Sheeran",
+     "duration": 231.0,
+     "id": 1003364,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Bad Habits"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Ed Sheeran",
+  "duration": 231,
+  "expect": 1003364,
+  "note": "english",
+  "title": "Bad Habits"
+ },
+ {
+  "album": "÷ (Deluxe)",
+  "answers": [
+   {
+    "body": {
+     "albumName": "÷ (Deluxe)",
+     "artistName": "Ed Sheeran",
+     "duration": 234.0,
+     "id": 1250,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Shape of You"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Ed Sheeran",
+  "duration": 234,
+  "expect": 1250,
+  "note": "english",
+  "title": "Shape of You"
+ },
+ {
+  "album": "Future Nostalgia",
+  "answers": [
+   {
+    "body": {
+     "albumName": "Future Nostalgia",
+     "artistName": "Dua Lipa",
+     "duration": 203.0,
+     "id": 1939568,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Levitating (feat. DaBaby)"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Dua Lipa",
+  "duration": 203,
+  "expect": 1939568,
+  "note": "english feat",
+  "title": "Levitating (feat. DaBaby)"
+ },
+ {
+  "album": "Making Mirrors",
+  "answers": [
+   {
+    "body": {
+     "albumName": "Making Mirrors",
+     "artistName": "Gotye/Kimbra",
+     "duration": 245.0,
+     "id": 1022563,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Somebody That I Used To Know"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Gotye, Kimbra",
+  "duration": 244,
+  "expect": 1022563,
+  "note": "english comma",
+  "title": "Somebody That I Used to Know"
+ },
+ {
+  "album": "Endless Summer Vacation",
+  "answers": [
+   {
+    "body": {
+     "albumName": "Endless Summer Vacation",
+     "artistName": "Miley Cyrus",
+     "duration": 200.0,
+     "id": 1037368,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Flowers"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Miley Cyrus",
+  "duration": 200,
+  "expect": 1037368,
+  "note": "english",
+  "title": "Flowers"
+ },
+ {
+  "album": "Appetite For Destruction",
+  "answers": [
+   {
+    "body": {
+     "albumName": "Appetite For Destruction",
+     "artistName": "Guns N' Roses",
+     "duration": 355.0,
+     "id": 1380,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Sweet Child O' Mine"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Guns N' Roses",
+  "duration": 356,
+  "expect": 1380,
+  "note": "english apostrophe",
+  "title": "Sweet Child O' Mine"
+ },
+ {
+  "album": "Nevermind (Remastered)",
+  "answers": [
+   {
+    "body": {
+     "albumName": "Nevermind (Remastered)",
+     "artistName": "Nirvana",
+     "duration": 302.0,
+     "id": 3625357,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Smells Like Teen Spirit"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Nirvana",
+  "duration": 301,
+  "expect": 3625357,
+  "note": "english",
+  "title": "Smells Like Teen Spirit"
+ },
+ {
+  "album": "Nothing but the Beat",
+  "answers": [
+   {
+    "body": {
+     "albumName": "Nothing But The Beat",
+     "artistName": "David Guetta",
+     "duration": 246.0,
+     "id": 370992,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Titanium (Feat. Sia)"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "David Guetta",
+  "duration": 245,
+  "expect": 370992,
+  "note": "english feat",
+  "title": "Titanium (feat. Sia)"
+ },
+ {
+  "album": "For Lack of a Better Name",
+  "answers": [
+   {
+    "body": {
+     "albumName": "For Lack Of A Better Name",
+     "artistName": "deadmau5",
+     "duration": 634.0,
+     "id": 364219,
+     "instrumental": true,
+     "trackName": "Strobe"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "deadmau5",
+  "duration": 634,
+  "expect": 364219,
+  "note": "instrumental",
+  "title": "Strobe"
+ },
+ {
+  "album": "Nowhere - Single",
+  "answers": [
+   {
+    "body": null,
+    "req": "get",
+    "status": 404
+   },
+   {
+    "body": [],
+    "req": "search",
+    "status": 200
+   }
+  ],
+  "artist": "The Unreal Testband",
+  "duration": 201,
+  "expect": null,
+  "note": "missing",
+  "title": "Xyzzy Plover Nonesuch"
+ },
+ {
+  "album": "ไม่มี - Single",
+  "answers": [
+   {
+    "body": null,
+    "req": "get",
+    "status": 404
+   },
+   {
+    "body": [],
+    "req": "search",
+    "status": 200
+   }
+  ],
+  "artist": "วงที่ไม่มีอยู่",
+  "duration": 240,
+  "expect": null,
+  "note": "missing thai",
+  "title": "ฝนตกที่หน้าต่างไม่มีจริง"
+ },
+ {
+  "album": "CYANTIST",
+  "answers": [
+   {
+    "body": null,
+    "req": "get",
+    "status": 404
+   },
+   {
+    "body": [
+     {
+      "albumName": "CYANTIST",
+      "artistName": "atom chanakan",
+      "duration": 265.0,
+      "id": 17667633,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ทางของฝุ่น (Dust)"
+     },
+     {
+      "albumName": "CYANTIST",
+      "artistName": "atom chanakan",
+      "duration": 245.0,
+      "id": 35369946,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ทางของฝุ่น (Dust)"
+     },
+     {
+      "albumName": "CYANTIST",
+      "artistName": "atom chanakan",
+      "duration": 244.0,
+      "id": 35369948,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ทางของฝุ่น (Dust)"
+     },
+     {
+      "albumName": "CYANTIST",
+      "artistName": "atom chanakan",
+      "duration": 204.0,
+      "id": 35398226,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ทางของฝุ่น (Dust)"
+     },
+     {
+      "albumName": "CYANTIST",
+      "artistName": "atom chanakan",
+      "duration": 205.0,
+      "id": 35398224,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ทางของฝุ่น (Dust)"
+     },
+     {
+      "albumName": "Whitehaus",
+      "artistName": "atom chanakan",
+      "duration": 264.0,
+      "id": 41364749,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ทางของฝุ่น (Dust)"
+     }
+    ],
+    "req": "search",
+    "status": 200
+   }
+  ],
+  "artist": "Atom Chanakan",
+  "duration": 265,
+  "expect": null,
+  "note": "thai english gloss in candidate",
+  "title": "ทางของฝุ่น"
+ },
+ {
+  "album": "ฤดูร้อน - Single",
+  "answers": [
+   {
+    "body": null,
+    "req": "get",
+    "status": 404
+   },
+   {
+    "body": [
+     {
+      "albumName": "On The Beach",
+      "artistName": "Paradox",
+      "duration": 211.0,
+      "id": 30515399,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ฤดูร้อน"
+     },
+     {
+      "albumName": "เขียนไว้ข้างเตียง",
+      "artistName": "Paradox",
+      "duration": 235.0,
+      "id": 31682102,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ฤดูร้อน"
+     },
+     {
+      "albumName": "Genie fest 16 ปีแห่งความร็อก",
+      "artistName": "PARADOX",
+      "duration": 235.0,
+      "id": 19436125,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ฤดูร้อน"
+     },
+     {
+      "albumName": "The Journey Of Paradox",
+      "artistName": "Paradox",
+      "duration": 235.173,
+      "id": 18703334,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ฤดูร้อน"
+     },
+     {
+      "albumName": "เพลงประกอบภาพยนตร์ SuckSeed ห่วยขั้นเทพ",
+      "artistName": "Paradox",
+      "duration": 235.170998,
+      "id": 24097937,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ฤดูร้อน"
+     },
+     {
+      "albumName": "PARADOX SUMMER HI-RES SERIES",
+      "artistName": "Paradox",
+      "duration": 235.0,
+      "id": 23544864,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ฤดูร้อน"
+     },
+     {
+      "albumName": "TCS The Rock \"Hard Core\", Vol. 4",
+      "artistName": "Paradox",
+      "duration": 211.0,
+      "id": 23828719,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ฤดูร้อน"
+     },
+     {
+      "albumName": "Summer",
+      "artistName": "Paradox",
+      "duration": 236.0,
+      "id": 10464900,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ฤดูร้อน"
+     },
+     {
+      "albumName": "GMM GRAMMY ROCK COLLECTION VOL.03",
+      "artistName": "Paradox",
+      "duration": 235.0,
+      "id": 11721105,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ฤดูร้อน"
+     },
+     {
+      "albumName": "Daydreamer",
+      "artistName": "Paradox",
+      "duration": 235.0,
+      "id": 33676004,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ฤดูร้อน"
+     },
+     {
+      "albumName": "Hit Me",
+      "artistName": "Paradox",
+      "duration": 235.0,
+      "id": 37137102,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ฤดูร้อน"
+     },
+     {
+      "albumName": "Single",
+      "artistName": "Paradox",
+      "duration": 236.0,
+      "id": 35893874,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ฤดูร้อน"
+     },
+     {
+      "albumName": "Summer (Hi-Res Series)",
+      "artistName": "Paradox",
+      "duration": 235.0,
+      "id": 34099985,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ฤดูร้อน"
+     },
+     {
+      "albumName": "Summer",
+      "artistName": "Paradox",
+      "duration": 227.0,
+      "id": 35399358,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ฤดูร้อน"
+     },
+     {
+      "albumName": "The Love Scene Paradox",
+      "artistName": "Paradox",
+      "duration": 256.0,
+      "id": 23585924,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ฤดูร้อน  (New Version)"
+     },
+     {
+      "albumName": "The Love Scene Paradox",
+      "artistName": "Paradox",
+      "duration": 290.0,
+      "id": 23889410,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "ฤดูร้อน  (Music Score เพลงประกอบภาพยนตร์ \"เลิฟ จุลินทรีย์ รักมันใหญ่มาก\")"
+     }
+    ],
+    "req": "search",
+    "status": 200
+   }
+  ],
+  "artist": "Paradox",
+  "duration": 236,
+  "expect": 10464900,
+  "note": "thai many versions",
+  "title": "ฤดูร้อน"
+ },
+ {
+  "album": "The E.N.D. (The Energy Never Dies) [Deluxe Version]",
+  "answers": [
+   {
+    "body": null,
+    "req": "get",
+    "status": 404
+   },
+   {
+    "body": [
+     {
+      "albumName": "FG Club Dance 2009",
+      "artistName": "Black Eyed Peas",
+      "duration": 244.0,
+      "id": 768576,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "trackName": "I Gotta Feeling (radio edit)"
+     },
+     {
+      "albumName": "Tanecni Liga 117 CD1",
+      "artistName": "Black Eyed Peas",
+      "duration": 243.382857,
+      "id": 16997833,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "trackName": "I Gotta Feeling (Radio Edit)"
+     },
+     {
+      "albumName": "538 00's Top 1000 [Editie 2025]",
+      "artistName": "Black Eyed Peas",
+      "duration": 246.674286,
+      "id": 24220507,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "trackName": "I Gotta Feeling [Radio Edit]"
+     },
+     {
+      "albumName": "538 00's Top 1000 2025",
+      "artistName": "Black Eyed Peas",
+      "duration": 246.674286,
+      "id": 24564282,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "trackName": "I Gotta Feeling [Radio Edit]"
+     },
+     {
+      "albumName": "I Gotta Feeling",
+      "artistName": "Black Eyed Peas",
+      "duration": 246.0,
+      "id": 9812247,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "trackName": "I Gotta Feeling (radio edit)"
+     },
+     {
+      "albumName": "The E.N.D. (The Energy Never Dies)",
+      "artistName": "Black Eyed Peas",
+      "duration": 247.0,
+      "id": 37300285,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "trackName": "I Gotta Feeling (Radio Edit)"
+     },
+     {
+      "albumName": "Bravo Hits Zima 2010",
+      "artistName": "The Black Eyed Peas",
+      "duration": 247.0,
+      "id": 31425508,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "trackName": "I Gotta Feeling (Radio Edit)"
+     },
+     {
+      "albumName": "q-music top 500 2011 cd1",
+      "artistName": "The Black Eyed Peas",
+      "duration": 246.8081,
+      "id": 22063335,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "trackName": "I Gotta Feeling (Radio Edit)"
+     },
+     {
+      "albumName": "I Gotta Feeling",
+      "artistName": "The Black Eyed Peas",
+      "duration": 246.0,
+      "id": 13089553,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "I Gotta Feeling Radio Edit"
+     },
+     {
+      "albumName": "Boom Boom Pow (Promo CDS)",
+      "artistName": "The Black Eyed Peas",
+      "duration": 246.0,
+      "id": 12340358,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "trackName": "I Gotta Feeling (Radio Edit)"
+     },
+     {
+      "albumName": "DJ Promotion CD Pool Pop 103",
+      "artistName": "The Black Eyed Peas",
+      "duration": 246.726531,
+      "id": 25554170,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "trackName": "I Gotta Feeling (Radio Edit)"
+     }
+    ],
+    "req": "search",
+    "status": 200
+   }
+  ],
+  "artist": "Black Eyed Peas",
+  "duration": 247,
+  "expect": 37300285,
+  "note": "english radio edit",
+  "title": "I Gotta Feeling (Radio Edit)"
+ },
+ {
+  "album": "Hotel California (2013 Remaster) - EP",
+  "answers": [
+   {
+    "body": null,
+    "req": "get",
+    "status": 404
+   },
+   {
+    "body": [
+     {
+      "albumName": "Arrow Rock 500 Editie 2015",
+      "artistName": "Eagles",
+      "duration": 391.356871,
+      "id": 23865868,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California;Hotel California"
+     },
+     {
+      "albumName": "Legacy",
+      "artistName": "Eagles",
+      "duration": 391.3827584,
+      "id": 22963150,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California : Hotel California"
+     },
+     {
+      "albumName": "Hotel California",
+      "artistName": "Eagles",
+      "duration": 391.0,
+      "id": 12898916,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California [Hotel California , 2006]"
+     },
+     {
+      "albumName": "Kuschelrock 3",
+      "artistName": "Eagles",
+      "duration": 391.0,
+      "id": 7049479,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California"
+     },
+     {
+      "albumName": "Selected Works: 1972-1999, Disc 3",
+      "artistName": "Eagles",
+      "duration": 391.0,
+      "id": 7932340,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California"
+     },
+     {
+      "albumName": "ET",
+      "artistName": "Eagles",
+      "duration": 391.0,
+      "id": 7472508,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California"
+     },
+     {
+      "albumName": "The Complete Greatest Hits (2013 Remaster)",
+      "artistName": "Eagles",
+      "duration": 391.0,
+      "id": 7757767,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California"
+     },
+     {
+      "albumName": "Selected Works 1972-1999",
+      "artistName": "Eagles",
+      "duration": 391.0,
+      "id": 8156844,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California"
+     },
+     {
+      "albumName": "Hotel California (24bit 192kz)",
+      "artistName": "Eagles",
+      "duration": 391.0,
+      "id": 5386813,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California"
+     },
+     {
+      "albumName": "Sampler",
+      "artistName": "Eagles",
+      "duration": 391.0,
+      "id": 4880284,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California"
+     },
+     {
+      "albumName": "US Hits",
+      "artistName": "Eagles",
+      "duration": 391.0,
+      "id": 5394297,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California"
+     },
+     {
+      "albumName": "Canna-Power Charts 1977",
+      "artistName": "Eagles",
+      "duration": 391.0,
+      "id": 5503675,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California"
+     },
+     {
+      "albumName": "Greatest Hits, Vol. 2",
+      "artistName": "Eagles",
+      "duration": 391.0,
+      "id": 5670586,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California"
+     },
+     {
+      "albumName": "The Very Best Of The Eagles (Remastered)",
+      "artistName": "Eagles",
+      "duration": 391.0,
+      "id": 5386815,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California"
+     },
+     {
+      "albumName": "Easy Livin' Rock Of The Seventies - Vol. 1",
+      "artistName": "Eagles",
+      "duration": 391.0,
+      "id": 4880283,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California"
+     },
+     {
+      "albumName": "Bacobens Rock Top 500",
+      "artistName": "Eagles",
+      "duration": 391.0,
+      "id": 5266454,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California"
+     },
+     {
+      "albumName": "The Best of the Eagles [Asylum]",
+      "artistName": "Eagles",
+      "duration": 391.0,
+      "id": 5379079,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California"
+     },
+     {
+      "albumName": "The Eagles Greatest Hits, Vol. 2",
+      "artistName": "Eagles",
+      "duration": 391.0,
+      "id": 5863461,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California"
+     },
+     {
+      "albumName": "Hell Freezes Over (Remastered) [Live]",
+      "artistName": "Eagles",
+      "duration": 391.0,
+      "id": 3710294,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California"
+     },
+     {
+      "albumName": "The Very Best Of",
+      "artistName": "Eagles",
+      "duration": 391.0,
+      "id": 3711682,
+      "instrumental": false,
+      "plainLyrics": "x",
+      "syncedLyrics": "[00:01.00]x",
+      "trackName": "Hotel California"
+     }
+    ],
+    "req": "search",
+    "status": 200
+   }
+  ],
+  "artist": "Eagles",
+  "duration": 391,
+  "expect": 7049479,
+  "note": "studio asked, live decoys",
+  "title": "Hotel California"
+ },
+ {
+  "album": "Old Town Road - Single",
+  "answers": [
+   {
+    "body": {
+     "albumName": "Old Town Road Single",
+     "artistName": "Lil Nas X",
+     "duration": 113.0,
+     "id": 13010024,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Old Town Road"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Lil Nas X",
+  "duration": 114,
+  "expect": 13010024,
+  "note": "original asked, remix decoy",
+  "title": "Old Town Road"
+ },
+ {
+  "album": "Hot Fuss (Deluxe Edition)",
+  "answers": [
+   {
+    "body": {
+     "albumName": "Hot Fuss (Deluxe Edition)",
+     "artistName": "The Killers",
+     "duration": 222.0,
+     "id": 3917287,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Mr. Brightside"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "The Killers",
+  "duration": 224,
+  "expect": 3917287,
+  "note": "duration 2s off",
+  "title": "Mr. Brightside"
+ },
+ {
+  "album": "Blinding Lights - Single",
+  "answers": [
+   {
+    "body": {
+     "albumName": "Blinding Lights - Single",
+     "artistName": "The Weeknd",
+     "duration": 200.0,
+     "id": 3198846,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Blinding Lights"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "The Weeknd",
+  "duration": 202,
+  "expect": 3198846,
+  "note": "single album 2s off",
+  "title": "Blinding Lights"
+ },
+ {
+  "album": "(What's The Story) Morning Glory? (Deluxe Remastered Edition)",
+  "answers": [
+   {
+    "body": {
+     "albumName": "(What's The Story) Morning Glory? [Deluxe Remastered Edition]",
+     "artistName": "Oasis",
+     "duration": 259.0,
+     "id": 2126138,
+     "instrumental": false,
+     "plainLyrics": "x",
+     "syncedLyrics": "[00:01.00]x",
+     "trackName": "Wonderwall (Remastered)"
+    },
+    "req": "get",
+    "status": 200
+   }
+  ],
+  "artist": "Oasis",
+  "duration": 258,
+  "expect": 2126138,
+  "note": "dash remastered",
+  "title": "Wonderwall - Remastered"
+ }
+]

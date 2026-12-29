@@ -9,12 +9,16 @@ use std::collections::VecDeque;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::agent::hooks::truncate_chars;
 use crate::agent::sanitize;
 use crate::media::NowPlaying;
 
-pub const CACHE_TRACKS: usize = 50;
+pub const CACHE_TRACKS: usize = 30;
+/// The cache's text (keys and lines, UTF-8 bytes) stays under this. One
+/// entry is at most 400 lines of 200 chars, words again: 640 KB.
+pub const CACHE_BYTES: usize = 1024 * 1024;
 pub const MAX_LINES: usize = 400;
 pub const LINE_CHARS: usize = 200;
 /// A 429 waits at least this long, whatever `Retry-After` says.
@@ -33,9 +37,10 @@ pub struct Track {
 impl Track {
     pub fn of(np: &NowPlaying) -> Option<Self> {
         (!np.title.is_empty() && !np.artist.is_empty()).then(|| Track {
-            title: np.title.clone(),
-            artist: np.artist.clone(),
-            album: np.album.clone(),
+            // NFC: LRCLIB matches exact strings and players may report NFD.
+            title: np.title.nfc().collect(),
+            artist: np.artist.nfc().collect(),
+            album: np.album.nfc().collect(),
             duration_secs: np.duration_ms.map(|d| (d + 500) / 1000),
         })
     }
@@ -147,13 +152,19 @@ impl Lyrics {
         match view {
             Some(view) => {
                 self.cache.retain(|(t, _)| !t.same(&track));
-                if self.cache.len() >= CACHE_TRACKS {
+                self.cache.push_back((track, view));
+                while self.cache.len() > CACHE_TRACKS
+                    || (self.cache.len() > 1 && self.cache_bytes() > CACHE_BYTES)
+                {
                     self.cache.pop_front();
                 }
-                self.cache.push_back((track, view));
             }
             None => self.failed = Some(track),
         }
+    }
+
+    fn cache_bytes(&self) -> usize {
+        self.cache.iter().map(|(t, v)| entry_bytes(t, v)).sum()
     }
 
     fn cached(&self, track: &Track) -> Option<&LyricsView> {
@@ -220,6 +231,190 @@ pub fn parse_answer(body: &str) -> Option<LyricsView> {
         return Some(LyricsView::Instrumental);
     }
     Some(LyricsView::NotFound)
+}
+
+fn entry_bytes(t: &Track, v: &LyricsView) -> usize {
+    let lines = match v {
+        LyricsView::Synced { lines } => lines
+            .iter()
+            .map(|l| l.text.len() + l.words.iter().map(|w| w.text.len()).sum::<usize>())
+            .sum(),
+        LyricsView::Plain { lines } => lines.iter().map(String::len).sum(),
+        _ => 0,
+    };
+    t.title.len() + t.artist.len() + t.album.len() + lines
+}
+
+/// One request to LRCLIB: the exact `/api/get`, or `/api/search` by title
+/// and artist.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Request {
+    Get,
+    Search { title: String, artist: String },
+}
+
+/// Search answers looked at, at most; a longer list is cut.
+pub const MAX_CANDIDATES: usize = 50;
+/// How far a candidate's length may be from the song's.
+pub const DURATION_SLACK_SECS: f64 = 3.0;
+
+/// Finds a track's lyrics: `/api/get` first (exact), and on 404 up to two
+/// searches (cleaned title with the full artist, then the first artist),
+/// keeping only a candidate that is this song (`pick`). `ask` makes one
+/// request; at most three are made.
+pub fn lookup(track: &Track, mut ask: impl FnMut(&Request) -> Answer) -> Answer {
+    match ask(&Request::Get) {
+        Answer::NotFound => {}
+        other => return other,
+    }
+    let title = strip_decorations(&track.title);
+    let mut artists = vec![track.artist.clone()];
+    let first = primary_artist(&track.artist);
+    if first != track.artist {
+        artists.push(first);
+    }
+    let mut failed = false;
+    for artist in artists {
+        let req = Request::Search {
+            title: title.clone(),
+            artist,
+        };
+        match ask(&req) {
+            Answer::Body(body) => {
+                if let Some(found) = pick(track, &body) {
+                    return Answer::Body(found);
+                }
+            }
+            Answer::NotFound => {}
+            // A reply over the cap (a common title) fails; the next,
+            // narrower search may still fit.
+            Answer::Failed => failed = true,
+            other => return other,
+        }
+    }
+    if failed {
+        Answer::Failed
+    } else {
+        Answer::NotFound
+    }
+}
+
+/// Words in brackets or after " - " that do not change the recording.
+fn is_noise(part: &str) -> bool {
+    let l = part.trim().to_lowercase();
+    ["feat", "ft.", "with "].iter().any(|p| l.starts_with(p))
+        || l.contains("remaster")
+        || l == "single"
+        || l == "ep"
+}
+
+/// The title or album without what does not name a different recording:
+/// " (feat. …)", "(with …)", "[Remastered 2011]", " - Single", " - EP"
+/// dropped. Anything else in brackets or after " - " (Live, Remix, Radio
+/// Edit) is kept, written as "(…)", so "Song - Live", "Song [Live]" and
+/// "Song (Live)" are one title and none equals "Song".
+pub fn strip_decorations(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(i) = rest.find(['(', '[']) {
+        let close = if rest[i..].starts_with('(') { ')' } else { ']' };
+        let Some(end) = rest[i..].find(close).map(|j| i + j) else {
+            break;
+        };
+        out.push_str(&rest[..i]);
+        let inner = &rest[i + 1..end];
+        if !is_noise(inner) {
+            out.push_str(&format!("({})", inner.trim()));
+        }
+        rest = &rest[end + 1..];
+    }
+    out.push_str(rest);
+    let mut t = out.trim().to_string();
+    while let Some(i) = t.rfind(" - ") {
+        let tail = t[i + 3..].trim().to_string();
+        t.truncate(i);
+        if !is_noise(&tail) {
+            t.push_str(&format!(" ({tail})"));
+            break;
+        }
+    }
+    t.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The first of several artists: before ",", "&", " feat." or " x ".
+pub fn primary_artist(artist: &str) -> String {
+    let low = artist.to_ascii_lowercase();
+    let cut = [",", "&", " feat.", " ft.", " x "]
+        .iter()
+        .filter_map(|sep| low.find(sep))
+        .min()
+        .unwrap_or(artist.len());
+    artist[..cut].trim().to_string()
+}
+
+fn has_live(s: &str) -> bool {
+    s.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|w| w == "live")
+}
+
+fn norm(s: &str) -> String {
+    strip_decorations(&s.nfc().collect::<String>()).to_lowercase()
+}
+
+/// The best `/api/search` candidate for this track, as a `/api/get`-shaped
+/// body for `parse_answer`: same title (normalised), artist containing the
+/// first artist, length within `DURATION_SLACK_SECS` (when known); synced
+/// before plain before instrumental, then the closest length. `None` when
+/// nothing is this song.
+pub fn pick(track: &Track, body: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(body).ok()?;
+    let title = norm(&track.title);
+    let artist = norm(&primary_artist(&track.artist));
+    let has = |c: &Value, key: &str| {
+        c.get(key)
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty())
+    };
+    v.as_array()?
+        .iter()
+        .take(MAX_CANDIDATES)
+        .filter(|c| c.is_object())
+        .filter(|c| c.get("trackName").and_then(Value::as_str).map(norm) == Some(title.clone()))
+        .filter(|c| {
+            c.get("artistName")
+                .and_then(Value::as_str)
+                .is_some_and(|a| norm(a).contains(&artist))
+        })
+        // LRCLIB has live recordings filed under the studio title with only
+        // the album saying "[Live]": no live take unless one was asked for.
+        .filter(|c| {
+            let album = c.get("albumName").and_then(Value::as_str).unwrap_or("");
+            !has_live(album) || has_live(&track.album) || has_live(&track.title)
+        })
+        .filter_map(|c| {
+            let off = match track.duration_secs {
+                Some(d) => {
+                    let off = (c.get("duration")?.as_f64()? - d as f64).abs();
+                    (off <= DURATION_SLACK_SECS).then_some(off)?
+                }
+                None => 0.0,
+            };
+            let kind = if has(c, "syncedLyrics") || has(c, "lyricsfile") {
+                0
+            } else if has(c, "plainLyrics") {
+                1
+            } else {
+                2
+            };
+            Some((kind, off, c))
+        })
+        .min_by(|a, b| {
+            (a.0, a.1)
+                .partial_cmp(&(b.0, b.1))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .map(|(_, _, c)| c.to_string())
 }
 
 /// A YAML scalar as LRCLIB writes it: double-quoted with `\"` and `\\`
@@ -473,6 +668,248 @@ pub fn parse_lrc(lrc: &str) -> Vec<SyncedLine> {
 mod tests {
     use super::*;
 
+    fn room39(album: &str, title: &str, secs: u64) -> Track {
+        Track {
+            title: title.into(),
+            artist: "Room 39, โป่ง หินเหล็กไฟ".into(),
+            album: album.into(),
+            duration_secs: Some(secs),
+        }
+    }
+
+    /// Shaped like lrclib's `/api/search?track_name=บอกตัวเอง&artist_name=Room 39`.
+    fn room39_search() -> String {
+        serde_json::json!([
+            {"id": 35368144, "trackName": "บอกตัวเอง", "artistName": "Room 39",
+             "albumName": "Collection", "duration": 301.0, "syncedLyrics": "[00:01.00]decoy"},
+            {"id": 23298044, "trackName": "บอกตัวเอง (feat. โป่ง หินเหล็กไฟ)",
+             "artistName": "Room 39", "albumName": "บอกตัวเอง (feat. โป่ง หินเหล็กไฟ) - Single",
+             "duration": 228.0, "plainLyrics": "plain only"},
+            {"id": 34727210, "trackName": "บอกตัวเอง", "artistName": "Room 39 & โป่ง หินเหล็กไฟ",
+             "albumName": "บอกตัวเอง (feat. โป่ง หินเหล็กไฟ) - Single",
+             "duration": 228.0, "syncedLyrics": "[00:10.00]right song"},
+        ])
+        .to_string()
+    }
+
+    fn id(body: &str) -> i64 {
+        serde_json::from_str::<Value>(body).unwrap()["id"]
+            .as_i64()
+            .unwrap()
+    }
+
+    #[test]
+    fn the_room39_song_is_found_through_search() {
+        let single = "บอกตัวเอง (feat. โป่ง หินเหล็กไฟ) - Single";
+        for t in [
+            room39(single, "บอกตัวเอง", 228),
+            room39(single, "บอกตัวเอง (feat. โป่ง หินเหล็กไฟ)", 228),
+            room39(single, "บอกตัวเอง", 230),
+        ] {
+            let got = pick(&t, &room39_search()).expect("found");
+            assert_eq!(id(&got), 34727210, "synced wins over plain");
+            assert!(matches!(
+                parse_answer(&got),
+                Some(LyricsView::Synced { .. })
+            ));
+        }
+        // 232 s is 4 off: not this song; the 301 s decoy never is.
+        assert_eq!(
+            pick(&room39(single, "บอกตัวเอง", 232), &room39_search()),
+            None
+        );
+        assert_eq!(
+            pick(&room39(single, "บอกตัวเอง", 300), &room39_search()).map(|b| id(&b)),
+            Some(35368144)
+        );
+    }
+
+    #[test]
+    fn nothing_within_the_length_slack_is_not_found() {
+        let t = room39("x", "บอกตัวเอง", 100);
+        assert_eq!(pick(&t, &room39_search()), None);
+        let mut l = vec![];
+        let got = lookup(&t, |r| {
+            l.push(r.clone());
+            match r {
+                Request::Get => Answer::NotFound,
+                Request::Search { .. } => Answer::Body(room39_search()),
+            }
+        });
+        assert_eq!(got, Answer::NotFound);
+        assert_eq!(l.len(), 3, "get, then two searches, no more");
+    }
+
+    #[test]
+    fn instrumental_only_when_nothing_else() {
+        let t = track("Song");
+        let inst = serde_json::json!({"trackName":"Song","artistName":"A","duration":200,"instrumental":true});
+        let plain = serde_json::json!({"trackName":"Song","artistName":"A","duration":201,"plainLyrics":"la"});
+        let one = pick(&t, &serde_json::json!([inst]).to_string()).unwrap();
+        assert_eq!(parse_answer(&one), Some(LyricsView::Instrumental));
+        let two = pick(&t, &serde_json::json!([inst, plain]).to_string()).unwrap();
+        assert!(matches!(parse_answer(&two), Some(LyricsView::Plain { .. })));
+    }
+
+    #[test]
+    fn bad_search_answers_pick_nothing() {
+        let t = track("Song");
+        for body in ["[]", "{", "{}", "null", "[1, \"x\", null]", ""] {
+            assert_eq!(pick(&t, body), None, "{body}");
+        }
+        // Only the first MAX_CANDIDATES are looked at.
+        let mut many = vec![
+            serde_json::json!({"trackName":"Other","artistName":"A","duration":200});
+            MAX_CANDIDATES
+        ];
+        many.push(serde_json::json!({"trackName":"Song","artistName":"A","duration":200,"plainLyrics":"x"}));
+        assert_eq!(pick(&t, &serde_json::json!(many).to_string()), None);
+        many.truncate(1);
+        many.push(serde_json::json!({"trackName":"Song","artistName":"A","duration":200,"plainLyrics":"x"}));
+        assert!(pick(&t, &serde_json::json!(many).to_string()).is_some());
+    }
+
+    #[test]
+    fn nfd_and_nfc_are_the_same_title() {
+        // Thai has no NFC compositions, so its two forms are equal; Latin does.
+        assert_eq!("บอกตัวเอง".nfd().collect::<String>(), "บอกตัวเอง");
+        let nfd = "Cafe\u{301}";
+        let t = Track {
+            title: nfd.into(),
+            artist: "A".into(),
+            album: String::new(),
+            duration_secs: Some(200),
+        };
+        let body = serde_json::json!([{"trackName":"Caf\u{e9}","artistName":"a","duration":200,"plainLyrics":"x"}]);
+        assert!(pick(&t, &body.to_string()).is_some());
+        let np = NowPlaying {
+            title: nfd.into(),
+            artist: "A".into(),
+            ..Default::default()
+        };
+        assert_eq!(Track::of(&np).unwrap().title, "Caf\u{e9}", "sent as NFC");
+    }
+
+    #[test]
+    fn requests_stop_early_and_are_capped() {
+        let t = room39(
+            "บอกตัวเอง (feat. โป่ง หินเหล็กไฟ) - Single",
+            "บอกตัวเอง (feat. โป่ง หินเหล็กไฟ)",
+            228,
+        );
+        let run = |answers: Vec<Answer>| {
+            let mut asked = vec![];
+            let mut it = answers.into_iter();
+            let got = lookup(&t, |r| {
+                asked.push(r.clone());
+                it.next().unwrap_or(Answer::Failed)
+            });
+            (got, asked)
+        };
+        let (got, asked) = run(vec![Answer::Body("{}".into())]);
+        assert_eq!(
+            (got, asked),
+            (Answer::Body("{}".into()), vec![Request::Get])
+        );
+        let (got, asked) = run(vec![Answer::TooMany(Some(5))]);
+        assert_eq!((got, asked.len()), (Answer::TooMany(Some(5)), 1));
+        let (got, asked) = run(vec![
+            Answer::NotFound,
+            Answer::Body("[]".into()),
+            Answer::Body(room39_search()),
+        ]);
+        assert_eq!(
+            id(match &got {
+                Answer::Body(b) => b,
+                _ => panic!("{got:?}"),
+            }),
+            34727210
+        );
+        assert_eq!(
+            asked,
+            vec![
+                Request::Get,
+                Request::Search {
+                    title: "บอกตัวเอง".into(),
+                    artist: "Room 39, โป่ง หินเหล็กไฟ".into()
+                },
+                Request::Search {
+                    title: "บอกตัวเอง".into(),
+                    artist: "Room 39".into()
+                },
+            ]
+        );
+        let (got, asked) = run(vec![
+            Answer::NotFound,
+            Answer::Failed,
+            Answer::Body(room39_search()),
+        ]);
+        assert!(matches!(got, Answer::Body(_)), "a failed search goes on");
+        assert_eq!(asked.len(), 3);
+        let (got, _) = run(vec![
+            Answer::NotFound,
+            Answer::Failed,
+            Answer::Body("[]".into()),
+        ]);
+        assert_eq!(
+            got,
+            Answer::Failed,
+            "a failure is not reported as not found"
+        );
+        // A single artist: one search only.
+        let solo = Track {
+            artist: "Room 39".into(),
+            ..t.clone()
+        };
+        let mut n = 0;
+        assert_eq!(
+            lookup(&solo, |_| {
+                n += 1;
+                Answer::NotFound
+            }),
+            Answer::NotFound
+        );
+        assert_eq!(n, 2);
+    }
+
+    #[test]
+    fn a_live_album_is_not_the_studio_song() {
+        let t = Track {
+            title: "Hotel California".into(),
+            artist: "Eagles".into(),
+            album: "Hotel California".into(),
+            duration_secs: Some(391),
+        };
+        let live = serde_json::json!([{"id": 1, "trackName": "Hotel California", "artistName": "Eagles",
+            "albumName": "Hell Freezes Over (Remastered) [Live]", "duration": 391, "syncedLyrics": "[00:01.00]x"}]);
+        assert_eq!(pick(&t, &live.to_string()), None);
+        let asked = Track {
+            album: "Live at the Forum".into(),
+            ..t
+        };
+        assert!(pick(&asked, &live.to_string()).is_some());
+    }
+
+    #[test]
+    fn decorations_and_artists() {
+        assert_eq!(
+            strip_decorations("Song (feat. X) [Remastered] - Single"),
+            "Song"
+        );
+        assert_eq!(strip_decorations("Album - EP"), "Album");
+        assert_eq!(strip_decorations("Song (Live)"), "Song (Live)");
+        assert_eq!(strip_decorations("Song [Live]"), "Song (Live)");
+        assert_eq!(strip_decorations("Song - Live"), "Song (Live)");
+        assert_eq!(strip_decorations("Song - Remastered 2011"), "Song");
+        assert_eq!(strip_decorations("Song (Remastered 2011) - Single"), "Song");
+        assert_eq!(strip_decorations("Song (with X)"), "Song");
+        assert_eq!(strip_decorations("Broken (feat. X"), "Broken (feat. X");
+        assert_eq!(primary_artist("A & B"), "A");
+        assert_eq!(primary_artist("A x B"), "A");
+        assert_eq!(primary_artist("A feat. B"), "A");
+        assert_eq!(primary_artist("Solo"), "Solo");
+    }
+
     fn track(t: &str) -> Track {
         Track {
             title: t.into(),
@@ -678,11 +1115,61 @@ lines:
     #[test]
     fn the_cache_is_bounded() {
         let mut l = Lyrics::default();
-        for i in 0..CACHE_TRACKS + 5 {
-            l.answer(track(&i.to_string()), Answer::NotFound, 0);
+        // 60 tracks, every other one found through a search; only the
+        // picked candidate's parsed lines are kept, and at most 50 tracks.
+        for i in 0..60 {
+            let t = track(&i.to_string());
+            let answer = lookup(&t, |r| match r {
+                Request::Get => Answer::NotFound,
+                Request::Search { .. } if i % 2 == 0 => Answer::Body(
+                    serde_json::json!([{"trackName": i.to_string(), "artistName": "A",
+                        "duration": 200, "plainLyrics": "la"}, {"other": "x"}])
+                    .to_string(),
+                ),
+                Request::Search { .. } => Answer::Body("[]".into()),
+            });
+            l.answer(t, answer, 0);
         }
         assert_eq!(l.cache.len(), CACHE_TRACKS);
         assert!(l.cached(&track("0")).is_none());
-        assert!(l.cached(&track(&(CACHE_TRACKS + 4).to_string())).is_some());
+        assert!(matches!(
+            l.cached(&track("58")),
+            Some(LyricsView::Plain { .. })
+        ));
+        assert_eq!(l.cached(&track("59")), Some(&LyricsView::NotFound));
+        assert!(
+            l.cached(&track("29")).is_none(),
+            "30 kept, not-found counted"
+        );
+        assert!(l.cached(&track("30")).is_some());
+    }
+
+    #[test]
+    fn the_cache_is_bounded_in_bytes() {
+        let mut l = Lyrics::default();
+        // Each 400 lines of 200 4-byte chars, 320 KB: three fit under 1 MB.
+        let big =
+            serde_json::json!({"plainLyrics": vec!["😀".repeat(LINE_CHARS); MAX_LINES].join("\n")})
+                .to_string();
+        for i in 0..5 {
+            l.answer(track(&i.to_string()), Answer::Body(big.clone()), 0);
+            assert!(l.cache_bytes() <= CACHE_BYTES);
+        }
+        assert_eq!(l.cache.len(), 3, "evicted before 30");
+        assert!(l.cached(&track("1")).is_none());
+        assert!(l.cached(&track("4")).is_some());
+        // The biggest entry possible still fits alone.
+        let line = SyncedLine {
+            at_ms: 0,
+            text: "😀".repeat(LINE_CHARS),
+            words: vec![Word {
+                at_ms: 0,
+                text: "😀".repeat(LINE_CHARS),
+            }],
+        };
+        let max = LyricsView::Synced {
+            lines: vec![line; MAX_LINES],
+        };
+        assert!(entry_bytes(&track("x"), &max) < CACHE_BYTES);
     }
 }

@@ -385,26 +385,30 @@ impl Ports for MacPorts {
     }
 
     fn fetch_lyrics(&mut self, track: litenotch_core::lyrics::Track, done: LyricsDone) {
-        use litenotch_core::lyrics::Answer;
-        use litenotch_platform::lyrics::{fetch, Reply};
+        use litenotch_core::lyrics::{lookup, Answer, Request};
+        use litenotch_platform::lyrics::{fetch, search, Reply};
         if let Some(path) = &self.lyrics_file {
             done(std::fs::read_to_string(path).map_or(Answer::Failed, Answer::Body));
             return;
         }
         std::thread::spawn(move || {
-            done(
-                match fetch(
-                    &track.title,
-                    &track.artist,
-                    &track.album,
-                    track.duration_secs,
-                ) {
+            done(lookup(&track, |req| {
+                let reply = match req {
+                    Request::Get => fetch(
+                        &track.title,
+                        &track.artist,
+                        &track.album,
+                        track.duration_secs,
+                    ),
+                    Request::Search { title, artist } => search(title, artist),
+                };
+                match reply {
                     Reply::Body(body) => Answer::Body(body),
                     Reply::NotFound => Answer::NotFound,
                     Reply::TooMany(secs) => Answer::TooMany(secs),
                     Reply::Failed => Answer::Failed,
-                },
-            );
+                }
+            }));
         });
     }
 

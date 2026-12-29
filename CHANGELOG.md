@@ -6,6 +6,11 @@ the section in the pull request that bumps the version in `Cargo.toml`.
 
 ## Unreleased
 
+### Fixed
+- **Lyrics** are found when the player's album, title ("feat. …") or
+  length differ slightly from LRCLIB's: an exact lookup that finds nothing
+  falls back to a search that only accepts the same song (within 3 s).
+
 ### Improved
 - **Utilities › Can be cleaned** lists app caches one app at a time, largest
   first, each with its own Move to Trash. An app's cache waits while the app

@@ -2,7 +2,7 @@
 //!
 //! Only when the user turned lyrics on (`media.lyrics`) and opened the
 //! lyrics view; the core decides when. Sends the song's title, artist, album
-//! and length and nothing else: a client name with no version, no cookies.
+//! and length and nothing else (a search sends only title and artist): a client name with no version, no cookies.
 //! Through `/usr/bin/curl`, like the update check: HTTPS only, no redirects,
 //! 10 s, 256 KB. Values go to curl as separate arguments, which encodes them;
 //! nothing is put through a shell.
@@ -12,6 +12,7 @@ use std::process::{Command, Stdio};
 
 const CURL: &str = "/usr/bin/curl";
 const API: &str = "https://lrclib.net/api/get";
+const SEARCH: &str = "https://lrclib.net/api/search";
 pub const MAX_BYTES: usize = 256 * 1024;
 /// The body's cap plus room for the headers.
 const MAX_REPLY: usize = MAX_BYTES + 16 * 1024;
@@ -33,6 +34,24 @@ pub fn curl_args(
     album: &str,
     duration_secs: Option<u64>,
 ) -> Vec<String> {
+    let duration = duration_secs.map(|d| d.to_string());
+    let mut fields = vec![
+        ("track_name", title),
+        ("artist_name", artist),
+        ("album_name", album),
+    ];
+    if let Some(d) = &duration {
+        fields.push(("duration", d));
+    }
+    args_for(API, &fields)
+}
+
+/// `/api/search` by title and artist only.
+pub fn search_args(title: &str, artist: &str) -> Vec<String> {
+    args_for(SEARCH, &[("track_name", title), ("artist_name", artist)])
+}
+
+fn args_for(url: &str, fields: &[(&str, &str)]) -> Vec<String> {
     let mut args: Vec<String> = [
         "-q", // must be first: no ~/.curlrc
         "--silent",
@@ -51,18 +70,12 @@ pub fn curl_args(
     .map(String::from)
     .to_vec();
     // `name=value`: curl encodes the value as it is (no `@file` reading).
-    let mut field = |name: &str, value: &str| {
+    for (name, value) in fields {
         args.push("--data-urlencode".into());
         args.push(format!("{name}={value}"));
-    };
-    field("track_name", title);
-    field("artist_name", artist);
-    field("album_name", album);
-    if let Some(d) = duration_secs {
-        field("duration", &d.to_string());
     }
     args.push("--".into());
-    args.push(API.into());
+    args.push(url.into());
     args
 }
 
@@ -97,8 +110,17 @@ pub fn parse_reply(out: &[u8]) -> Reply {
 
 /// Blocks for up to ten seconds; call it off the runtime thread.
 pub fn fetch(title: &str, artist: &str, album: &str, duration_secs: Option<u64>) -> Reply {
+    run(curl_args(title, artist, album, duration_secs))
+}
+
+/// Blocks for up to ten seconds; call it off the runtime thread.
+pub fn search(title: &str, artist: &str) -> Reply {
+    run(search_args(title, artist))
+}
+
+fn run(args: Vec<String>) -> Reply {
     let mut curl = Command::new(CURL);
-    curl.args(curl_args(title, artist, album, duration_secs));
+    curl.args(args);
     match output_capped(curl) {
         Some(out) => parse_reply(&out),
         None => Reply::Failed,
@@ -152,6 +174,13 @@ mod tests {
         assert!(!curl_args("a", "b", "", None)
             .iter()
             .any(|a| a.starts_with("duration")));
+        let s = search_args("t", "a");
+        assert_eq!(s[..13], args[..13], "same safety flags");
+        assert!(s
+            .windows(2)
+            .any(|w| w == ["--data-urlencode", "track_name=t"]));
+        assert!(!s.iter().any(|a| a.starts_with("album_name")));
+        assert_eq!(s.last().map(String::as_str), Some(SEARCH));
         let joined = args.join(" ");
         for private in ["Authorization", "Cookie", "--cookie"] {
             assert!(!joined.contains(private), "{private}");

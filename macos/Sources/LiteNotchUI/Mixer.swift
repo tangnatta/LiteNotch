@@ -569,6 +569,26 @@ public final class VolumeMixer: ObservableObject {
 }
 
 /// Core Audio itself.
+/// Many calls in one turn of the main queue become one call after them.
+/// Core Audio queues a listener block per change (a held volume key sends
+/// dozens), and each full `VolumeMixer.read` takes tens of ms of mach calls
+/// and process lookups: run once per block, the queue never drained and
+/// the main thread was pinned (reported Dec 2026, sampled).
+final class Coalesced {
+    private let action: () -> Void
+    private var pending = false
+    init(_ action: @escaping () -> Void) { self.action = action }
+
+    func poke() {
+        guard !pending else { return }
+        pending = true
+        DispatchQueue.main.async { [self] in
+            pending = false
+            action()
+        }
+    }
+}
+
 public final class CoreAudioMixer: MixerSystem {
     private var listeners: [(AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
     private var perObject: [(AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
@@ -845,8 +865,9 @@ public final class CoreAudioMixer: MixerSystem {
         }
     }
 
-    public func watch(_ changed: @escaping () -> Void) {
+    public func watch(_ notify: @escaping () -> Void) {
         unwatch()
+        let changed = Coalesced(notify).poke
         watchObjects(changed)
         for sel in [
             kAudioHardwarePropertyProcessObjectList, kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDefaultInputDevice,

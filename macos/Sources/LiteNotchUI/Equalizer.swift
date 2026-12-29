@@ -128,7 +128,7 @@ public enum EqLibrary {
         if !taken.contains(name.lowercased()) { return name }
         for i in 2... {
             let tail = " \(i)"
-            let n = cut(name, SettingsLimits.eqNameMax - tail.count).trimmingCharacters(in: .whitespaces) + tail
+            let n = cut(name, SettingsLimits.eqNameMax - tail.unicodeScalars.count).trimmingCharacters(in: .whitespaces) + tail
             if !taken.contains(n.lowercased()) { return n }
         }
         return name

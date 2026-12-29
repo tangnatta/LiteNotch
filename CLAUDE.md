@@ -637,6 +637,14 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Window tests on CI: a window that cannot become key skips locally and
   fails on CI, but occlusion only skips locally; GitHub's runner reports
   the Calendar test window not visible and scrolls it anyway.
+  A window test that leaves a tab must put the pointer over the panel
+  (`hoverChanged(true)`): `SidebarKeyTests.testTabReachesSidebarsAndCards`
+  failed on CI on most pull requests (Dec 2026, "wellness: Tab reached no
+  control") because Tab's first stop in Settings is the search field, which
+  let go of the keyboard when the test moved to Wellness, and hover-close
+  shut the panel 0.4 s later (`collapseDelay`), as long as the test spun;
+  CI's slower runner usually lost that race. Not macOS's Keyboard
+  navigation setting: the runner reports it off, as here.
   **Lost on Calendar** (reported Dec 2026): two causes, both fixed. Pages
   let go of the keyboard in `onDisappear` (Clipboard, Timer's meeting,
   Notes, the Calendar form), so ← → walking from them reached Calendar

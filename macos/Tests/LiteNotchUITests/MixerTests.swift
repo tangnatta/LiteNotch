@@ -855,7 +855,7 @@ final class MixerTests: XCTestCase {
 
     func testSidebarTitlesFit() {
         let font = NSFont.systemFont(ofSize: NType.emphasis.size, weight: .semibold)
-        let room = NPanel.topicListWidth - NSpace.s - 2 * NSpace.m - 16 - NSpace.s
+        let room = NB.sidebarWidth - NSpace.s - 2 * NSpace.s - 20 - NSpace.s
         for p in UtilityPane.allCases {
             let w = (UtilityPane.title(p) as NSString).size(withAttributes: [.font: font]).width
             XCTAssertLessThanOrEqual(w, room, UtilityPane.title(p))

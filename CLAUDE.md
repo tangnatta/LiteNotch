@@ -3052,6 +3052,23 @@ Other vendors' undocumented formats and endpoints (see How it works):
   exact sizes blocked layouts that read better, while the code already
   departed from them (30 pt controls in Clipboard). Values still come from
   tokens (`DesignTokenTests`); what protects reading and trust stays fixed.
+- One look for the parts tabs share (Dec 2026). Lists have one text edge,
+  hairlines that start at it, the row's hover 8 pt outside it, and a chevron
+  on rows that open. Settings, Wellness and Utilities share `SidebarRow` at
+  Settings' size (`NB.sidebarWidth`); the price is about one row fewer in
+  sight in the last two, and the mixer cuts "Google Chrome" short. A detail
+  page's title is `.title` with the back button at the same place. A
+  disabled accent button is grey, not faded orange. Green fills only Allow
+  and sending an answer, so "Next" and "Copy update command" are the
+  accent. The inbox's unread dot is before the time: in the gutter left of
+  the title the scroll view cut it off in renders. Reason: each tab had
+  drifted a few points from the next, so the panel did not read as one app.
+  Seen in the running app (Attached, no notch): Inbox, Calendar, the
+  Utilities and Wellness overviews (light), Settings (dark). In still images
+  only: the sidebars beside a Utilities or Wellness page, detail pages, the
+  disabled button. `bench.sh` had `wellness` over its CPU budget and
+  `calendarpanel` over its memory on a Mac in use, with `main` measuring the
+  same in turns, so not from this change.
 - Lyrics come from LRCLIB (Dec 2026, owner-approved): free, no key, synced
   LRC. The request goes through `/usr/bin/curl` like the update check, so
   no HTTP library is added; parsing is in the core so it is tested without

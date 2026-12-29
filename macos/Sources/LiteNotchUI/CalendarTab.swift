@@ -180,7 +180,6 @@ private struct CalendarList: View {
                 .fixedSize()
                 .help("Add an event to your calendar")
             }
-            .padding(.horizontal, NSpace.xs)
             NotchScroll {
                 LazyVStack(alignment: .leading, spacing: NSpace.xxs) {
                     if loading(back: true) { LoadingRow(label: "Loading more days") }
@@ -195,11 +194,14 @@ private struct CalendarList: View {
                         TextPill(title: "More in Calendar", height: NControl.small) {
                             model.app?.calendarEditor?.showInCalendar(startMs: days.last?.startMs ?? now)
                         }
-                        .padding(.horizontal, NSpace.xs).padding(.vertical, NSpace.s)
+                        .padding(.vertical, NSpace.s)
                     }
                 }
                 .scrollTargetLayout()
+                .padding(.horizontal, NSpace.s)
             }
+            // Room for the rows' hover, as in the other lists.
+            .padding(.horizontal, -NSpace.s)
             .scrollPosition(id: $top, anchor: .top)
             .coordinateSpace(name: Self.space)
             .background(
@@ -298,18 +300,16 @@ private struct DaySection: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: NSpace.xxs) {
-            if !first { Hairline().padding(.horizontal, NSpace.xs).padding(.vertical, NSpace.xs) }
-            Text(verbatim: day.title).nfont(.caption).foregroundStyle(NT.text3)
-                .padding(.horizontal, NSpace.xs).padding(.top, first ? 4 : 0)
-                .accessibilityAddTraits(.isHeader)
+            if !first { Hairline().padding(.vertical, NSpace.xs) }
+            SectionLabel(text: day.title).padding(.top, first ? 4 : 0)
             if day.events.isEmpty {
                 Text(verbatim: loaded ? "Nothing today" : "\u{2026}")
                     .nfont(.body).foregroundStyle(NT.text3)
-                    .padding(.horizontal, NSpace.s).frame(minHeight: 30, alignment: .leading)
+                    .frame(minHeight: 30, alignment: .leading)
             }
             ForEach(day.events, id: \.key) { e in
                 EventRow(event: e, nowMs: now) { model.calendarPage = .event(e.key) }
-                    .keySelected(selected == CalendarText.rowID(day: day.id, key: e.key), inset: 0)
+                    .keySelected(selected == CalendarText.rowID(day: day.id, key: e.key))
             }
         }
     }
@@ -580,10 +580,9 @@ private struct EventRow: View {
                 }
                 Chevron()
             }
-            .padding(.horizontal, NSpace.s)
             .frame(minHeight: 34)
             .contentShape(Rectangle())
-            .rowHover(inset: 0)
+            .rowHover()
         }
         .buttonStyle(.plain)
         .help("Show this event")
@@ -622,7 +621,7 @@ private struct EventPage: View {
         VStack(alignment: .leading, spacing: NSpace.s) {
             header
             if let error {
-                WarningText(text: error).nfont(.caption).padding(.horizontal, NSpace.xs)
+                WarningText(text: error).nfont(.caption)
             }
             if let d = detail {
                 NotchScroll { fields(d) }
@@ -683,8 +682,6 @@ private struct EventPage: View {
                 }
             }
         }
-        .padding(.leading, -6)
-        .padding(.trailing, NSpace.xs)
     }
 
     private func delete(_ d: EventDetail) {
@@ -740,7 +737,7 @@ private struct EventPage: View {
                         Text(verbatim: d.url).nfont(.body).foregroundStyle(NT.text2)
                             .lineLimit(1).truncationMode(.middle)
                             .textSelection(.enabled)
-                        TextPill(title: copied ? "Copied" : "Copy", height: 20) {
+                        TextPill(title: copied ? "Copied" : "Copy", height: NControl.small) {
                             model.app?.copyText(d.url)
                             copied = true
                             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
@@ -786,7 +783,6 @@ private struct EventPage: View {
                 }
             }
         }
-        .padding(.horizontal, NSpace.xs)
         .padding(.bottom, NSpace.xs)
     }
 
@@ -862,15 +858,12 @@ private struct EventForm: View {
                 }
                 TextPill(
                     title: draft.isNew ? "Add" : "Save",
-                    tint: canSave ? NT.onAccent : NT.text2,
-                    background: canSave ? NT.accent : NT.accent.opacity(0.22),
+                    tint: NT.onAccent, background: NT.accent,
                     height: NControl.small, weight: .semibold, loading: busy, action: save
                 )
                 .disabled(!canSave)
                 .help(blocked ?? (draft.isNew ? "Add it to your calendar" : "Save the changes"))
             }
-            .padding(.leading, -6)
-            .padding(.trailing, NSpace.xs)
             NotchScroll {
                 VStack(alignment: .leading, spacing: NSpace.s) {
                     row("Title") { text($draft.title, "Event title", .title) }
@@ -899,7 +892,6 @@ private struct EventForm: View {
                         .nfont(.caption).foregroundStyle(NT.text3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.horizontal, NSpace.xs)
                 .padding(.bottom, NSpace.xs)
             }
         }
@@ -1305,7 +1297,7 @@ extension CalendarText {
     /// Icon, colour and words for an attendee's answer.
     static func status(_ s: AttendeeStatus) -> (String, Color, String) {
         switch s {
-        case .accepted: return ("checkmark.circle.fill", NT.allow, "Going")
+        case .accepted: return ("checkmark.circle.fill", NT.cheer, "Going")
         case .declined: return ("xmark.circle.fill", NT.deny, "Not going")
         case .tentative: return ("questionmark.circle.fill", NT.warning, "Maybe")
         case .pending, .unknown: return ("circle", NT.text3, "No answer yet")

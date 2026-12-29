@@ -193,7 +193,7 @@ struct QuestionForm: View {
                         .help("Send these answers to Claude Code")
                     } else {
                         button(
-                            "Next", fg: .black, bg: NT.allowFill,
+                            "Next", fg: NT.onAccent, bg: NT.accent,
                             enabled: draft.currentAnswered
                         ) { draft.next() }
                     }
@@ -417,7 +417,7 @@ struct QuestionForm: View {
             }
         }
         .padding(.horizontal, NSpace.m).padding(.vertical, roomy ? 6 : 0)
-        .frame(minHeight: roomy ? 58 : 26, alignment: roomy ? .top : .center)
+        .frame(minHeight: roomy ? 58 : NControl.regular, alignment: roomy ? .top : .center)
         .tileBackground(squircle(NB.radiusButton))
     }
 

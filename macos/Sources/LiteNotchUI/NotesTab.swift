@@ -101,6 +101,7 @@ struct NotesPane: View {
                         }
                         .buttonStyle(.plain)
                         .keySelected(model.listSelection == n.id, inset: 0)
+                        if n.id != found.last?.id { Hairline() }
                     }
                 }
                 .padding(.horizontal, NSpace.s)
@@ -117,6 +118,7 @@ struct NotesPane: View {
             Spacer(minLength: NSpace.xs)
             Text(verbatim: NotesText.rowDate(Date(timeIntervalSince1970: n.modified), now: Date(ms: clock.ms())))
                 .nfont(.caption).foregroundStyle(NT.text3)
+            Chevron()
         }
         .padding(.vertical, NSpace.s)
         .contentShape(Rectangle())
@@ -126,9 +128,9 @@ struct NotesPane: View {
     // MARK: Editor
 
     @ViewBuilder private func editor(_ open: NotesStore.Open) -> some View {
-        HStack(spacing: NSpace.m) {
+        HStack(spacing: NSpace.s) {
             BackButton { Task { await store.close() } }
-            VText(open.title).nfont(.emphasis).foregroundStyle(NT.text1).lineLimit(1)
+            VText(open.title).nfont(.title).foregroundStyle(NT.text1).lineLimit(1)
             Spacer(minLength: NSpace.xs)
             if store.saving { Spinner(size: .mini) }
             if store.saving || store.saved {
@@ -320,7 +322,7 @@ struct NoteDiffView: View {
     @ViewBuilder private func cell(_ row: NoteDiff.Row?) -> some View {
         let kind = row?.kind ?? .same
         let (sign, color): (String, Color) =
-            kind == .mine ? ("+", NT.allow) : kind == .notes ? ("\u{2212}", NT.deny) : (" ", NT.text3)
+            kind == .mine ? ("+", NT.cheer) : kind == .notes ? ("\u{2212}", NT.deny) : (" ", NT.text3)
         HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
             Text(verbatim: row == nil ? " " : sign).nfont(.bodyMedium).foregroundStyle(color)
             VText(row.map { $0.text.isEmpty ? " " : $0.text } ?? " ").nfont(.body)

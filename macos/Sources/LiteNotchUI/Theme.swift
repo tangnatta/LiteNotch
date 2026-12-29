@@ -772,8 +772,6 @@ enum NPanel {
     static let insightInset = EdgeInsets(top: 11, leading: 14, bottom: 8, trailing: 12)
     /// A quarter of the 552 pt content less the three gaps.
     static let smallCardWidth: CGFloat = 129
-    /// Wellness › All numbers: the list of topics.
-    static let topicListWidth: CGFloat = 146
 }
 
 /// Glyph sizes for SF Symbols that sit beside text.
@@ -1236,6 +1234,8 @@ struct BackButton: View {
 
     var body: some View {
         IconButton(symbol: "chevron.left", label: label, size: NGlyph.small, action: action)
+            // Its 28 pt circle reaches past the edge, so the chevron starts near the text below.
+            .padding(.leading, -NSpace.s)
     }
 }
 
@@ -1278,20 +1278,23 @@ struct TextPill: View {
     /// width, so nothing moves) and no second press until it ends.
     var loading = false
     let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
+        // A main button that cannot be used yet goes grey, as the question form's: dimmed, its words were lost.
+        let off = !enabled && background == NT.accent
         let act = { if !loading { action() } }
         Button(action: act) {
             Text(verbatim: title)
                 .font(.system(size: NType.body.size, weight: weight))
-                .foregroundStyle(tint)
+                .foregroundStyle(off ? NB.text3 : tint)
                 .lineLimit(1).fixedSize()
                 .opacity(loading ? 0 : 1)
                 .overlay { if loading { Spinner(size: .mini) } }
                 .padding(.horizontal, NSpace.m)
                 .frame(height: height)
-                .background(background, in: squircle(NB.radiusButton))
-                .accentEdged(squircle(NB.radiusButton), background == NT.accent)
+                .background(off ? NB.control : background, in: squircle(NB.radiusButton))
+                .accentEdged(squircle(NB.radiusButton), background == NT.accent && !off)
                 .contentShape(squircle(NB.radiusButton))
         }
         .buttonStyle(NotchButtonStyle(shape: squircle(NB.radiusButton)))
@@ -1585,7 +1588,7 @@ struct SearchField: View {
     let prompt: String
     @Binding var text: String
     var focused: FocusState<Bool>.Binding
-    var height: CGFloat = 30
+    var height: CGFloat = NControl.regular
     let onTap: () -> Void
     var onSubmit: () -> Void = {}
 

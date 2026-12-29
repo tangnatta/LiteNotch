@@ -1009,6 +1009,9 @@ public final class PanelState: ObservableObject {
     /// elsewhere. Pages let go of the keyboard as they disappear; without
     /// this, ← → from Clipboard or Timer reached Calendar with no keys left.
     private var heldByKeys = false
+    /// The keys came from a mouse click (Settings › Keyboard › On click too),
+    /// not the shortcut or a field: leaving the panel still closes it.
+    private var keysByClick = false
     /// Whether a text view (a field's editor, the note editor) has the keys; tests swap it.
     var fieldHasKeys: () -> Bool = { NSApp.keyWindow?.firstResponder is NSTextView }
     /// The tab bar's pin: the panel stays open when the pointer leaves or
@@ -1308,6 +1311,7 @@ public final class PanelState: ObservableObject {
 
     public func requestKeyboard(_ on: Bool) {
         if on { keptByKeys = false }
+        keysByClick = false
         guard keyboardRequested != on, on || (!keptByKeys && !heldByKeys) else { return }
         keyboardRequested = on
         // One panel holds the keyboard, as one window is key: taking it here
@@ -1413,6 +1417,7 @@ public final class PanelState: ObservableObject {
         guard expanded, !keyboardRequested, view?.settings.keyboard.keysOnClick == true else { return }
         requestKeyboard(true)
         heldByKeys = true
+        keysByClick = true
     }
 
     public func clickedOutside() {
@@ -1450,12 +1455,23 @@ public final class PanelState: ObservableObject {
             }
         } else {
             hoverSuppressed = false
-            guard expanded, !keyboardRequested, !pinned else { return }
+            guard expanded, !holdsOpenByKeys, !pinned else { return }
             schedule(after: NotchPresentation.collapseDelay) { [weak self] in
-                guard let self, !self.pointerInside, !self.keyboardRequested, !self.pinned else { return }
+                guard let self, !self.pointerInside, !self.holdsOpenByKeys, !self.pinned else { return }
+                self.heldByKeys = false
+                self.keysByClick = false
                 self.setExpanded(false)
             }
         }
+    }
+
+    /// The keys keep the panel open when the pointer leaves: after the
+    /// shortcut or while a field has them, but not when they came from a
+    /// click alone (reported Dec 2026: a clicked panel stayed open after
+    /// the pointer left), nor while an approval waits, as before.
+    private var holdsOpenByKeys: Bool {
+        guard keyboardRequested else { return false }
+        return !keysByClick || fieldHasKeys() || view?.agents.pending.isEmpty == false
     }
 
     /// Click on the closed shape (or a toast): opens immediately, whether or
@@ -1466,7 +1482,10 @@ public final class PanelState: ObservableObject {
     /// panel takes the keys as after the shortcut; hover never does.
     public func clickOpen() {
         open()
-        if view?.settings.keyboard.keysOnClick == true { openByKeys() }
+        if view?.settings.keyboard.keysOnClick == true {
+            openByKeys()
+            keysByClick = true
+        }
     }
 
     private func open(landing: Bool) {

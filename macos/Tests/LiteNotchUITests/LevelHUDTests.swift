@@ -240,6 +240,35 @@ final class LevelHUDTests: XCTestCase {
         XCTAssertEqual(levels(bridge).last?["pct"], 100)
     }
 
+    /// Reported: sometimes macOS's own overlay showed instead of the notch.
+    /// The tap ran on the main run loop, so a busy main thread timed it out
+    /// and macOS got the key. The tap's thread must decide alone, with the
+    /// main thread blocked, and the level reach the core afterwards.
+    func testAKeyIsTakenWhileTheMainThreadIsBusy() throws {
+        let (model, bridge, hud, v, b, _) = try make()
+        let done = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var took: [Bool] = []
+        DispatchQueue.global().async {
+            took.append(hud.handle(MediaKeyPress(key: .volumeUp, down: true, isRepeat: false), []))
+            took.append(hud.handle(MediaKeyPress(key: .brightnessDown, down: true, isRepeat: false), []))
+            took.append(hud.handle(MediaKeyPress(key: .volumeUp, down: true, isRepeat: false), [.command]))
+            done.signal()
+        }
+        // The main thread is blocked here, as by a long render.
+        XCTAssertEqual(done.wait(timeout: .now() + 2), .success, "decided without the main thread")
+        XCTAssertEqual(took, [true, true, false], "ours taken, Command left to macOS")
+        XCTAssertEqual(v.state?.level, 0.5625)
+        XCTAssertEqual(b.value, 0.4375)
+        XCTAssertTrue(levels(bridge).isEmpty, "the core hears on the main thread")
+        let sent = expectation(description: "levels")
+        DispatchQueue.main.async { sent.fulfill() }
+        wait(for: [sent], timeout: 2)
+        XCTAssertEqual(levels(bridge).map { $0["kind"] }, ["volume", "brightness"])
+
+        try setOn(false, model)
+        XCTAssertFalse(hud.handle(MediaKeyPress(key: .volumeUp, down: true, isRepeat: false), []), "off: macOS's")
+    }
+
     func testBrightnessKeys() throws {
         let (_, bridge, hud, _, b, _) = try make(brightness: 0)
         XCTAssertTrue(hud.handle(down(.brightnessDown), []), "at 0, still ours")

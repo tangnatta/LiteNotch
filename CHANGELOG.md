@@ -7,6 +7,7 @@ the section in the pull request that bumps the version in `Cargo.toml`.
 ## Unreleased
 
 ### Improved
+- **Lyrics** fade and soften at the top and bottom, as in Apple Music, while the lines around the one being sung stay sharp. Scrolling by hand now holds the lines until you stop for 3 seconds or tap a line, which jumps the song there. The current line is a size larger.
 - **Utilities › Can be cleaned** lists app caches one app at a time, largest
   first, each with its own Move to Trash. An app's cache waits while the app
   runs ("Quit Spotify first"). Apple's own caches and LiteNotch's are never

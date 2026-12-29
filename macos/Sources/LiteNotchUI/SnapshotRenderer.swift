@@ -107,6 +107,15 @@ public enum SnapshotRenderer {
                 ] {
                     try add("\(prefix)lyrics-expanded-music", v, tab: .music, notchless: notchless)
                 }
+                // Theme and material: the edge fade over each (glass draws its Solid fallback here).
+                for theme in [ThemeChoice.dark, .light] {
+                    for material in [MaterialChoice.solid, .glass] {
+                        var t = vm
+                        t.settings.appearance.theme = theme
+                        t.settings.appearance.material = material
+                        try add("lyrics-\(theme.rawValue)-\(material.rawValue)-expanded-music", t, tab: .music)
+                    }
+                }
             }
             if name == "calendar" {
                 try add("calendar-expanded-settings-calendar", vm, tab: .settings, section: .calendar)

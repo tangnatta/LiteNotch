@@ -295,12 +295,79 @@ final class LyricsTests: XCTestCase {
         XCTAssertEqual(other.foregroundColor, grey)
         XCTAssertNotNil(content.animation(forKey: "position"), "one glide of the container")
 
+        var t = 100.0
+        v.now = { t }
         v.offset(by: -200)
         XCTAssertEqual(v.offset, v.target(50) - 200)
         XCTAssertEqual(v.room, SwipeTracker.Room(back: true, forward: true))
         spec.current = 51
         v.configure(spec)
-        XCTAssertEqual(v.offset, v.target(51), "the next line brings it back")
+        XCTAssertEqual(v.offset, v.target(50) - 200, "the next line does not take it back while the user reads")
+        t += LyricsFollow.holdSecs - 0.1
+        v.resumeIfDue()
+        XCTAssertEqual(v.offset, v.target(50) - 200, "still held just before the pause is over")
+        t += 0.2
+        v.resumeIfDue()
+        XCTAssertEqual(v.offset, v.target(51), "a few seconds without scrolling bring it back")
+    }
+
+    /// Asked for (Dec 2026): scrolling holds the lines for a few seconds
+    /// after the last scroll, whatever lines come meanwhile.
+    func testFollowPausesWhileScrollingAndResumes() {
+        var f = LyricsFollow()
+        XCTAssertTrue(f.follows(at: 0))
+        f.scrolled(at: 10)
+        XCTAssertFalse(f.follows(at: 12))
+        f.scrolled(at: 12)
+        XCTAssertFalse(f.follows(at: 14.9), "each scroll starts the pause again")
+        XCTAssertTrue(f.follows(at: 15))
+        f.scrolled(at: 20)
+        f.resume()
+        XCTAssertTrue(f.follows(at: 20), "a tap resumes at once")
+    }
+
+    /// A tap on a line seeks to it and follows again; the edges blur only while following.
+    func testATapSeeksToTheLineAndResumes() throws {
+        let m = try XCTUnwrap(fixture("media").media)
+        let many = (0..<120).map { LyricsView.Line(atMs: $0 * 4000, text: "Line \($0)") }
+        let v = LyricsStackNSView(frame: CGRect(x: 0, y: 0, width: 300, height: 180))
+        let c = CGColor(gray: 1, alpha: 1)
+        var spec = LyricsStackNSView.Spec(
+            lines: many, current: 50, media: m, nowMs: 0, reduced: true, on: c, off: c, fill: c)
+        v.configure(spec)
+        v.layout()
+        let blurs = try XCTUnwrap(v.layer?.sublayers?.dropFirst())
+        XCTAssertEqual(blurs.count, 2)
+        XCTAssertTrue(blurs.allSatisfy { !$0.isHidden && $0.backgroundFilters?.count == 1 })
+        XCTAssertNotNil(v.layer?.mask, "the edges fade")
+        var t = 0.0
+        v.now = { t }
+        v.offset(by: -100)
+        XCTAssertTrue(blurs.allSatisfy(\.isHidden), "sharp while scrolling by hand")
+        let i = try XCTUnwrap(v.line(atFromTop: 90))
+        XCTAssertEqual(v.tops[i] - v.offset <= 90, true)
+        var sought: Int?
+        v.seek = { sought = $0 }
+        let at = v.tops[i] - v.offset + 2
+        let e = try XCTUnwrap(
+            NSEvent.mouseEvent(
+                with: .leftMouseDown, location: CGPoint(x: 10, y: 180 - at), modifierFlags: [], timestamp: 0,
+                windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        v.mouseDown(with: e)
+        XCTAssertEqual(sought, i * 4000)
+        XCTAssertNil(v.hold.lastScroll)
+        spec.current = i
+        v.configure(spec)
+        XCTAssertEqual(v.offset, v.target(i))
+        XCTAssertTrue(blurs.allSatisfy { !$0.isHidden })
+    }
+
+    /// The current line is one type step above the old 15 pt and wraps, never clips.
+    func testTheCurrentLineIsAStepLarger() {
+        XCTAssertEqual(NType.lyric.size, 17)
+        XCTAssertEqual(LyricsStackNSView.font.pointSize, NType.lyric.size)
+        let long = String(repeating: "a long line that has to wrap ", count: 4)
+        XCTAssertGreaterThan(LyricsStackNSView.height(long, width: 200), LyricsStackNSView.height("short", width: 200) * 2)
     }
 
     func testWordStampsFillTheCurrentLayer() throws {

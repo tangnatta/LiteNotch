@@ -547,7 +547,8 @@ enum NType: CaseIterable {
     case heroSmallUnit
     /// Code in an agent's reply (blocks and inline), monospaced at caption size.
     case code
-    /// The line being sung in the lyrics view.
+    /// The line being sung in the lyrics view: heading's step, one above
+    /// `title`, so it stands out from the other lines (asked for, Dec 2026; was 15).
     case lyric
     /// The other lines of the lyrics view.
     case lyricDim
@@ -569,7 +570,7 @@ enum NType: CaseIterable {
         case .heroUnit: return 26
         case .heroSmall: return 36
         case .heroSmallUnit: return 18
-        case .lyric: return 15
+        case .lyric: return 17
         case .lyricDim: return 13
         }
     }

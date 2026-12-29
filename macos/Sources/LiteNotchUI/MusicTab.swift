@@ -1,3 +1,4 @@
+import CoreImage
 import SwiftUI
 
 /// Whatever macOS reports as now playing, with large artwork and controls.
@@ -248,7 +249,7 @@ struct LyricsPage: View {
             let lines = LyricsText.withOutro(LyricsText.withIntro(l.lines), durationMs: media.durationMs)
             TimelineView(ChangeSchedule(timesMs: snapshot ? [] : LyricsText.changeTimes(lines, media: media))) { ctx in
                 SyncedLyrics(
-                    lines: lines, media: media,
+                    lines: lines, media: media, seek: { model.send(.mediaSeek(secs: Double($0) / 1000)) },
                     current: LyricsText.current(lines, posMs: LyricsText.position(media, nowMs: clock.ms(ctx.date))))
             }
         } else if let l, l.state == .plain {
@@ -289,6 +290,7 @@ struct LyricsPage: View {
 struct SyncedLyrics: View {
     let lines: [LyricsView.Line]
     let media: MediaView
+    var seek: (Int) -> Void = { _ in }
     let current: Int?
     @Environment(\.isSnapshot) private var snapshot
     @Environment(\.clock) private var clock
@@ -313,9 +315,14 @@ struct SyncedLyrics: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .clipped()
+            .mask(
+                LinearGradient(
+                    stops: LyricsStackNSView.fadeStops.map { .init(color: .black.opacity($0.alpha), location: $0.at) },
+                    startPoint: .top, endPoint: .bottom))
         } else {
             let dark = scheme == .dark
             LyricsStack(
+                seek: seek,
                 spec: LyricsStackNSView.Spec(
                     lines: lines, current: current, media: media, nowMs: clock.ms(), reduced: motion.on,
                     on: NSColor(NT.text1).resolved(dark: dark), off: NSColor(NT.text3).resolved(dark: dark),
@@ -325,10 +332,25 @@ struct SyncedLyrics: View {
 }
 
 private struct LyricsStack: NSViewRepresentable {
+    let seek: (Int) -> Void
     let spec: LyricsStackNSView.Spec
 
     func makeNSView(context: Context) -> LyricsStackNSView { LyricsStackNSView(frame: .zero) }
-    func updateNSView(_ view: LyricsStackNSView, context: Context) { view.configure(spec) }
+    func updateNSView(_ view: LyricsStackNSView, context: Context) {
+        view.seek = seek
+        view.configure(spec)
+    }
+}
+
+/// The user's own scroll holds the lines where they put them: following the
+/// song resumes `holdSecs` after the last scroll, or at once on a tap.
+/// Before (Dec 2026) the next line took them back while the user read.
+struct LyricsFollow {
+    static let holdSecs: Double = 3
+    private(set) var lastScroll: Double?
+    mutating func scrolled(at t: Double) { lastScroll = t }
+    mutating func resume() { lastScroll = nil }
+    func follows(at t: Double) -> Bool { lastScroll.map { t - $0 >= Self.holdSecs } ?? true }
 }
 
 /// One `CATextLayer` per line near the view (a song has 100+), inside one
@@ -358,8 +380,19 @@ final class LyricsStackNSView: NSView {
     private var spec: Spec?
     /// How far the lines are scrolled; follows the current line until the user scrolls.
     private(set) var offset: CGFloat = 0
-    private var follow = true
+    private(set) var hold = LyricsFollow()
     private var previous: Int?
+    /// The clock the hold is measured on; tests put in their own.
+    var now: () -> Double = { CACurrentMediaTime() }
+    /// Seeks to a tapped line's start, in ms.
+    var seek: (Int) -> Void = { _ in }
+    private var resumeLater: DispatchWorkItem?
+    /// The fade and blur at the top and bottom, as Apple Music's: the outer
+    /// 22 % only, so the current line (30 % down) and most others stay sharp.
+    static let edge: CGFloat = 0.22
+    static let fadeStops: [(at: CGFloat, alpha: CGFloat)] = [(0, 0.15), (edge, 1), (1 - edge, 1), (1, 0.15)]
+    private let fade = CAGradientLayer()
+    private let blurs = [CALayer(), CALayer()]
 
     static let font = WordFillLayer.font
     static let pad = NSpace.xxl
@@ -368,10 +401,24 @@ final class LyricsStackNSView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
+        layerUsesCoreImageFilters = true
         layer?.masksToBounds = true
         content.anchorPoint = .zero
         content.bounds = .zero
         layer?.addSublayer(content)
+        // Static layers: the compositor redoes them only when the lines move.
+        fade.colors = Self.fadeStops.map { CGColor(gray: 0, alpha: $0.alpha) }
+        fade.locations = Self.fadeStops.map { NSNumber(value: Double($0.at)) }
+        layer?.mask = fade
+        for (i, b) in blurs.enumerated() {
+            b.backgroundFilters = CIFilter(name: "CIGaussianBlur", parameters: [kCIInputRadiusKey: 1.2]).map { [$0] }
+            let m = CAGradientLayer()
+            // Strongest at the outer edge, none where the sharp band starts.
+            m.colors = [CGColor(gray: 0, alpha: 1), CGColor(gray: 0, alpha: 0)]
+            if i == 1 { m.startPoint = CGPoint(x: 0.5, y: 1); m.endPoint = CGPoint(x: 0.5, y: 0) }
+            b.mask = m
+            layer?.addSublayer(b)
+        }
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
     }
@@ -387,14 +434,44 @@ final class LyricsStackNSView: NSView {
             width = -1
         }
         let moved = old != nil && old?.current != s.current
-        if moved || old == nil { follow = true }
+        if old == nil { hold.resume() }
         setAccessibilityValue(s.current.map { s.lines[$0].text } ?? "")
         place(animated: moved)
     }
 
     override func layout() {
         super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fade.frame = bounds
+        let h = bounds.height * Self.edge
+        // Layer y runs up: blurs[0] at the top, blurs[1] at the bottom.
+        blurs[0].frame = CGRect(x: 0, y: bounds.height - h, width: bounds.width, height: h)
+        blurs[1].frame = CGRect(x: 0, y: 0, width: bounds.width, height: h)
+        blurs.forEach { $0.mask?.frame = $0.bounds }
+        CATransaction.commit()
         place(animated: false)
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// A tap on a line seeks there and follows the song again.
+    override func mouseDown(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        if let i = line(atFromTop: bounds.height - p.y), let s = spec, let at = s.lines[i].atMs { seek(at) }
+        resume(animated: true)
+    }
+
+    /// The line under a point `y` from the view's top, gap below it included.
+    func line(atFromTop y: CGFloat) -> Int? {
+        let at = y + offset
+        return tops.indices.first { tops[$0] <= at && at < tops[$0] + heights[$0] + Self.gap }
+    }
+
+    private func resume(animated: Bool) {
+        resumeLater?.cancel()
+        hold.resume()
+        place(animated: animated)
     }
 
     var maxOffset: CGFloat {
@@ -417,12 +494,22 @@ final class LyricsStackNSView: NSView {
         offset(by: -(event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * 10))
     }
 
-    /// The user's scroll: held until the next line.
+    /// The user's scroll: held until `LyricsFollow.holdSecs` pass without one.
     func offset(by d: CGFloat) {
         guard maxOffset > 0 else { return }
-        follow = false
+        hold.scrolled(at: now())
         offset = min(max(offset + d, 0), maxOffset)
         place(animated: false)
+        resumeLater?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.resumeIfDue() }
+        resumeLater = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + LyricsFollow.holdSecs, execute: w)
+    }
+
+    /// Back to the current line once the hold is over (one wake-up per scroll pause).
+    func resumeIfDue() {
+        guard hold.lastScroll != nil, hold.follows(at: now()) else { return }
+        resume(animated: true)
     }
 
     private func measure(_ s: Spec) {
@@ -454,7 +541,10 @@ final class LyricsStackNSView: NSView {
             measure(s)
         }
         let before = offset
-        if follow { offset = target(s.current) }
+        let follows = hold.follows(at: now())
+        if follows { offset = target(s.current) }
+        // While the user reads by hand every line is sharp: no edge blur.
+        blurs.forEach { $0.isHidden = !follows }
         // The lines near what is seen before and after the move, and no more.
         let lo = min(before, offset) - bounds.height, hi = max(before, offset) + 2 * bounds.height
         let near = Set(tops.indices.filter { tops[$0] + heights[$0] > lo && tops[$0] < hi })

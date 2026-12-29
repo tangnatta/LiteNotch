@@ -855,6 +855,8 @@ private struct HomeRow<Lines: View, Trailing: View>: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .rowHover()
+            // The fill ends with the tile, not against the one beside it.
+            .padding(.horizontal, NSpace.s)
         } else {
             tileBody
         }

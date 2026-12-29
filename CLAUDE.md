@@ -534,6 +534,16 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   no built-in display or symbol, a failed write, Option alone (opens Sound
   or Displays settings), Command or Control held, the setting off. When the
   system disables the tap (timeout, user input) it is turned on again.
+  The tap runs on a thread of its own (`SessionKeyTap`), and `handle`
+  applies the change there and only posts the `level` command to the main
+  thread. Reported Dec 2026: sometimes macOS's overlay showed at its usual
+  place and the notch nothing. The tap was on the main run loop, so while
+  the main thread was busy (SwiftUI drawing, the peek resizing the panel,
+  a synchronous script) the system timed it out and passed that key to
+  macOS; re-enabling only helped the next one. Regression test
+  `testAKeyIsTakenWhileTheMainThreadIsBusy` (the real tap needs
+  Accessibility, so only the handler off the main thread is tested). Not
+  yet checked by pressing keys in the running app.
   The shell sends `level {kind, pct, muted}` (shell-only: the socket has no
   such request, tested); the core shows `PeekKind::Level`
   (`ActivityKind::Nudge`, title Volume / Muted / Brightness, value `48%`)
@@ -635,6 +645,14 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Window tests on CI: a window that cannot become key skips locally and
   fails on CI, but occlusion only skips locally; GitHub's runner reports
   the Calendar test window not visible and scrolls it anyway.
+  A window test that leaves a tab must put the pointer over the panel
+  (`hoverChanged(true)`): `SidebarKeyTests.testTabReachesSidebarsAndCards`
+  failed on CI on most pull requests (Dec 2026, "wellness: Tab reached no
+  control") because Tab's first stop in Settings is the search field, which
+  let go of the keyboard when the test moved to Wellness, and hover-close
+  shut the panel 0.4 s later (`collapseDelay`), as long as the test spun;
+  CI's slower runner usually lost that race. Not macOS's Keyboard
+  navigation setting: the runner reports it off, as here.
   **Lost on Calendar** (reported Dec 2026): two causes, both fixed. Pages
   let go of the keyboard in `onDisappear` (Clipboard, Timer's meeting,
   Notes, the Calendar form), so ← → walking from them reached Calendar
@@ -1664,6 +1682,19 @@ what was Settings › Day, first in the section: two sections overlapped,
   weight (`MixerTests.testSidebarTitlesFit`): "Large downloads" was cut to
   "Large downloa…", now "Downloads".
   **Volume mixer** (`Mixer.swift`, `VolumeMixer`, Dec 2026): the output's
+  **Freeze, reported Dec 2026** ("a music peek showing and I press the
+  volume key"): a `sample` of the user's app (0.3.0-beta, 1af3d8a,
+  symbolicated with an unstripped build of that commit) showed the main
+  thread 100 % busy for the whole sample, every frame inside a Core Audio
+  listener block (`watchObjects`' output volume/mute listener) →
+  `VolumeMixer.read()` → `processes()` (a mach call per process object)
+  and `NSRunningApplication` lookups. Core Audio queues one block on main
+  per change, a held key sends dozens, each ran a full read, and the queue
+  outgrew the thread. `CoreAudioMixer.watch` now goes through `Coalesced`:
+  any number of changes in one turn of the main queue give one read after
+  them (`CoalescedTests`). The listeners are held whenever any app has a
+  saved level or mute, so this hit with the mixer page closed. Not yet
+  checked by pressing keys in the running app.
   volume (`kAudioHardwareServiceDeviceProperty_VirtualMainVolume`, a
   slider, clamped 0–1; none for a device without one) and mute (a device
   with no mute control shows its real state, unmuted, and the button is

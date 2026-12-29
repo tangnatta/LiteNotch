@@ -7,6 +7,27 @@ import XCTest
 @testable import LiteNotchUI
 
 /// Records every tap made and removed; never touches real audio.
+/// Reported: the notch froze after volume keys. Every Core Audio listener
+/// block ran a full mixer read; a burst queued more reads than the main
+/// thread could finish. A burst in one turn must give one read.
+final class CoalescedTests: XCTestCase {
+    func testABurstOfChangesGivesOneCallAfterIt() {
+        var calls = 0
+        let c = Coalesced { calls += 1 }
+        for _ in 0..<50 { c.poke() }
+        XCTAssertEqual(calls, 0, "never inside the burst")
+        let drained = expectation(description: "main queue")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 2)
+        XCTAssertEqual(calls, 1)
+        c.poke()
+        let again = expectation(description: "again")
+        DispatchQueue.main.async { again.fulfill() }
+        wait(for: [again], timeout: 2)
+        XCTAssertEqual(calls, 2, "a later change is still heard")
+    }
+}
+
 final class FakeMixer: MixerSystem {
     var procs: [AudioProcess] = []
     var ids: [pid_t: AppIdentity] = [:]

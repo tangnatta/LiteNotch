@@ -337,7 +337,13 @@ final class LyricsTests: XCTestCase {
         v.configure(spec)
         v.layout()
         let blurs = try XCTUnwrap(v.layer?.sublayers?.dropFirst())
-        XCTAssertEqual(blurs.count, 2)
+        XCTAssertEqual(blurs.count, 1)
+        // The blur and the fade are one band: same frame, same stops.
+        let blurMask = try XCTUnwrap(blurs.first?.mask as? CAGradientLayer)
+        let fade = try XCTUnwrap(v.layer?.mask as? CAGradientLayer)
+        XCTAssertEqual(blurMask.frame, fade.frame)
+        XCTAssertEqual(blurMask.locations, fade.locations)
+        XCTAssertEqual(blurs.first?.frame, v.bounds)
         XCTAssertTrue(blurs.allSatisfy { !$0.isHidden && $0.backgroundFilters?.count == 1 })
         XCTAssertNotNil(v.layer?.mask, "the edges fade")
         var t = 0.0

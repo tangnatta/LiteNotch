@@ -392,7 +392,7 @@ final class LyricsStackNSView: NSView {
     static let edge: CGFloat = 0.22
     static let fadeStops: [(at: CGFloat, alpha: CGFloat)] = [(0, 0.15), (edge, 1), (1 - edge, 1), (1, 0.15)]
     private let fade = CAGradientLayer()
-    private let blurs = [CALayer(), CALayer()]
+    private let blur = CALayer()
 
     static let font = WordFillLayer.font
     static let pad = NSpace.xxl
@@ -410,15 +410,14 @@ final class LyricsStackNSView: NSView {
         fade.colors = Self.fadeStops.map { CGColor(gray: 0, alpha: $0.alpha) }
         fade.locations = Self.fadeStops.map { NSNumber(value: Double($0.at)) }
         layer?.mask = fade
-        for (i, b) in blurs.enumerated() {
-            b.backgroundFilters = CIFilter(name: "CIGaussianBlur", parameters: [kCIInputRadiusKey: 1.2]).map { [$0] }
-            let m = CAGradientLayer()
-            // Strongest at the outer edge, none where the sharp band starts.
-            m.colors = [CGColor(gray: 0, alpha: 1), CGColor(gray: 0, alpha: 0)]
-            if i == 1 { m.startPoint = CGPoint(x: 0.5, y: 1); m.endPoint = CGPoint(x: 0.5, y: 0) }
-            b.mask = m
-            layer?.addSublayer(b)
-        }
+        // One band for both: the blur's mask is the fade's own stops turned
+        // over, in the same frame, so a line blurs exactly where it fades.
+        blur.backgroundFilters = CIFilter(name: "CIGaussianBlur", parameters: [kCIInputRadiusKey: 1.2]).map { [$0] }
+        let m = CAGradientLayer()
+        m.colors = Self.fadeStops.map { CGColor(gray: 0, alpha: (1 - $0.alpha) / (1 - Self.fadeStops[0].alpha)) }
+        m.locations = fade.locations
+        blur.mask = m
+        layer?.addSublayer(blur)
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
     }
@@ -444,11 +443,8 @@ final class LyricsStackNSView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         fade.frame = bounds
-        let h = bounds.height * Self.edge
-        // Layer y runs up: blurs[0] at the top, blurs[1] at the bottom.
-        blurs[0].frame = CGRect(x: 0, y: bounds.height - h, width: bounds.width, height: h)
-        blurs[1].frame = CGRect(x: 0, y: 0, width: bounds.width, height: h)
-        blurs.forEach { $0.mask?.frame = $0.bounds }
+        blur.frame = bounds
+        blur.mask?.frame = bounds
         CATransaction.commit()
         place(animated: false)
     }
@@ -544,7 +540,7 @@ final class LyricsStackNSView: NSView {
         let follows = hold.follows(at: now())
         if follows { offset = target(s.current) }
         // While the user reads by hand every line is sharp: no edge blur.
-        blurs.forEach { $0.isHidden = !follows }
+        blur.isHidden = !follows
         // The lines near what is seen before and after the move, and no more.
         let lo = min(before, offset) - bounds.height, hi = max(before, offset) + 2 * bounds.height
         let near = Set(tops.indices.filter { tops[$0] + heights[$0] > lo && tops[$0] < hi })

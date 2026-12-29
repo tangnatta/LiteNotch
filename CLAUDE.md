@@ -1307,8 +1307,11 @@ what was Settings › Day, first in the section: two sections overlapped,
   the sub-page swipe whether they can still scroll. **Edges** (asked for,
   Dec 2026, as Apple Music's but clearer): the outer 22 % top and bottom
   (`LyricsStackNSView.edge`) fade to 15 % (a `CAGradientLayer` mask) and
-  blur slightly (two layers with a 1.2 pt `CIGaussianBlur` in
-  `backgroundFilters`, each under a gradient mask, `layerUsesCoreImageFilters`);
+  blur slightly (one layer with a 1.2 pt `CIGaussianBlur` in
+  `backgroundFilters`, `layerUsesCoreImageFilters`), the blur's mask the
+  fade's own stops turned over, in the view's own frame, so a line blurs
+  exactly where it fades (two edge layers sized apart looked off, the user
+  said);
   the current line (30 % down) and the band around it stay sharp, and the
   blur is off while the user holds the lines. All static: the window
   server redoes them only while the lines glide. Snapshots draw the fade,

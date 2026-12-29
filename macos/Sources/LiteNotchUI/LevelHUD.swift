@@ -174,13 +174,19 @@ public protocol MediaKeySource: AnyObject {
 @MainActor
 public final class LevelHUD {
     private weak var model: AppModel?
-    private let volume: VolumeControl
-    private let brightness: BrightnessControl
+    // Used from the tap's own thread too (`handle`); CoreAudio and
+    // DisplayServices may be called from any thread.
+    nonisolated(unsafe) private let volume: VolumeControl
+    nonisolated(unsafe) private let brightness: BrightnessControl
+    private let on = LockedFlag()
     private let keys: MediaKeySource
     private let isTrusted: () -> Bool
     private let promptForTrust: () -> Void
     private var cancellables: Set<AnyCancellable> = []
-    private(set) var wanted = false
+    var wanted: Bool {
+        get { on.value }
+        set { on.value = newValue }
+    }
     private(set) var tapping = false
     private var watching = false
     private var prompted = false
@@ -262,16 +268,15 @@ public final class LevelHUD {
         }
         setNeeded(false)
         if !tapping {
-            tapping = keys.start { [weak self] press, flags in
-                MainActor.assumeIsolated { self?.handle(press, flags) ?? false }
-            }
+            tapping = keys.start { [weak self] press, flags in self?.handle(press, flags) ?? false }
         }
     }
 
     /// What to do with a key: true when it was applied here and macOS must
     /// not see it. Anything that cannot be done here is left to macOS.
-    func handle(_ press: MediaKeyPress, _ flags: NSEvent.ModifierFlags) -> Bool {
-        guard wanted else { return false }
+    /// Runs on the tap's thread, never waiting for the main one.
+    nonisolated func handle(_ press: MediaKeyPress, _ flags: NSEvent.ModifierFlags) -> Bool {
+        guard on.value else { return false }
         let mods = flags.intersection([.shift, .option, .command, .control])
         // Option alone opens the Sound or Displays settings; Command and
         // Control mean something to other apps.
@@ -283,14 +288,14 @@ public final class LevelHUD {
             if press.key == .mute && press.isRepeat { return true }
             let next = LevelStep.apply(press.key, to: now, fine: fine)
             guard next == now || volume.write(next) else { return false }
-            send(.level(kind: "volume", pct: LevelStep.percent(next.level), muted: next.muted))
+            post(.level(kind: "volume", pct: LevelStep.percent(next.level), muted: next.muted))
             return true
         }
         guard let now = brightness.read() else { return false }
         guard press.down else { return true }
         let next = LevelStep.step(now, up: press.key.isUp, fine: fine)
         guard next == now || brightness.write(next) else { return false }
-        send(.level(kind: "brightness", pct: LevelStep.percent(next), muted: false))
+        post(.level(kind: "brightness", pct: LevelStep.percent(next), muted: false))
         return true
     }
 
@@ -302,17 +307,42 @@ public final class LevelHUD {
 
     private func send(_ c: ShellCommand) { model?.send(c) }
 
+    nonisolated private func post(_ c: ShellCommand) {
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { send(c) }
+        } else {
+            DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.send(c) } }
+        }
+    }
+
     private func setNeeded(_ v: Bool) {
         if model?.levelHudNeedsAccess != v { model?.levelHudNeedsAccess = v }
     }
 }
 
-/// A session event tap on the special keys only (`NX_SYSDEFINED`), on the
-/// main run loop. Needs Accessibility; without it `start` returns false.
-public final class SessionKeyTap: MediaKeySource {
+final class LockedFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var flag = false
+    var value: Bool {
+        get { lock.withLock { flag } }
+        set { lock.withLock { flag = newValue } }
+    }
+}
+
+/// A session event tap on the special keys only (`NX_SYSDEFINED`), on a
+/// thread of its own. Needs Accessibility; without it `start` returns false.
+/// Not on the main run loop: whenever the main thread was busy (SwiftUI
+/// drawing the peek, a resize) the system timed the tap out and gave that
+/// key to macOS, whose own overlay then showed instead of the notch.
+public final class SessionKeyTap: MediaKeySource, @unchecked Sendable {
+    private let lock = NSLock()
     private var tap: CFMachPort?
-    private var source: CFRunLoopSource?
-    var handle: ((MediaKeyPress, NSEvent.ModifierFlags) -> Bool)?
+    private var loop: CFRunLoop?
+    private var _handle: ((MediaKeyPress, NSEvent.ModifierFlags) -> Bool)?
+    var handle: ((MediaKeyPress, NSEvent.ModifierFlags) -> Bool)? {
+        get { lock.withLock { _handle } }
+        set { lock.withLock { _handle = newValue } }
+    }
 
     public init() {}
 
@@ -329,30 +359,48 @@ public final class SessionKeyTap: MediaKeySource {
                     return me.event(type, event)
                 },
                 userInfo: Unmanaged.passUnretained(self).toOpaque())
-        else { return false }
+        else {
+            self.handle = nil
+            return false
+        }
         let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        let ready = DispatchSemaphore(value: 0)
+        let thread = Thread { [self] in
+            let rl = CFRunLoopGetCurrent()
+            CFRunLoopAddSource(rl, source, .commonModes)
+            lock.withLock { loop = rl }
+            ready.signal()
+            CFRunLoopRun()  // returns once `stop` invalidates the tap and stops it
+        }
+        thread.name = "LiteNotch media keys"
+        thread.qualityOfService = .userInteractive
+        thread.start()
+        ready.wait()
         CGEvent.tapEnable(tap: tap, enable: true)
-        self.tap = tap
-        self.source = source
+        lock.withLock { self.tap = tap }
         return true
     }
 
     public func stop() {
+        let (tap, loop) = lock.withLock { () -> (CFMachPort?, CFRunLoop?) in
+            defer {
+                self.tap = nil
+                self.loop = nil
+                _handle = nil
+            }
+            return (self.tap, self.loop)
+        }
         if let tap {
             CGEvent.tapEnable(tap: tap, enable: false)
             CFMachPortInvalidate(tap)
         }
-        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
-        tap = nil
-        source = nil
-        handle = nil
+        if let loop { CFRunLoopStop(loop) }
     }
 
     func event(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
         let pass = Unmanaged.passUnretained(event)
         if MediaKeys.reenables(type) {
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            if let tap = lock.withLock({ self.tap }) { CGEvent.tapEnable(tap: tap, enable: true) }
             return pass
         }
         guard type.rawValue == MediaKeys.sysDefined, let ns = NSEvent(cgEvent: event),

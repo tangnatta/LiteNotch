@@ -534,6 +534,16 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   no built-in display or symbol, a failed write, Option alone (opens Sound
   or Displays settings), Command or Control held, the setting off. When the
   system disables the tap (timeout, user input) it is turned on again.
+  The tap runs on a thread of its own (`SessionKeyTap`), and `handle`
+  applies the change there and only posts the `level` command to the main
+  thread. Reported Dec 2026: sometimes macOS's overlay showed at its usual
+  place and the notch nothing. The tap was on the main run loop, so while
+  the main thread was busy (SwiftUI drawing, the peek resizing the panel,
+  a synchronous script) the system timed it out and passed that key to
+  macOS; re-enabling only helped the next one. Regression test
+  `testAKeyIsTakenWhileTheMainThreadIsBusy` (the real tap needs
+  Accessibility, so only the handler off the main thread is tested). Not
+  yet checked by pressing keys in the running app.
   The shell sends `level {kind, pct, muted}` (shell-only: the socket has no
   such request, tested); the core shows `PeekKind::Level`
   (`ActivityKind::Nudge`, title Volume / Muted / Brightness, value `48%`)

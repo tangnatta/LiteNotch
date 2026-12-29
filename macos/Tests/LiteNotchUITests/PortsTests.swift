@@ -111,7 +111,7 @@ final class PortsTests: XCTestCase {
         XCTAssertEqual(p.summary(.updates).0, "3")
         XCTAssertEqual(p.summary(.updates).1, "macOS Tahoe 26.3")
         XCTAssertEqual(p.summary(.builds).1, "in 2 folders")
-        XCTAssertEqual(p.summary(.clean).1, "in 5 places")
+        XCTAssertEqual(p.summary(.clean).1, "in 11 places", "four spots and seven apps")
         XCTAssertEqual(p.summary(.downloads).0, "2")
         XCTAssertTrue(p.summary(.disk).1.hasPrefix("free of"))
         XCTAssertEqual(MacText.bytes(9_000_000_000_000_000_000).isEmpty, false, "huge sizes still format")

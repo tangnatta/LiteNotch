@@ -18,6 +18,13 @@ what it makes wrong rather than adding beside it, and say what was and was
 not checked in the running app. A reviewer should ask for it when it is
 missing. CONTRIBUTING.md points contributors here.
 
+## Decision records and topic guides
+
+Architecture decision records live in `docs/adr/` (index in
+`docs/adr/README.md`), topic guides for contributors in `docs/knowledge/`. A
+new decision gets an ADR in the same pull request, alongside its note here;
+one that replaces an earlier decision marks the old ADR superseded.
+
 ## Commands
 
 Rust is installed through Homebrew's keg-only `rustup`, so it is not on PATH
@@ -535,6 +542,16 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   no built-in display or symbol, a failed write, Option alone (opens Sound
   or Displays settings), Command or Control held, the setting off. When the
   system disables the tap (timeout, user input) it is turned on again.
+  The tap runs on a thread of its own (`SessionKeyTap`), and `handle`
+  applies the change there and only posts the `level` command to the main
+  thread. Reported Dec 2026: sometimes macOS's overlay showed at its usual
+  place and the notch nothing. The tap was on the main run loop, so while
+  the main thread was busy (SwiftUI drawing, the peek resizing the panel,
+  a synchronous script) the system timed it out and passed that key to
+  macOS; re-enabling only helped the next one. Regression test
+  `testAKeyIsTakenWhileTheMainThreadIsBusy` (the real tap needs
+  Accessibility, so only the handler off the main thread is tested). Not
+  yet checked by pressing keys in the running app.
   The shell sends `level {kind, pct, muted}` (shell-only: the socket has no
   such request, tested); the core shows `PeekKind::Level`
   (`ActivityKind::Nudge`, title Volume / Muted / Brightness, value `48%`)
@@ -620,6 +637,14 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   usually opens the panel before the click lands, so the click reached an
   open panel and the keys never came). Hover alone never takes them, so
   the app in front keeps its typing.
+  Keys taken by a click do not hold the panel open (`keysByClick`,
+  `holdsOpenByKeys`; reported Dec 2026: a clicked panel stayed open after
+  the pointer left, until a click elsewhere): leaving closes it after the
+  usual delay and gives the keys back. They hold it open only after the
+  shortcut, while a text view is first responder (`fieldHasKeys`: search,
+  the note editor, a question's typing box, the key recorder), or while
+  an approval waits; the pin, drags and popovers keep their own rules.
+  `PanelKeyTests`; not yet tried in the running app.
   One panel holds the keys at a time (`requestKeyboard(true)` drops them
   in every other panel, as one window is key): with several displays a
   letter typed into one panel's search left another holding them too
@@ -628,6 +653,14 @@ scripts/         build-app.sh, bench.sh, coverage.sh
   Window tests on CI: a window that cannot become key skips locally and
   fails on CI, but occlusion only skips locally; GitHub's runner reports
   the Calendar test window not visible and scrolls it anyway.
+  A window test that leaves a tab must put the pointer over the panel
+  (`hoverChanged(true)`): `SidebarKeyTests.testTabReachesSidebarsAndCards`
+  failed on CI on most pull requests (Dec 2026, "wellness: Tab reached no
+  control") because Tab's first stop in Settings is the search field, which
+  let go of the keyboard when the test moved to Wellness, and hover-close
+  shut the panel 0.4 s later (`collapseDelay`), as long as the test spun;
+  CI's slower runner usually lost that race. Not macOS's Keyboard
+  navigation setting: the runner reports it off, as here.
   **Lost on Calendar** (reported Dec 2026): two causes, both fixed. Pages
   let go of the keyboard in `onDisappear` (Clipboard, Timer's meeting,
   Notes, the Calendar form), so ← → walking from them reached Calendar
@@ -1682,6 +1715,19 @@ what was Settings › Day, first in the section: two sections overlapped,
   weight (`MixerTests.testSidebarTitlesFit`): "Large downloads" was cut to
   "Large downloa…", now "Downloads".
   **Volume mixer** (`Mixer.swift`, `VolumeMixer`, Dec 2026): the output's
+  **Freeze, reported Dec 2026** ("a music peek showing and I press the
+  volume key"): a `sample` of the user's app (0.3.0-beta, 1af3d8a,
+  symbolicated with an unstripped build of that commit) showed the main
+  thread 100 % busy for the whole sample, every frame inside a Core Audio
+  listener block (`watchObjects`' output volume/mute listener) →
+  `VolumeMixer.read()` → `processes()` (a mach call per process object)
+  and `NSRunningApplication` lookups. Core Audio queues one block on main
+  per change, a held key sends dozens, each ran a full read, and the queue
+  outgrew the thread. `CoreAudioMixer.watch` now goes through `Coalesced`:
+  any number of changes in one turn of the main queue give one read after
+  them (`CoalescedTests`). The listeners are held whenever any app has a
+  saved level or mute, so this hit with the mixer page closed. Not yet
+  checked by pressing keys in the running app.
   volume (`kAudioHardwareServiceDeviceProperty_VirtualMainVolume`, a
   slider, clamped 0–1; none for a device without one) and mute (a device
   with no mute control shows its real state, unmuted, and the button is
@@ -1925,9 +1971,24 @@ what was Settings › Day, first in the section: two sections overlapped,
   Refresh button (hidden while reading) or Try again after a failure;
   `parseUpdates` matches `softwareupdate`'s English lines, which are fixed
   C strings in the binary and not in its localisation tables), what
-  can be cleaned (`CacheSpot.all`: app caches, Xcode build data, Simulator
-  caches, iOS device support, npm, Cargo and Gradle downloads; `~/Library/Caches` already holds pip's, Homebrew's
-  and Yarn's, so they are not listed apart) with the Trash opened in Finder,
+  can be cleaned (`CacheSpot.all`: Xcode build data, Simulator
+  caches, iOS device support, npm, Cargo and Gradle downloads; and
+  `~/Library/Caches` one row per app, `AppCache` (Dec 2026, asked for so one
+  app's cache can go alone): each folder one level inside it, a bundle-id name
+  shown as the app LaunchServices finds for it (`MacProbe.appName`), a plain
+  folder with exactly that app's name joining it (`Spotify` beside
+  `com.spotify.client`; `Google/Chrome` is not guessed), anything else under its
+  own name (`MacText.visible`); largest first, 30 rows of 1 MB or more, the
+  rest summed in "N smaller" (`MacText.shownCaches`). Never listed or moved
+  (`MacText.isCleanableCache`): `com.apple.*` and a few Apple services'
+  folders (CloudKit, GeoServices, FamilyCircle, Metadata, PassKit, SiriTTS,
+  com.crashreporter), since macOS keeps state there that is slow or risky to
+  rebuild; LiteNotch's own (`dev.litenotch.app`); hidden names; links and
+  loose files. An app's row waits while that app runs ("Quit Spotify first").
+  Its Move to Trash moves the app's folders, never Caches itself, only names
+  the scan found, checked again at the click. App icons are not shown (an
+  icon read per row in `body` would need a cache); pip's, Homebrew's
+  and Yarn's caches are rows there too, so they are not listed apart) with the Trash opened in Finder,
   and the five largest files over 100 MB in Downloads (Show in Finder; bidi and invisible
   characters in a name show as U+FFFD, `MacText.name`).
   The walks (`SystemMacProbe.size`, `bigFiles`, `buildFolders`) drain an

@@ -406,4 +406,75 @@ final class PanelKeyTests: XCTestCase {
             XCTAssertEqual(p.keyboardRequested, on, "a click in the open panel, keys on click \(on)")
         }
     }
+
+    /// Reported Dec 2026: with "On click too", a panel the mouse clicked
+    /// stayed open after the pointer left. Keys from a click close on leave;
+    /// the shortcut, a field with the keys, the pin and an approval stay.
+    private func leaves(_ p: PanelState) async throws -> Bool {
+        p.hoverChanged(true)
+        p.hoverChanged(false)
+        try await Task.sleep(for: .seconds(NotchPresentation.collapseDelay + 0.2))
+        return !p.expanded
+    }
+
+    private func clickPanel(_ fixture: String = "idle") throws -> (AppModel, PanelState) {
+        let (model, p) = try openPanel(fixture)
+        var vm = try XCTUnwrap(model.view)
+        vm.settings.keyboard.keysOnClick = true
+        model.apply(vm)
+        p.close()
+        p.fieldHasKeys = { false }
+        return (model, p)
+    }
+
+    func testKeysFromAClickLetTheLeavingPointerClose() async throws {
+        let (model, p) = try clickPanel()
+        p.clickOpen()
+        XCTAssertTrue(p.keyboardRequested)
+        let closed = try await leaves(p)
+        XCTAssertTrue(closed, "click-opened")
+        XCTAssertFalse(p.keyboardRequested, "the keys go back")
+        p.open()
+        p.clickedInside()
+        XCTAssertTrue(p.keyboardRequested)
+        let closed2 = try await leaves(p)
+        XCTAssertTrue(closed2, "hover-opened, clicked inside")
+        _ = model
+    }
+
+    func testReenteringBeforeTheDelayKeepsAClickedPanel() async throws {
+        let (model, p) = try clickPanel()
+        p.clickOpen()
+        p.hoverChanged(true)
+        p.hoverChanged(false)
+        p.hoverChanged(true)
+        try await Task.sleep(for: .seconds(NotchPresentation.collapseDelay + 0.2))
+        XCTAssertTrue(p.expanded)
+        XCTAssertTrue(p.keyboardRequested)
+        _ = model
+    }
+
+    func testTheShortcutAFieldThePinAndAnApprovalStayOpenOnLeave() async throws {
+        var (model, p) = try clickPanel()
+        p.openByKeys()
+        var closed = try await leaves(p)
+        XCTAssertFalse(closed, "shortcut-opened")
+        p.close()
+        p.clickOpen()
+        p.requestKeyboard(true)  // the search field took focus after the click
+        p.fieldHasKeys = { true }
+        closed = try await leaves(p)
+        XCTAssertFalse(closed, "a field has the keys")
+        p.close()
+        p.fieldHasKeys = { false }
+        p.clickOpen()
+        p.togglePin()
+        closed = try await leaves(p)
+        XCTAssertFalse(closed, "pinned")
+        (model, p) = try clickPanel("approval")
+        p.clickOpen()
+        closed = try await leaves(p)
+        XCTAssertFalse(closed, "an approval waits")
+        _ = model
+    }
 }

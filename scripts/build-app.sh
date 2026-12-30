@@ -64,7 +64,14 @@ echo "==> Shell ($SWIFT_CONFIG)"
 # Swift 6.4) records the deployment target there instead of the SDK, so
 # macOS 26+ treated the app as one built for macOS 14. State both.
 MIN_OS=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' macos/Info.plist)
-SDK_VERSION=$(xcrun --show-sdk-version)
+# Ask for the macOS SDK by name: a bare `xcrun` can resolve to the Command
+# Line Tools' SDK path even with Xcode selected, which Xcode's tools then
+# cannot find ("SDK ... cannot be located"). An SDKROOT set on purpose wins.
+if [ -z "${SDKROOT:-}" ]; then
+    SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
+    export SDKROOT
+fi
+SDK_VERSION=$(xcrun --sdk macosx --show-sdk-version)
 SDK_FLAGS="-Xlinker -platform_version -Xlinker macos -Xlinker $MIN_OS -Xlinker $SDK_VERSION"
 # shellcheck disable=SC2086
 LITENOTCH_RUST_LIB="$ROOT/target/$PROFILE" \

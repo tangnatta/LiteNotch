@@ -56,12 +56,12 @@ struct WellnessTab: View {
                 GoldenSplit(big: .first) {
                     if p.wide.count > 2 || p.small != nil {
                         GoldenSplit(big: .first) {
-                            if p.wide.count > 2 { low(p.wide[2], bins) }
+                            if p.wide.count > 2 { wide(p.wide[2], bins) }
                             if let s = p.small { small(s) }
                         }
                     }
                     if p.wide.count > 3 {
-                        low(p.wide[3], bins)
+                        wide(p.wide[3], bins)
                     } else if !p.rest.isEmpty {
                         rest(p.rest)
                     } else if p.wide.count == 3, p.small == nil {
@@ -101,25 +101,32 @@ struct WellnessTab: View {
 
     private func open(_ t: WellnessTopic) { model.showWellness(numbers: true, topic: t) }
 
-    /// A topic's card: a button to its numbers.
-    private func card<V: View>(_ i: WellnessPages.Item, inset: EdgeInsets, @ViewBuilder _ content: () -> V) -> some View {
+    /// A topic's card: a button to its numbers. `back` runs to the card's edges, behind the text.
+    private func card<V: View, B: View>(
+        _ i: WellnessPages.Item, inset: EdgeInsets, @ViewBuilder back: () -> B, @ViewBuilder _ content: () -> V
+    ) -> some View {
         Button {
             open(i.fact.topic)
         } label: {
-            content().padding(inset).wellnessCard()
+            ZStack {
+                back()
+                content().padding(inset)
+            }
+            .wellnessCard()
         }
         .buttonStyle(CardPress())
         .keyFocus(squircle(NB.radiusTile)) { open(i.fact.topic) }
         .help(i.say.line)
     }
 
-    /// Title, bars, numbers: each in a row of its own, so no text is on a bar.
+    /// The bars fill the card under its title, down to the bottom edge, and the
+    /// numbers stand on them.
     private func wide(_ i: WellnessPages.Item, _ bins: [WanderDay.Bin]) -> some View {
         let f = i.fact
-        return card(i, inset: NPanel.insightInset) {
-            VStack(alignment: .leading, spacing: NSpace.xxs) {
+        return card(i, inset: NPanel.insightInset, back: { chart(f, bins).padding(.top, NPanel.insightTitle) }) {
+            VStack(alignment: .leading, spacing: 0) {
                 heading(i)
-                chart(f, bins)
+                Spacer(minLength: 0)
                 HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
                     // What does not fit is left out whole: today's number is never cut.
                     ViewThatFits(in: .horizontal) {
@@ -131,21 +138,6 @@ struct WellnessTab: View {
                     today(f)
                 }
                 .nfont(.caption).foregroundStyle(NT.text2)
-            }
-        }
-    }
-
-    /// A wide card in the low row: the bars beside the number, not above it.
-    private func low(_ i: WellnessPages.Item, _ bins: [WanderDay.Bin]) -> some View {
-        let f = i.fact
-        return card(i, inset: NPanel.insightInset) {
-            VStack(alignment: .leading, spacing: NSpace.xxs) {
-                heading(i)
-                HStack(alignment: .bottom, spacing: NSpace.m) {
-                    chart(f, bins)
-                    HStack(alignment: .firstTextBaseline, spacing: NSpace.xs) { today(f) }
-                        .nfont(.caption).foregroundStyle(NT.text2)
-                }
             }
         }
     }
@@ -192,7 +184,9 @@ struct WellnessTab: View {
     /// A count and its usual; what to make of it is in the tooltip and one click down.
     private func small(_ i: WellnessPages.Item) -> some View {
         let f = i.fact
-        return card(i, inset: EdgeInsets(top: NSpace.l, leading: NSpace.l, bottom: NSpace.l, trailing: NSpace.l)) {
+        return card(
+            i, inset: EdgeInsets(top: NSpace.l, leading: NSpace.l, bottom: NSpace.l, trailing: NSpace.l), back: { EmptyView() }
+        ) {
             VStack(alignment: .leading, spacing: NSpace.xxs) {
                 TopicTitle(topic: f.topic)
                 Spacer(minLength: 0)

@@ -61,7 +61,7 @@ counted per file and may only go down.
 | Spacing | `NSpace.x` | xxs 2 · xs 4 · s 6 · m 8 · l 12 · xl 16 · xxl 24 |
 | Control height | `NControl.x` | small 22 (pills in rows, Settings controls) · regular 24 (segmented controls, toolbars; the pills' default) · decision 34 (approval and question buttons) · valueColumn 32 (width of a right-aligned value after a slider, the mixer's percent; its icon buttons are `small` square and an app's icon `NGlyph.large`) |
 | Direction B | `NB.x`, `squircle(r)` | "Cards on black" (Dec 2026), now on every open-panel page (Dec 2026, phase 5: `Card`, `TextPill`, `ConfirmPill`, `SegmentedPill`, `SearchField`, `ProgressBar`, `Hairline`, `StatusTag` draw from it, and the Timer, Meeting, Music, Clipboard, Inbox, Approval, Question, Calendar and Notes pages use `NB.tile`/`NB.control`; buttons are 8 pt squircles, segmented switches stay capsules; the decision sheet's content box is `NB.radiusCell`; big artwork `NB.radiusTile`). The closed notch and the toast are not changed. Dark: panel #000 · tile #1c1c1e · control #2c2c2e (selected tab, hovered row, hairline) · border #48484a · text1 #fff · text2 #b8b8bd · text3 #94949a; light: panel #F2F2F4 · tile white with the 8 % hairline NB.edge (`.tileBackground`, since white on that panel barely parts); under light glass the tile is white 55 % (`NB.setGlass`, set with the accent from each view model), since opaque white slabs on glass read as pasted on · control black 10 %. With Increase Contrast, text3 reads as text2, and fills, hairlines, control and border are stronger. Radii tile 16 · popover 12 (with `NB.popoverShadow` at `NB.popoverShadowRadius` 12, so it lifts off the page under it) · Settings panel 12 · cell 10 · button 8, always `.continuous` corners (`squircle`). Bar button 26 (the grid 24 wide), its glyph 13, popover row 32. Why: opaque greys read the same over any wallpaper and under glass, where white at low alpha did not |
-| Panel | `NotchGeometry`, `NPanel` | 646 × 280 (600, then 630, Dec 2026: six pages beside a notch with the tab bar lined up with the content and 24 pt around the camera) · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 598 × 220 · Island without a camera 600 wide (`islandWidth`), content 552 × 220 · a page divides with `GoldenSplit`, gap `NPanel.leadCardGap` 12 (see Dividing a page) · wellness: card inset `insightInset` 11/14/8/12 (title, bars filling the rest, numbers, each its own row) |
+| Panel | `NotchGeometry`, `NPanel` | 646 × 280 (600, then 630, Dec 2026: six pages beside a notch with the tab bar lined up with the content and 24 pt around the camera) · inset ear + 14 · top 8 · bottom `NPanel.bottomInset` 20 · content 598 × 220 · Island without a camera 600 wide (`islandWidth`), content 552 × 220 · a page divides with `GoldenSplit`, gap `NPanel.leadCardGap` 12 (see Dividing a page) · wellness: card inset `insightInset` 11/14/8/12 around the text; the bars are the card's background from under the title (`insightTitle` 34) to its edges, the numbers on them |
 
 Text: SF Pro only. Hierarchy from size, weight and text1/2/3; never capitals
 or letter spacing. Labels in sentence case. Strings from the view model go
@@ -91,7 +91,7 @@ inside a component, that component knows too much about its page.
 | Sidebar | a column of sections beside a pane | more sections than a sub-menu holds (Settings, Wellness, Utilities) | `SidebarRow` |
 | Tile grid | Home's 4 × 2 units, which the user arranges | glancing at several features. A tile may be a **stack** of kinds, flipped one at a time | `HomeTile`, `TileSize` |
 | Card L | the small golden part of the width, full height, usually one, on the left | the page's main thing (template 1's lead card) | `Card` |
-| Card M | either golden part of the width, one row high | one topic with a chart | `wide`, `low` in `WellnessTab` |
+| Card M | either golden part of the width, one row high | one topic with a chart | `wide` in `WellnessTab` |
 | Card S | a small golden part of a part (Wellness), a quarter of the width (Utilities) | one topic with one number (Wellness, Utilities) | `wellnessCard`, `CardPress` |
 | Panel | rows of one group on one tile | settings, a utility's list | `panel` in `SettingsTab`, `MacPane.subpage` |
 | Popover, sheet | something laid over the page | a menu, the keys, a tour step | `MoreMenu`, `KeysSheet`, `TourCard` |
@@ -141,11 +141,13 @@ defaults, except in template 6, where a wrong click costs most.
 5. **Media hero:** artwork 150 (radius `NB.radiusTile` 16), heading 17 title (Music).
 6. **Decision sheet:** replaces the tab bar; content box on `NB.tile`, radius `NB.radiusCell` 10; Deny and Allow equal and 34 high, Answer in Terminal a small pill to their left, never between them; a disabled question button is `NB.control` with `NB.text3`, not dimmed (Approval, Question).
 7. **Insight cards:** two golden rows, gap 12, the upper the taller. Up: the
-   first topic in the big part, the second beside it. Low: a third with its
-   bars beside the number, a count, and a bare list under the second. A card
+   first topic in the big part, the second beside it. Low: a third, a
+   count, and a bare list under the second. A card
    is one topic and one takeaway, and a button to its detail (template 3).
    Four topics or fewer: a chart each. What does not fit is left out whole
    ("yesterday", then the average, the tag); today's number is never cut.
+   The bars are the card's background, from under the title to its edges,
+   with the numbers on them.
    A page that answers "what matters today?" needs its own
    (Wellness › Overview).
 

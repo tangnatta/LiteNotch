@@ -3235,6 +3235,15 @@ Other vendors' undocumented formats and endpoints (see How it works):
   row); `OverflowTests` frees each view it measures, since twice as many
   filled SwiftUI's graph and aborted. Drawn off-screen, not checked in the
   running app.
+- Wellness cards: the bars are the card's background again, from under the
+  title to its edges, with the numbers on them (Dec 2026, a contributor's
+  choice; `card(back:)`, `NPanel.insightTitle`). That was the first version;
+  then title, bars and numbers got a row each so that no text was on a bar.
+  In the golden parts those rows left the bars about half the card, and in
+  the low row they had to stand beside the number. The price is text over a
+  bar; past days' bars are faint and today's fades out downwards.
+  `WellnessBarsTests` holds it. Drawn off-screen in dark and light, not
+  checked in the running app here.
 - Spacing in the panel is on one scale, `NSpace` (2, 4, 6, 8, 12, 16, 24,
   `Theme.swift`), and the measures tabs share are `NPanel` (12 pt
   beside the lead card, 20 pt under every tab and the approval; the card's

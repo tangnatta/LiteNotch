@@ -32,57 +32,71 @@ struct MusicTab: View {
     }
 
     private func playing(_ m: MediaView) -> some View {
-        HStack(alignment: .center, spacing: NSpace.xl) {
-            ArtworkView(path: m.artworkPath, size: 150, radius: NB.radiusTile)
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
-                    VText(m.title.isEmpty ? "Unknown title" : m.title)
-                        .nfont(.heading).foregroundStyle(NT.text1)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    LyricsSwitch(model: model)
-                }
-                // Artist on the left, the player on the right; the album
-                // gets its own quieter line.
-                HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
-                    VText(MediaText.secondLine(m)).nfont(.body).foregroundStyle(NT.text2).lineLimit(1)
-                    Spacer(minLength: 4)
-                    // Not when the player is already the line on the left.
-                    if !m.app.isEmpty && !(m.artist.isEmpty && m.album.isEmpty) {
-                        VText(m.app).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1).fixedSize()
-                    }
-                }
-                .padding(.top, NSpace.xxs)
-                if !m.artist.isEmpty && !m.album.isEmpty {
-                    VText(m.album).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
-                        .padding(.top, NSpace.xxs)
-                }
-                if !m.controllable {
-                    VStack(alignment: .leading, spacing: NSpace.xxs) {
-                        MediaStateLine(media: m)
-                        Text(verbatim: MediaText.notControllable).nfont(.caption).foregroundStyle(NT.text3)
-                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.top, NSpace.xs)
-                }
-                Spacer(minLength: 8)
-                MediaProgress(media: m, seek: m.controllable ? { model.send(.mediaSeek(secs: $0)) } : nil)
+        beside(m.artworkPath) {
+            GoldenSplit(axis: .vertical, big: .first) {
+                words(m)
                 if m.controllable {
                     MediaControls(media: m, size: 42, spacing: NSpace.l, send: model.send)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, NSpace.s)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 150)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// The artwork, a square as large as the page's small part, and `content` as tall beside it.
+    private func beside<V: View>(_ path: String?, dimmed: Bool = false, @ViewBuilder _ content: @escaping () -> V) -> some View {
+        GeometryReader { g in
+            let side = min(GoldenSplit.parts(g.size.width).small, g.size.height)
+            HStack(spacing: NPanel.leadCardGap) {
+                ArtworkView(path: path, size: side, radius: NB.radiusTile, dimmed: dimmed)
+                content().frame(maxWidth: .infinity, maxHeight: side)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// Everything but the controls: titles at the top, progress at the bottom.
+    private func words(_ m: MediaView) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
+                VText(m.title.isEmpty ? "Unknown title" : m.title)
+                    .nfont(.heading).foregroundStyle(NT.text1)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                LyricsSwitch(model: model)
+            }
+            // Artist on the left, the player on the right; the album
+            // gets its own quieter line.
+            HStack(alignment: .firstTextBaseline, spacing: NSpace.m) {
+                VText(MediaText.secondLine(m)).nfont(.body).foregroundStyle(NT.text2).lineLimit(1)
+                Spacer(minLength: 4)
+                // Not when the player is already the line on the left.
+                if !m.app.isEmpty && !(m.artist.isEmpty && m.album.isEmpty) {
+                    VText(m.app).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1).fixedSize()
+                }
+            }
+            .padding(.top, NSpace.xxs)
+            if !m.artist.isEmpty && !m.album.isEmpty {
+                VText(m.album).nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
+                    .padding(.top, NSpace.xxs)
+            }
+            if !m.controllable {
+                VStack(alignment: .leading, spacing: NSpace.xxs) {
+                    MediaStateLine(media: m)
+                    Text(verbatim: MediaText.notControllable).nfont(.caption).foregroundStyle(NT.text3)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, NSpace.xs)
+            }
+            Spacer(minLength: 8)
+            MediaProgress(media: m, seek: m.controllable ? { model.send(.mediaSeek(secs: $0)) } : nil)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
     private var empty: some View {
         let off = !vm.settings.media.enabled
-        return HStack(alignment: .center, spacing: NSpace.xl) {
-            ArtworkView(path: nil, size: 150, radius: 14, dimmed: true)
+        return beside(nil, dimmed: true) {
             VStack(alignment: .leading, spacing: NSpace.s) {
                 Text(verbatim: off ? "Now playing is off" : "Nothing playing")
                     .nfont(.heading).foregroundStyle(NT.text2)
@@ -104,7 +118,6 @@ struct MusicTab: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -218,8 +231,8 @@ struct LyricsPage: View {
     @Environment(\.clock) private var clock
 
     var body: some View {
-        HStack(alignment: .top, spacing: NSpace.xl) {
-            song.frame(width: 180).frame(maxHeight: .infinity)
+        GoldenSplit {
+            song.frame(maxHeight: .infinity)
             // The switch stays at the top right, where the cover view has it.
             VStack(alignment: .trailing, spacing: NSpace.s) {
                 LyricsSwitch(model: model)

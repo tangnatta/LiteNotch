@@ -3267,10 +3267,34 @@ Other vendors' undocumented formats and endpoints (see How it works):
 - CodeQL scans `main` weekly only, not pull requests (Dec 2026; see
   Releasing). Scanning pull requests, Swift only when it changed, was
   tried in Nov 2026 and dropped for its runner cost.
+- Pages divide in the golden ratio of the width there is (Dec 2026, a
+  contributor's review; `GoldenSplit`, DESIGN.md › Dividing a page). Home
+  divided at 50 %, Timer at 39, Music at 27 and Wellness at 54, from fixed
+  widths (226, 150, 129 pt) made for a 552 pt page; when the panel grew to
+  598 the edges no longer lined up and Wellness cut its numbers. One middle
+  line, 3 : 5 and a big row over small ones were drawn and not chosen.
+  Island without a camera is back to 600 pt (552 of page): the 598 is only
+  needed for six tabs beside a camera. Home's list and tiles follow it when
+  one big tile fills a half (`HomeGrid.columns`, `.rows`); the lower row is
+  then 81 pt, so a small tile's artwork shrinks and a gauge drops its
+  "Drank 20m ago" line. Tested at both widths (`OverflowTests`,
+  `GoldenSplitTests`, which looks for paint in the gap above the lower
+  row); `OverflowTests` frees each view it measures, since twice as many
+  filled SwiftUI's graph and aborted. Drawn off-screen, not checked in the
+  running app.
+- Wellness cards: the bars are the card's background again, from under the
+  title to its edges, with the numbers on them (Dec 2026, a contributor's
+  choice; `card(back:)`, `NPanel.insightTitle`). That was the first version;
+  then title, bars and numbers got a row each so that no text was on a bar.
+  In the golden parts those rows left the bars about half the card, and in
+  the low row they had to stand beside the number. The price is text over a
+  bar; past days' bars are faint and today's fades out downwards.
+  `WellnessBarsTests` holds it. Drawn off-screen in dark and light, not
+  checked in the running app here.
 - Spacing in the panel is on one scale, `NSpace` (2, 4, 6, 8, 12, 16, 24,
-  `Theme.swift`), and the measures tabs share are `NPanel` (lead card
-  226 pt wide with 12 pt beside it, 20 pt under every tab and the
-  approval) (Dec 2026). Before, stacks and padding used 15 loose values
+  `Theme.swift`), and the measures tabs share are `NPanel` (12 pt
+  beside the lead card, 20 pt under every tab and the approval; the card's
+  own width, 226 then, is now a share of the page) (Dec 2026). Before, stacks and padding used 15 loose values
   from 1 to 18 and the lead card was 220, 226 or 236. Off-scale values were
   snapped down on a tie (3→2, 5→4, 7→6, 10→8, 14→12, 18→16; 1→2), so
   nothing grows past a tab's 220 pt; Home's card got 10 pt narrower, Usage

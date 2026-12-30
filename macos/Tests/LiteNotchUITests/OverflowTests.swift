@@ -34,9 +34,18 @@ final class OverflowTests: XCTestCase {
     private func assertFits<V: View>(
         _ view: V, _ message: String, file: StaticString = #filePath, line: UInt = #line
     ) {
-        XCTAssertLessThanOrEqual(height(view), room.height, message, file: file, line: line)
-        let width = NSHostingController(rootView: view).sizeThatFits(in: room).width
-        XCTAssertLessThanOrEqual(width, room.width + 0.5, "too wide: " + message, file: file, line: line)
+        // The panel's own width, and Island's without a camera.
+        for page in [room.width, NotchGeometry.islandWidth - 2 * (NotchGeometry.expandedEar + 14)] {
+            let space = CGSize(width: page, height: room.height)
+            let message = "\(message), \(page) pt"
+            // Freed at once: a long test otherwise fills SwiftUI's graph and aborts.
+            autoreleasepool {
+                let height = NSHostingController(rootView: view.frame(width: page)).sizeThatFits(in: space).height
+                XCTAssertLessThanOrEqual(height, space.height, message, file: file, line: line)
+                let width = NSHostingController(rootView: view).sizeThatFits(in: space).width
+                XCTAssertLessThanOrEqual(width, page + 0.5, "too wide: " + message, file: file, line: line)
+            }
+        }
     }
 
     private func panel(_ name: String, _ change: (inout ViewModel) -> Void = { _ in }) throws -> (ViewModel, PanelState) {
@@ -277,6 +286,20 @@ final class OverflowTests: XCTestCase {
     func testTheWellnessPagesFitThePanel() throws {
         let (vm, p) = try panel("wellness-wander")
         assertFits(WellnessTab(vm: vm, model: p), "Overview")
+        // Today's numbers are never cut, so ones that are too long show up as too wide.
+        for times in [10.0, 100] {
+            var big = vm
+            big.wellness?.series = (vm.wellness?.series ?? []).map {
+                WellnessSeries(metric: $0.metric, values: $0.values.map { $0.map { $0 * times } })
+            }
+            assertFits(WellnessTab(vm: big, model: p), "Overview, numbers x \(times)")
+            // Few topics take other places on the page.
+            for kept in 1...4 {
+                var few = big
+                few.wellness?.series.removeSubrange(kept...)
+                assertFits(WellnessTab(vm: few, model: p), "Overview, \(kept) series x \(times)")
+            }
+        }
         for t in WellnessTopic.allCases {
             p.showWellness(numbers: true, topic: t)
             assertFits(WellnessTab(vm: vm, model: p), "All numbers, \(t)")

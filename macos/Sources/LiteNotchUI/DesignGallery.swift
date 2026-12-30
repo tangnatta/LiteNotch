@@ -83,7 +83,7 @@ struct DesignGallery: View {
                             Text(verbatim: "ProgressBar, marker, Hairline").nfont(.caption).foregroundStyle(NT.text3)
                         }
                     }
-                    .frame(width: NPanel.leadCardWidth)
+                    .frame(width: GoldenSplit.parts(598).small)
                     EmptyState(symbol: "tray", title: "EmptyState", hint: "A hint in caption, text3.")
                         .frame(width: 220)
                 }

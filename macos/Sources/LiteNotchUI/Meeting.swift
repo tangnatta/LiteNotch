@@ -94,7 +94,7 @@ struct MeetingPane: View {
     private var m: MeetingView { vm.meeting }
 
     var body: some View {
-        HStack(alignment: .top, spacing: NPanel.leadCardGap) {
+        GoldenSplit {
             Group {
                 switch m.runState {
                 case .finished: MeetingSummaryCard(m: m, send: model.send)
@@ -102,7 +102,6 @@ struct MeetingPane: View {
                 case .stopped, .unknown: MeetingStartCard(m: m, send: model.send)
                 }
             }
-            .frame(width: NPanel.leadCardWidth)
             if m.runState == .stopped || m.runState == .unknown {
                 AgendaEditor(meeting: m, model: model)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

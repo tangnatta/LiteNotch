@@ -12,6 +12,8 @@ the section in the pull request that bumps the version in `Cargo.toml`.
   falls back to a search that only accepts the same song (within 3 s).
 
 ### Improved
+- Home, Timer, Music and Wellness divide the same way, and nothing is cut off: the artwork is larger, and today's Wellness numbers always show in full. The Island panel is a little narrower on a display without a notch.
+- Wellness cards: the bars fill the card down to its bottom edge again, with the numbers on them.
 - **Lyrics** fade and soften at the top and bottom, as in Apple Music, while the lines around the one being sung stay sharp. Scrolling by hand now holds the lines until you stop for 3 seconds or tap a line, which jumps the song there. The current line is a size larger.
 - **Utilities › Can be cleaned** lists app caches one app at a time, largest
   first, each with its own Move to Trash. An app's cache waits while the app

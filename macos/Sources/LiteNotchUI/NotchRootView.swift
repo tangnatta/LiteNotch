@@ -1036,7 +1036,9 @@ struct ExpandedView: View {
                         .id(model.tab)
                         .transition(TabPush.transition(model))
                     }
-                    .clipped()
+                    // Room for what grows under the pointer: a row's fill
+                    // (`rowHover`, 6 pt) and a wellness card were cut off.
+                    .clipShape(Rectangle().inset(by: -NSpace.s))
                     .padding(.horizontal, ear + 14)
                     .padding(.top, NSpace.m)
                     .padding(.bottom, NPanel.bottomInset)

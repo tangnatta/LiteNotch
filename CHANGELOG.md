@@ -15,6 +15,9 @@ the section in the pull request that bumps the version in `Cargo.toml`.
 - Every part of the app follows your theme and material: the Settings › Notch preview now draws the closed notch as the real one does (Match theme, Glass) instead of always black.
 - The preview GIFs, the social card and the launch video show the glass as the app draws it: active and dark.
 
+### Fixed
+- A Home row or Wellness card under the pointer keeps all four corners and no longer touches the tile beside it.
+
 ## 0.3.0-beta
 
 LiteNotch is now signed with a stable certificate when the release has

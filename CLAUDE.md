@@ -1257,10 +1257,41 @@ what was Settings › Day, first in the section: two sections overlapped,
   closed. The reply is read through a capped pipe and curl is killed past
   256 KB plus headers (`output_capped`), since `--max-filesize` need not
   bind a reply with no length. Answers
-  (lines, not found, instrumental) are kept in memory for the last 50 tracks
-  (`CACHE_TRACKS`), never on disk. A failure is not retried until the user
+  (lines, not found, instrumental) are kept in memory for the last 30 tracks
+  (`CACHE_TRACKS`) and at most 1 MB of text and keys (`CACHE_BYTES`, oldest
+  evicted first; one entry is at most 640 KB), never on disk (Dec 2026: was
+  50 tracks with no byte cap). A failure is not retried until the user
   presses Try again or the track changes; a 429 blocks every request for
-  `Retry-After` seconds, at least 60, at most an hour. **Parsing** in the
+  `Retry-After` seconds, at least 60, at most an hour. **Search fallback**
+  (Dec 2026, reported: "No lyrics found" for บอกตัวเอง by Room 39 although
+  LRCLIB had it): `/api/get` is exact and gave 404 whenever the player's
+  album ("… (feat. …) - Single"), title or length (over ~2 s off) differed
+  from LRCLIB's entry. Now `lyrics::lookup` tries the get, then on 404 up
+  to two `/api/search` requests (title with " (feat. …)", "[…]", " - Single",
+  " - EP" stripped; the full artist, then the first before `,` `&` `feat.`
+  ` x `), and `pick` keeps one candidate: same title (NFC, case-folded;
+  feat./with/remaster/Single/EP dropped, any other bracket or " - X" kept
+  as "(X)", so Live, Remix, Radio Edit must match on both sides), artist
+  containing the first artist, no album with the word "live" unless the
+  song asked for one (LRCLIB files Hell Freezes Over's live take under the
+  plain title), length within 3 s (closest), synced before plain before
+  instrumental; none is not found rather than another song's lyrics. Three
+  requests at most, same curl rules and 256 KB cap; a search over the cap
+  fails and the next, narrower one still runs. Validated on 51 real songs
+  (Thai, Japanese, Korean, Spanish, English; feat., Single/EP, remasters,
+  live, remix, radio edit, artist lists, absent songs) with
+  `--example lyrics_eval` (one request a second): 45 right, 0 wrong, 6 not
+  found, of which 3 are not on LRCLIB (2 made up), 1 a title LRCLIB glosses
+  ("ทางของฝุ่น (Dust)") and 2 a search reply over 256 KB (Ditto, Savage
+  Love). The recording, trimmed, is `crates/core/tests/fixtures/lyrics/
+  cases.json`, replayed offline by `tests/lyrics_cases.rs`. A `[…]` strip
+  of everything (first version) would have matched "[Live]" to the studio
+  song. The get's own answer is taken as LRCLIB gives it (all 37 right); only the parsed pick is cached (the other
+  candidates are dropped at once), not-found included, in the same 30.
+  Track strings are sent NFC (`Track::of`). Checked live with
+  `cargo run -p litenotch-app --example lyrics -- <title> <artist> <album> <secs>`
+  (finds LRCLIB 31911495 at 228 and 230 s, none at 232); not yet seen in the
+  running app. **Parsing** in the
   core: LRC `[mm:ss.xx]` stamps, several per line, `[offset:]` and other tags
   and unstamped lines skipped, sorted; else `plainLyrics`; else the
   `instrumental` flag; LRCLIB's `lyricsfile` comes first when present

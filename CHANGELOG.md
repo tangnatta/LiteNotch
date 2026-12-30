@@ -6,6 +6,11 @@ the section in the pull request that bumps the version in `Cargo.toml`.
 
 ## Unreleased
 
+### Fixed
+- **Lyrics** are found when the player's album, title ("feat. …") or
+  length differ slightly from LRCLIB's: an exact lookup that finds nothing
+  falls back to a search that only accepts the same song (within 3 s).
+
 ### Improved
 - **Lyrics** fade and soften at the top and bottom, as in Apple Music, while the lines around the one being sung stay sharp. Scrolling by hand now holds the lines until you stop for 3 seconds or tap a line, which jumps the song there. The current line is a size larger.
 - **Utilities › Can be cleaned** lists app caches one app at a time, largest

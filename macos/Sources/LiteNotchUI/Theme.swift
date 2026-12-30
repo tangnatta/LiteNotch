@@ -782,6 +782,8 @@ enum NPanel {
     static let bottomInset: CGFloat = 20
     /// Inside a wide wellness card.
     static let insightInset = EdgeInsets(top: 11, leading: 14, bottom: 8, trailing: 12)
+    /// Its title's row, kept clear of the bars that fill the rest of the card.
+    static let insightTitle: CGFloat = 34
 }
 
 /// Glyph sizes for SF Symbols that sit beside text.

@@ -8,6 +8,7 @@ the section in the pull request that bumps the version in `Cargo.toml`.
 
 ### Improved
 - Home, Timer, Music and Wellness divide the same way, and nothing is cut off: the artwork is larger, and today's Wellness numbers always show in full. The Island panel is a little narrower on a display without a notch.
+- Wellness cards: the bars fill the card down to its bottom edge again, with the numbers on them.
 - **Utilities › Can be cleaned** lists app caches one app at a time, largest
   first, each with its own Move to Trash. An app's cache waits while the app
   runs ("Quit Spotify first"). Apple's own caches and LiteNotch's are never

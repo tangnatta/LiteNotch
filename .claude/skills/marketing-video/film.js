@@ -21,7 +21,7 @@ const BEATS=[
  [2.6,'The notch','Music, with its progress ring and equaliser.',1,'closed-media'],
  [2.6,'The notch','A focus timer, or two things side by side.',1,'p-timer-1','p-notch-priority-1'],
  [3.2,'The notch','Peeks: a new track, time running low, an eye break.',1,'p-peeks-1','p-peeks-4','p-peeks-6'],
- [2.6,'Music','Synced lyrics, word by word when the song has them.',0,'v-lyrics-1','v-lyrics-2','v-lyrics-3'],
+ [2.6,'Music','Synced lyrics, word by word, the current line large.',0,'v-lyrics-1','v-lyrics-2','v-lyrics-3'],
  [2.8,'Focus','While you focus, the rest waits in the inbox.',0,'v-held-1','p-inbox-3'],
  [2.6,'Clipboard','Clipboard history, with the colours you picked.',0,'p-clipboard-1','p-clipboard-5'],
  [2.2,'Clipboard','Or turn on \u21e7\u2318V and pick from it anywhere.',0,'v-popup-1'],

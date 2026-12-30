@@ -38,10 +38,13 @@ final class OverflowTests: XCTestCase {
         for page in [room.width, NotchGeometry.islandWidth - 2 * (NotchGeometry.expandedEar + 14)] {
             let space = CGSize(width: page, height: room.height)
             let message = "\(message), \(page) pt"
-            let height = NSHostingController(rootView: view.frame(width: page)).sizeThatFits(in: space).height
-            XCTAssertLessThanOrEqual(height, space.height, message, file: file, line: line)
-            let width = NSHostingController(rootView: view).sizeThatFits(in: space).width
-            XCTAssertLessThanOrEqual(width, page + 0.5, "too wide: " + message, file: file, line: line)
+            // Freed at once: a long test otherwise fills SwiftUI's graph and aborts.
+            autoreleasepool {
+                let height = NSHostingController(rootView: view.frame(width: page)).sizeThatFits(in: space).height
+                XCTAssertLessThanOrEqual(height, space.height, message, file: file, line: line)
+                let width = NSHostingController(rootView: view).sizeThatFits(in: space).width
+                XCTAssertLessThanOrEqual(width, page + 0.5, "too wide: " + message, file: file, line: line)
+            }
         }
     }
 

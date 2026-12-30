@@ -705,7 +705,8 @@ final class GeometryTests: XCTestCase {
                 menuBarHeight: 24, minimized: true)
             XCTAssertEqual(bare.size(for: .closed, content: ClosedContent(primary: nil)), CGSize(width: 120, height: 8))
             XCTAssertEqual(bare.top(for: .closed), 0, "flush with the top edge")
-            XCTAssertEqual(bare.size(for: .expanded, compact: nil).width, NotchGeometry.expandedSize.width, "opening is full size")
+            let open = style == .island ? NotchGeometry.islandWidth : NotchGeometry.expandedSize.width
+            XCTAssertEqual(bare.size(for: .expanded, compact: nil).width, open, "opening is full size")
         }
         // A hardware notch has to stay covered: shrunk there, the shape is
         // the bare notch, never the strip (see ClosedSpaceTests).

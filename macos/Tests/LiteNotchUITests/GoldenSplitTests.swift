@@ -22,11 +22,18 @@ final class GoldenSplitTests: XCTestCase {
         XCTAssertGreaterThan(size.width, 552)
     }
 
-    /// Only a big tile beside the Overview list divides Home; the list gets the big part.
-    func testHomeDividesOnlyBesideTheList() {
-        let classic = HomeGrid.place(HomeConfig.default.tiles)
-        XCTAssertEqual(HomeGrid.split(classic, width: 552)?.map(\.width), [206, 334])
-        XCTAssertEqual(HomeGrid.split(HomeGrid.place(HomeConfig.default.tiles.reversed()), width: 552)?.map(\.width), [334, 206])
-        XCTAssertNil(HomeGrid.split(HomeGrid.place(HomeConfig.presets[0].tiles), width: 552))
+    /// One big tile gives the other half the big part, whatever is in it.
+    func testHomeDividesBesideOneBigTile() {
+        func widths(_ tiles: [HomeTile]) -> [CGFloat] {
+            let placed = HomeGrid.place(tiles)
+            let columns = HomeGrid.columns(placed, width: 552, gap: 8)
+            return placed.map { HomeGrid.rect($0.col, $0.row, $0.tile.size, columns: columns, height: 106, gap: 8).width }
+        }
+        XCTAssertEqual(widths(HomeConfig.default.tiles), [206, 334])
+        XCTAssertEqual(widths(HomeConfig.default.tiles.reversed()), [334, 206])
+        XCTAssertEqual(widths(HomeConfig.presets[0].tiles), [208, 164, 164, 164, 164])
+        // Two big tiles, or a big one across the middle: even columns.
+        XCTAssertEqual(widths([.init(.timer, .big), .init(.agents, .big)]), [272, 272])
+        XCTAssertEqual(widths([.init(.timer, .small), .init(.agents, .big)]), [132, 272])
     }
 }

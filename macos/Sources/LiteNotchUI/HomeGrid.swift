@@ -162,25 +162,33 @@ public enum HomeGrid {
         return place(visible).count == visible.count
     }
 
-    /// A tile's frame from its spot and the unit's size.
-    public static func rect(_ col: Int, _ row: Int, _ s: TileSize, unit: CGSize, gap: CGFloat) -> CGRect {
-        CGRect(
-            x: CGFloat(col) * (unit.width + gap), y: CGFloat(row) * (unit.height + gap),
-            width: CGFloat(s.cols) * unit.width + CGFloat(s.cols - 1) * gap,
-            height: CGFloat(s.rows) * unit.height + CGFloat(s.rows - 1) * gap)
+    /// A tile's frame from its spot, the columns and a row's height.
+    public static func rect(
+        _ col: Int, _ row: Int, _ s: TileSize, columns: [(x: CGFloat, width: CGFloat)], height: CGFloat, gap: CGFloat
+    ) -> CGRect {
+        let last = columns[col + s.cols - 1]
+        return CGRect(
+            x: columns[col].x, y: CGFloat(row) * (height + gap), width: last.x + last.width - columns[col].x,
+            height: CGFloat(s.rows) * height + CGFloat(s.rows - 1) * gap)
     }
 
-    /// A big tile beside the Overview list divides the page as the other
-    /// tabs do (`GoldenSplit`), the list taking the big part: its rows need
-    /// the width, a gauge or the day does not. Nil for any other set of
-    /// tiles, which keep the even grid.
-    public static func split(_ placed: [PlacedTile], width: CGFloat) -> [(x: CGFloat, width: CGFloat)]? {
-        guard placed.count == 2, placed.allSatisfy({ $0.tile.size == .big }),
-            let list = placed.firstIndex(where: { $0.tile.kind == .list })
-        else { return nil }
-        let p = GoldenSplit.parts(width)
-        let widths = list == 0 ? [p.big, p.small] : [p.small, p.big]
-        return [(0, widths[0]), (widths[0] + NPanel.leadCardGap, widths[1])]
+    /// The four columns' places. A big tile filling one half divides the page
+    /// as the other tabs do (`GoldenSplit`), the other half taking the big
+    /// part: a list or several tiles need the width, a gauge or the day does
+    /// not. Two big tiles, or none, keep even columns.
+    public static func columns(_ placed: [PlacedTile], width: CGFloat, gap: CGFloat) -> [(x: CGFloat, width: CGFloat)] {
+        let halves = placed.filter { $0.tile.size == .big && $0.tile.kind != .list && $0.col % 2 == 0 }
+        guard placed.count > 1, halves.count == 1 else {
+            let w = (width - gap * CGFloat(cols - 1)) / CGFloat(cols)
+            return (0..<cols).map { (CGFloat($0) * (w + gap), w) }
+        }
+        let middle = placed.contains { $0.tile.kind == .list } ? NPanel.leadCardGap : gap
+        let p = GoldenSplit.parts(width, gap: middle)
+        let left = halves[0].col == 0 ? p.small : p.big
+        return [(0, left), (left + middle, width - left - middle)].flatMap { half in
+            let w = (half.1 - gap) / 2
+            return [(x: half.0, width: w), (x: half.0 + w + gap, width: w)]
+        }
     }
 
     private static func units(col: Int, row: Int, _ s: TileSize) -> Set<Int> {

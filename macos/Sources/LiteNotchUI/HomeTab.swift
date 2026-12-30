@@ -48,14 +48,11 @@ struct HomeTab: View {
         let placed = HomeGrid.place(tiles.filter { $0.kinds.contains(where: visible) })
         let gap = NSpace.s
         return GeometryReader { g in
-            let w = (g.size.width - gap * CGFloat(HomeGrid.cols - 1)) / CGFloat(HomeGrid.cols)
             let h = (g.size.height - gap * CGFloat(HomeGrid.rows - 1)) / CGFloat(HomeGrid.rows)
-            let split = HomeGrid.split(placed, width: g.size.width)
+            let columns = HomeGrid.columns(placed, width: g.size.width, gap: gap)
             ZStack(alignment: .topLeading) {
-                ForEach(Array(placed.enumerated()), id: \.element.tile.kind) { n, p in
-                    let f =
-                        split.map { CGRect(x: $0[n].x, y: 0, width: $0[n].width, height: g.size.height) }
-                        ?? HomeGrid.rect(p.col, p.row, p.tile.size, unit: CGSize(width: w, height: h), gap: gap)
+                ForEach(placed, id: \.tile.kind) { p in
+                    let f = HomeGrid.rect(p.col, p.row, p.tile.size, columns: columns, height: h, gap: gap)
                     let i = tiles.firstIndex(of: p.tile)
                     Group {
                         if model.homeEditing, let why = HomeTile.hiddenReason(p.tile, vm, shown: shown) {
@@ -97,7 +94,7 @@ struct HomeTab: View {
                 }
                 if model.homeEditing {
                     ForEach(Array(HomeGrid.free(placed).enumerated()), id: \.offset) { _, cell in
-                        let f = HomeGrid.rect(cell.col, cell.row, .small, unit: CGSize(width: w, height: h), gap: gap)
+                        let f = HomeGrid.rect(cell.col, cell.row, .small, columns: columns, height: h, gap: gap)
                         AddTileCell { model.homeCatalogue = true }
                             .frame(width: f.width, height: f.height)
                             .offset(x: f.minX, y: f.minY)
@@ -1334,7 +1331,10 @@ struct HomeCatalogue: View {
     private static let scale: CGFloat = 0.4
 
     private func sizeButton(_ k: TileKind, _ size: TileSize, disabled: Bool) -> some View {
-        let f = HomeGrid.rect(0, 0, size, unit: Self.unit, gap: NSpace.s)
+        let f = HomeGrid.rect(
+            0, 0, size,
+            columns: HomeGrid.columns([], width: 4 * Self.unit.width + 3 * NSpace.s, gap: NSpace.s), height: Self.unit.height,
+            gap: NSpace.s)
         return Button {
             model.setHome { $0.add(k, size) }
             model.homeCatalogue = false

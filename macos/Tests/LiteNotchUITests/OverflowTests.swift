@@ -286,6 +286,20 @@ final class OverflowTests: XCTestCase {
     func testTheWellnessPagesFitThePanel() throws {
         let (vm, p) = try panel("wellness-wander")
         assertFits(WellnessTab(vm: vm, model: p), "Overview")
+        // Today's numbers are never cut, so ones that are too long show up as too wide.
+        for times in [10.0, 100] {
+            var big = vm
+            big.wellness?.series = (vm.wellness?.series ?? []).map {
+                WellnessSeries(metric: $0.metric, values: $0.values.map { $0.map { $0 * times } })
+            }
+            assertFits(WellnessTab(vm: big, model: p), "Overview, numbers x \(times)")
+            // Few topics take other places on the page.
+            for kept in 1...4 {
+                var few = big
+                few.wellness?.series.removeSubrange(kept...)
+                assertFits(WellnessTab(vm: few, model: p), "Overview, \(kept) series x \(times)")
+            }
+        }
         for t in WellnessTopic.allCases {
             p.showWellness(numbers: true, topic: t)
             assertFits(WellnessTab(vm: vm, model: p), "All numbers, \(t)")

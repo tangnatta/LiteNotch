@@ -43,4 +43,34 @@ final class GoldenSplitTests: XCTestCase {
         XCTAssertEqual(HomeGrid.rows(HomeGrid.place(HomeConfig.presets[0].tiles), height: 220, gap: 8).map(\.height), [131, 81])
         XCTAssertEqual(HomeGrid.rows([], height: 220, gap: 8).map(\.height), [106, 106])
     }
+
+    /// The lower row is 81 pt high beside a big tile. A tile taller than its
+    /// place grows both ways, so it paints on the gap above it.
+    func testNoTileGrowsOutOfTheLowerRow() throws {
+        for name in ["media", "day", "body", "wellness"] {
+            let model = AppModel(bridge: MockBridge())
+            var vm = try fixture(name)
+            vm.settings.calendar.enabled = true
+            vm.settings.peek.eyeBreakMins = 20
+            for kind in TileKind.built where !kind.solo && kind != .agents && kind != .usage {
+                for size in HomeConfig.sizes(kind) where size == .small || size == .wide {
+                    vm.settings.home.tiles = [.init(.agents, .big), .init(.usage, .wide), .init(kind, size)]
+                    model.apply(vm)
+                    let home = HomeTab(vm: vm, model: model.primary).frame(width: 552, height: 220)
+                        .background(Color.black).environment(\.colorScheme, .dark).environment(\.isSnapshot, true)
+                    let renderer = ImageRenderer(content: home)
+                    renderer.scale = 1
+                    let image = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+                    // The gap is y 131 to 139; the big tile ends at x 208.
+                    for y in 132...137 {
+                        for x in stride(from: 230, to: 550, by: 8) {
+                            let c = try XCTUnwrap(image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                            guard c.redComponent + c.greenComponent + c.blueComponent > 0.03 else { continue }
+                            return XCTFail("\(kind) \(size), \(name): painted at \(x), \(y)")
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

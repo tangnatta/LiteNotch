@@ -101,12 +101,22 @@ struct WellnessTab: View {
 
     private func open(_ t: WellnessTopic) { model.showWellness(numbers: true, topic: t) }
 
+    /// A topic's card: a button to its numbers.
+    private func card<V: View>(_ i: WellnessPages.Item, inset: EdgeInsets, @ViewBuilder _ content: () -> V) -> some View {
+        Button {
+            open(i.fact.topic)
+        } label: {
+            content().padding(inset).wellnessCard()
+        }
+        .buttonStyle(CardPress())
+        .keyFocus(squircle(NB.radiusTile)) { open(i.fact.topic) }
+        .help(i.say.line)
+    }
+
     /// Title, bars, numbers: each in a row of its own, so no text is on a bar.
     private func wide(_ i: WellnessPages.Item, _ bins: [WanderDay.Bin]) -> some View {
         let f = i.fact
-        return Button {
-            open(f.topic)
-        } label: {
+        return card(i, inset: NPanel.insightInset) {
             VStack(alignment: .leading, spacing: NSpace.xxs) {
                 heading(i)
                 chart(f, bins)
@@ -122,20 +132,13 @@ struct WellnessTab: View {
                 }
                 .nfont(.caption).foregroundStyle(NT.text2)
             }
-            .padding(NPanel.insightInset)
-            .wellnessCard()
         }
-        .buttonStyle(CardPress())
-        .keyFocus(squircle(NB.radiusTile)) { open(f.topic) }
-        .help(i.say.line)
     }
 
     /// A wide card in the low row: the bars beside the number, not above it.
     private func low(_ i: WellnessPages.Item, _ bins: [WanderDay.Bin]) -> some View {
         let f = i.fact
-        return Button {
-            open(f.topic)
-        } label: {
+        return card(i, inset: NPanel.insightInset) {
             VStack(alignment: .leading, spacing: NSpace.xxs) {
                 heading(i)
                 HStack(alignment: .bottom, spacing: NSpace.m) {
@@ -144,12 +147,7 @@ struct WellnessTab: View {
                         .nfont(.caption).foregroundStyle(NT.text2)
                 }
             }
-            .padding(NPanel.insightInset)
-            .wellnessCard()
         }
-        .buttonStyle(CardPress())
-        .keyFocus(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous)) { open(f.topic) }
-        .help(i.say.line)
     }
 
     /// The title and what to make of it; in a narrow card "Beta" goes first, then the tag.
@@ -194,26 +192,19 @@ struct WellnessTab: View {
     /// A count and its usual; what to make of it is in the tooltip and one click down.
     private func small(_ i: WellnessPages.Item) -> some View {
         let f = i.fact
-        return Button {
-            open(f.topic)
-        } label: {
+        return card(i, inset: EdgeInsets(top: NSpace.l, leading: NSpace.l, bottom: NSpace.l, trailing: NSpace.l)) {
             VStack(alignment: .leading, spacing: NSpace.xxs) {
                 TopicTitle(topic: f.topic)
                 Spacer(minLength: 0)
                 HStack(alignment: .firstTextBaseline) {
-                    Text(verbatim: f.today.map(f.topic.text) ?? "\u{2013}").nfont(.display).foregroundStyle(NT.text1)
+                    Text(verbatim: f.today.map(f.topic.text) ?? "\u{2013}").nfont(.display).foregroundStyle(NT.text1).fixedSize()
                     Spacer(minLength: 0)
                     if let u = f.usual {
-                        Text(verbatim: "avg \(f.topic.text(u))").nfont(.caption).foregroundStyle(NT.text3)
+                        Text(verbatim: "avg \(f.topic.text(u))").nfont(.caption).foregroundStyle(NT.text3).lineLimit(1)
                     }
                 }
             }
-            .padding(NSpace.l)
-            .wellnessCard()
         }
-        .buttonStyle(CardPress())
-        .keyFocus(squircle(NB.radiusTile)) { open(f.topic) }
-        .help(i.say.line)
     }
 
     /// The next three, as rows on the panel itself.

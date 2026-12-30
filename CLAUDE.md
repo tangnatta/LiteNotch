@@ -1257,10 +1257,41 @@ what was Settings › Day, first in the section: two sections overlapped,
   closed. The reply is read through a capped pipe and curl is killed past
   256 KB plus headers (`output_capped`), since `--max-filesize` need not
   bind a reply with no length. Answers
-  (lines, not found, instrumental) are kept in memory for the last 50 tracks
-  (`CACHE_TRACKS`), never on disk. A failure is not retried until the user
+  (lines, not found, instrumental) are kept in memory for the last 30 tracks
+  (`CACHE_TRACKS`) and at most 1 MB of text and keys (`CACHE_BYTES`, oldest
+  evicted first; one entry is at most 640 KB), never on disk (Dec 2026: was
+  50 tracks with no byte cap). A failure is not retried until the user
   presses Try again or the track changes; a 429 blocks every request for
-  `Retry-After` seconds, at least 60, at most an hour. **Parsing** in the
+  `Retry-After` seconds, at least 60, at most an hour. **Search fallback**
+  (Dec 2026, reported: "No lyrics found" for บอกตัวเอง by Room 39 although
+  LRCLIB had it): `/api/get` is exact and gave 404 whenever the player's
+  album ("… (feat. …) - Single"), title or length (over ~2 s off) differed
+  from LRCLIB's entry. Now `lyrics::lookup` tries the get, then on 404 up
+  to two `/api/search` requests (title with " (feat. …)", "[…]", " - Single",
+  " - EP" stripped; the full artist, then the first before `,` `&` `feat.`
+  ` x `), and `pick` keeps one candidate: same title (NFC, case-folded;
+  feat./with/remaster/Single/EP dropped, any other bracket or " - X" kept
+  as "(X)", so Live, Remix, Radio Edit must match on both sides), artist
+  containing the first artist, no album with the word "live" unless the
+  song asked for one (LRCLIB files Hell Freezes Over's live take under the
+  plain title), length within 3 s (closest), synced before plain before
+  instrumental; none is not found rather than another song's lyrics. Three
+  requests at most, same curl rules and 256 KB cap; a search over the cap
+  fails and the next, narrower one still runs. Validated on 51 real songs
+  (Thai, Japanese, Korean, Spanish, English; feat., Single/EP, remasters,
+  live, remix, radio edit, artist lists, absent songs) with
+  `--example lyrics_eval` (one request a second): 45 right, 0 wrong, 6 not
+  found, of which 3 are not on LRCLIB (2 made up), 1 a title LRCLIB glosses
+  ("ทางของฝุ่น (Dust)") and 2 a search reply over 256 KB (Ditto, Savage
+  Love). The recording, trimmed, is `crates/core/tests/fixtures/lyrics/
+  cases.json`, replayed offline by `tests/lyrics_cases.rs`. A `[…]` strip
+  of everything (first version) would have matched "[Live]" to the studio
+  song. The get's own answer is taken as LRCLIB gives it (all 37 right); only the parsed pick is cached (the other
+  candidates are dropped at once), not-found included, in the same 30.
+  Track strings are sent NFC (`Track::of`). Checked live with
+  `cargo run -p litenotch-app --example lyrics -- <title> <artist> <album> <secs>`
+  (finds LRCLIB 31911495 at 228 and 230 s, none at 232); not yet seen in the
+  running app. **Parsing** in the
   core: LRC `[mm:ss.xx]` stamps, several per line, `[offset:]` and other tags
   and unstamped lines skipped, sorted; else `plainLyrics`; else the
   `instrumental` flag; LRCLIB's `lyricsfile` comes first when present
@@ -1299,8 +1330,24 @@ what was Settings › Day, first in the section: two sections overlapped,
   sent) and LRC files already mark long gaps with an empty line, drawn the
   same. Tested (`LyricsTests`) and in an off-screen render; not seen in the
   running app. A two-finger scroll over the lines moves them by
-  hand (`offset(by:)`) until the next line takes them back; `room` tells
-  the sub-page swipe whether they can still scroll. Reduce Motion: they
+  hand (`offset(by:)`) and holds them there, whatever lines come, until
+  3 s pass with no scroll (`LyricsFollow.holdSecs`, one `asyncAfter` per
+  pause, no timer) or the user taps a line, which also seeks to it
+  (`mouseDown`, `media_seek`). Before (Dec 2026) the next line took them
+  back while the user read. `room` tells
+  the sub-page swipe whether they can still scroll. **Edges** (asked for,
+  Dec 2026, as Apple Music's but clearer): the outer 22 % top and bottom
+  (`LyricsStackNSView.edge`) fade to 15 % (a `CAGradientLayer` mask) and
+  blur slightly (one layer with a 1.2 pt `CIGaussianBlur` in
+  `backgroundFilters`, `layerUsesCoreImageFilters`), the blur's mask the
+  fade's own stops turned over, in the view's own frame, so a line blurs
+  exactly where it fades (two edge layers sized apart looked off, the user
+  said);
+  the current line (30 % down) and the band around it stay sharp, and the
+  blur is off while the user holds the lines. All static: the window
+  server redoes them only while the lines glide. Snapshots draw the fade,
+  not the blur. The current line is `.lyric` 17 pt (was 15), the others
+  still 13. Unit-tested; the blur not yet seen in the running app. Reduce Motion: they
   jump and only the colours cross-fade (0.2 s, `NMotion.fadeSecs`). Before,
   a SwiftUI `scrollTo` with a `.smooth` animation and a `scaleEffect` per
   line re-rendered the view every frame: the `lyrics` bench went from

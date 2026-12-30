@@ -6,9 +6,15 @@ the section in the pull request that bumps the version in `Cargo.toml`.
 
 ## Unreleased
 
+### Fixed
+- **Lyrics** are found when the player's album, title ("feat. …") or
+  length differ slightly from LRCLIB's: an exact lookup that finds nothing
+  falls back to a search that only accepts the same song (within 3 s).
+
 ### Improved
 - Home, Timer, Music and Wellness divide the same way, and nothing is cut off: the artwork is larger, and today's Wellness numbers always show in full. The Island panel is a little narrower on a display without a notch.
 - Wellness cards: the bars fill the card down to its bottom edge again, with the numbers on them.
+- **Lyrics** fade and soften at the top and bottom, as in Apple Music, while the lines around the one being sung stay sharp. Scrolling by hand now holds the lines until you stop for 3 seconds or tap a line, which jumps the song there. The current line is a size larger.
 - **Utilities › Can be cleaned** lists app caches one app at a time, largest
   first, each with its own Move to Trash. An app's cache waits while the app
   runs ("Quit Spotify first"). Apple's own caches and LiteNotch's are never
@@ -16,6 +22,9 @@ the section in the pull request that bumps the version in `Cargo.toml`.
 - Approvals and questions now stay on Liquid Glass when you chose Glass, in dark and light, with a scrim under the text so it reads over any wallpaper. Light accent text, warnings and Deny are a little darker to keep that contrast.
 - Every part of the app follows your theme and material: the Settings › Notch preview now draws the closed notch as the real one does (Match theme, Glass) instead of always black.
 - The preview GIFs, the social card and the launch video show the glass as the app draws it: active and dark.
+
+### Fixed
+- A Home row or Wellness card under the pointer keeps all four corners and no longer touches the tile beside it.
 
 ## 0.3.0-beta
 

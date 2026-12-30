@@ -64,3 +64,4 @@ A new decision gets an ADR in the same pull request as its CLAUDE.md note. A dec
 | 0056 | [Agents › Usage shows one period at a time](0056-usage-one-period.md) | Accepted |
 | 0057 | [Settings › Agents: one row and one button per agent](0057-one-button-per-agent.md) | Accepted |
 | 0058 | [The focus tomato ripens from the bottom by area](0058-tomato-ripens-by-area.md) | Accepted |
+| 0059 | [Lyrics: shallow edge fade and blur, and a scroll that holds](0059-lyrics-edges-and-follow-hold.md) | Accepted |

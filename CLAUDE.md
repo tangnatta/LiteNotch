@@ -1299,8 +1299,24 @@ what was Settings › Day, first in the section: two sections overlapped,
   sent) and LRC files already mark long gaps with an empty line, drawn the
   same. Tested (`LyricsTests`) and in an off-screen render; not seen in the
   running app. A two-finger scroll over the lines moves them by
-  hand (`offset(by:)`) until the next line takes them back; `room` tells
-  the sub-page swipe whether they can still scroll. Reduce Motion: they
+  hand (`offset(by:)`) and holds them there, whatever lines come, until
+  3 s pass with no scroll (`LyricsFollow.holdSecs`, one `asyncAfter` per
+  pause, no timer) or the user taps a line, which also seeks to it
+  (`mouseDown`, `media_seek`). Before (Dec 2026) the next line took them
+  back while the user read. `room` tells
+  the sub-page swipe whether they can still scroll. **Edges** (asked for,
+  Dec 2026, as Apple Music's but clearer): the outer 22 % top and bottom
+  (`LyricsStackNSView.edge`) fade to 15 % (a `CAGradientLayer` mask) and
+  blur slightly (one layer with a 1.2 pt `CIGaussianBlur` in
+  `backgroundFilters`, `layerUsesCoreImageFilters`), the blur's mask the
+  fade's own stops turned over, in the view's own frame, so a line blurs
+  exactly where it fades (two edge layers sized apart looked off, the user
+  said);
+  the current line (30 % down) and the band around it stay sharp, and the
+  blur is off while the user holds the lines. All static: the window
+  server redoes them only while the lines glide. Snapshots draw the fade,
+  not the blur. The current line is `.lyric` 17 pt (was 15), the others
+  still 13. Unit-tested; the blur not yet seen in the running app. Reduce Motion: they
   jump and only the colours cross-fade (0.2 s, `NMotion.fadeSecs`). Before,
   a SwiftUI `scrollTo` with a `.smooth` animation and a `scaleEffect` per
   line re-rendered the view every frame: the `lyrics` bench went from

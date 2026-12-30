@@ -162,14 +162,15 @@ public enum HomeGrid {
         return place(visible).count == visible.count
     }
 
-    /// A tile's frame from its spot, the columns and a row's height.
+    /// A tile's frame from its spot, the columns and the rows.
     public static func rect(
-        _ col: Int, _ row: Int, _ s: TileSize, columns: [(x: CGFloat, width: CGFloat)], height: CGFloat, gap: CGFloat
+        _ col: Int, _ row: Int, _ s: TileSize, columns: [(x: CGFloat, width: CGFloat)], rows: [(y: CGFloat, height: CGFloat)]
     ) -> CGRect {
         let last = columns[col + s.cols - 1]
+        let low = rows[row + s.rows - 1]
         return CGRect(
-            x: columns[col].x, y: CGFloat(row) * (height + gap), width: last.x + last.width - columns[col].x,
-            height: CGFloat(s.rows) * height + CGFloat(s.rows - 1) * gap)
+            x: columns[col].x, y: rows[row].y, width: last.x + last.width - columns[col].x,
+            height: low.y + low.height - rows[row].y)
     }
 
     /// The four columns' places. A big tile filling one half divides the page
@@ -177,18 +178,30 @@ public enum HomeGrid {
     /// part: a list or several tiles need the width, a gauge or the day does
     /// not. Two big tiles, or none, keep even columns.
     public static func columns(_ placed: [PlacedTile], width: CGFloat, gap: CGFloat) -> [(x: CGFloat, width: CGFloat)] {
-        let halves = placed.filter { $0.tile.size == .big && $0.tile.kind != .list && $0.col % 2 == 0 }
-        guard placed.count > 1, halves.count == 1 else {
+        guard let big = half(placed) else {
             let w = (width - gap * CGFloat(cols - 1)) / CGFloat(cols)
             return (0..<cols).map { (CGFloat($0) * (w + gap), w) }
         }
         let middle = placed.contains { $0.tile.kind == .list } ? NPanel.leadCardGap : gap
         let p = GoldenSplit.parts(width, gap: middle)
-        let left = halves[0].col == 0 ? p.small : p.big
+        let left = big.col == 0 ? p.small : p.big
         return [(0, left), (left + middle, width - left - middle)].flatMap { half in
             let w = (half.1 - gap) / 2
             return [(x: half.0, width: w), (x: half.0 + w + gap, width: w)]
         }
+    }
+
+    /// The two rows' places: golden like the columns when those are, the upper row the taller.
+    public static func rows(_ placed: [PlacedTile], height: CGFloat, gap: CGFloat) -> [(y: CGFloat, height: CGFloat)] {
+        let even = (height - gap) / 2
+        let top = half(placed) == nil ? even : GoldenSplit.parts(height, gap: gap).big
+        return [(0, top), (top + gap, height - gap - top)]
+    }
+
+    /// The one big tile that fills a half of Home with something else beside it.
+    private static func half(_ placed: [PlacedTile]) -> PlacedTile? {
+        let halves = placed.filter { $0.tile.size == .big && $0.tile.kind != .list && $0.col % 2 == 0 }
+        return placed.count > 1 && halves.count == 1 ? halves[0] : nil
     }
 
     private static func units(col: Int, row: Int, _ s: TileSize) -> Set<Int> {

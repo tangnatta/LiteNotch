@@ -48,11 +48,11 @@ struct HomeTab: View {
         let placed = HomeGrid.place(tiles.filter { $0.kinds.contains(where: visible) })
         let gap = NSpace.s
         return GeometryReader { g in
-            let h = (g.size.height - gap * CGFloat(HomeGrid.rows - 1)) / CGFloat(HomeGrid.rows)
+            let rows = HomeGrid.rows(placed, height: g.size.height, gap: gap)
             let columns = HomeGrid.columns(placed, width: g.size.width, gap: gap)
             ZStack(alignment: .topLeading) {
                 ForEach(placed, id: \.tile.kind) { p in
-                    let f = HomeGrid.rect(p.col, p.row, p.tile.size, columns: columns, height: h, gap: gap)
+                    let f = HomeGrid.rect(p.col, p.row, p.tile.size, columns: columns, rows: rows)
                     let i = tiles.firstIndex(of: p.tile)
                     Group {
                         if model.homeEditing, let why = HomeTile.hiddenReason(p.tile, vm, shown: shown) {
@@ -94,7 +94,7 @@ struct HomeTab: View {
                 }
                 if model.homeEditing {
                     ForEach(Array(HomeGrid.free(placed).enumerated()), id: \.offset) { _, cell in
-                        let f = HomeGrid.rect(cell.col, cell.row, .small, columns: columns, height: h, gap: gap)
+                        let f = HomeGrid.rect(cell.col, cell.row, .small, columns: columns, rows: rows)
                         AddTileCell { model.homeCatalogue = true }
                             .frame(width: f.width, height: f.height)
                             .offset(x: f.minX, y: f.minY)
@@ -198,28 +198,22 @@ struct HomeTab: View {
         // row from three of five persona reviewers who use none (Dec 2026).
         let agents = !vm.agents.sessions.isEmpty || AgentsText.anyConnected(vm.agents)
         let inbox = HomeList.freshNotice(vm.inbox, nowMs: now) != nil || !(event || day != nil || agents)
-        return VStack(spacing: 0) {
+        // Two rows divide as the other pages do; more are a plain list.
+        let two = [event, day != nil, agents, inbox].filter { $0 }.count == 1
+        let list = two ? AnyLayout(GoldenSplit(axis: .vertical, big: .first)) : AnyLayout(VStackLayout(spacing: NPanel.leadCardGap))
+        return list {
             timerRow
-            if event {
-                Hairline()
-                calendarRow
-            }
-            if let day {
-                Hairline()
-                dayRow(day)
-            }
-            if agents {
-                Hairline()
-                agentsRow()
-            }
-            if inbox {
-                Hairline()
-                inboxRow
-            }
+            if event { calendarRow.overlay(alignment: .top) { listLine } }
+            if let day { dayRow(day).overlay(alignment: .top) { listLine } }
+            if agents { agentsRow().overlay(alignment: .top) { listLine } }
+            if inbox { inboxRow.overlay(alignment: .top) { listLine } }
         }
         .environment(\.homeInList, true)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+
+    /// In the middle of the gap above a row.
+    private var listLine: some View { Hairline().offset(y: -NPanel.leadCardGap / 2) }
 
     // MARK: Day
 
@@ -863,7 +857,8 @@ private struct HomeRow<Lines: View, Trailing: View>: View {
     private var tileBody: some View {
         Group {
             if size == .small || size == .big {
-                VStack(alignment: .leading, spacing: NSpace.xs) {
+                // No spacing of its own: the lower row is 81 pt high beside a big tile.
+                VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .top, spacing: NSpace.xs) {
                         icon
                         Spacer(minLength: 0)
@@ -1010,39 +1005,43 @@ struct MusicTile: View {
 
     var body: some View {
         let small = size == .small
-        let ring: CGFloat = small ? 54 : 82
-        Group {
-            if small {
-                VStack(alignment: .leading, spacing: NSpace.xs) {
-                    HStack(alignment: .top, spacing: NSpace.xs) {
-                        art(ring)
-                        Spacer(minLength: 0)
-                        if let m = media, m.controllable { play(m) }
-                    }
-                    Spacer(minLength: 0)
-                    titles
-                }
-            } else {
-                HStack(spacing: NSpace.m) {
-                    art(ring)
+        GeometryReader { g in
+            // As large as the row's height leaves beside (or above) the titles.
+            let ring: CGFloat = small ? min(54, g.size.height - 36) : min(82, g.size.height)
+            Group {
+                if small {
                     VStack(alignment: .leading, spacing: NSpace.xxs) {
-                        titles
-                        Spacer(minLength: 0)
-                        HStack(spacing: NSpace.s) {
-                            if let m = media { timeLeft(m) }
+                        HStack(alignment: .top, spacing: NSpace.xs) {
+                            art(ring)
                             Spacer(minLength: 0)
-                            if let m = media, m.controllable {
-                                if size == .strip {
-                                    MediaControls(media: m, size: 28, spacing: NSpace.xs, send: send)
-                                } else {
-                                    play(m)
-                                    IconButton(symbol: "forward.fill", label: "Next", size: 12, tint: NT.text1) { send(.media(.next)) }
+                            if let m = media, m.controllable { play(m) }
+                        }
+                        Spacer(minLength: 0)
+                        titles
+                    }
+                } else {
+                    HStack(spacing: NSpace.m) {
+                        art(ring)
+                        VStack(alignment: .leading, spacing: NSpace.xxs) {
+                            titles
+                            Spacer(minLength: 0)
+                            HStack(spacing: NSpace.s) {
+                                if let m = media { timeLeft(m) }
+                                Spacer(minLength: 0)
+                                if let m = media, m.controllable {
+                                    if size == .strip {
+                                        MediaControls(media: m, size: 28, spacing: NSpace.xs, send: send)
+                                    } else {
+                                        play(m)
+                                        IconButton(symbol: "forward.fill", label: "Next", size: 12, tint: NT.text1) { send(.media(.next)) }
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+            .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
         }
         .padding(small ? NSpace.s : NSpace.m)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -1333,8 +1332,8 @@ struct HomeCatalogue: View {
     private func sizeButton(_ k: TileKind, _ size: TileSize, disabled: Bool) -> some View {
         let f = HomeGrid.rect(
             0, 0, size,
-            columns: HomeGrid.columns([], width: 4 * Self.unit.width + 3 * NSpace.s, gap: NSpace.s), height: Self.unit.height,
-            gap: NSpace.s)
+            columns: HomeGrid.columns([], width: 4 * Self.unit.width + 3 * NSpace.s, gap: NSpace.s),
+            rows: HomeGrid.rows([], height: 2 * Self.unit.height + NSpace.s, gap: NSpace.s))
         return Button {
             model.setHome { $0.add(k, size) }
             model.homeCatalogue = false

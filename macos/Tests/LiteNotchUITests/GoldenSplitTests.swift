@@ -27,7 +27,9 @@ final class GoldenSplitTests: XCTestCase {
         func widths(_ tiles: [HomeTile]) -> [CGFloat] {
             let placed = HomeGrid.place(tiles)
             let columns = HomeGrid.columns(placed, width: 552, gap: 8)
-            return placed.map { HomeGrid.rect($0.col, $0.row, $0.tile.size, columns: columns, height: 106, gap: 8).width }
+            return placed.map {
+                HomeGrid.rect($0.col, $0.row, $0.tile.size, columns: columns, rows: HomeGrid.rows(placed, height: 220, gap: 8)).width
+            }
         }
         XCTAssertEqual(widths(HomeConfig.default.tiles), [206, 334])
         XCTAssertEqual(widths(HomeConfig.default.tiles.reversed()), [334, 206])
@@ -35,5 +37,10 @@ final class GoldenSplitTests: XCTestCase {
         // Two big tiles, or a big one across the middle: even columns.
         XCTAssertEqual(widths([.init(.timer, .big), .init(.agents, .big)]), [272, 272])
         XCTAssertEqual(widths([.init(.timer, .small), .init(.agents, .big)]), [132, 272])
+    }
+
+    func testHomesUpperRowIsTallerOnlyBesideOneBigTile() {
+        XCTAssertEqual(HomeGrid.rows(HomeGrid.place(HomeConfig.presets[0].tiles), height: 220, gap: 8).map(\.height), [131, 81])
+        XCTAssertEqual(HomeGrid.rows([], height: 220, gap: 8).map(\.height), [106, 106])
     }
 }

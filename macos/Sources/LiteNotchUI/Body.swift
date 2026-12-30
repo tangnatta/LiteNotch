@@ -206,7 +206,15 @@ private struct GaugeColumn: View {
         ZStack {
             Liquid(gauge: gauge, color: kind.color, scheme: scheme, animated: !motion.on)
             EverySecond(interval: BodyMath.redrawSecs(gauge)) { now in
-                if compact { compactReading(now) } else { reading(now) }
+                if compact {
+                    // The lower row beside a big tile has no room for the last time.
+                    ViewThatFits(in: .vertical) {
+                        compactReading(now, since: roomy)
+                        compactReading(now, since: false)
+                    }
+                } else {
+                    reading(now)
+                }
             }
         }
         .clipShape(squircle(NB.radiusTile))
@@ -228,7 +236,7 @@ private struct GaugeColumn: View {
     }
 
     /// Icon and button on top, the percent and the last time below.
-    private func compactReading(_ now: Int) -> some View {
+    private func compactReading(_ now: Int, since: Bool) -> some View {
         let p = BodyMath.percent(gauge, nowMs: now)
         return VStack(alignment: .leading, spacing: NSpace.xxs) {
             HStack(spacing: NSpace.xs) {
@@ -253,7 +261,7 @@ private struct GaugeColumn: View {
             (Text(verbatim: "\(p)").font(NType.heroSmall.font) + Text(verbatim: "%").font(NType.heroSmallUnit.font))
                 .foregroundStyle(NT.text1).lineLimit(1).minimumScaleFactor(0.6)
                 .accessibilityLabel(Text(verbatim: "\(kind.title) \(p)%"))
-            if roomy {
+            if since {
                 Text(
                     verbatim: kind == .wander
                         ? "Fills while you\u{2019}re away" : BodyMath.since(gauge.lastMs, nowMs: now, verb: kind.verb, none: kind.none)

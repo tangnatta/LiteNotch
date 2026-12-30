@@ -50,9 +50,12 @@ struct HomeTab: View {
         return GeometryReader { g in
             let w = (g.size.width - gap * CGFloat(HomeGrid.cols - 1)) / CGFloat(HomeGrid.cols)
             let h = (g.size.height - gap * CGFloat(HomeGrid.rows - 1)) / CGFloat(HomeGrid.rows)
+            let split = HomeGrid.split(placed, width: g.size.width)
             ZStack(alignment: .topLeading) {
-                ForEach(placed, id: \.tile.kind) { p in
-                    let f = HomeGrid.rect(p.col, p.row, p.tile.size, unit: CGSize(width: w, height: h), gap: gap)
+                ForEach(Array(placed.enumerated()), id: \.element.tile.kind) { n, p in
+                    let f =
+                        split.map { CGRect(x: $0[n].x, y: 0, width: $0[n].width, height: g.size.height) }
+                        ?? HomeGrid.rect(p.col, p.row, p.tile.size, unit: CGSize(width: w, height: h), gap: gap)
                     let i = tiles.firstIndex(of: p.tile)
                     Group {
                         if model.homeEditing, let why = HomeTile.hiddenReason(p.tile, vm, shown: shown) {

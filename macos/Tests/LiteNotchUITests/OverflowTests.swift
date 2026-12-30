@@ -34,9 +34,15 @@ final class OverflowTests: XCTestCase {
     private func assertFits<V: View>(
         _ view: V, _ message: String, file: StaticString = #filePath, line: UInt = #line
     ) {
-        XCTAssertLessThanOrEqual(height(view), room.height, message, file: file, line: line)
-        let width = NSHostingController(rootView: view).sizeThatFits(in: room).width
-        XCTAssertLessThanOrEqual(width, room.width + 0.5, "too wide: " + message, file: file, line: line)
+        // The panel's own width, and Island's without a camera.
+        for page in [room.width, NotchGeometry.islandWidth - 2 * (NotchGeometry.expandedEar + 14)] {
+            let space = CGSize(width: page, height: room.height)
+            let message = "\(message), \(page) pt"
+            let height = NSHostingController(rootView: view.frame(width: page)).sizeThatFits(in: space).height
+            XCTAssertLessThanOrEqual(height, space.height, message, file: file, line: line)
+            let width = NSHostingController(rootView: view).sizeThatFits(in: space).width
+            XCTAssertLessThanOrEqual(width, page + 0.5, "too wide: " + message, file: file, line: line)
+        }
     }
 
     private func panel(_ name: String, _ change: (inout ViewModel) -> Void = { _ in }) throws -> (ViewModel, PanelState) {

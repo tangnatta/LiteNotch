@@ -48,15 +48,26 @@ struct WellnessTab: View {
     // MARK: Overview
 
     private func overview(_ p: WellnessPages.Pick, _ bins: [WanderDay.Bin]) -> some View {
-        VStack(alignment: .leading, spacing: NPanel.leadCardGap) {
-            HStack(spacing: NPanel.leadCardGap) {
+        GoldenSplit(axis: .vertical, big: .first) {
+            GoldenSplit(big: .first) {
                 ForEach(p.wide.prefix(2), id: \.fact.topic) { wide($0, bins) }
             }
-            HStack(spacing: NPanel.leadCardGap) {
-                ForEach(p.wide.dropFirst(2), id: \.fact.topic) { wide($0, bins) }
-                if let s = p.small { small(s).frame(width: NPanel.smallCardWidth) }
-                if !p.rest.isEmpty { rest(p.rest).frame(width: NPanel.smallCardWidth) }
-                if p.wide.count == 3, p.small == nil { invite }
+            if p.wide.count > 2 || p.small != nil || !p.rest.isEmpty {
+                GoldenSplit(big: .first) {
+                    if p.wide.count > 2 || p.small != nil {
+                        GoldenSplit(big: .first) {
+                            if p.wide.count > 2 { low(p.wide[2], bins) }
+                            if let s = p.small { small(s) }
+                        }
+                    }
+                    if p.wide.count > 3 {
+                        low(p.wide[3], bins)
+                    } else if !p.rest.isEmpty {
+                        rest(p.rest)
+                    } else if p.wide.count == 3, p.small == nil {
+                        invite
+                    }
+                }
             }
         }
     }
@@ -97,24 +108,19 @@ struct WellnessTab: View {
             open(f.topic)
         } label: {
             VStack(alignment: .leading, spacing: NSpace.xxs) {
-                HStack(alignment: .top, spacing: NSpace.xs) {
-                    TopicTitle(topic: f.topic)
-                    Spacer(minLength: NSpace.xs)
-                    TakeawayTag(say: i.say)
-                }
-                Group {
-                    if f.topic == .wander { WanderChart(bins: bins) } else { DayBars(fact: f) }
-                }
-                .frame(maxHeight: .infinity)
+                heading(i)
+                chart(f, bins)
                 HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
-                    if f.topic == .wander { Text(verbatim: "fills while you are away") }
-                    if let u = f.usual { Text(verbatim: "avg \(f.topic.shortText(u))") }
-                    if let y = f.yesterday { Text(verbatim: "yesterday \(f.topic.shortText(y))") }
-                    Spacer(minLength: 0)
-                    Text(verbatim: f.topic == .wander ? "now" : "today")
-                    Text(verbatim: f.today.map(f.topic.shortText) ?? "\u{2013}").nfont(.display).foregroundStyle(NT.text1)
+                    // What does not fit is left out whole: today's number is never cut.
+                    ViewThatFits(in: .horizontal) {
+                        context(f, yesterday: true)
+                        context(f, yesterday: false)
+                        Color.clear.frame(width: 0, height: 0)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    today(f)
                 }
-                .nfont(.caption).foregroundStyle(NT.text2).lineLimit(1).minimumScaleFactor(0.9)
+                .nfont(.caption).foregroundStyle(NT.text2)
             }
             .padding(NPanel.insightInset)
             .wellnessCard()
@@ -124,6 +130,68 @@ struct WellnessTab: View {
         .help(i.say.line)
     }
 
+    /// A wide card in the low row: the bars beside the number, not above it.
+    private func low(_ i: WellnessPages.Item, _ bins: [WanderDay.Bin]) -> some View {
+        let f = i.fact
+        return Button {
+            open(f.topic)
+        } label: {
+            VStack(alignment: .leading, spacing: NSpace.xxs) {
+                heading(i)
+                HStack(alignment: .bottom, spacing: NSpace.m) {
+                    chart(f, bins)
+                    HStack(alignment: .firstTextBaseline, spacing: NSpace.xs) { today(f) }
+                        .nfont(.caption).foregroundStyle(NT.text2)
+                }
+            }
+            .padding(NPanel.insightInset)
+            .wellnessCard()
+        }
+        .buttonStyle(CardPress())
+        .keyFocus(RoundedRectangle(cornerRadius: NT.radiusContainer, style: .continuous)) { open(f.topic) }
+        .help(i.say.line)
+    }
+
+    /// The title and what to make of it; in a narrow card "Beta" goes first, then the tag.
+    private func heading(_ i: WellnessPages.Item) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: NSpace.xs) {
+                TopicTitle(topic: i.fact.topic).fixedSize()
+                Spacer(minLength: NSpace.xs)
+                TakeawayTag(say: i.say)
+            }
+            HStack(alignment: .top, spacing: NSpace.xs) {
+                TopicTitle(topic: i.fact.topic, beta: false).fixedSize()
+                Spacer(minLength: NSpace.xs)
+                TakeawayTag(say: i.say)
+            }
+            TopicTitle(topic: i.fact.topic)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func chart(_ f: WellnessFact, _ bins: [WanderDay.Bin]) -> some View {
+        Group {
+            if f.topic == .wander { WanderChart(bins: bins) } else { DayBars(fact: f) }
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private func context(_ f: WellnessFact, yesterday: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: NSpace.s) {
+            if f.topic == .wander { Text(verbatim: "fills while you are away") }
+            if let u = f.usual { Text(verbatim: "avg \(f.topic.shortText(u))") }
+            if yesterday, let y = f.yesterday { Text(verbatim: "yesterday \(f.topic.shortText(y))") }
+        }
+        .lineLimit(1).fixedSize()
+    }
+
+    @ViewBuilder private func today(_ f: WellnessFact) -> some View {
+        Text(verbatim: f.topic == .wander ? "now" : "today").fixedSize()
+        Text(verbatim: f.today.map(f.topic.shortText) ?? "\u{2013}").nfont(.display).foregroundStyle(NT.text1).fixedSize()
+    }
+
+    /// A count and its usual; what to make of it is in the tooltip and one click down.
     private func small(_ i: WellnessPages.Item) -> some View {
         let f = i.fact
         return Button {
@@ -139,7 +207,6 @@ struct WellnessTab: View {
                         Text(verbatim: "avg \(f.topic.text(u))").nfont(.caption).foregroundStyle(NT.text3)
                     }
                 }
-                TakeawayTag(say: i.say)
             }
             .padding(NSpace.l)
             .wellnessCard()
@@ -321,12 +388,13 @@ private struct AllNumbers: View {
 private struct TopicTitle: View {
     let topic: WellnessTopic
     var type: NType = .bodyMedium
+    var beta = true
 
     var body: some View {
         HStack(spacing: NSpace.xs) {
             Text(verbatim: topic.name).nfont(type).foregroundStyle(type == .title ? NT.text1 : NT.text2)
                 .lineLimit(1).minimumScaleFactor(0.9)
-            if topic.isBeta { StatusTag(title: "Beta") }
+            if beta, topic.isBeta { StatusTag(title: "Beta") }
         }
     }
 }

@@ -170,6 +170,19 @@ public enum HomeGrid {
             height: CGFloat(s.rows) * unit.height + CGFloat(s.rows - 1) * gap)
     }
 
+    /// A big tile beside the Overview list divides the page as the other
+    /// tabs do (`GoldenSplit`), the list taking the big part: its rows need
+    /// the width, a gauge or the day does not. Nil for any other set of
+    /// tiles, which keep the even grid.
+    public static func split(_ placed: [PlacedTile], width: CGFloat) -> [(x: CGFloat, width: CGFloat)]? {
+        guard placed.count == 2, placed.allSatisfy({ $0.tile.size == .big }),
+            let list = placed.firstIndex(where: { $0.tile.kind == .list })
+        else { return nil }
+        let p = GoldenSplit.parts(width)
+        let widths = list == 0 ? [p.big, p.small] : [p.small, p.big]
+        return [(0, widths[0]), (widths[0] + NPanel.leadCardGap, widths[1])]
+    }
+
     private static func units(col: Int, row: Int, _ s: TileSize) -> Set<Int> {
         Set((row..<row + s.rows).flatMap { r in (col..<col + s.cols).map { r * cols + $0 } })
     }

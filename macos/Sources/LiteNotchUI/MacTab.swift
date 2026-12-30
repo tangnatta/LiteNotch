@@ -176,7 +176,7 @@ struct MacPane: View {
 
     // MARK: Overview
 
-    /// A card per utility, four to a row (`NPanel.smallCardWidth`), two rows.
+    /// A card per utility, four to a row, two rows.
     private var overview: some View {
         // Eight cards fill two rows; the equalizer has none.
         let cards = panes.filter { $0 != .overview && $0 != .eq }

@@ -776,17 +776,12 @@ final class ReduceMotion: ObservableObject {
 
 /// Panel measures shared by several tabs.
 enum NPanel {
-    /// Width of a tab's lead card (Home, Timer, Meeting, Usage limits);
-    /// Home's was 236 and Usage's 220 before.
-    static let leadCardWidth: CGFloat = 226
-    /// Gap between the lead card and what is beside it (Timer used 16).
+    /// Gap between the parts of a page (`GoldenSplit`; Timer used 16).
     static let leadCardGap: CGFloat = NSpace.l
     /// Space under a tab's content, the approval's included (it used 18).
     static let bottomInset: CGFloat = 20
     /// Inside a wide wellness card.
     static let insightInset = EdgeInsets(top: 11, leading: 14, bottom: 8, trailing: 12)
-    /// A quarter of the 552 pt content less the three gaps.
-    static let smallCardWidth: CGFloat = 129
 }
 
 /// Glyph sizes for SF Symbols that sit beside text.

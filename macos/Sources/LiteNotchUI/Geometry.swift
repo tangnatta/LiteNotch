@@ -38,6 +38,8 @@ public enum NotchGeometry {
     /// lined up with the page content (`ear + 14`) and 12 pt each side of
     /// the camera (645 needed, even so it centres on whole points; Dec 2026).
     public static let expandedSize = CGSize(width: 646, height: 280)
+    /// Island where there is no camera to make room for: 552 pt of page.
+    public static let islandWidth: CGFloat = 600
     public static let toastWidth: CGFloat = 400
     public static let toastExtraHeight: CGFloat = 44
     /// Slack around the largest state so spring overshoot is never clipped.
@@ -696,7 +698,7 @@ public struct NotchLayout: Equatable {
             return CGSize(width: NotchGeometry.toastWidth, height: top(for: .toast) + NotchGeometry.toastExtraHeight)
         case .expanded:
             return CGSize(
-                width: NotchGeometry.expandedSize.width,
+                width: hasNotch ? NotchGeometry.expandedSize.width : NotchGeometry.islandWidth,
                 height: top(for: .expanded) + NotchGeometry.expandedSize.height + NotchGeometry.islandHeaderTop)
         }
     }

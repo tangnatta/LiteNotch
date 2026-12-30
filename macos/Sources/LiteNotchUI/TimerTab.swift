@@ -30,17 +30,13 @@ struct TimerTab: View {
     }
 
     private var focus: some View {
-        HStack(alignment: .top, spacing: NPanel.leadCardGap) {
+        GoldenSplit {
             PomodoroCard(p: vm.pomodoro, send: model.send)
-                .frame(width: NPanel.leadCardWidth)
-            VStack(alignment: .leading, spacing: NSpace.l) {
-                today
-                Hairline()
-                schedule
-                Spacer(minLength: 0)
+            GoldenSplit(axis: .vertical, big: .first) {
+                today.frame(maxHeight: .infinity)
+                schedule.frame(maxHeight: .infinity)
+                    .overlay(alignment: .top) { Hairline().offset(y: -NPanel.leadCardGap / 2) }
             }
-            .padding(.top, NSpace.s)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -211,8 +207,8 @@ struct CountdownPane: View {
     private var editable: Bool { !t.isActive }
 
     var body: some View {
-        HStack(alignment: .top, spacing: NPanel.leadCardGap) {
-            clock.frame(width: NPanel.leadCardWidth)
+        GoldenSplit {
+            clock
             VStack(alignment: .leading, spacing: NSpace.l) {
                 if editable {
                     presets

@@ -33,6 +33,10 @@ final class FakeEqualizer: EqualizerSystem {
     }
     func watch(_ changed: @escaping () -> Void) { self.changed = changed }
     func unwatch() { changed = nil }
+    var heardSound = true
+    var others = false
+    func heard() -> Bool { heardSound }
+    func playing(excluding: [AudioObjectID]) -> Bool { others }
 }
 
 @MainActor
@@ -150,6 +154,79 @@ final class EqualizerTests: XCTestCase {
         let m = VolumeMixer(system: fm, defaults: MixerTests.defaults())
         m.setLibrary(off)
         XCTAssertFalse(fm.match, "the mixer's paths follow")
+    }
+
+    // MARK: A tap that hears nothing
+
+    private func silentEQ(heard: Bool, others: Bool) -> (FakeEqualizer, Equalizer, () -> Void) {
+        let f = FakeEqualizer()
+        f.heardSound = heard
+        f.others = others
+        let e = Equalizer(system: f)
+        var pending: [() -> Void] = []
+        e.after = { _, run in pending.append(run) }
+        e.set(all(.bassBoost))
+        return (
+            f, e,
+            {
+                pending.forEach { $0() }; pending = []
+            }
+        )
+    }
+
+    /// Reported: the EQ on, all sound gone (no permission: the tap gave zeros while muting every app).
+    func testATapThatHearsNothingWhileAppsPlayIsUndone() {
+        let (f, e, run) = silentEQ(heard: false, others: true)
+        XCTAssertTrue(e.running)
+        run()
+        XCTAssertFalse(e.running)
+        XCTAssertFalse(f.live, "the tap and its aggregate are gone")
+        XCTAssertTrue(e.needsPermission)
+        XCTAssertEqual(e.problem, EqualizerText.failed)
+        e.update()
+        XCTAssertEqual(f.starts.count, 1, "no retry on its own")
+        e.set(EqConfig.default)
+        e.set(all(.bassBoost))
+        XCTAssertEqual(f.starts.count, 2, "turning it on again tries again")
+    }
+
+    func testATapIsKeptWhileNothingPlays() {
+        let (f, e, run) = silentEQ(heard: false, others: false)
+        run()
+        XCTAssertTrue(e.running && f.live)
+        XCTAssertNil(e.problem)
+    }
+
+    func testATapThatHearsSoundIsKept() {
+        let (f, e, run) = silentEQ(heard: true, others: true)
+        run()
+        XCTAssertTrue(e.running && f.live)
+        XCTAssertNil(e.problem)
+    }
+
+    /// The C side: only the tap's input counts, so a muted path (gain 0) still hears.
+    func testTheIOProcHearsTheInputNotTheOutput() throws {
+        let e = try XCTUnwrap(lneq_new())
+        defer { lneq_free(e) }
+        lneq_set_gain(e, 0)
+        var input = [Float](repeating: 0, count: 512)
+        var output = [Float](repeating: 0, count: 512)
+        func run() {
+            input.withUnsafeMutableBytes { i in
+                output.withUnsafeMutableBytes { o in
+                    var inList = AudioBufferList(
+                        mNumberBuffers: 1, mBuffers: AudioBuffer(mNumberChannels: 2, mDataByteSize: UInt32(i.count), mData: i.baseAddress))
+                    var outList = AudioBufferList(
+                        mNumberBuffers: 1, mBuffers: AudioBuffer(mNumberChannels: 2, mDataByteSize: UInt32(o.count), mData: o.baseAddress))
+                    _ = lneq_mix_ioproc(0, nil, &inList, nil, &outList, nil, UnsafeMutableRawPointer(e))
+                }
+            }
+        }
+        run()
+        XCTAssertEqual(lneq_heard(e), 0, "zeros are not heard")
+        input[7] = 0.2
+        run()
+        XCTAssertEqual(lneq_heard(e), 1, "heard, though muted at gain 0")
     }
 
     // MARK: Library

@@ -284,6 +284,10 @@ public protocol EqualizerSystem: AnyObject {
     /// Calls `changed` on the main queue when the default output or the rate changes.
     func watch(_ changed: @escaping () -> Void)
     func unwatch()
+    /// Whether the running tap has given any sample that is not 0.
+    func heard() -> Bool
+    /// Whether a process other than these (and LiteNotch) is playing.
+    func playing(excluding: [AudioObjectID]) -> Bool
 }
 
 @MainActor
@@ -298,6 +302,11 @@ public final class Equalizer: ObservableObject {
     private var excluded: [AudioObjectID] = []
     private var device: AudioObjectID?
     public private(set) var rate: Double = 0
+    /// Undone for a silent tap: stays off until the user changes the setting.
+    private var silenced = false
+    private var starts = 0
+    /// Runs the silence check later; tests run it by hand.
+    var after: (Double, @escaping () -> Void) -> Void = { d, f in DispatchQueue.main.asyncAfter(deadline: .now() + d, execute: f) }
 
     public init(system: EqualizerSystem) { self.system = system }
 
@@ -307,6 +316,7 @@ public final class Equalizer: ObservableObject {
         guard b != config || c.matchLoudness != match else { return }
         config = b
         match = c.matchLoudness
+        silenced = false
         update()
     }
 
@@ -325,6 +335,7 @@ public final class Equalizer: ObservableObject {
             needsPermission = false
             return
         }
+        guard !silenced else { return }
         let now = system.outputDevice()
         // A new output: the aggregate must play to it instead.
         // Still watching: if the restart fails, the next device change tries again.
@@ -340,6 +351,9 @@ public final class Equalizer: ObservableObject {
                 problem = nil
                 needsPermission = false
                 system.watch { [weak self] in MainActor.assumeIsolated { self?.update() } }
+                starts += 1
+                let n = starts
+                after(1) { [weak self] in MainActor.assumeIsolated { if self?.starts == n { self?.checkHeard() } } }
             } catch {
                 if case MixerError.unsupported = error {
                     problem = EqualizerText.tooOld
@@ -353,6 +367,18 @@ public final class Equalizer: ObservableObject {
             rate = r
         }
         system.load(EQMath.coefficients(bands, rate: rate, match: match))
+    }
+
+    /// Reported: the EQ on, all sound gone. Without the system audio recording
+    /// permission the tap gives only zeros while its mute still silences
+    /// every app, so a tap that has heard nothing while something plays is
+    /// undone, not retried, and the page asks for the permission.
+    func checkHeard() {
+        guard running, !system.heard(), system.playing(excluding: excluded) else { return }
+        stop()
+        silenced = true
+        needsPermission = true
+        problem = EqualizerText.failed
     }
 
     /// Off, flat, or LiteNotch quits.
@@ -449,6 +475,13 @@ public final class CoreAudioEqualizer: EqualizerSystem {
         }
         stop()
         throw MixerError.refused(status == noErr ? kAudioHardwareUnspecifiedError : status)
+    }
+
+    public func heard() -> Bool { eq.map { lneq_heard($0) != 0 } ?? false }
+
+    public func playing(excluding: [AudioObjectID]) -> Bool {
+        let own = getpid()
+        return CoreAudioMixer().processes().contains { $0.playing && $0.pid != own && !excluding.contains($0.object) }
     }
 
     public func sampleRate() -> Double? {
@@ -854,6 +887,8 @@ final class StandInEqualizer: EqualizerSystem {
         return 48000
     }
     func sampleRate() -> Double? { 48000 }
+    func heard() -> Bool { true }
+    func playing(excluding: [AudioObjectID]) -> Bool { false }
     func load(_ coefficients: [Float]) {}
     func stop() {}
     func watch(_ changed: @escaping () -> Void) {}

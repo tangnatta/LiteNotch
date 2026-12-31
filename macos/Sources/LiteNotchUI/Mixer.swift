@@ -195,6 +195,8 @@ public protocol MixerSystem: AnyObject {
     /// Loudness matching on or off for every tap's EQ (`eq.match_loudness`).
     func setMatch(_ on: Bool)
     func unscale(_ tap: AudioObjectID)
+    /// Whether the tap has given any sample that is not 0.
+    func heard(_ tap: AudioObjectID) -> Bool
     /// Calls `changed` on the main queue when processes, the output or its volume change.
     func watch(_ changed: @escaping () -> Void)
     func unwatch()
@@ -256,6 +258,11 @@ public final class VolumeMixer: ObservableObject {
     private var watching = false
     private var device: AudioObjectID?
     private var readOnce = false
+    /// Apps whose volume tap heard nothing while they played: none is made
+    /// again until the user changes the app.
+    private var silenced: Set<String> = []
+    /// Runs the silence check later; tests run it by hand.
+    var after: (Double, @escaping () -> Void) -> Void = { d, f in DispatchQueue.main.asyncAfter(deadline: .now() + d, execute: f) }
     static let explainedKey = "mixerExplained"
 
     public init(system: MixerSystem, defaults: UserDefaults = .standard) {
@@ -345,7 +352,7 @@ public final class VolumeMixer: ObservableObject {
                 set(id, p, save: true)
             }
         }
-        let want = live && MixerText.needsScale(p.level, muted: p.muted, ownEQ: p.ownEQ)
+        let want = live && !silenced.contains(id) && MixerText.needsScale(p.level, muted: p.muted, ownEQ: p.ownEQ)
         if let s = scalers[id], !want || remake || s.objects != app.objects {
             system.unscale(s.tap)
             scalers[id] = nil
@@ -364,11 +371,28 @@ public final class VolumeMixer: ObservableObject {
             }
         } else {
             do {
-                scalers[id] = Tap(tap: try system.scale(app.objects, gain: gain, eq: eq), objects: app.objects, gain: gain, eq: eq)
+                let tap = try system.scale(app.objects, gain: gain, eq: eq)
+                scalers[id] = Tap(tap: tap, objects: app.objects, gain: gain, eq: eq)
+                after(1) { [weak self] in MainActor.assumeIsolated { self?.checkHeard(id, tap, name: app.name) } }
             } catch {
                 fail(app.name, error, verb: "change the volume of")
             }
         }
+    }
+
+    /// Reported: an app's volume moved, its sound gone. Without the system
+    /// audio recording permission the tap gives only zeros while its mute
+    /// still silences the app. A volume tap (never a mute's, which is silent
+    /// on purpose; the input is what counts) that heard nothing while the app
+    /// played is undone, not retried, and the page asks for the permission.
+    func checkHeard(_ id: String, _ tap: AudioObjectID, name: String) {
+        guard let s = scalers[id], s.tap == tap, !system.heard(tap) else { return }
+        let playing = system.processes().contains { $0.playing && s.objects.contains($0.object) }
+        guard playing else { return }
+        system.unscale(tap)
+        scalers[id] = nil
+        silenced.insert(id)
+        fail(name, MixerError.refused(0), verb: "change the volume of")
     }
 
     private func fail(_ name: String, _ error: Error, verb: String = "mute") {
@@ -403,6 +427,7 @@ public final class VolumeMixer: ObservableObject {
         var p = prefs[id] ?? AppPref()
         edit(&p)
         problem = nil
+        silenced.remove(id)
         set(id, p, save: true)
         if let app { reconcile(app) }
         if problem == nil { needsPermission = false }
@@ -823,6 +848,8 @@ public final class CoreAudioMixer: MixerSystem {
         }
     }
 
+    public func heard(_ tap: AudioObjectID) -> Bool { scalers[tap].map { lneq_heard($0.eq) != 0 } ?? false }
+
     public func unscale(_ tap: AudioObjectID) {
         guard let s = scalers.removeValue(forKey: tap) else { return }
         // Stop returns once the IOProc is no longer running, so its state can go after it.
@@ -1154,6 +1181,7 @@ final class StandInMixer: MixerSystem {
     }
     func setGain(_ tap: AudioObjectID, _ gain: Float) {}
     func unscale(_ tap: AudioObjectID) {}
+    func heard(_ tap: AudioObjectID) -> Bool { true }
     func watch(_ changed: @escaping () -> Void) {}
     func unwatch() {}
 }

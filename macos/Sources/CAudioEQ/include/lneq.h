@@ -45,6 +45,10 @@ void lneq_process(lneq *e, float *buf, uint32_t frames, uint32_t channels);
 void lneq_bench_mode(lneq *e, int32_t limiter, int32_t optimize);
 /// Samples the clipper changed so far (the limiter should leave it nothing).
 uint64_t lneq_clip_count(lneq *e);
+/// Whether the tap has given any sample that is not 0 since `lneq_new`.
+/// Without the system audio recording permission a tap gives only zeros
+/// while its mute still silences the apps.
+int32_t lneq_heard(lneq *e);
 /// The IOProc; its client data is an `lneq *`.
 OSStatus lneq_ioproc(AudioObjectID device, const AudioTimeStamp *now, const AudioBufferList *input,
                      const AudioTimeStamp *inputTime, AudioBufferList *output, const AudioTimeStamp *outputTime,

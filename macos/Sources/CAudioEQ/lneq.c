@@ -313,17 +313,21 @@ OSStatus lneq_ioproc(AudioObjectID device, const AudioTimeStamp *now, const Audi
     uint32_t stride[LNEQ_ALL];
     uint32_t nch = 0, frames = UINT32_MAX;
     uint32_t first = 0;
-    // shortcut: buffers are paired in order as Float32, as in the volume mixer; an output laid out unlike the tap's stereo mix plays unmatched.
+    // The aggregate lists its output device's own input streams (a headset's or
+    // a USB interface's microphone) before the tap's one stereo stream, so the
+    // tap is the last input buffer; pairing from the first played the mic.
+    // shortcut: buffers are paired in order as Float32 from there; an output laid out unlike the tap's stereo mix plays unmatched.
+    UInt32 skip = input && input->mNumberBuffers ? input->mNumberBuffers - 1 : 0;
     for (UInt32 i = 0; i < output->mNumberBuffers; i++) {
         AudioBuffer *o = &output->mBuffers[i];
         if (!o->mData) continue;
         uint32_t channels = o->mNumberChannels ? o->mNumberChannels : 1;
         uint32_t on = o->mDataByteSize / sizeof(float);
         uint32_t n = 0;
-        if (input && i < input->mNumberBuffers && input->mBuffers[i].mData) {
-            n = input->mBuffers[i].mDataByteSize / sizeof(float);
+        if (input && skip + i < input->mNumberBuffers && input->mBuffers[skip + i].mData) {
+            n = input->mBuffers[skip + i].mDataByteSize / sizeof(float);
             if (n > on) n = on;
-            memcpy(o->mData, input->mBuffers[i].mData, n * sizeof(float));
+            memcpy(o->mData, input->mBuffers[skip + i].mData, n * sizeof(float));
         }
         if (n < on) memset((float *)o->mData + n, 0, (on - n) * sizeof(float));
         lneq_run(e, o->mData, on / channels, channels, first);

@@ -480,4 +480,34 @@ final class EqualizerTests: XCTestCase {
             }
         }
     }
+
+    /// Reported: every preset silenced everything. An output device with its own
+    /// input streams (a headset's microphone) puts them before the tap's stereo
+    /// stream in the aggregate's input, and the IOProc played the first buffer.
+    func testTheTapIsTheLastInputBufferNotTheOutputDevicesMicrophone() throws {
+        let e = try XCTUnwrap(lneq_new())
+        defer { lneq_free(e) }
+        EQMath.coefficients(EqPreset.bassBoost.gains, rate: 48000, match: true).withUnsafeBufferPointer {
+            lneq_load(e, $0.baseAddress)
+        }
+        let n = 4800
+        var mic = [Float](repeating: 0, count: n)
+        var tap = (0..<n * 2).map { i in Float(0.3 * sin(Double(i / 2) * 2 * .pi * 1000 / 48000)) }
+        var out = [Float](repeating: 0, count: n * 2)
+        let input = AudioBufferList.allocate(maximumBuffers: 2)
+        defer { free(input.unsafeMutablePointer) }
+        mic.withUnsafeMutableBytes { m in
+            tap.withUnsafeMutableBytes { t in
+                out.withUnsafeMutableBytes { o in
+                    input[0] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(m.count), mData: m.baseAddress)
+                    input[1] = AudioBuffer(mNumberChannels: 2, mDataByteSize: UInt32(t.count), mData: t.baseAddress)
+                    var output = AudioBufferList(
+                        mNumberBuffers: 1,
+                        mBuffers: AudioBuffer(mNumberChannels: 2, mDataByteSize: UInt32(o.count), mData: o.baseAddress))
+                    for _ in 0..<4 { _ = lneq_ioproc(0, nil, input.unsafePointer, nil, &output, nil, UnsafeMutableRawPointer(e)) }
+                }
+            }
+        }
+        XCTAssertGreaterThan(out.map(abs).max() ?? 0, 0.1, "the tap reaches the output")
+    }
 }

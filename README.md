@@ -7,6 +7,9 @@
 Your MacBook's notch as a small control centre for music, focus, your day
 and your coding agents. Light on memory, quiet on the CPU.
 
+<a href="https://github.com/tangnatta/LiteNotch/releases"><img src="https://img.shields.io/github/v/release/tangnatta/LiteNotch?filter=!*-*&label=stable" alt="Latest stable release"></a>
+<a href="https://github.com/tangnatta/LiteNotch/releases"><img src="https://img.shields.io/github/v/release/tangnatta/LiteNotch?include_prereleases&filter=*-beta&label=beta" alt="Latest beta release"></a>
+
 <p align="center">
 <a href="https://tangnatta.github.io/LiteNotch/">Website</a> ·
 <a href="#install">Install</a> ·

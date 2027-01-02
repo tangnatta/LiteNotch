@@ -53,6 +53,8 @@ struct lneq {
     int32_t mode;      // 0 off, 1 sample peak, 2 true peak (benchmarks only)
     int32_t optimize;  // skip identity bands and quiet blocks' oversampling (benchmarks only)
     uint64_t clips;    // samples the clipper changed
+    /// Set once the tap gave a sample that is not 0 (`lneq_heard`).
+    int32_t heard;
 };
 
 /// A 49-tap windowed sinc for 4x (zeros every 4 from its centre, so phase 0
@@ -147,6 +149,8 @@ void lneq_bench_mode(lneq *e, int32_t limiter, int32_t optimize) {
 }
 
 uint64_t lneq_clip_count(lneq *e) { return e->clips; }
+
+int32_t lneq_heard(lneq *e) { return __atomic_load_n(&e->heard, __ATOMIC_RELAXED); }
 
 static void take_rate(lneq *e) {
     uint32_t bits = __atomic_exchange_n(&e->pending_rate, 0, __ATOMIC_ACQUIRE);
@@ -313,17 +317,30 @@ OSStatus lneq_ioproc(AudioObjectID device, const AudioTimeStamp *now, const Audi
     uint32_t stride[LNEQ_ALL];
     uint32_t nch = 0, frames = UINT32_MAX;
     uint32_t first = 0;
-    // shortcut: buffers are paired in order as Float32, as in the volume mixer; an output laid out unlike the tap's stereo mix plays unmatched.
+    // The aggregate lists its output device's own input streams (a headset's or
+    // a USB interface's microphone) before the tap's one stereo stream, so the
+    // tap is the last input buffer; pairing from the first played the mic.
+    // shortcut: buffers are paired in order as Float32 from there; an output laid out unlike the tap's stereo mix plays unmatched.
+    UInt32 skip = input && input->mNumberBuffers ? input->mNumberBuffers - 1 : 0;
     for (UInt32 i = 0; i < output->mNumberBuffers; i++) {
         AudioBuffer *o = &output->mBuffers[i];
         if (!o->mData) continue;
         uint32_t channels = o->mNumberChannels ? o->mNumberChannels : 1;
         uint32_t on = o->mDataByteSize / sizeof(float);
         uint32_t n = 0;
-        if (input && i < input->mNumberBuffers && input->mBuffers[i].mData) {
-            n = input->mBuffers[i].mDataByteSize / sizeof(float);
+        if (input && skip + i < input->mNumberBuffers && input->mBuffers[skip + i].mData) {
+            n = input->mBuffers[skip + i].mDataByteSize / sizeof(float);
             if (n > on) n = on;
-            memcpy(o->mData, input->mBuffers[i].mData, n * sizeof(float));
+            memcpy(o->mData, input->mBuffers[skip + i].mData, n * sizeof(float));
+            // The input, not the output: a muted app (gain 0) is silent on purpose.
+            if (!__atomic_load_n(&e->heard, __ATOMIC_RELAXED)) {
+                const float *in = input->mBuffers[skip + i].mData;
+                for (uint32_t k = 0; k < n; k++)
+                    if (in[k] != 0) {
+                        __atomic_store_n(&e->heard, 1, __ATOMIC_RELAXED);
+                        break;
+                    }
+            }
         }
         if (n < on) memset((float *)o->mData + n, 0, (on - n) * sizeof(float));
         lneq_run(e, o->mData, on / channels, channels, first);

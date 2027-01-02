@@ -96,6 +96,9 @@ final class FakeMixer: MixerSystem {
     func setEQ(_ tap: AudioObjectID, _ eq: [Int]?) { scaled[tap]?.eq = eq }
     var match = true
     func setMatch(_ on: Bool) { match = on }
+    /// Taps give only zeros, as without the audio recording permission.
+    var deaf = false
+    func heard(_ tap: AudioObjectID) -> Bool { !deaf }
     func unscale(_ tap: AudioObjectID) {
         if live.removeValue(forKey: tap) != nil {
             removed.append(tap)
@@ -502,6 +505,64 @@ final class MixerTests: XCTestCase {
         peak = output.map(abs).max() ?? 0
         XCTAssertLessThanOrEqual(peak, 1, "match \(match)")
         XCTAssertGreaterThan(peak, 0.85, "still loud")
+    }
+
+    // MARK: A tap that hears nothing
+
+    private func silentSetup(deaf: Bool) -> (FakeMixer, VolumeMixer, () -> Void) {
+        let (f, m) = setup()
+        f.deaf = deaf
+        var pending: [() -> Void] = []
+        m.after = { _, run in pending.append(run) }
+        m.show()
+        return (
+            f, m,
+            {
+                pending.forEach { $0() }; pending = []
+            }
+        )
+    }
+
+    /// Reported: an app's volume moved, all its sound gone (no permission: the tap gave zeros).
+    func testAVolumeTapThatHearsNothingWhileTheAppPlaysIsUndone() {
+        let (f, m, run) = silentSetup(deaf: true)
+        m.setLevel("com.apple.Music", 0.5)
+        XCTAssertEqual(f.scaled.count, 1)
+        run()
+        XCTAssertTrue(f.scaled.isEmpty, "the app plays again untouched")
+        XCTAssertTrue(m.needsPermission)
+        XCTAssertEqual(m.problem, "Could not change the volume of Music. " + MixerText.denied)
+        m.read()
+        XCTAssertTrue(f.scaled.isEmpty, "no retry on its own")
+        m.setLevel("com.apple.Music", 0.6)
+        XCTAssertEqual(f.scaled.count, 1, "the user's next change tries again")
+    }
+
+    func testAVolumeTapIsKeptWhileNothingPlays() {
+        let (f, m, run) = silentSetup(deaf: true)
+        m.setLevel("com.apple.Music", 0.5)
+        f.procs[0].playing = false
+        run()
+        XCTAssertEqual(f.scaled.count, 1)
+        XCTAssertNil(m.problem)
+    }
+
+    func testAVolumeTapThatHearsSoundIsKept() {
+        let (f, m, run) = silentSetup(deaf: false)
+        m.setLevel("com.apple.Music", 0.5)
+        run()
+        XCTAssertEqual(f.scaled.count, 1)
+        XCTAssertNil(m.problem)
+    }
+
+    /// A mute is silent on purpose: never judged.
+    func testAMuteIsNeverJudgedSilent() {
+        let (f, m, run) = silentSetup(deaf: true)
+        m.setMuted("com.apple.Music", true)
+        run()
+        XCTAssertEqual(f.live.count, 1, "the mute tap stays")
+        XCTAssertTrue(m.muted.contains("com.apple.Music"))
+        XCTAssertNil(m.problem)
     }
 
     // MARK: One slider column

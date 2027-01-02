@@ -1944,7 +1944,31 @@ what was Settings › Day, first in the section: two sections overlapped,
   like the mute tap; refused, the row says "Could not change the volume of
   …" with the same Open button. A scaled app stays listed while silent.
   Buffers are paired in order as Float32, so an output whose layout differs
-  from the tap's stereo mix would not match (shortcut, in the code).
+  from the tap's stereo mix would not match (shortcut, in the code). The
+  tap is the aggregate's last input buffer: an output device with input
+  streams of its own (a headset's or USB interface's microphone) lists them
+  first, and pairing from the first played the microphone (Dec 2026,
+  `testTheTapIsTheLastInputBufferNotTheOutputDevicesMicrophone`).
+  **A tap that hears nothing** (reported Dec 2026, "when I enable the
+  equalizer the sound is gone", built-in speakers, every preset, Match
+  loudness either way, and an app's volume too; the app had just been
+  signed "LiteNotch Local", a new identity to TCC): without the system
+  audio recording permission a tap gives only zeros while its mute still
+  silences the apps, and no call fails. The IOProc now records whether the
+  tap's input ever held a sample that is not 0 (`lneq_heard`; the input,
+  so a mute at gain 0 still hears). 1 s after the EQ starts, or after an
+  app's volume tap is made, a tap that heard nothing while something it
+  taps plays (`kAudioProcessPropertyIsRunningOutput`) is undone and the
+  page shows the permission message with Open (`Equalizer.checkHeard`,
+  `VolumeMixer.checkHeard`). Not retried on its own: the EQ waits for its
+  setting to change, an app for the user's next change to it. Mute taps
+  are never judged (silent on purpose). Limits: a player that keeps its
+  output running while sending digital silence for that second turns the
+  EQ off with that message; the permission itself was not confirmed on the
+  user's Mac (TCC.db is not readable). The offline chain was ruled out: a
+  fresh `lneq` at 44.1/48/96 kHz, 1/2/8 channels, 512/4096 frames, with
+  and without `lneq_set_rate`, plays at full level after its latency.
+  Unit-tested with fakes; not tried in the running app.
   `MixerE2ETests` (skipped unless `LITENOTCH_MIXER_E2E=1`; needs the audio
   recording permission, plays a quiet tone) scales a real `afplay` to 50 %
   through `CoreAudioMixer`: Dec 2026, the test process's CPU 0.01 % before,
@@ -2977,6 +3001,23 @@ command after changing the core.
 - The CLI must stay cheap and silent: it runs on every hook. It depends on
   `core` and `files` only (not `platform`/`app`, which link AppKit), exits 0
   and prints nothing on any failure in `hook`/`statusline`.
+- **Saving `state.json` keeps keys this version does not know** (Dec 2026,
+  ADR 0060): an older build saved a newer build's file back without its
+  new sections, which then showed defaults. `store::load_keeping` records
+  the keys serde ignored (`serde_ignored`) with their values;
+  `store::save_keeping` puts each back where its parent object is still
+  written and the key is not (the current state wins; arrays are written
+  whole, so nothing inside one is kept; a section the state dropped is not
+  rebuilt around them). They live in the runtime only (`Loop.unknown`),
+  never in the core, the view model, `SetSettings` or the FFI. **Retiring
+  a key:** a field still read on load (`skip_serializing`, e.g.
+  `peek.move_mins`, the old EQ fields) is consumed, so it is never kept;
+  a field deleted from the struct becomes "unknown" and would be carried
+  forever, so add its path to `store::RETIRED_KEYS` (`*` matches one map
+  key, as in `wellness.days.*.refills`) with a test. Other files: hooks
+  files are edited as JSON values and keep everything; `shelf.json`
+  (Swift `Codable`) would drop per-item fields a newer build adds, not
+  fixed since it holds only id, path and bookmark; clip files are content.
 - Tests must not write to the user's real pasteboard, `~/.claude`, or
   `~/Library/Application Support/LiteNotch`; use `store::temp_dir` and the
   `FakePorts` harness in `crates/app/src/runtime.rs`.

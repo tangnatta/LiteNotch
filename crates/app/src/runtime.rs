@@ -152,7 +152,8 @@ impl Runtime {
         } else {
             None
         };
-        let core = Core::new(store::load(&config.dir));
+        let (saved, unknown) = store::load_keeping(&config.dir);
+        let core = Core::new(saved);
         let scanner = TranscriptScanner::new(config.claude_dir.join("projects"))
             .with_codex(config.codex_dir.join("sessions"))
             .with_antigravity(config.gemini_dir.join("antigravity/brain"));
@@ -177,6 +178,7 @@ impl Runtime {
             scanned_day: 0,
             now_playing_on: false,
             kept_files: None,
+            unknown,
         };
         let thread = std::thread::Builder::new()
             .name("litenotch-core".into())
@@ -259,6 +261,8 @@ struct Loop {
     waiters: HashMap<String, (u64, Sender<Response>)>,
     last_view: String,
     save_at: Option<u64>,
+    /// Keys of the state file a newer LiteNotch wrote; saved back untouched.
+    unknown: store::Unknown,
     next_clip: u64,
     next_power: u64,
     /// The lid watcher has been asked to run.
@@ -325,7 +329,7 @@ impl Loop {
         // Brings the water and stretch levels to now before saving them.
         let now = self.now();
         self.apply(Input::Tick, now);
-        let _ = store::save(&self.config.dir, &self.core.persisted());
+        let _ = store::save_keeping(&self.config.dir, &self.core.persisted(), &self.unknown);
         // History that is not kept across restarts leaves no files behind.
         if !self.core.settings().general.persist_clipboard {
             self.ports.prune_clip_files(&[]);
@@ -946,7 +950,7 @@ impl Loop {
         }
         if self.save_at.is_some_and(|at| now >= at) {
             self.save_at = None;
-            let _ = store::save(&self.config.dir, &self.core.persisted());
+            let _ = store::save_keeping(&self.config.dir, &self.core.persisted(), &self.unknown);
         }
     }
 }

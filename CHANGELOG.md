@@ -61,6 +61,10 @@ way asks once more.
   background service.
 
 ### Fixed
+- **Settings from a newer version are kept.** An older LiteNotch opening a
+  state file written by a newer one used to save it back without every
+  section it did not know, so the newer build then showed defaults. Keys
+  it does not know are now written back untouched.
 - **Equalizer and per-app volume** no longer silence everything when macOS
   has not let LiteNotch record system audio: a tap that hears nothing while
   apps play is undone, and the page asks for the permission. The tap is

@@ -65,3 +65,4 @@ A new decision gets an ADR in the same pull request as its CLAUDE.md note. A dec
 | 0057 | [Settings › Agents: one row and one button per agent](0057-one-button-per-agent.md) | Accepted |
 | 0058 | [The focus tomato ripens from the bottom by area](0058-tomato-ripens-by-area.md) | Accepted |
 | 0059 | [Lyrics: shallow edge fade and blur, and a scroll that holds](0059-lyrics-edges-and-follow-hold.md) | Accepted |
+| 0060 | [Saves keep keys a newer version wrote](0060-keep-unknown-state-keys.md) | Accepted |

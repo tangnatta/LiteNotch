@@ -3001,6 +3001,23 @@ command after changing the core.
 - The CLI must stay cheap and silent: it runs on every hook. It depends on
   `core` and `files` only (not `platform`/`app`, which link AppKit), exits 0
   and prints nothing on any failure in `hook`/`statusline`.
+- **Saving `state.json` keeps keys this version does not know** (Dec 2026,
+  ADR 0060): an older build saved a newer build's file back without its
+  new sections, which then showed defaults. `store::load_keeping` records
+  the keys serde ignored (`serde_ignored`) with their values;
+  `store::save_keeping` puts each back where its parent object is still
+  written and the key is not (the current state wins; arrays are written
+  whole, so nothing inside one is kept; a section the state dropped is not
+  rebuilt around them). They live in the runtime only (`Loop.unknown`),
+  never in the core, the view model, `SetSettings` or the FFI. **Retiring
+  a key:** a field still read on load (`skip_serializing`, e.g.
+  `peek.move_mins`, the old EQ fields) is consumed, so it is never kept;
+  a field deleted from the struct becomes "unknown" and would be carried
+  forever, so add its path to `store::RETIRED_KEYS` (`*` matches one map
+  key, as in `wellness.days.*.refills`) with a test. Other files: hooks
+  files are edited as JSON values and keep everything; `shelf.json`
+  (Swift `Codable`) would drop per-item fields a newer build adds, not
+  fixed since it holds only id, path and bookmark; clip files are content.
 - Tests must not write to the user's real pasteboard, `~/.claude`, or
   `~/Library/Application Support/LiteNotch`; use `store::temp_dir` and the
   `FakePorts` harness in `crates/app/src/runtime.rs`.

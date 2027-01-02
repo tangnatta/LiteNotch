@@ -61,6 +61,11 @@ way asks once more.
   background service.
 
 ### Fixed
+- **Equalizer and per-app volume** no longer silence everything when macOS
+  has not let LiteNotch record system audio: a tap that hears nothing while
+  apps play is undone, and the page asks for the permission. The tap is
+  also read from the right input when the output has a microphone of its
+  own.
 - **Lyrics** are found when the player's album, title ("feat. …") or
   length differ slightly from LRCLIB's: an exact lookup that finds nothing
   falls back to a search that only accepts the same song (within 3 s).

@@ -1944,7 +1944,31 @@ what was Settings › Day, first in the section: two sections overlapped,
   like the mute tap; refused, the row says "Could not change the volume of
   …" with the same Open button. A scaled app stays listed while silent.
   Buffers are paired in order as Float32, so an output whose layout differs
-  from the tap's stereo mix would not match (shortcut, in the code).
+  from the tap's stereo mix would not match (shortcut, in the code). The
+  tap is the aggregate's last input buffer: an output device with input
+  streams of its own (a headset's or USB interface's microphone) lists them
+  first, and pairing from the first played the microphone (Dec 2026,
+  `testTheTapIsTheLastInputBufferNotTheOutputDevicesMicrophone`).
+  **A tap that hears nothing** (reported Dec 2026, "when I enable the
+  equalizer the sound is gone", built-in speakers, every preset, Match
+  loudness either way, and an app's volume too; the app had just been
+  signed "LiteNotch Local", a new identity to TCC): without the system
+  audio recording permission a tap gives only zeros while its mute still
+  silences the apps, and no call fails. The IOProc now records whether the
+  tap's input ever held a sample that is not 0 (`lneq_heard`; the input,
+  so a mute at gain 0 still hears). 1 s after the EQ starts, or after an
+  app's volume tap is made, a tap that heard nothing while something it
+  taps plays (`kAudioProcessPropertyIsRunningOutput`) is undone and the
+  page shows the permission message with Open (`Equalizer.checkHeard`,
+  `VolumeMixer.checkHeard`). Not retried on its own: the EQ waits for its
+  setting to change, an app for the user's next change to it. Mute taps
+  are never judged (silent on purpose). Limits: a player that keeps its
+  output running while sending digital silence for that second turns the
+  EQ off with that message; the permission itself was not confirmed on the
+  user's Mac (TCC.db is not readable). The offline chain was ruled out: a
+  fresh `lneq` at 44.1/48/96 kHz, 1/2/8 channels, 512/4096 frames, with
+  and without `lneq_set_rate`, plays at full level after its latency.
+  Unit-tested with fakes; not tried in the running app.
   `MixerE2ETests` (skipped unless `LITENOTCH_MIXER_E2E=1`; needs the audio
   recording permission, plays a quiet tone) scales a real `afplay` to 50 %
   through `CoreAudioMixer`: Dec 2026, the test process's CPU 0.01 % before,
